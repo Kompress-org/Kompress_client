@@ -1,8 +1,7 @@
 // src/buffer/functions/buffer.rs
 
-use crate::buffer::BufferNavigation;
 use crate::buffer::state::AppView;
-use crate::buffer::state::BufferState;
+use crate::buffer::state::{BufferState, PaneEditors};
 
 pub fn get_view_layer(view: &AppView) -> u8 {
     match view {
@@ -39,7 +38,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
 }
 
 /// Switches the active buffer index.
-pub fn switch_buffer(buffer_state: &mut BufferState, next: bool) -> bool {
+pub fn switch_buffer(buffer_state: &mut BufferState, pane_editors: &mut PaneEditors, next: bool) -> bool {
     if buffer_state.history.len() <= 1 {
         return false;
     }
@@ -54,7 +53,7 @@ pub fn switch_buffer(buffer_state: &mut BufferState, next: bool) -> bool {
 
     if new_index != current_index {
         buffer_state.active_index = new_index;
-        buffer_state.sync_editor_pane();
+        pane_editors.sync_editor_pane(buffer_state);
         true
     } else {
         false

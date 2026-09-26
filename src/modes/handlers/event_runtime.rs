@@ -227,13 +227,13 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
 }
 
 fn client_page_spec(
-    view: &WorkspaceView,
+    view: &AppView,
     state: &dyn ClientTuiRuntimeState,
     focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
 ) -> PageSpec<ClientTuiApplication> {
     let targets = page_focus_targets(state.router(), state.app_state());
     let focus = focus.cloned().map(FocusTarget::from_tui);
-    debug_assert!(state.router().matches_view(&view.target));
+    debug_assert!(state.router().matches_view(view));
     PageSpec::new()
         .focus(tui_focus_builder(
             targets,
@@ -408,7 +408,7 @@ mod workspace_tests {
     impl PageProvider<ClientTuiApplication, NavigationProbe> for ClientPageProvider {
         fn page_spec(
             &self,
-            _view: &WorkspaceView,
+            _view: &AppView,
             _state: &NavigationProbe,
             _focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
         ) -> PageSpec<ClientTuiApplication> {
@@ -427,14 +427,14 @@ mod workspace_tests {
             state: &mut NavigationProbe,
             runtime: RuntimeContext<'_, ClientTuiApplication>,
         ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-            state.views.push(ctx.current_view.target);
+            state.views.push(ctx.current_view);
             Ok(self.defer(ActionResolution::GlobalLogic(action), runtime.action_ticket))
         }
     }
 
     fn macro_runtime() -> ClientTuiPages {
         ClientTuiPages::builder(
-            AppView::Login.into(), ClientPageProvider, ClientTuiActionHandler::default(),
+            AppView::Login, ClientPageProvider, ClientTuiActionHandler::default(),
         )
             .action_registry(actions::action_registry())
             .action_macros_toml("[macros]\nmove_twice = [\"next_buffer\", \"previous_buffer\"]\n")
@@ -453,7 +453,8 @@ mod workspace_tests {
         let pending = tui.handler_mut().pending.pop_front().unwrap();
         assert!(tui.handler_mut().pending.is_empty());
 
-        tui.buffer.navigate_to(AppView::Register);
+        let mut editors = PaneEditors::default();
+        editors.navigate_to(&mut tui.buffer, AppView::Register);
         tui.resume_action_macro(pending.ticket, true, &mut state).unwrap();
         assert_eq!(state.views, vec![AppView::Login, AppView::Register]);
         let last = tui.handler_mut().pending.pop_front().unwrap();

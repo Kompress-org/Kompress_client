@@ -21,6 +21,7 @@ pub async fn process_login_result(
     grpc_client: &mut GrpcClient,
     orchestrator: &mut ClientFocusManager,
     buffers: &mut crate::buffer::BufferState,
+    pane_editors: &mut crate::buffer::PaneEditors,
 ) -> bool {
     let Page::Login(page) = &mut router.current else {
         let _ = receiver.try_recv();
@@ -33,7 +34,7 @@ pub async fn process_login_result(
             page.editor = tui_pages::canvas::FormEditor::new(page.state.clone());
             hide_dialog(orchestrator);
             let (_, intent) = crate::navigation::NavigationCoordinator::navigate(
-                crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers);
+                crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers, pane_editors);
             if let Some(intent) = intent { use crate::focus_manager::FocusManagerExt; orchestrator.apply_client_focus_intent(intent); }
             true
         }

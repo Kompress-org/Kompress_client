@@ -1,7 +1,6 @@
 // src/executor/dialog_executor.rs
 
-use crate::buffer::BufferNavigation;
-use crate::buffer::state::{AppView, BufferState};
+use crate::buffer::state::{AppView, BufferState, PaneEditors};
 use crate::executor::action::AppAction;
 use crate::executor::logic::ActionExecutor;
 use crate::focus_manager::FocusManagerExt;
@@ -18,6 +17,7 @@ impl ActionExecutor {
         result: DialogResult,
         state: &mut AppState,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: Option<&mut crate::focus_manager::ClientFocusManager>,
     ) -> Option<AppAction> {
@@ -77,8 +77,8 @@ impl ActionExecutor {
             }
             Some(DialogPurpose::LoginSuccess) => {
                 if index == 0 {
-                    buffer.close_client_buffer();
-                    buffer.sanitize_for_role(state.auth_state.role.as_ref());
+                    pane_editors.close_client_buffer(buffer);
+                    pane_editors.sanitize_for_role(buffer, state.auth_state.role.as_ref());
                     return Some(AppAction::Navigate(AppView::Intro));
                 } else {
                     state.interaction.command_message = crate::tr!("status-login-dialog-closed");
@@ -87,14 +87,14 @@ impl ActionExecutor {
 
             Some(DialogPurpose::RegisterSuccess) => {
                 if index == 0 {
-                    buffer.close_client_buffer();
+                    pane_editors.close_client_buffer(buffer);
                     return Some(AppAction::Navigate(AppView::Login));
                 }
             }
 
             Some(DialogPurpose::ChangePasswordSuccess) => {
                 if index == 0 {
-                    buffer.close_client_buffer();
+                    pane_editors.close_client_buffer(buffer);
                     return Some(AppAction::Navigate(AppView::Auth));
                 }
             }

@@ -1,9 +1,8 @@
 // src/ui/handlers/render.rs
 
-use crate::buffer::BufferNavigation;
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
 use crate::buffer::render_buffer_list;
-use crate::buffer::state::{AppView, BufferState};
+use crate::buffer::state::{AppView, BufferState, PaneEditors};
 use crate::components::{PaneLayoutOwner, render_background};
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
@@ -77,6 +76,7 @@ pub fn render_ui(
     f: &mut Frame,
     router: &mut Router,
     buffer_state: &BufferState,
+    pane_editors: &PaneEditors,
     theme: &Theme,
     focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
     navigation_state: &mut NavigationState,
@@ -288,10 +288,10 @@ pub fn render_ui(
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
             if let Some(sidebar_rect) = sidebar_area {
-                let current_table = buffer_state.active_pane_view()
+                let current_table = crate::buffer::active_pane_view(buffer_state)
                     .and_then(AppView::form_path)
                     .and_then(|path| {
-                        buffer_state.active_editor_instance()
+                        pane_editors.active(buffer_state)
                             .and_then(|instance| app_state.form_state_for_instance_ref(instance))
                             .or_else(|| app_state.form_state_for_path_ref(path))
                     })
@@ -350,7 +350,7 @@ pub fn render_ui(
                         app_state,
                         theme,
                         pane,
-                        buffer_state.editor_instance_for_pane(pane),
+                        pane_editors.for_pane(pane),
                         false,
                         false,
                     );
@@ -365,7 +365,7 @@ pub fn render_ui(
                         app_state,
                         theme,
                         pane,
-                        buffer_state.editor_instance_for_pane(pane),
+                        pane_editors.for_pane(pane),
                         true,
                         focus_query.is_on_canvas(),
                     );
@@ -383,7 +383,7 @@ pub fn render_ui(
                             app_state,
                             theme,
                             pane,
-                            buffer_state.editor_instance_for_pane(pane),
+                            pane_editors.for_pane(pane),
                             true,
                             focus_query.is_on_canvas(),
                         )
@@ -617,7 +617,7 @@ fn render_split_pane(
     focused: bool,
     draw_cursor: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    match &pane.view.target {
+    match &pane.view {
         AppView::Form(path) | AppView::FormBuffer { path, .. } => render_form_buffer(
             f,
             area,

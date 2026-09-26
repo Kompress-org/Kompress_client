@@ -68,6 +68,7 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
         router: &mut Router,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         terminal: &mut TerminalCore,
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
@@ -134,6 +135,7 @@ impl ActionExecutor {
                 navigation_state,
                 config,
                 buffer,
+                pane_editors,
                 action_ticket,
             ),
             ClientActionLayer::Page => match resolution {
@@ -144,6 +146,7 @@ impl ActionExecutor {
                     router,
                     grpc,
                     buffer,
+                    pane_editors,
                     config,
                     action_ticket,
                 ),
@@ -158,6 +161,7 @@ impl ActionExecutor {
                     grpc,
                     config,
                     buffer,
+                    pane_editors,
                     action_ticket,
                 ),
                 None => RoutingOutcome::continue_routing(),
@@ -193,11 +197,11 @@ impl ActionExecutor {
         let execution = outcome.execution;
         for event in outcome.effects {
             let event = if matches!(&event, AppAction::Accounting(_) | AppAction::AccountingMutation(_)) {
-                Self::handle_app_action(event, state, orchestrator, grpc, router, config, buffer)
+                Self::handle_app_action(event, state, orchestrator, grpc, router, config, buffer, pane_editors)
             } else { Some(event) };
             if let Some(event) = event {
                 if matches!(&event, AppAction::ForceQuit) { global_handlers::force_quit(state, terminal); }
-                else { Self::apply_action(event, state, buffer, router, orchestrator); }
+                else { Self::apply_action(event, state, buffer, pane_editors, router, orchestrator); }
             }
         }
         (outcome.routing, execution)

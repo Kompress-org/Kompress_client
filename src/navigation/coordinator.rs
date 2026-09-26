@@ -6,8 +6,7 @@
 //! as FocusIntent values and applied by the tui-pages focus runtime.
 //!
 
-use crate::buffer::BufferNavigation;
-use crate::buffer::{AppView, BufferState};
+use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::navigation::{Page, Router};
 use tracing::debug;
@@ -45,16 +44,17 @@ impl NavigationCoordinator {
         event: NavigationEvent,
         router: &mut Router,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
     ) -> (NavigationResult, Option<FocusIntent>) {
         match event {
-            NavigationEvent::NavigateTo(view) => Self::navigate_to(view, router, buffer),
+            NavigationEvent::NavigateTo(view) => Self::navigate_to(view, router, buffer, pane_editors),
             NavigationEvent::ReplaceCurrent(view) => {
-                let _ = Self::close_buffer(router, buffer);
-                Self::navigate_to(view, router, buffer)
+                let _ = Self::close_buffer(router, buffer, pane_editors);
+                Self::navigate_to(view, router, buffer, pane_editors)
             }
-            NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer),
-            NavigationEvent::PreviousBuffer => Self::switch_buffer(false, router, buffer),
-            NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer),
+            NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer, pane_editors),
+            NavigationEvent::PreviousBuffer => Self::switch_buffer(false, router, buffer, pane_editors),
+            NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer, pane_editors),
         }
     }
 
@@ -63,12 +63,13 @@ impl NavigationCoordinator {
         view: AppView,
         router: &mut Router,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
     ) -> (NavigationResult, Option<FocusIntent>) {
         debug!("NavigateTo: {:?}", view);
 
         // 1. Update buffer history
-        buffer.navigate_to(view.clone());
-        let resolved_view = buffer.active_view().cloned().unwrap_or(view);
+        pane_editors.navigate_to(buffer, view.clone());
+        let resolved_view = buffer.get_active_view().cloned().unwrap_or(view);
 
         // 2. Sync router to match
         router.load(&resolved_view);
@@ -92,13 +93,14 @@ impl NavigationCoordinator {
         forward: bool,
         router: &mut Router,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
     ) -> (NavigationResult, Option<FocusIntent>) {
         if buffer.history.len() <= 1 {
             return (NavigationResult::NoChange, None);
         }
 
         let old_index = buffer.active_index;
-        let old_view = buffer.history.get(old_index).map(|view| view.target.clone());
+        let old_view = buffer.history.get(old_index).cloned();
 
         // Determine if current view is a workspace view (Form)
         let is_workspace = old_view.as_ref().is_some_and(AppView::is_form);
@@ -115,7 +117,7 @@ impl NavigationCoordinator {
                 (new_index + len - 1) % len
             };
 
-            let candidate = buffer.history.get(new_index).map(|view| view.target.clone());
+            let candidate = buffer.history.get(new_index).cloned();
             let candidate_is_workspace = candidate.as_ref().is_some_and(AppView::is_form);
 
             if candidate_is_workspace == is_workspace {
@@ -130,11 +132,11 @@ impl NavigationCoordinator {
 
         // 1. Update buffer
         buffer.active_index = new_index;
-        buffer.sync_editor_pane();
+        pane_editors.sync_editor_pane(buffer);
 
         // 2. Get the new active view
         let new_view = match buffer.history.get(new_index) {
-            Some(v) => v.target.clone(),
+            Some(v) => v.clone(),
             None => return (NavigationResult::NoChange, None),
         };
 
@@ -164,19 +166,21 @@ impl NavigationCoordinator {
     fn close_buffer(
         router: &mut Router,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
     ) -> (NavigationResult, Option<FocusIntent>) {
         if buffer.history.is_empty() {
             return (NavigationResult::NoChange, None);
         }
 
-        let closed_view = buffer.active_view().cloned();
+        let closed_view = buffer.get_active_view().cloned();
 
         // 1. Remove from buffer
-        buffer.history.remove(buffer.active_index);
+        let active_index = buffer.active_index;
+        buffer.history.remove(active_index);
 
         // Ensure we have at least Intro
         if buffer.history.is_empty() {
-            buffer.history.push(AppView::Intro.into());
+            buffer.history.push(AppView::Intro);
         }
 
         let preferred_view_after_close = match closed_view.as_ref() {
@@ -202,7 +206,7 @@ impl NavigationCoordinator {
             {
                 buffer.active_index = index;
             } else {
-                buffer.history.push(preferred_view.into());
+                buffer.history.push(preferred_view);
                 buffer.active_index = buffer.history.len().saturating_sub(1);
             }
         } else if buffer.active_index >= buffer.history.len() {
@@ -214,14 +218,14 @@ impl NavigationCoordinator {
         let new_view = buffer
             .history
             .get(buffer.active_index)
-            .map(|view| view.target.clone())
+            .cloned()
             .unwrap_or(AppView::Intro);
 
         debug!("CloseBuffer: {:?} -> {:?}", closed_view, new_view);
         if let Some(closed_view) = closed_view.as_ref() {
-            buffer.replace_client_view(closed_view, new_view.clone());
+            pane_editors.replace_client_view(buffer, closed_view, new_view.clone());
         }
-        buffer.sync_editor_pane();
+        pane_editors.sync_editor_pane(buffer);
 
         // 3. Sync router
         router.load(&new_view);

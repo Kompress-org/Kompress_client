@@ -1,6 +1,5 @@
 // src/tui/functions/common/logout.rs
-use crate::buffer::BufferNavigation;
-use crate::buffer::state::{AppView, BufferState};
+use crate::buffer::state::{AppView, BufferState, PaneEditors};
 use crate::config::storage::delete_auth_data;
 use crate::state::app::state::AppState;
 use tonic::transport::Channel;
@@ -19,6 +18,7 @@ use tracing::{error, info};
 pub async fn logout(
     app_state: &mut AppState,
     buffer_state: &mut BufferState,
+    pane_editors: &mut PaneEditors,
     channel: Channel,
 ) -> String {
     let _ = channel;
@@ -42,7 +42,7 @@ pub async fn logout(
         error!("Failed to delete stored auth data: {}", e);
     }
 
-    buffer_state.reset_to(AppView::Login);
+    pane_editors.reset_to(buffer_state, AppView::Login);
 
     info!("User logged out successfully.");
     if revocation_failed { "Local sign-in ended; server revocation was not confirmed. Revoke this device from another session.".into() } else { crate::tr!("status-logged-out") }

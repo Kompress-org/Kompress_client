@@ -1,7 +1,7 @@
 use anyhow::Result;
 use komp_app::ssh_auth;
 use crate::{navigation::{Page, Router}, state::app::state::AppState, services::grpc_client::GrpcClient,
-    focus_manager::{ClientFocusManager, FocusManagerExt}, buffer::BufferState};
+    focus_manager::{ClientFocusManager, FocusManagerExt}, buffer::{BufferState, PaneEditors}};
 use super::state::{Fields, Operation, SshPage};
 
 pub enum Outcome { AgentKeys(Vec<(String, String)>), RegisteredKeys(Vec<(String, String)>), Registered, Verified, Removed(bool), SessionEnded(String), Login(common::proto::komp_ac::auth::LoginResponse) }
@@ -57,7 +57,7 @@ async fn execute(operation: Operation, fields: Fields) -> Result<Outcome> {
     }
 }
 
-pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientFocusManager, buffers: &mut BufferState) -> bool {
+pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientFocusManager, buffers: &mut BufferState, pane_editors: &mut PaneEditors) -> bool {
     let Page::SshAuth(page) = &mut router.current else { return false; };
     if !page.pending.as_ref().is_some_and(|task| task.is_finished()) { return false; }
     let result = match page.pending.take().unwrap().await { Ok(result) => result, Err(error) => Err(error.into()) };
@@ -111,11 +111,11 @@ pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient
     page.replace_fields(fields);
     if verify_login {
         let (_, intent) = crate::navigation::NavigationCoordinator::navigate(
-            crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers);
+            crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers, pane_editors);
         if let Some(intent) = intent { focus.apply_client_focus_intent(intent); }
     }
     if let Some(message) = session_ended {
-        let _ = crate::tui::functions::common::logout::logout(app, buffers, grpc.channel()).await;
+        let _ = crate::tui::functions::common::logout::logout(app, buffers, pane_editors, grpc.channel()).await;
         grpc.set_auth_token(None); app.selected_profile = None; app.table_catalog = None;
         app.interaction.command_message = message;
     }

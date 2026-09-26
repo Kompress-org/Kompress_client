@@ -6,6 +6,7 @@ impl ActionExecutor {
         router: &mut Router,
         grpc: &mut GrpcClient,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         config: &Config,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
@@ -104,6 +105,7 @@ impl ActionExecutor {
                     router,
                     config,
                     buffer,
+                    pane_editors,
                     action_ticket,
                 ),
                 Err(e) => {
@@ -205,7 +207,7 @@ impl ActionExecutor {
         if matches!(action, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormSearch))) {
             if let Page::Form(path) = &router.current {
                 let path = path.clone();
-                crate::pages::forms::search::open(state, buffer, router, orchestrator, &path);
+                crate::pages::forms::search::open(state, buffer, pane_editors, router, orchestrator, &path);
             }
             return RoutingOutcome::none();
         }
@@ -340,6 +342,7 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
+                pane_editors,
                 action_ticket,
             ),
             Err(e) => {
@@ -358,6 +361,7 @@ impl ActionExecutor {
         router: &mut Router,
         config: &Config,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         if let Some(intent) = page_result.focus_intent {
@@ -374,6 +378,7 @@ impl ActionExecutor {
                     router,
                     config,
                     buffer,
+                    pane_editors,
                     action_ticket,
                 )
             })
@@ -393,6 +398,7 @@ impl ActionExecutor {
         router: &mut Router,
         config: &Config,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         match action {
@@ -438,6 +444,7 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
+                pane_editors,
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none),

@@ -1,6 +1,5 @@
-use crate::buffer::BufferNavigation;
 use super::{PreviewProvider, PreviewSource, PreviewTarget, PreviewViewState, provider};
-use crate::buffer::{AppView, BufferState, TemporaryPaneReplacement};
+use crate::buffer::{AppView, BufferState, PaneEditors, TemporaryPaneReplacement};
 use crate::services::grpc_client::GrpcClient;
 use std::collections::HashMap;
 use tui_pages::PaneSplit;
@@ -83,15 +82,16 @@ impl PreviewRuntime {
     pub fn promote_matching(
         &mut self,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         target: &AppView,
     ) -> bool {
         let Some(replacement) = self.replacement.as_ref() else {
             return false;
         };
-        if buffer.transient_pane_view(replacement) != Some(target) {
+        if crate::buffer::transient_pane_view(buffer, replacement) != Some(target) {
             return false;
         }
-        if !buffer.promote_transient_view(replacement) {
+        if !pane_editors.promote_transient_view(buffer, replacement) {
             return false;
         }
 
@@ -105,13 +105,13 @@ impl PreviewRuntime {
         true
     }
 
-    pub fn apply_pending(&mut self, buffer: &mut BufferState) -> bool {
+    pub fn apply_pending(&mut self, buffer: &mut BufferState, pane_editors: &mut PaneEditors) -> bool {
         let Some(request) = self.pending.take() else {
             return false;
         };
         match request {
-            PreviewRequest::Show(target) => self.show(buffer, target),
-            PreviewRequest::Close => self.close(buffer),
+            PreviewRequest::Show(target) => self.show(buffer, pane_editors, target),
+            PreviewRequest::Close => self.close(buffer, pane_editors),
         }
     }
 
@@ -123,7 +123,7 @@ impl PreviewRuntime {
         let targets = buffer
             .panes()
             .iter()
-            .filter_map(|pane| match &pane.view.target {
+            .filter_map(|pane| match &pane.view {
                 AppView::Preview { target } => Some(target.clone()),
                 _ => None,
             })
@@ -153,32 +153,31 @@ impl PreviewRuntime {
         changed
     }
 
-    fn show(&mut self, buffer: &mut BufferState, target: PreviewTarget) -> bool {
+    fn show(&mut self, buffer: &mut BufferState, pane_editors: &mut PaneEditors, target: PreviewTarget) -> bool {
         let target = AppView::Preview { target };
         if let Some(replacement) = &self.replacement
-            && buffer.transient_pane_view(replacement) == Some(&target)
+            && crate::buffer::transient_pane_view(buffer, replacement) == Some(&target)
         {
             return false;
         }
 
-        let changed = self.close(buffer);
-        if buffer.contains_view(&target) {
+        let changed = self.close(buffer, pane_editors);
+        if crate::buffer::contains_view(buffer, &target) {
             return changed;
         }
 
-        self.replacement = Some(buffer.open_transient_view(target, PaneSplit::Vertical));
+        self.replacement = Some(pane_editors.open_transient_view(buffer, target, PaneSplit::Vertical));
         true
     }
 
-    fn close(&mut self, buffer: &mut BufferState) -> bool {
+    fn close(&mut self, buffer: &mut BufferState, pane_editors: &mut PaneEditors) -> bool {
         let Some(replacement) = self.replacement.take() else {
             return false;
         };
-        if buffer
-            .transient_pane_view(&replacement)
+        if crate::buffer::transient_pane_view(buffer, &replacement)
             .is_some_and(AppView::is_preview)
         {
-            buffer.close_transient_view(replacement)
+            pane_editors.close_transient_view(buffer, replacement)
         } else {
             false
         }
@@ -189,10 +188,11 @@ impl PreviewRuntime {
 mod tests {
     use super::*;
 
-    fn form_buffer() -> BufferState {
-        let mut buffer = BufferState::with_initial_view(AppView::Intro);
-        buffer.navigate_to(AppView::Form("profile.table".to_string()));
-        buffer
+    fn form_buffer() -> (crate::buffer::BufferState, crate::buffer::PaneEditors) {
+        let mut buffer = crate::buffer::BufferState::new(AppView::Intro);
+        let mut editors = crate::buffer::PaneEditors::default();
+        editors.navigate_to(&mut buffer, AppView::Form("profile.table".to_string()));
+        (buffer, editors)
     }
 
     fn source() -> PreviewSource {
@@ -209,15 +209,15 @@ mod tests {
 
     #[test]
     fn a_requested_preview_splits_beside_the_form_it_came_from() {
-        let mut buffer = form_buffer();
+        let (mut buffer, mut pane_editors) = form_buffer();
         let mut runtime = PreviewRuntime::default();
 
         runtime.request_row_target(source(), Some(target()));
-        assert!(runtime.apply_pending(&mut buffer));
+        assert!(runtime.apply_pending(&mut buffer, &mut pane_editors));
 
         assert_eq!(buffer.panes().len(), 2, "the form pane was replaced");
         assert_eq!(
-            buffer.active_pane_view(),
+            crate::buffer::active_pane_view(&buffer),
             Some(&AppView::Form("profile.table".to_string())),
             "focus left the form"
         );
@@ -225,21 +225,21 @@ mod tests {
             buffer
                 .panes()
                 .iter()
-                .any(|pane| matches!(&pane.view.target, AppView::Preview { target } if target.kind == "ledger")),
+                .any(|pane| matches!(&pane.view, AppView::Preview { target } if target.kind == "ledger")),
             "no preview pane"
         );
     }
 
     #[test]
     fn a_pinned_kind_survives_the_preview_being_suspended() {
-        let mut buffer = form_buffer();
+        let (mut buffer, mut pane_editors) = form_buffer();
         let mut runtime = PreviewRuntime::default();
         runtime.pin_kind("ledger");
         runtime.request_row_target(source(), Some(target()));
-        runtime.apply_pending(&mut buffer);
+        runtime.apply_pending(&mut buffer, &mut pane_editors);
 
         runtime.suspend();
-        runtime.apply_pending(&mut buffer);
+        runtime.apply_pending(&mut buffer, &mut pane_editors);
 
         assert_eq!(buffer.panes().len(), 1);
         assert_eq!(runtime.pinned_kind(), Some("ledger"));
@@ -247,15 +247,15 @@ mod tests {
 
     #[test]
     fn promoting_the_preview_to_its_own_pane_drops_the_pin() {
-        let mut buffer = form_buffer();
+        let (mut buffer, mut pane_editors) = form_buffer();
         let mut runtime = PreviewRuntime::default();
         runtime.pin_kind("ledger");
         runtime.request_row_target(source(), Some(target()));
-        runtime.apply_pending(&mut buffer);
+        runtime.apply_pending(&mut buffer, &mut pane_editors);
 
         let view = AppView::Preview { target: target() };
-        assert!(runtime.promote_matching(&mut buffer, &view));
+        assert!(runtime.promote_matching(&mut buffer, &mut pane_editors, &view));
         assert_eq!(runtime.pinned_kind(), None);
-        assert_eq!(buffer.active_pane_view(), Some(&view));
+        assert_eq!(crate::buffer::active_pane_view(&buffer), Some(&view));
     }
 }

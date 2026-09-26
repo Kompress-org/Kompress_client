@@ -1,5 +1,4 @@
-use crate::buffer::BufferNavigation;
-use crate::buffer::state::{AppView, BufferState};
+use crate::buffer::state::{AppView, BufferState, PaneEditors};
 use crate::config::binds::config::Config;
 use crate::dialog::{hide_dialog, show_dialog, show_loading_dialog, update_dialog};
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
@@ -27,6 +26,7 @@ pub async fn process_page_loaders(
     orchestrator: &mut ClientFocusManager,
     router: &mut Router,
     buffer_state: &mut BufferState,
+    pane_editors: &mut PaneEditors,
     prev_view_profile_name: &mut Option<String>,
     prev_view_table_name: &mut Option<String>,
     position_before_event: u64,
@@ -63,14 +63,14 @@ pub async fn process_page_loaders(
         }
     }
 
-    if let Some(AppView::Admin) = buffer_state.active_view() {
+    if let Some(AppView::Admin) = buffer_state.get_active_view() {
         needs_redraw |=
-            refresh_admin_page(grpc_client, app_state, orchestrator, router, buffer_state).await;
+            refresh_admin_page(grpc_client, app_state, orchestrator, router, buffer_state, pane_editors).await;
     }
 
-    if let Some(AppView::NonAdmin) = buffer_state.active_view() {
+    if let Some(AppView::NonAdmin) = buffer_state.get_active_view() {
         needs_redraw |=
-            refresh_non_admin_page(grpc_client, app_state, orchestrator, router, buffer_state)
+            refresh_non_admin_page(grpc_client, app_state, orchestrator, router, buffer_state, pane_editors)
                 .await;
     }
 
@@ -184,8 +184,7 @@ pub async fn process_page_loaders(
             app_state.interaction.command_message = command_message;
         }
 
-        let form_is_focused = buffer_state
-            .active_pane_view()
+        let form_is_focused = crate::buffer::active_pane_view(buffer_state)
             .and_then(AppView::form_path)
             .is_some_and(|active_path| active_path == path);
         if form_is_focused && let Some(form) = app_state.form_state_for_path_ref(path) {
@@ -213,16 +212,16 @@ pub async fn process_page_loaders(
         app_state.preview.suspend();
     }
 
-    let active_view_before_preview = buffer_state.active_pane_view().cloned();
-    let preview_changed = app_state.preview.apply_pending(buffer_state);
+    let active_view_before_preview = crate::buffer::active_pane_view(buffer_state).cloned();
+    let preview_changed = app_state.preview.apply_pending(buffer_state, pane_editors);
     needs_redraw |= preview_changed;
-    let active_view_after_preview = buffer_state.active_pane_view().cloned();
+    let active_view_after_preview = crate::buffer::active_pane_view(buffer_state).cloned();
     if preview_changed
         && active_view_before_preview != active_view_after_preview
         && let Some(view) = active_view_after_preview
     {
-        navigate_to_view(view, orchestrator, router, buffer_state);
-        app_state.set_active_editor_instance(buffer_state.active_editor_instance().cloned());
+        navigate_to_view(view, orchestrator, router, buffer_state, pane_editors);
+        app_state.set_active_editor_instance(pane_editors.active(buffer_state).cloned());
     }
     // Fetch visible previews after the panes have settled, so a preview opened
     // this frame is filled this frame.
@@ -257,6 +256,7 @@ async fn refresh_admin_page(
     orchestrator: &mut ClientFocusManager,
     router: &mut Router,
     buffer_state: &mut BufferState,
+    pane_editors: &mut PaneEditors,
 ) -> bool {
     if let Page::Admin(admin_state) = &mut router.current {
         if let Err(e) = loader::refresh_admin_state(grpc_client, app_state, admin_state).await {
@@ -276,7 +276,7 @@ async fn refresh_admin_page(
         }
         false
     } else {
-        navigate_to_view(AppView::Admin, orchestrator, router, buffer_state)
+        navigate_to_view(AppView::Admin, orchestrator, router, buffer_state, pane_editors)
     }
 }
 
@@ -286,6 +286,7 @@ async fn refresh_non_admin_page(
     orchestrator: &mut ClientFocusManager,
     router: &mut Router,
     buffer_state: &mut BufferState,
+    pane_editors: &mut PaneEditors,
 ) -> bool {
     if let Page::NonAdmin(non_admin_state) = &mut router.current {
         if let Err(e) = crate::pages::admin::main::loader::refresh_non_admin_state(
@@ -311,7 +312,7 @@ async fn refresh_non_admin_page(
         }
         false
     } else {
-        navigate_to_view(AppView::NonAdmin, orchestrator, router, buffer_state)
+        navigate_to_view(AppView::NonAdmin, orchestrator, router, buffer_state, pane_editors)
     }
 }
 
@@ -320,9 +321,10 @@ fn navigate_to_view(
     orchestrator: &mut ClientFocusManager,
     router: &mut Router,
     buffer_state: &mut BufferState,
+    pane_editors: &mut PaneEditors,
 ) -> bool {
     let (_, focus_intent) =
-        NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer_state);
+        NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer_state, pane_editors);
     if let Some(intent) = focus_intent {
         orchestrator.apply_client_focus_intent(intent);
     }

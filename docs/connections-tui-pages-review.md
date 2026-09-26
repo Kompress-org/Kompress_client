@@ -117,13 +117,23 @@ did not authorize that migration.
 ## Navigation consolidation implemented after this review
 
 The navigation migration now uses `EventHandler.tui.buffer` as the live workspace.
-`client::buffer::BufferState` aliases `tui_pages::BufferState<WorkspaceView>`;
+`client::buffer::BufferState` aliases `tui_pages::BufferState<AppView>`;
 there is no additional client history or workspace in the event loop. Rendering,
 input actions, asynchronous results, permissions, and session lock/restoration
 all use that buffer. The framework itself is unchanged.
 
-`WorkspaceView` carries the application target and editor identity. Buffer identity
-is determined by the target, while each pane can retain an independent editor.
+`AppView` keeps its derived equality and contains no pane editor metadata.
+`EventHandler.pane_editors` owns editor associations keyed by `PaneId` separately
+from the runtime buffer. Its navigation methods take `&mut BufferState` explicitly;
+callers pass ordinary references to these two owned values. Read-only consumers
+take `&BufferState` and receive `&PaneEditors` only when they need editor metadata.
+There is no borrowed buffer wrapper or additional history or pane selection.
+Ordinary form splits retain independent editors, while explicit `FormBuffer`
+splits retain their keyed
+editor, matching the previous behavior. Temporary previews save and restore both
+the displaced view and its editor association. Closing panes and resetting the
+workspace remove the corresponding associations.
+
 Client navigation policies still handle form-path reuse, grouped buffer cycling,
 close destinations, and temporary preview restoration. Ordinary history and pane
 operations use the existing framework methods.
@@ -148,7 +158,8 @@ workspace verification and disk constraints.
 
 Verification to run using the usual cached client build configuration:
 
-- Client unit tests filtered to `buffer::state::tests` and `workspace_tests`.
+- Client unit tests filtered to `buffer::state::tests`, `workspace_tests`, and
+  `pages::preview::runtime::tests`.
 - Client `contracts` integration tests filtered to `buffer::`, `navigation::`,
   `pages::ledger_preview_contract::`, and `state::app_contract::`.
 - The SSH unit test `navigation_protects_management_and_preserves_ssh_screen_identity`.

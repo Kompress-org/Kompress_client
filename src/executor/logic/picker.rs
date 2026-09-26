@@ -11,6 +11,7 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         if !matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
@@ -150,6 +151,7 @@ impl ActionExecutor {
                 navigation_state,
                 config,
                 buffer,
+                pane_editors,
                 action_ticket,
             );
         }
@@ -172,6 +174,7 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         if orchestrator.with_picker(crate::pages::accounting::picker::is_accounting).unwrap_or(false) {
@@ -227,6 +230,7 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
+                pane_editors,
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none);
@@ -240,6 +244,7 @@ impl ActionExecutor {
                 router,
                 config,
                 buffer,
+                pane_editors,
             )
             .map(RoutingOutcome::effect)
             .unwrap_or_else(RoutingOutcome::none);
@@ -252,7 +257,7 @@ impl ActionExecutor {
             if let Some((table, id)) = target {
                 let profile = state.form_search.as_ref().and_then(|session| state.form_editor.get(&session.editor))
                     .map(|editor| editor.data_provider().profile_name.clone()).unwrap_or_default();
-                crate::pages::forms::search::finish(state, buffer, router, orchestrator);
+                crate::pages::forms::search::finish(state, buffer, pane_editors, router, orchestrator);
                 let path = format!("{profile}/{table}");
                 if let Some(form) = state.form_state_for_path(&path) { form.active_filter = None; }
                 crate::pages::forms::picker::set_pending_selection(state, path.clone(), id);
@@ -275,6 +280,7 @@ impl ActionExecutor {
         grpc: &mut GrpcClient,
         config: &Config,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         match nav {
@@ -303,6 +309,7 @@ impl ActionExecutor {
                                 DialogResult::Selected { purpose, index },
                                 state,
                                 buffer,
+                                pane_editors,
                                 router,
                                 Some(orchestrator),
                             )
@@ -315,6 +322,7 @@ impl ActionExecutor {
                                     router,
                                     config,
                                     buffer,
+                                    pane_editors,
                                     action_ticket,
                                 )
                             })

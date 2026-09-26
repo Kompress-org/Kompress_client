@@ -1,6 +1,5 @@
-use crate::buffer::BufferNavigation;
 use super::FormState;
-use crate::buffer::{AppView, BufferState};
+use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::editor_instance::EditorInstanceId;
 use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, Focusable};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Router};
@@ -46,31 +45,31 @@ pub fn constraints(form: &FormState) -> Vec<ColumnConstraint> {
         }).collect()
 }
 
-pub fn open(state: &mut AppState, buffer: &mut BufferState, router: &mut Router, focus: &mut ClientFocusManager, path: &str) {
+pub fn open(state: &mut AppState, buffer: &mut BufferState, pane_editors: &mut PaneEditors, router: &mut Router, focus: &mut ClientFocusManager, path: &str) {
     if let Some(session) = &state.form_search {
         let view = session.view.clone();
-        navigate(state, buffer, router, focus, view);
+        navigate(state, buffer, pane_editors, router, focus, view);
         return;
     }
     let Some(source) = state.form_state_for_path_ref(path) else { return; };
     let form = search_form(source);
     let origin_editor = state.editor_instance_for_path(path);
-    let origin = buffer.active_view().cloned().unwrap_or_else(|| AppView::Form(path.to_string()));
-    let (view, editor) = buffer.open_form_buffer(path.to_string());
+    let origin = buffer.get_active_view().cloned().unwrap_or_else(|| AppView::Form(path.to_string()));
+    let (view, editor) = pane_editors.open_form_buffer(buffer, path.to_string());
     state.form_editor.insert(editor.clone(), FormEditor::new(form));
     state.form_search = Some(FormSearchSession { origin, origin_editor, view: view.clone(), editor, picker_text: String::new() });
-    navigate(state, buffer, router, focus, view);
+    navigate(state, buffer, pane_editors, router, focus, view);
     state.interaction.command_message = "Search fields → Space+p · Esc preserves · Ctrl+g cancels".to_string();
 }
 
-fn navigate(state: &mut AppState, buffer: &mut BufferState, router: &mut Router, focus: &mut ClientFocusManager, view: AppView) {
+fn navigate(state: &mut AppState, buffer: &mut BufferState, pane_editors: &mut PaneEditors, router: &mut Router, focus: &mut ClientFocusManager, view: AppView) {
     focus.apply_client_focus_intent(FocusIntent::ClearOverlay);
     if let Some(index) = buffer.history.iter().position(|candidate| candidate == &view) {
         buffer.active_index = index;
-        buffer.sync_editor_pane();
+        pane_editors.sync_editor_pane(buffer);
     }
-    let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
-    state.set_active_editor_instance(buffer.active_editor_instance().cloned());
+    let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer, pane_editors);
+    state.set_active_editor_instance(pane_editors.active(buffer).cloned());
     if let Some(intent) = intent { focus.apply_client_focus_intent(intent); }
     if let Some(editor) = state.active_editor_instance.as_ref().and_then(|instance| state.form_editor.get(instance)) {
         focus.apply_client_focus_intent(crate::focus_manager::register_page(editor.data_provider().focus_targets()));
@@ -89,14 +88,14 @@ pub fn remember_picker(state: &mut AppState, picker: &PickerData) {
     }
 }
 
-pub fn finish(state: &mut AppState, buffer: &mut BufferState, router: &mut Router, focus: &mut ClientFocusManager) {
+pub fn finish(state: &mut AppState, buffer: &mut BufferState, pane_editors: &mut PaneEditors, router: &mut Router, focus: &mut ClientFocusManager) {
     let Some(session) = state.form_search.take() else { return; };
-    buffer.replace_client_view(&session.view, session.origin.clone());
+    pane_editors.replace_client_view(buffer, &session.view, session.origin.clone());
     buffer.history.retain(|view| view != &session.view);
     buffer.active_index = buffer.active_index.min(buffer.history.len().saturating_sub(1));
     state.form_editor.remove(&session.editor);
     state.form_grids.remove(&session.editor);
-    navigate(state, buffer, router, focus, session.origin);
+    navigate(state, buffer, pane_editors, router, focus, session.origin);
     state.interaction.command_input.clear();
     state.interaction.command_message.clear();
 }

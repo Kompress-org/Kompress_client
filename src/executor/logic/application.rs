@@ -3,6 +3,7 @@ impl ActionExecutor {
         action: AppAction,
         state: &mut AppState,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) {
@@ -11,8 +12,8 @@ impl ActionExecutor {
 
         match action {
             AppAction::Navigate(view) => {
-                Self::navigate_to_view(view, role, buffer, router, orchestrator);
-                Self::sync_active_editor_instance(state, buffer);
+                Self::navigate_to_view(view, role, buffer, pane_editors, router, orchestrator);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::ReplaceCurrentBuffer(view) => {
                 let target_view = normalize_view_for_role(&view, role);
@@ -20,19 +21,20 @@ impl ActionExecutor {
                     NavigationEvent::ReplaceCurrent(target_view),
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::OpenPreview { kind } => {
-                let source_form = match buffer.active_pane_view() {
+                let source_form = match crate::buffer::active_pane_view(buffer) {
                     Some(AppView::Form(path) | AppView::FormBuffer { path, .. }) => {
                         Some(path.clone())
                     }
                     _ => None,
                 };
-                let target = match (&source_form, buffer.active_pane_view()) {
+                let target = match (&source_form, crate::buffer::active_pane_view(buffer)) {
                     (Some(path), _) => state
                         .form_state_for_path_ref(path)
                         .and_then(|form| crate::pages::preview::resolve_form(&kind, form)),
@@ -63,10 +65,10 @@ impl ActionExecutor {
                     target: target.clone(),
                 };
 
-                if state.preview.promote_matching(buffer, &view)
-                    || buffer.focus_pane_containing(&view)
+                if state.preview.promote_matching(buffer, pane_editors, &view)
+                    || pane_editors.focus_pane_containing(buffer, &view)
                 {
-                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                    Self::sync_router_to_active_buffer(state, buffer, pane_editors, router, orchestrator);
                 } else if let Some(path) = source_form.as_ref().and_then(|path| {
                     state
                         .form_state_for_path_ref(path)
@@ -77,12 +79,12 @@ impl ActionExecutor {
                     // the preview follows the row from here on.
                     state.preview.pin_kind(&target.kind);
                     state.preview.request_row_target(path, Some(target));
-                    state.preview.apply_pending(buffer);
+                    state.preview.apply_pending(buffer, pane_editors);
                 } else {
                     state.preview.suspend();
-                    state.preview.apply_pending(buffer);
-                    Self::navigate_to_view(view, role, buffer, router, orchestrator);
-                    Self::sync_active_editor_instance(state, buffer);
+                    state.preview.apply_pending(buffer, pane_editors);
+                    Self::navigate_to_view(view, role, buffer, pane_editors, router, orchestrator);
+                    Self::sync_active_editor_instance(state, buffer, pane_editors);
                 }
             }
             AppAction::OpenAddTable { profile_name } => {
@@ -90,10 +92,11 @@ impl ActionExecutor {
                     AppView::AddTable { profile_name },
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::OpenAddValidation {
                 profile_name,
@@ -110,6 +113,7 @@ impl ActionExecutor {
                     },
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
@@ -118,17 +122,18 @@ impl ActionExecutor {
                     state.pending_validation_fetch =
                         Some((profile_name, table_name, target_column));
                 }
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::OpenAddValidationSet { profile_name } => {
                 Self::navigate_to_view(
                     AppView::AddValidationSet { profile_name },
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::OpenAddValidationRule {
                 profile_name,
@@ -143,10 +148,11 @@ impl ActionExecutor {
                     },
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::OpenAddValidationRuleForSet { draft } => {
                 let profile_name = draft.profile_name.clone();
@@ -159,10 +165,11 @@ impl ActionExecutor {
                     },
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::OpenAddLogic {
                 profile_name,
@@ -179,6 +186,7 @@ impl ActionExecutor {
                     },
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
@@ -186,7 +194,7 @@ impl ActionExecutor {
                 if matches!(target_view, AppView::AddLogic { .. }) {
                     state.pending_table_structure_fetch = Some((profile_name, table_name));
                 }
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::OpenImport {
                 profile_name,
@@ -199,10 +207,11 @@ impl ActionExecutor {
                     },
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::OpenExport {
                 profile_name,
@@ -215,6 +224,7 @@ impl ActionExecutor {
                     },
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
@@ -226,7 +236,7 @@ impl ActionExecutor {
                     }
                     state.pending_export_preview_fetch = Some((profile_name, table_name));
                 }
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::CloseCurrentBuffer => {
                 if let Page::Accounting(profile) = &router.current {
@@ -241,7 +251,7 @@ impl ActionExecutor {
                 }
 
                 let closing_search = crate::pages::forms::search::active(state);
-                if Self::active_form_has_unsaved_changes(state, buffer) {
+                if Self::active_form_has_unsaved_changes(state, buffer, pane_editors) {
                     Self::show_close_unsaved_buffer_dialog(orchestrator);
                     return;
                 }
@@ -249,30 +259,31 @@ impl ActionExecutor {
                     state,
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 ) {
-                    Self::sync_active_editor_instance(state, buffer);
+                    Self::sync_active_editor_instance(state, buffer, pane_editors);
                     return;
                 }
-                if let Some(instance) = buffer.active_editor_instance().cloned() {
+                if let Some(instance) = pane_editors.active(buffer).cloned() {
                     state.clear_form_editor_diagnostics(&instance);
                 }
                 Self::navigate_buffer(
                     NavigationEvent::CloseBuffer,
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 );
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
                 if closing_search {
                     crate::pages::forms::search::discard(state);
                 }
             }
             AppAction::DiscardAndCloseCurrentFormRow => {
-                if let Some(path) = buffer
-                    .active_view()
+                if let Some(path) = buffer.get_active_view()
                     .and_then(AppView::form_path)
                     .map(str::to_string)
                 {
@@ -282,67 +293,71 @@ impl ActionExecutor {
                     state,
                     role,
                     buffer,
+                    pane_editors,
                     router,
                     orchestrator,
                 ) {
-                    if let Some(instance) = buffer.active_editor_instance().cloned() {
+                    if let Some(instance) = pane_editors.active(buffer).cloned() {
                         state.clear_form_editor_diagnostics(&instance);
                     }
                     Self::navigate_buffer(
                         NavigationEvent::CloseBuffer,
                         role,
                         buffer,
+                        pane_editors,
                         router,
                         orchestrator,
                     );
                 }
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::NextBuffer => {
-                if !Self::switch_expanded_buffer(true, state, role, buffer, router, orchestrator) {
+                if !Self::switch_expanded_buffer(true, state, role, buffer, pane_editors, router, orchestrator) {
                     Self::navigate_buffer(
                         NavigationEvent::NextBuffer,
                         role,
                         buffer,
+                        pane_editors,
                         router,
                         orchestrator,
                     );
                 }
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::PreviousBuffer => {
-                if !Self::switch_expanded_buffer(false, state, role, buffer, router, orchestrator) {
+                if !Self::switch_expanded_buffer(false, state, role, buffer, pane_editors, router, orchestrator) {
                     Self::navigate_buffer(
                         NavigationEvent::PreviousBuffer,
                         role,
                         buffer,
+                        pane_editors,
                         router,
                         orchestrator,
                     );
                 }
-                Self::sync_active_editor_instance(state, buffer);
+                Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::SplitVertical => {
-                Self::split_pane(PaneSplit::Vertical, state, buffer, router, orchestrator);
+                Self::split_pane(PaneSplit::Vertical, state, buffer, pane_editors, router, orchestrator);
             }
             AppAction::SplitHorizontal => {
-                Self::split_pane(PaneSplit::Horizontal, state, buffer, router, orchestrator);
+                Self::split_pane(PaneSplit::Horizontal, state, buffer, pane_editors, router, orchestrator);
             }
             AppAction::ClosePane => {
-                if buffer.close_editor_pane() {
-                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                if pane_editors.close_editor_pane(buffer) {
+                    Self::sync_router_to_active_buffer(state, buffer, pane_editors, router, orchestrator);
                 } else {
                     state.interaction.command_message = crate::tr!("status-cannot-close-only-pane");
                 }
             }
             AppAction::FocusNextPane => {
-                if buffer.next_editor_pane() {
-                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                if pane_editors.next_editor_pane(buffer) {
+                    Self::sync_router_to_active_buffer(state, buffer, pane_editors, router, orchestrator);
                 }
             }
             AppAction::FocusPrevPane => {
-                if buffer.previous_editor_pane() {
-                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                if pane_editors.previous_editor_pane(buffer) {
+                    Self::sync_router_to_active_buffer(state, buffer, pane_editors, router, orchestrator);
                 }
             }
             // A dialog arriving as an effect used to fall into the catch-all
@@ -381,6 +396,7 @@ impl ActionExecutor {
         view: AppView,
         role: Option<&crate::state::pages::auth::UserRole>,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) -> AppView {
@@ -389,8 +405,9 @@ impl ActionExecutor {
             NavigationEvent::NavigateTo(target_view.clone()),
             router,
             buffer,
+            pane_editors,
         );
-        buffer.sanitize_for_role(role);
+        pane_editors.sanitize_for_role(buffer, role);
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);
         }
@@ -401,11 +418,12 @@ impl ActionExecutor {
         event: NavigationEvent,
         role: Option<&crate::state::pages::auth::UserRole>,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) {
-        buffer.sanitize_for_role(role);
-        let (_, focus_intent) = NavigationCoordinator::navigate(event, router, buffer);
+        pane_editors.sanitize_for_role(buffer, role);
+        let (_, focus_intent) = NavigationCoordinator::navigate(event, router, buffer, pane_editors);
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);
         }
@@ -415,14 +433,14 @@ impl ActionExecutor {
         state: &mut AppState,
         role: Option<&crate::state::pages::auth::UserRole>,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) -> bool {
         if crate::pages::forms::search::active(state) {
             return false;
         }
-        let Some(active_path) = buffer
-            .active_view()
+        let Some(active_path) = buffer.get_active_view()
             .and_then(AppView::form_path)
             .map(str::to_string)
         else {
@@ -433,7 +451,7 @@ impl ActionExecutor {
             return false;
         }
 
-        Self::switch_expanded_buffer(true, state, role, buffer, router, orchestrator)
+        Self::switch_expanded_buffer(true, state, role, buffer, pane_editors, router, orchestrator)
     }
 
     fn switch_expanded_buffer(
@@ -441,10 +459,11 @@ impl ActionExecutor {
         state: &mut AppState,
         role: Option<&crate::state::pages::auth::UserRole>,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) -> bool {
-        buffer.sanitize_for_role(role);
+        pane_editors.sanitize_for_role(buffer, role);
         let targets = Self::expanded_buffer_targets(state, buffer);
         if targets.len() <= 1 {
             return false;
@@ -465,8 +484,7 @@ impl ActionExecutor {
             return false;
         };
 
-        let active_form_path = buffer
-            .active_view()
+        let active_form_path = buffer.get_active_view()
             .and_then(AppView::form_path)
             .map(str::to_string);
         if let Some(path) = active_form_path {
@@ -479,8 +497,8 @@ impl ActionExecutor {
                     return false;
                 }
                 buffer.active_index = index;
-                buffer.sync_editor_pane();
-                Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                pane_editors.sync_editor_pane(buffer);
+                Self::sync_router_to_active_buffer(state, buffer, pane_editors, router, orchestrator);
                 true
             }
             ExpandedBufferTarget::FormDraft {
@@ -490,8 +508,8 @@ impl ActionExecutor {
             } => {
                 if index != buffer.active_index {
                     buffer.active_index = index;
-                    buffer.sync_editor_pane();
-                    Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+                    pane_editors.sync_editor_pane(buffer);
+                    Self::sync_router_to_active_buffer(state, buffer, pane_editors, router, orchestrator);
                 }
                 if let Some(form_state) = state.form_state_for_path(&path) {
                     form_state.current_position = position;
@@ -513,8 +531,7 @@ impl ActionExecutor {
             .unwrap_or(1);
         let mut targets = Vec::new();
 
-        for (index, entry) in buffer.history.iter().enumerate() {
-            let view = &entry.target;
+        for (index, view) in buffer.history.iter().enumerate() {
             if get_view_layer(view) != active_layer {
                 continue;
             }
@@ -574,15 +591,14 @@ impl ActionExecutor {
         }
     }
 
-    fn active_form_has_unsaved_changes(state: &AppState, buffer: &BufferState) -> bool {
-        let Some(active_view) = buffer.active_view() else {
+    fn active_form_has_unsaved_changes(state: &AppState, buffer: &BufferState, pane_editors: &PaneEditors) -> bool {
+        let Some(active_view) = buffer.get_active_view() else {
             return false;
         };
         if !active_view.is_form() {
             return false;
         }
-        buffer
-            .active_editor_instance()
+        pane_editors.active(buffer)
             .and_then(|instance| state.form_state_for_instance_ref(instance))
             .is_some_and(|form| form.has_unsaved_changes())
     }
@@ -591,6 +607,7 @@ impl ActionExecutor {
         split: PaneSplit,
         state: &mut AppState,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) {
@@ -599,8 +616,8 @@ impl ActionExecutor {
             return;
         }
 
-        if buffer.split_editor_pane(split) {
-            if let Some(active_instance) = buffer.active_editor_instance().cloned() {
+        if pane_editors.split_editor_pane(buffer, split) {
+            if let Some(active_instance) = pane_editors.active(buffer).cloned() {
                 let source_instance =
                     state
                         .active_editor_instance
@@ -613,28 +630,29 @@ impl ActionExecutor {
                     state.interaction.command_message = crate::tr!("status-split-editor-failed");
                 }
             }
-            Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
+            Self::sync_router_to_active_buffer(state, buffer, pane_editors, router, orchestrator);
         }
     }
 
     fn sync_router_to_active_buffer(
         state: &mut AppState,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) {
-        Self::sync_active_editor_instance(state, buffer);
-        let view = buffer.active_view().cloned().unwrap_or(AppView::Intro);
+        Self::sync_active_editor_instance(state, buffer, pane_editors);
+        let view = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
         let (_, focus_intent) =
-            NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
+            NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer, pane_editors);
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);
         }
-        Self::sync_active_editor_instance(state, buffer);
+        Self::sync_active_editor_instance(state, buffer, pane_editors);
     }
 
-    fn sync_active_editor_instance(state: &mut AppState, buffer: &BufferState) {
-        state.set_active_editor_instance(buffer.active_editor_instance().cloned());
+    fn sync_active_editor_instance(state: &mut AppState, buffer: &BufferState, pane_editors: &PaneEditors) {
+        state.set_active_editor_instance(pane_editors.active(buffer).cloned());
     }
 
 }

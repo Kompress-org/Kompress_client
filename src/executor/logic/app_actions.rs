@@ -7,6 +7,7 @@ impl ActionExecutor {
         router: &mut Router,
         config: &Config,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
     ) -> Option<AppAction> {
         match action {
             AppAction::Accounting(action) => crate::pages::accounting::logic::handle(action, state, grpc, router, orchestrator, config),
@@ -45,6 +46,7 @@ impl ActionExecutor {
                         crate::tui::functions::common::logout::logout(
                             state,
                             buffer,
+                            pane_editors,
                             grpc.channel(),
                         ),
                     )
@@ -360,11 +362,12 @@ impl ActionExecutor {
                         orchestrator,
                         grpc,
                     );
-                    if let Some(active_view) = buffer.history.get_mut(buffer.active_index) {
-                        active_view.target = AppView::PrintPreview {
+                    let active_index = buffer.active_index;
+                    if let Some(active_view) = buffer.history.get_mut(active_index) {
+                        *active_view = AppView::PrintPreview {
                             data: page.data.clone(),
                         };
-                        buffer.sync_editor_pane();
+                        pane_editors.sync_editor_pane(buffer);
                     }
                 }
                 None

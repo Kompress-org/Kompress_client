@@ -1,5 +1,4 @@
-use crate::buffer::BufferNavigation;
-use crate::buffer::{AppView, BufferState, WorkspaceView};
+use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::bottom_panel::commands::{
     CommandExecutionContext, CommandExecutionResult, execute as execute_contextual_command,
 };
@@ -34,7 +33,7 @@ use tui_pages::{
 pub struct ClientTuiApplication;
 
 impl TuiApplication for ClientTuiApplication {
-    type View = WorkspaceView;
+    type View = AppView;
     type Action = ResolvedAction;
     type Control = OverlayKind;
     type Modal = OverlayPayload;
@@ -47,6 +46,7 @@ pub type ClientTuiPages = TuiPages<ClientTuiApplication>;
 
 pub struct EventHandler {
     pub tui: ClientTuiPages,
+    pub pane_editors: PaneEditors,
     pub navigation_state: NavigationState,
     pub autocomplete_result_sender: mpsc::UnboundedSender<ReferenceSuggestionResult>,
     pub autocomplete_result_receiver: mpsc::UnboundedReceiver<ReferenceSuggestionResult>,
@@ -69,7 +69,7 @@ impl EventHandler {
         let keybinding_config = config.keybinding_config()?;
 
         let mut builder = ClientTuiPages::builder(
-            initial_view.into(),
+            initial_view,
             ClientPageProvider,
             ClientTuiActionHandler::default(),
         )
@@ -112,6 +112,7 @@ impl EventHandler {
 
         Ok(EventHandler {
             tui,
+            pane_editors: PaneEditors::default(),
             navigation_state: NavigationState::new(),
             autocomplete_result_sender: autocomplete_tx,
             autocomplete_result_receiver: autocomplete_rx,
@@ -132,6 +133,7 @@ pub(crate) trait ClientTuiRuntimeState: CanvasWidgetState {
         layer: ClientActionLayer,
         resolution: &ActionResolution,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
         action_ticket: tui_pages::ActionTicket,
@@ -150,7 +152,7 @@ pub struct ClientPageProvider;
 impl<'a> PageProvider<ClientTuiApplication, ClientTuiState<'a>> for ClientPageProvider {
     fn page_spec(
         &self,
-        view: &WorkspaceView,
+        view: &AppView,
         state: &ClientTuiState<'a>,
         focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
     ) -> PageSpec<ClientTuiApplication> {
@@ -161,11 +163,11 @@ impl<'a> PageProvider<ClientTuiApplication, ClientTuiState<'a>> for ClientPagePr
 impl<'a> PageProvider<ClientTuiApplication, ActivePageWidgets<'a>> for ClientPageProvider {
     fn page_spec(
         &self,
-        view: &WorkspaceView,
+        view: &AppView,
         state: &ActivePageWidgets<'a>,
         focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
     ) -> PageSpec<ClientTuiApplication> {
-        debug_assert!(state.router.matches_view(&view.target));
+        debug_assert!(state.router.matches_view(view));
         let focus = focus.cloned().map(FocusTarget::from_tui);
         let targets = page_focus_targets(state.router, state.app_state);
         PageSpec::new()
@@ -232,7 +234,7 @@ impl<'a> ClientTuiState<'a> {
         let action = self.resolve_command_action(action.clone(), ctx, commands);
         let focus = ctx.focus.clone().map(FocusTarget::from_tui)
             .unwrap_or(FocusTarget::Button(0));
-        let resolution = ActionDecider::resolve(&action, &focus, &PageIdentifier::from(&ctx.current_view.target));
+        let resolution = ActionDecider::resolve(&action, &focus, &PageIdentifier::from(&ctx.current_view));
 
         if matches!(focus, FocusTarget::CommandBar) {
             let should_close = match &resolution {
@@ -277,6 +279,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         layer: ClientActionLayer,
         resolution: &ActionResolution,
         buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
         action_ticket: tui_pages::ActionTicket,
@@ -289,6 +292,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             self.grpc,
             self.router,
             buffer,
+            pane_editors,
             self.terminal,
             commands,
             self.navigation_state,
@@ -361,7 +365,7 @@ impl EventHandler {
                 );
                 for &layer in ClientTuiActionHandler::layers() {
                     let (routing, result) = state.execute_layer(
-                        layer, &pending.resolution, &mut self.tui.buffer,
+                        layer, &pending.resolution, &mut self.tui.buffer, &mut self.pane_editors,
                         &mut self.tui.focus, &mut self.tui.commands, pending.ticket,
                     );
                     execution = result;
@@ -370,7 +374,7 @@ impl EventHandler {
                     }
                 }
             }
-            app_state.set_active_editor_instance(self.tui.buffer.active_editor_instance().cloned());
+            app_state.set_active_editor_instance(self.pane_editors.active(&self.tui.buffer).cloned());
             let mut state = ClientTuiState::new(
                 app_state, router, terminal, grpc, &mut self.navigation_state,
                 config, self.tui.focus.current().map(FocusTarget::from_tui),

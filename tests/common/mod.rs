@@ -230,3 +230,8 @@ impl FocusManagerTestExt for FocusManager {
         self.with_picker_mut(PickerData::pop_char).is_some()
     }
 }
+
+
+pub fn buffer_state(view: client::buffer::AppView) -> (client::buffer::BufferState, client::buffer::PaneEditors) {
+    (client::buffer::BufferState::new(view), client::buffer::PaneEditors::default())
+}

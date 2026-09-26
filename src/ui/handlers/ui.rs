@@ -1,7 +1,6 @@
 // src/ui/handlers/ui.rs
 
-use crate::buffer::BufferNavigation;
-use crate::buffer::state::{AppView, BufferState};
+use crate::buffer::state::{AppView, BufferState, PaneEditors};
 use crate::config::binds::config::Config;
 use crate::config::form_navigation::FormNavigationConfig;
 use crate::config::storage::ClientPaths;
@@ -246,6 +245,7 @@ pub async fn run_ui() -> Result<()> {
         NavigationEvent::NavigateTo(initial_view.clone()),
         &mut router,
         &mut event_handler.tui.buffer,
+        &mut event_handler.pane_editors,
     );
     if let Some(intent) = focus_intent {
         event_handler.tui.focus.apply_client_focus_intent(intent);
@@ -255,7 +255,7 @@ pub async fn run_ui() -> Result<()> {
     }
 
     if auto_logged_in {
-        event_handler.tui.buffer.sanitize_for_role(app_state.auth_state.role.as_ref());
+        event_handler.pane_editors.sanitize_for_role(&mut event_handler.tui.buffer, app_state.auth_state.role.as_ref());
         info!("Initial view set to {:?} due to stored auth.", initial_view);
     }
 
@@ -297,7 +297,7 @@ pub async fn run_ui() -> Result<()> {
                 let saved_handler = std::mem::replace(&mut event_handler, EventHandler::new(&config, &action_macros_toml)?);
                 locked_workspace = Some((saved_state, saved_router, saved_handler));
                 grpc_client.set_auth_token(None);
-                let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Login), &mut router, &mut event_handler.tui.buffer);
+                let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Login), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors);
                 if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
                 app_state.interaction.command_message = message;
                 needs_redraw = true;
@@ -308,7 +308,7 @@ pub async fn run_ui() -> Result<()> {
                 router = saved_router;
                 event_handler = saved_handler;
                 crate::connection_management::resumed_account();
-                sync_navigation_access(&mut router, &mut event_handler.tui.buffer, &mut event_handler.tui.focus, app_state.auth_state.role.as_ref());
+                sync_navigation_access(&mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &mut event_handler.tui.focus, app_state.auth_state.role.as_ref());
                 app_state.interaction.command_message = "Session resumed. Your work has been preserved.".into();
                 needs_redraw = true;
             }
@@ -318,7 +318,7 @@ pub async fn run_ui() -> Result<()> {
             && !matches!(&router.current, crate::navigation::Page::Security(_) | crate::navigation::Page::ChangePassword(_) | crate::navigation::Page::SshAuth(_))
         {
             crate::dialog::hide_dialog(&mut event_handler.tui.focus);
-            let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut event_handler.tui.buffer);
+            let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors);
             if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
             needs_redraw = true;
         }
@@ -341,7 +341,7 @@ pub async fn run_ui() -> Result<()> {
             needs_redraw |= changed;
             if let Some(path) = path {
                 let (_, intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(AppView::Form(path)), &mut router, &mut event_handler.tui.buffer,
+                    NavigationEvent::NavigateTo(AppView::Form(path)), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors,
                 );
                 app_state.set_active_editor_instance(None);
                 if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
@@ -415,7 +415,7 @@ pub async fn run_ui() -> Result<()> {
                     && key.kind == crossterm_event::KeyEventKind::Press)
                 && crate::pages::forms::search::active(&app_state)
             {
-                crate::pages::forms::search::finish(&mut app_state, &mut event_handler.tui.buffer, &mut router, &mut event_handler.tui.focus);
+                crate::pages::forms::search::finish(&mut app_state, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &mut router, &mut event_handler.tui.focus);
                 event_handler.tui.reset_input_routing();
                 app_state.interaction.keybinding_menu = None;
                 needs_redraw = true;
@@ -477,9 +477,9 @@ pub async fn run_ui() -> Result<()> {
             }
 
             // SYNC FORM VIEW STATE (Coordinator cannot modify AppState)
-            if let Some(path) = event_handler.tui.buffer.active_view().and_then(AppView::form_path) {
+            if let Some(path) = event_handler.tui.buffer.get_active_view().and_then(AppView::form_path) {
                 app_state
-                    .set_active_editor_instance(event_handler.tui.buffer.active_editor_instance().cloned());
+                    .set_active_editor_instance(event_handler.pane_editors.active(&event_handler.tui.buffer).cloned());
                 if let Some((profile, table)) = path.split_once('/') {
                     app_state.set_current_view_table(profile.to_string(), table.to_string());
                 }
@@ -498,7 +498,7 @@ pub async fn run_ui() -> Result<()> {
 
         needs_redraw |= crate::security::poll(&mut router, &mut app_state, &mut grpc_client, &mut event_handler.tui.focus).await;
         needs_redraw |= crate::ssh_auth::logic::poll(&mut router, &mut app_state, &mut grpc_client,
-            &mut event_handler.tui.focus, &mut event_handler.tui.buffer).await;
+            &mut event_handler.tui.focus, &mut event_handler.tui.buffer, &mut event_handler.pane_editors).await;
 
         let page_loader_outcome = {
             needs_redraw |= process_login_result(
@@ -508,6 +508,7 @@ pub async fn run_ui() -> Result<()> {
                 &mut grpc_client,
                 &mut event_handler.tui.focus,
                 &mut event_handler.tui.buffer,
+                &mut event_handler.pane_editors,
             )
             .await;
 
@@ -595,6 +596,7 @@ pub async fn run_ui() -> Result<()> {
             needs_redraw |= sync_navigation_access(
                 &mut router,
                 &mut event_handler.tui.buffer,
+                &mut event_handler.pane_editors,
                 &mut event_handler.tui.focus,
                 app_state.auth_state.role.as_ref(),
             );
@@ -606,6 +608,7 @@ pub async fn run_ui() -> Result<()> {
                 &mut event_handler.tui.focus,
                 &mut router,
                 &mut event_handler.tui.buffer,
+                &mut event_handler.pane_editors,
                 &mut prev_view_profile_name,
                 &mut prev_view_table_name,
                 position_before_event,
@@ -692,6 +695,7 @@ pub async fn run_ui() -> Result<()> {
                         f,
                         &mut router,
                         &event_handler.tui.buffer,
+                        &event_handler.pane_editors,
                         &theme,
                         &mut event_handler.tui.focus,
                         &mut event_handler.navigation_state,
@@ -775,12 +779,12 @@ fn handle_canvas_mutation(
 fn sync_navigation_access(
     router: &mut Router,
     buffer_state: &mut BufferState,
+    pane_editors: &mut PaneEditors,
     orchestrator: &mut ClientFocusManager,
     role: Option<&UserRole>,
 ) -> bool {
-    let history_changed = buffer_state.sanitize_for_role(role);
-    let target_view = buffer_state
-        .active_view()
+    let history_changed = pane_editors.sanitize_for_role(buffer_state, role);
+    let target_view = buffer_state.get_active_view()
         .cloned()
         .unwrap_or_else(|| normalize_view_for_role(&AppView::Intro, role));
 
@@ -789,6 +793,7 @@ fn sync_navigation_access(
             NavigationEvent::NavigateTo(target_view),
             router,
             buffer_state,
+            pane_editors,
         );
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);

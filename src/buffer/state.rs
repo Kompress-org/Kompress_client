@@ -6,44 +6,24 @@ use crate::state::pages::auth::{UserRole, normalize_view_for_role};
 use common::proto::komp_ac::document_data::{SourceRecord, DocumentTemplateVersion};
 use tui_pages::{PaneId, PaneSession, PaneSplit};
 
-pub type WorkspacePane = PaneSession<WorkspaceView>;
-pub type BufferState = tui_pages::BufferState<WorkspaceView>;
+pub type WorkspacePane = PaneSession<AppView>;
+pub type BufferState = tui_pages::BufferState<AppView>;
 
 include!("state/print.rs");
 include!("state/view.rs");
 
-#[derive(Debug, Clone, Eq)]
-pub struct WorkspaceView {
-    pub target: AppView,
-    pub editor_instance: Option<EditorInstanceId>,
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PaneEditors {
+    instances: std::collections::HashMap<PaneId, EditorInstanceId>,
 }
 
-impl PartialEq for WorkspaceView {
-    fn eq(&self, other: &Self) -> bool {
-        // Buffer identity is the target; separate panes may edit it independently.
-        self.target == other.target
-    }
-}
-
-impl From<AppView> for WorkspaceView {
-    fn from(target: AppView) -> Self {
-        let mut view = Self { target, editor_instance: None };
-        view.sync_editor_instance();
-        view
-    }
-}
-
-impl std::ops::Deref for WorkspaceView {
-    type Target = AppView;
-
-    fn deref(&self) -> &AppView {
-        &self.target
-    }
-}
-
-impl PartialEq<AppView> for WorkspaceView {
-    fn eq(&self, other: &AppView) -> bool {
-        self.target == *other
+impl PaneEditors {
+    fn set(&mut self, pane_id: PaneId, instance: Option<EditorInstanceId>) {
+        if let Some(instance) = instance {
+            self.instances.insert(pane_id, instance);
+        } else {
+            self.instances.remove(&pane_id);
+        }
     }
 }
 
@@ -51,175 +31,70 @@ impl PartialEq<AppView> for WorkspaceView {
 pub struct TemporaryPaneReplacement {
     pane_id: PaneId,
     transient_view: AppView,
-    displaced: Option<WorkspaceView>,
+    displaced: Option<(AppView, Option<EditorInstanceId>)>,
 }
 
-pub trait BufferNavigation {
-    fn with_initial_view(initial_view: AppView) -> Self;
-    fn reset_to(&mut self, view: AppView);
-    fn navigate_to(&mut self, view: AppView);
-    fn existing_position_for_view(&self, view: &AppView) -> Option<usize>;
-    fn active_view(&self) -> Option<&AppView>;
-    fn split_editor_pane(&mut self, split: PaneSplit) -> bool;
-    fn contains_view(&self, target: &AppView) -> bool;
-    fn pane_view(&self, pane_id: PaneId) -> Option<&AppView>;
-    fn transient_pane_view(&self, lease: &TemporaryPaneReplacement) -> Option<&AppView>;
-    fn promote_transient_view(&mut self, replacement: &TemporaryPaneReplacement) -> bool;
-    fn focus_pane_containing(&mut self, target: &AppView) -> bool;
-    fn active_pane_view(&self) -> Option<&AppView>;
-    fn open_transient_view(
-        &mut self,
-        view: AppView,
-        split: PaneSplit,
-    ) -> TemporaryPaneReplacement;
-    fn close_transient_view(&mut self, lease: TemporaryPaneReplacement) -> bool;
-    fn close_editor_pane(&mut self) -> bool;
-    fn next_editor_pane(&mut self) -> bool;
-    fn previous_editor_pane(&mut self) -> bool;
-    fn sync_editor_pane(&mut self);
-    fn replace_client_view(&mut self, from: &AppView, to: AppView);
-    fn active_editor_instance(&self) -> Option<&EditorInstanceId>;
-    fn open_form_buffer(&mut self, path: String) -> (AppView, EditorInstanceId);
-    fn editor_instance_for_pane<'a>(
-        &self,
-        pane: &'a WorkspacePane,
-    ) -> Option<&'a EditorInstanceId>;
-    fn sanitize_for_role(&mut self, role: Option<&UserRole>) -> bool;
-    fn close_client_buffer(&mut self) -> bool;
-    fn close_buffer_with_intro_fallback(&mut self, current_table_name: Option<&str>) -> String;
-    fn ensure_workspace_pane(&mut self);
-    fn cycle_editor_pane(&mut self, forward: bool) -> bool;
-    fn sync_active_history_to_active_pane(&mut self);
-}
-
-impl BufferNavigation for BufferState {
-    fn with_initial_view(initial_view: AppView) -> Self {
-        Self::new(initial_view.into())
+impl PaneEditors {
+    pub fn reset_to(&mut self, buffer: &mut BufferState, view: AppView) {
+        *buffer = BufferState::new(view);
+        self.instances.clear();
     }
 
-    fn reset_to(&mut self, view: AppView) {
-        *self = Self::with_initial_view(view);
-    }
-
-    fn navigate_to(&mut self, view: AppView) {
-        self.ensure_workspace_pane();
-        let editor_instance = self.active_editor_instance().cloned();
-        let previous = self.active_pane_view().cloned();
-        let existing = self.existing_position_for_view(&view);
+    pub fn navigate_to(&mut self, buffer: &mut BufferState, view: AppView) {
+        self.ensure_workspace_pane(buffer);
+        let editor_instance = self.active(buffer).cloned();
+        let previous = active_pane_view(buffer).cloned();
+        let existing = existing_position_for_view(buffer, &view);
         let target = match existing {
             Some(pos) => {
                 if !matches!(
-                    (&self.history[pos].target, &view),
+                    (&buffer.history[pos], &view),
                     (AppView::FormBuffer { .. }, AppView::Form(_))
                 ) {
-                    self.history[pos].target = view;
+                    buffer.history[pos] = view;
                 }
-                self.history[pos].clone()
+                buffer.history[pos].clone()
             }
-            None => view.into(),
+            None => view,
         };
-        self.update_history(target);
+        buffer.update_history(target);
         if let Some(index) = existing {
-            self.active_index = index;
-            self.sync_active_pane_to_active_buffer();
+            buffer.active_index = index;
+            buffer.sync_active_pane_to_active_buffer();
         }
-        let pane = &mut self.workspace.panes[self.workspace.active_pane];
-        pane.view.editor_instance = if matches!(
-            (previous.as_ref(), &pane.view.target),
+        let pane = &mut buffer.workspace.panes[buffer.workspace.active_pane];
+        let instance = if matches!(
+            (previous.as_ref(), &pane.view),
             (Some(AppView::FormBuffer { .. }), AppView::Form(_))
         ) {
             None
         } else {
             editor_instance
         };
-        pane.view.sync_editor_instance();
-        self.history[self.active_index] = pane.view.clone();
+        self.set(pane.pane_id, instance);
+        self.sync(pane);
     }
 
-    fn existing_position_for_view(&self, view: &AppView) -> Option<usize> {
-        if self.active_view() == Some(view) {
-            return Some(self.active_index);
-        }
-
-        if let Some(document_run_id) = view.print_preview_document_run_id() {
-            if self
-                .active_view()
-                .and_then(AppView::print_preview_document_run_id)
-                .is_some_and(|active_document_run_id| active_document_run_id == document_run_id)
-            {
-                return Some(self.active_index);
-            }
-        }
-
-        if let Some(path) = view.form_path() {
-            if self
-                .active_view()
-                .and_then(AppView::form_path)
-                .is_some_and(|active_path| active_path == path)
-            {
-                return Some(self.active_index);
-            }
-        }
-
-        self.history
-            .iter()
-            .position(|candidate| candidate == view)
-            .or_else(|| {
-                let Some(document_run_id) = view.print_preview_document_run_id() else {
-                    return None;
-                };
-                self.history.iter().rposition(|candidate| {
-                    candidate.print_preview_document_run_id() == Some(document_run_id)
-                })
-            })
-            .or_else(|| {
-                let Some(path) = view.form_path() else {
-                    return None;
-                };
-                self.history
-                    .iter()
-                    .rposition(|candidate| candidate.form_path() == Some(path))
-            })
-    }
-
-    fn active_view(&self) -> Option<&AppView> {
-        self.history.get(self.active_index).map(|view| &view.target)
-    }
-
-    fn split_editor_pane(&mut self, split: PaneSplit) -> bool {
-        self.ensure_workspace_pane();
-        let previous_history = (self.history.len(), self.active_index);
-        if !self.split_active_pane(split) {
+    pub fn split_editor_pane(&mut self, buffer: &mut BufferState, split: PaneSplit) -> bool {
+        self.ensure_workspace_pane(buffer);
+        let previous_history = (buffer.history.len(), buffer.active_index);
+        if !buffer.split_active_pane(split) {
             return false;
         }
-        let pane = &mut self.workspace.panes[self.workspace.active_pane];
-        pane.view.editor_instance = pane.view.form_path()
+        let pane = &mut buffer.workspace.panes[buffer.workspace.active_pane];
+        let instance = pane.view.form_path()
             .map(|path| EditorInstanceId::for_pane(path, pane.pane_id));
-        let target = pane.view.target.clone();
-        self.history.truncate(previous_history.0);
-        self.active_index = previous_history.1;
-        self.navigate_to(target);
+        self.set(pane.pane_id, instance);
+        let target = pane.view.clone();
+        // Reapply client path/run reuse from the selection before the framework split.
+        buffer.history.truncate(previous_history.0);
+        buffer.active_index = previous_history.1;
+        self.navigate_to(buffer, target);
         true
     }
 
-    fn contains_view(&self, target: &AppView) -> bool {
-        self.workspace.panes.iter().any(|pane| &pane.view.target == target)
-    }
-
-    fn pane_view(&self, pane_id: PaneId) -> Option<&AppView> {
-        self.workspace
-            .panes
-            .iter()
-            .find(|pane| pane.pane_id == pane_id)
-            .map(|pane| &pane.view.target)
-    }
-
-    fn transient_pane_view(&self, lease: &TemporaryPaneReplacement) -> Option<&AppView> {
-        self.pane_view(lease.pane_id)
-    }
-
-    fn promote_transient_view(&mut self, replacement: &TemporaryPaneReplacement) -> bool {
-        let Some(pane_index) = self
+    pub fn promote_transient_view(&mut self, buffer: &mut BufferState, replacement: &TemporaryPaneReplacement) -> bool {
+        let Some(pane_index) = buffer
             .workspace
             .panes
             .iter()
@@ -227,44 +102,37 @@ impl BufferNavigation for BufferState {
         else {
             return false;
         };
-        if self.workspace.panes[pane_index].view != replacement.transient_view {
+        if buffer.workspace.panes[pane_index].view != replacement.transient_view {
             return false;
         }
 
-        self.workspace.active_pane = pane_index;
-        self.navigate_to(replacement.transient_view.clone());
+        buffer.workspace.active_pane = pane_index;
+        self.navigate_to(buffer, replacement.transient_view.clone());
         true
     }
 
-    fn focus_pane_containing(&mut self, target: &AppView) -> bool {
-        let Some(pane_index) = self
+    pub fn focus_pane_containing(&mut self, buffer: &mut BufferState, target: &AppView) -> bool {
+        let Some(pane_index) = buffer
             .workspace
             .panes
             .iter()
-            .position(|pane| &pane.view.target == target)
+            .position(|pane| &pane.view == target)
         else {
             return false;
         };
-        self.workspace.active_pane = pane_index;
-        self.navigate_to(target.clone());
+        buffer.workspace.active_pane = pane_index;
+        self.navigate_to(buffer, target.clone());
         true
     }
 
-    fn active_pane_view(&self) -> Option<&AppView> {
-        self.workspace
-            .panes
-            .get(self.workspace.active_pane)
-            .map(|pane| &pane.view.target)
-    }
-
-    fn open_transient_view(
-        &mut self,
+    pub fn open_transient_view(
+        &mut self, buffer: &mut BufferState,
         view: AppView,
         split: PaneSplit,
     ) -> TemporaryPaneReplacement {
-        self.ensure_workspace_pane();
-        let active_pane = self.workspace.active_pane;
-        if let Some(pane) = self
+        self.ensure_workspace_pane(buffer);
+        let active_pane = buffer.workspace.active_pane;
+        if let Some(pane) = buffer
             .workspace
             .panes
             .iter_mut()
@@ -272,26 +140,27 @@ impl BufferNavigation for BufferState {
             .find(|(index, _)| *index != active_pane)
             .map(|(_, pane)| pane)
         {
-            let displaced_view = std::mem::replace(&mut pane.view, view.clone().into());
+            let displaced_view = std::mem::replace(&mut pane.view, view.clone());
+            let displaced_editor = self.instances.remove(&pane.pane_id);
             return TemporaryPaneReplacement {
                 pane_id: pane.pane_id,
                 transient_view: view,
-                displaced: Some(displaced_view),
+                displaced: Some((displaced_view, displaced_editor)),
             };
         }
 
-        let source_index = self.workspace.active_pane;
-        let pane_id = PaneId(self.workspace.next_pane_id);
-        self.workspace.next_pane_id += 1;
-        self.workspace.panes.insert(
+        let source_index = buffer.workspace.active_pane;
+        let pane_id = PaneId(buffer.workspace.next_pane_id);
+        buffer.workspace.next_pane_id += 1;
+        buffer.workspace.panes.insert(
             source_index + 1,
             WorkspacePane {
                 pane_id,
-                view: view.clone().into(),
+                view: view.clone(),
                 state: (),
             },
         );
-        self.workspace.split = Some(split);
+        buffer.workspace.split = Some(split);
         TemporaryPaneReplacement {
             pane_id,
             transient_view: view,
@@ -299,13 +168,13 @@ impl BufferNavigation for BufferState {
         }
     }
 
-    fn close_transient_view(&mut self, lease: TemporaryPaneReplacement) -> bool {
+    pub fn close_transient_view(&mut self, buffer: &mut BufferState, lease: TemporaryPaneReplacement) -> bool {
         let TemporaryPaneReplacement {
             pane_id,
             transient_view,
             displaced,
         } = lease;
-        let Some(pane_index) = self
+        let Some(pane_index) = buffer
             .workspace
             .panes
             .iter()
@@ -313,153 +182,157 @@ impl BufferNavigation for BufferState {
         else {
             return false;
         };
-        if self.workspace.panes[pane_index].view != transient_view {
+        if buffer.workspace.panes[pane_index].view != transient_view {
             return false;
         }
 
-        if let Some(view) = displaced {
-            let pane = &mut self.workspace.panes[pane_index];
+        if let Some((view, editor)) = displaced {
+            let pane = &mut buffer.workspace.panes[pane_index];
             pane.view = view;
+            self.set(pane_id, editor);
         } else {
-            if self.workspace.panes.len() <= 1 {
+            if buffer.workspace.panes.len() <= 1 {
                 return false;
             }
-            self.workspace.panes.remove(pane_index);
-            if pane_index < self.workspace.active_pane {
-                self.workspace.active_pane -= 1;
-            } else if self.workspace.active_pane >= self.workspace.panes.len() {
-                self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
+            buffer.workspace.panes.remove(pane_index);
+            self.instances.remove(&pane_id);
+            if pane_index < buffer.workspace.active_pane {
+                buffer.workspace.active_pane -= 1;
+            } else if buffer.workspace.active_pane >= buffer.workspace.panes.len() {
+                buffer.workspace.active_pane = buffer.workspace.panes.len().saturating_sub(1);
             }
-            if self.workspace.panes.len() == 1 {
-                self.workspace.split = None;
+            if buffer.workspace.panes.len() == 1 {
+                buffer.workspace.split = None;
             }
         }
 
-        if !self
+        if !buffer
             .workspace
             .panes
             .iter()
             .any(|pane| pane.view == transient_view)
-            && let Some(history_index) = self
+            && let Some(history_index) = buffer
                 .history
                 .iter()
                 .position(|view| view == &transient_view)
         {
-            self.history.remove(history_index);
-            if history_index < self.active_index {
-                self.active_index -= 1;
-            } else if self.active_index >= self.history.len() {
-                self.active_index = self.history.len().saturating_sub(1);
+            buffer.history.remove(history_index);
+            if history_index < buffer.active_index {
+                buffer.active_index -= 1;
+            } else if buffer.active_index >= buffer.history.len() {
+                buffer.active_index = buffer.history.len().saturating_sub(1);
             }
         }
-        self.sync_active_history_to_active_pane();
+        self.sync_active_history_to_active_pane(buffer);
         true
     }
 
-    fn close_editor_pane(&mut self) -> bool {
-        let len = self.workspace.panes.len();
+    pub fn close_editor_pane(&mut self, buffer: &mut BufferState) -> bool {
+        let len = buffer.workspace.panes.len();
         if len <= 1 {
             return false;
         }
-        let active = self.workspace.active_pane;
+        let active = buffer.workspace.active_pane;
         let next = if active + 1 < len { active + 1 } else { active - 1 };
-        let view = self.workspace.panes[next].view.clone();
-        let previous_history = (self.history.len(), self.active_index);
-        if !self.close_active_pane() {
+        let view = buffer.workspace.panes[next].view.clone();
+        let previous_history = (buffer.history.len(), buffer.active_index);
+        let closed_pane = buffer.workspace.panes[active].pane_id;
+        if !buffer.close_active_pane() {
             return false;
         }
-        self.workspace.panes[self.workspace.active_pane].view = view.clone();
-        self.history.truncate(previous_history.0);
-        self.active_index = previous_history.1;
-        self.navigate_to(view.target);
+        buffer.workspace.panes[buffer.workspace.active_pane].view = view.clone();
+        buffer.history.truncate(previous_history.0);
+        buffer.active_index = previous_history.1;
+        self.instances.remove(&closed_pane);
+        self.navigate_to(buffer, view);
         true
     }
 
-    fn next_editor_pane(&mut self) -> bool {
-        self.cycle_editor_pane(true)
+    pub fn next_editor_pane(&mut self, buffer: &mut BufferState) -> bool {
+        self.cycle_editor_pane(buffer, true)
     }
 
-    fn previous_editor_pane(&mut self) -> bool {
-        self.cycle_editor_pane(false)
+    pub fn previous_editor_pane(&mut self, buffer: &mut BufferState) -> bool {
+        self.cycle_editor_pane(buffer, false)
     }
 
-    fn sync_editor_pane(&mut self) {
-        self.ensure_workspace_pane();
-        let Some(view) = self.active_view().cloned() else {
+    pub fn sync_editor_pane(&mut self, buffer: &mut BufferState) {
+        self.ensure_workspace_pane(buffer);
+        let Some(view) = buffer.get_active_view().cloned() else {
             return;
         };
-        if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
-            if matches!((&pane.view.target, &view), (AppView::FormBuffer { .. }, AppView::Form(_))) {
-                pane.view.editor_instance = None;
+        if let Some(pane) = buffer.workspace.panes.get_mut(buffer.workspace.active_pane) {
+            if matches!((&pane.view, &view), (AppView::FormBuffer { .. }, AppView::Form(_))) {
+                self.instances.remove(&pane.pane_id);
             }
-            pane.view.target = view;
-            pane.view.sync_editor_instance();
-            self.history[self.active_index] = pane.view.clone();
+            pane.view = view;
+            self.sync(pane);
         }
     }
 
-    fn replace_client_view(&mut self, from: &AppView, to: AppView) {
-        self.ensure_workspace_pane();
-        for pane in &mut self.workspace.panes {
-            if &pane.view.target == from {
-                if matches!((&pane.view.target, &to), (AppView::FormBuffer { .. }, AppView::Form(_))) {
-                    pane.view.editor_instance = None;
+    pub fn replace_client_view(&mut self, buffer: &mut BufferState, from: &AppView, to: AppView) {
+        self.ensure_workspace_pane(buffer);
+        for pane in &mut buffer.workspace.panes {
+            if &pane.view == from {
+                if matches!((&pane.view, &to), (AppView::FormBuffer { .. }, AppView::Form(_))) {
+                    self.instances.remove(&pane.pane_id);
                 }
-                pane.view.target = to.clone();
-                pane.view.sync_editor_instance();
+                pane.view = to.clone();
+                self.sync(pane);
             }
         }
     }
 
-    fn active_editor_instance(&self) -> Option<&EditorInstanceId> {
-        self.workspace
+    pub fn active(&self, buffer: &BufferState) -> Option<&EditorInstanceId> {
+        buffer.workspace
             .panes
-            .get(self.workspace.active_pane)
-            .and_then(|pane| pane.view.editor_instance.as_ref())
+            .get(buffer.workspace.active_pane)
+            .and_then(|pane| self.instances.get(&pane.pane_id))
     }
 
-    fn open_form_buffer(&mut self, path: String) -> (AppView, EditorInstanceId) {
-        self.ensure_workspace_pane();
-        let key = self.workspace.next_pane_id;
-        self.workspace.next_pane_id += 1;
+    pub fn open_form_buffer(&mut self, buffer: &mut BufferState, path: String) -> (AppView, EditorInstanceId) {
+        self.ensure_workspace_pane(buffer);
+        let key = buffer.workspace.next_pane_id;
+        buffer.workspace.next_pane_id += 1;
         let pane_id = PaneId(key);
         let view = AppView::FormBuffer {
             path: path.clone(),
             key,
         };
         let editor_instance = EditorInstanceId::for_pane(path, pane_id);
-        self.history.push(view.clone().into());
-        self.active_index = self.history.len() - 1;
-        if let Some(pane) = self.workspace.panes.get_mut(self.workspace.active_pane) {
-            pane.view.target = view.clone();
-            pane.view.editor_instance = Some(editor_instance.clone());
+        buffer.history.push(view.clone());
+        buffer.active_index = buffer.history.len() - 1;
+        if let Some(pane) = buffer.workspace.panes.get_mut(buffer.workspace.active_pane) {
+            pane.view = view.clone();
+            self.set(pane.pane_id, Some(editor_instance.clone()));
         }
         (view, editor_instance)
     }
 
-    fn editor_instance_for_pane<'a>(
+    pub fn for_pane(
         &self,
-        pane: &'a WorkspacePane,
-    ) -> Option<&'a EditorInstanceId> {
-        pane.view.editor_instance.as_ref()
+        pane: &WorkspacePane,
+    ) -> Option<&EditorInstanceId> {
+        self.instances.get(&pane.pane_id)
     }
 
-    fn sanitize_for_role(&mut self, role: Option<&UserRole>) -> bool {
-        let old_history = self.history.clone();
-        let old_active_index = self.active_index;
-        let old_workspace = self.workspace.clone();
-        let active_view = self.active_view().cloned().unwrap_or(AppView::Intro);
+    pub fn sanitize_for_role(&mut self, buffer: &mut BufferState, role: Option<&UserRole>) -> bool {
+        let old_history = buffer.history.clone();
+        let old_active_index = buffer.active_index;
+        let old_workspace = buffer.workspace.clone();
+        let old_editors = self.clone();
+        let active_view = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
 
-        let mut sanitized_history: Vec<WorkspaceView> = Vec::new();
-        for view in &self.history {
+        let mut sanitized_history: Vec<AppView> = Vec::new();
+        for view in &buffer.history {
             let normalized = normalize_view_for_role(view, role);
             if !sanitized_history.iter().any(|view| view == &normalized) {
-                sanitized_history.push(normalized.into());
+                sanitized_history.push(normalized);
             }
         }
 
         if sanitized_history.is_empty() {
-            sanitized_history.push(normalize_view_for_role(&AppView::Intro, role).into());
+            sanitized_history.push(normalize_view_for_role(&AppView::Intro, role));
         }
 
         let sanitized_active = normalize_view_for_role(&active_view, role);
@@ -468,41 +341,42 @@ impl BufferNavigation for BufferState {
             .position(|view| view == &sanitized_active)
             .unwrap_or(0);
 
-        self.history = sanitized_history;
-        self.active_index = new_active_index;
-        for pane in &mut self.workspace.panes {
-            pane.view.target = normalize_view_for_role(&pane.view, role);
-            pane.view.sync_editor_instance();
+        buffer.history = sanitized_history;
+        buffer.active_index = new_active_index;
+        for pane in &mut buffer.workspace.panes {
+            pane.view = normalize_view_for_role(&pane.view, role);
+            self.sync(pane);
         }
-        self.sync_active_history_to_active_pane();
-        self.history != old_history
-            || self.active_index != old_active_index
-            || self.workspace != old_workspace
+        self.sync_active_history_to_active_pane(buffer);
+        buffer.history != old_history
+            || buffer.active_index != old_active_index
+            || buffer.workspace != old_workspace
+            || *self != old_editors
     }
 
-    fn close_client_buffer(&mut self) -> bool {
-        let previous = self.workspace.panes.get(self.workspace.active_pane)
+    pub fn close_client_buffer(&mut self, buffer: &mut BufferState) -> bool {
+        let previous = buffer.workspace.panes.get(buffer.workspace.active_pane)
             .map(|pane| pane.view.clone());
-        let closed = self.close_active_buffer(AppView::Intro.into());
+        let closed = buffer.close_active_buffer(AppView::Intro);
         if let (Some(pane), Some(previous)) = (
-            self.workspace.panes.get_mut(self.workspace.active_pane), previous,
+            buffer.workspace.panes.get_mut(buffer.workspace.active_pane), previous,
         ) {
             pane.view = previous;
         }
         if let Some(closed_view) = closed.as_ref() {
-            let replacement = self.active_view().cloned().unwrap_or(AppView::Intro);
-            self.replace_client_view(closed_view, replacement);
+            let replacement = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
+            self.replace_client_view(buffer, closed_view, replacement);
         }
-        self.sync_editor_pane();
+        self.sync_editor_pane(buffer);
         closed.is_some()
     }
 
-    fn close_buffer_with_intro_fallback(&mut self, current_table_name: Option<&str>) -> String {
-        let current_view_cloned = self.active_view().cloned();
+    pub fn close_buffer_with_intro_fallback(&mut self, buffer: &mut BufferState, current_table_name: Option<&str>) -> String {
+        let current_view_cloned = buffer.get_active_view().cloned();
 
         if let Some(AppView::Intro) = current_view_cloned {
-            if self.history.len() == 1 {
-                self.close_client_buffer();
+            if buffer.history.len() == 1 {
+                self.close_client_buffer(buffer);
                 return crate::tr!("status-intro-buffer-reset");
             }
         }
@@ -512,8 +386,8 @@ impl BufferNavigation for BufferState {
             .map(|v| v.display_name_with_context(current_table_name))
             .unwrap_or_else(|| crate::tr!("common-unknown"));
 
-        if self.close_client_buffer() {
-            if self.history.len() == 1 && matches!(self.active_view(), Some(AppView::Intro)) {
+        if self.close_client_buffer(buffer) {
+            if buffer.history.len() == 1 && matches!(buffer.get_active_view(), Some(AppView::Intro)) {
                 crate::tr!("status-closed-returned-intro", "name" => closed_name)
             } else {
                 crate::tr!("status-closed-buffer", "name" => closed_name)
@@ -523,9 +397,9 @@ impl BufferNavigation for BufferState {
         }
     }
 
-    fn ensure_workspace_pane(&mut self) {
-        if self.workspace.panes.is_empty() {
-            let view = self.active_view().cloned().unwrap_or(AppView::Intro);
+    fn ensure_workspace_pane(&mut self, buffer: &mut BufferState) {
+        if buffer.workspace.panes.is_empty() {
+            let view = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
             let pane_id = PaneId(0);
             let editor_instance = match &view {
                 AppView::Form(path) => Some(EditorInstanceId::canonical(path.clone())),
@@ -534,113 +408,150 @@ impl BufferNavigation for BufferState {
                 }
                 _ => None,
             };
-            self.workspace.panes.push(WorkspacePane {
+            buffer.workspace.panes.push(WorkspacePane {
                 pane_id,
-                view: WorkspaceView { target: view, editor_instance },
+                view,
                 state: (),
             });
-            self.workspace.active_pane = 0;
-            self.workspace.split = None;
-        } else if self.workspace.active_pane >= self.workspace.panes.len() {
-            self.workspace.active_pane = self.workspace.panes.len().saturating_sub(1);
+            self.instances.clear();
+            self.set(pane_id, editor_instance);
+            buffer.workspace.active_pane = 0;
+            buffer.workspace.split = None;
+        } else if buffer.workspace.active_pane >= buffer.workspace.panes.len() {
+            buffer.workspace.active_pane = buffer.workspace.panes.len().saturating_sub(1);
         }
     }
 
-    fn cycle_editor_pane(&mut self, forward: bool) -> bool {
-        self.ensure_workspace_pane();
-        let len = self.workspace.panes.len();
+    fn cycle_editor_pane(&mut self, buffer: &mut BufferState, forward: bool) -> bool {
+        self.ensure_workspace_pane(buffer);
+        let len = buffer.workspace.panes.len();
         if len <= 1 {
             return false;
         }
         let wrap = tui_pages::FocusWrap::Wrap;
-        let next = wrap.step(self.workspace.active_pane, len, forward);
-        let view = self.workspace.panes[next].view.clone();
-        let previous_history = (self.history.len(), self.active_index);
+        let next = wrap.step(buffer.workspace.active_pane, len, forward);
+        let view = buffer.workspace.panes[next].view.clone();
+        let previous_history = (buffer.history.len(), buffer.active_index);
         if forward {
-            self.focus_next_pane(wrap);
+            buffer.focus_next_pane(wrap);
         } else {
-            self.focus_previous_pane(wrap);
+            buffer.focus_previous_pane(wrap);
         }
-        self.workspace.panes[self.workspace.active_pane].view = view.clone();
-        self.history.truncate(previous_history.0);
-        self.active_index = previous_history.1;
-        self.navigate_to(view.target);
+        buffer.workspace.panes[buffer.workspace.active_pane].view = view.clone();
+        buffer.history.truncate(previous_history.0);
+        buffer.active_index = previous_history.1;
+        self.navigate_to(buffer, view);
         true
     }
 
-    fn sync_active_history_to_active_pane(&mut self) {
-        self.ensure_workspace_pane();
-        let Some(view) = self
+    fn sync_active_history_to_active_pane(&mut self, buffer: &mut BufferState) {
+        self.ensure_workspace_pane(buffer);
+        let Some(view) = buffer
             .workspace
             .panes
-            .get(self.workspace.active_pane)
+            .get(buffer.workspace.active_pane)
             .map(|pane| pane.view.clone())
         else {
             return;
         };
 
-        if let Some(pos) = self.history.iter().position(|candidate| candidate == &view) {
-            self.active_index = pos;
-            self.history[pos] = view;
+        if let Some(pos) = buffer.history.iter().position(|candidate| candidate == &view) {
+            buffer.active_index = pos;
         } else {
-            self.history.push(view);
-            self.active_index = self.history.len() - 1;
+            buffer.history.push(view);
+            buffer.active_index = buffer.history.len() - 1;
+        }
+    }
+}
+
+fn existing_position_for_view(buffer: &BufferState, view: &AppView) -> Option<usize> {
+    if buffer.get_active_view() == Some(view) {
+        return Some(buffer.active_index);
+    }
+
+    if let Some(document_run_id) = view.print_preview_document_run_id() {
+        if buffer.get_active_view()
+            .and_then(AppView::print_preview_document_run_id)
+            .is_some_and(|active_document_run_id| active_document_run_id == document_run_id)
+        {
+            return Some(buffer.active_index);
         }
     }
 
+    if let Some(path) = view.form_path() {
+        if buffer.get_active_view()
+            .and_then(AppView::form_path)
+            .is_some_and(|active_path| active_path == path)
+        {
+            return Some(buffer.active_index);
+        }
+    }
+
+    buffer.history
+        .iter()
+        .position(|candidate| candidate == view)
+        .or_else(|| {
+            let Some(document_run_id) = view.print_preview_document_run_id() else {
+                return None;
+            };
+            buffer.history.iter().rposition(|candidate| {
+                candidate.print_preview_document_run_id() == Some(document_run_id)
+            })
+        })
+        .or_else(|| {
+            let Some(path) = view.form_path() else {
+                return None;
+            };
+            buffer.history
+                .iter()
+                .rposition(|candidate| candidate.form_path() == Some(path))
+        })
 }
 
-impl WorkspaceView {
-    fn sync_editor_instance(&mut self) {
-        match &self.target {
-            AppView::Form(path) => {
-                let instance_matches_path = self
-                    .editor_instance
-                    .as_ref()
-                    .map(|instance| instance.path() == path)
-                    .unwrap_or(false);
-                if !instance_matches_path {
-                    self.editor_instance = Some(EditorInstanceId::canonical(path.clone()));
-                }
-            }
+pub fn contains_view(buffer: &BufferState, target: &AppView) -> bool {
+    buffer.workspace.panes.iter().any(|pane| &pane.view == target)
+}
+
+pub fn pane_view(buffer: &BufferState, pane_id: PaneId) -> Option<&AppView> {
+    buffer.workspace
+        .panes
+        .iter()
+        .find(|pane| pane.pane_id == pane_id)
+        .map(|pane| &pane.view)
+}
+
+pub fn transient_pane_view<'a>(buffer: &'a BufferState, lease: &TemporaryPaneReplacement) -> Option<&'a AppView> {
+    pane_view(buffer, lease.pane_id)
+}
+
+pub fn active_pane_view(buffer: &BufferState) -> Option<&AppView> {
+    buffer.workspace
+        .panes
+        .get(buffer.workspace.active_pane)
+        .map(|pane| &pane.view)
+}
+
+impl PaneEditors {
+    fn sync(&mut self, pane: &WorkspacePane) {
+        let current = self.instances.get(&pane.pane_id);
+        let instance = match &pane.view {
             AppView::FormBuffer { path, key } => {
-                let expected = EditorInstanceId::for_pane(path.clone(), PaneId(*key));
-                if self.editor_instance.as_ref() != Some(&expected) {
-                    self.editor_instance = Some(expected);
-                }
+                Some(EditorInstanceId::for_pane(path.clone(), PaneId(*key)))
             }
-            AppView::Print {
-                context: Some(context),
-            } => {
-                let instance_matches_path = self
-                    .editor_instance
-                    .as_ref()
-                    .map(|instance| instance.path() == context.path)
-                    .unwrap_or(false);
-                if !instance_matches_path {
-                    self.editor_instance = Some(EditorInstanceId::canonical(context.path.clone()));
-                }
+            AppView::Form(path) => Some(match current {
+                Some(instance) if instance.path() == path => instance.clone(),
+                _ => EditorInstanceId::canonical(path.clone()),
+            }),
+            AppView::Print { context: Some(context) }
+            | AppView::PrintPreview { data: PrintPreviewData { context: Some(context), .. } } => {
+                Some(match current {
+                    Some(instance) if instance.path() == context.path => instance.clone(),
+                    _ => EditorInstanceId::canonical(context.path.clone()),
+                })
             }
-            AppView::PrintPreview {
-                data:
-                    PrintPreviewData {
-                        context: Some(context),
-                        ..
-                    },
-            } => {
-                let instance_matches_path = self
-                    .editor_instance
-                    .as_ref()
-                    .map(|instance| instance.path() == context.path)
-                    .unwrap_or(false);
-                if !instance_matches_path {
-                    self.editor_instance = Some(EditorInstanceId::canonical(context.path.clone()));
-                }
-            }
-            _ => {
-                self.editor_instance = None;
-            }
-        }
+            _ => None,
+        };
+        self.set(pane.pane_id, instance);
     }
 }
 
@@ -651,76 +562,87 @@ mod tests {
     #[test]
     fn split_panes_keep_independent_editors_when_switching_and_closing() {
         let view = AppView::Form("profile/table".into());
-        let mut buffer = BufferState::with_initial_view(view.clone());
-        let original = buffer.active_editor_instance().cloned().unwrap();
-        assert!(buffer.split_editor_pane(PaneSplit::Vertical));
-        let split = buffer.active_editor_instance().cloned().unwrap();
+        let mut buffer = BufferState::new(view.clone());
+        let mut pane_editors = PaneEditors::default();
+        pane_editors.sync_editor_pane(&mut buffer);
+        let original = pane_editors.active(&buffer).cloned().unwrap();
+        assert!(pane_editors.split_editor_pane(&mut buffer, PaneSplit::Vertical));
+        let split = pane_editors.active(&buffer).cloned().unwrap();
         assert_ne!(original, split);
         assert_eq!(buffer.history.len(), 1);
-        assert_eq!(buffer.get_active_view().unwrap().editor_instance.as_ref(), Some(&split));
+        assert_eq!(buffer.history, vec![view.clone()]);
 
-        assert!(buffer.previous_editor_pane());
-        assert_eq!(buffer.active_editor_instance(), Some(&original));
-        assert!(buffer.next_editor_pane());
-        assert_eq!(buffer.active_editor_instance(), Some(&split));
-        assert!(buffer.close_editor_pane());
-        assert_eq!(buffer.active_editor_instance(), Some(&original));
-        assert_eq!(buffer.active_view(), Some(&view));
+        assert!(pane_editors.previous_editor_pane(&mut buffer));
+        assert_eq!(pane_editors.active(&buffer), Some(&original));
+        assert!(pane_editors.next_editor_pane(&mut buffer));
+        assert_eq!(pane_editors.active(&buffer), Some(&split));
+        assert!(pane_editors.close_editor_pane(&mut buffer));
+        assert_eq!(pane_editors.active(&buffer), Some(&original));
+        assert_eq!(buffer.get_active_view(), Some(&view));
         assert_eq!(buffer.history.len(), 1);
-        assert!(!buffer.close_editor_pane());
+        assert!(!pane_editors.close_editor_pane(&mut buffer));
     }
 
     #[test]
     fn preview_restores_the_displaced_editor_without_changing_the_source() {
-        let mut buffer = BufferState::with_initial_view(AppView::Form("profile/table".into()));
-        buffer.split_editor_pane(PaneSplit::Vertical);
-        let displaced = buffer.active_editor_instance().cloned();
-        buffer.previous_editor_pane();
-        let source = buffer.active_editor_instance().cloned();
+        let mut buffer = BufferState::new(AppView::Form("profile/table".into()));
+        let mut pane_editors = PaneEditors::default();
+        pane_editors.sync_editor_pane(&mut buffer);
+        pane_editors.split_editor_pane(&mut buffer, PaneSplit::Vertical);
+        let displaced = pane_editors.active(&buffer).cloned();
+        pane_editors.previous_editor_pane(&mut buffer);
+        let source = pane_editors.active(&buffer).cloned();
         let preview = AppView::Preview {
             target: PreviewTarget::new("ledger", "profile", "profile/table"),
         };
-        let replacement = buffer.open_transient_view(preview.clone(), PaneSplit::Vertical);
-        assert_eq!(buffer.active_editor_instance(), source.as_ref());
+        let replacement = pane_editors.open_transient_view(&mut buffer, preview.clone(), PaneSplit::Vertical);
+        assert_eq!(pane_editors.active(&buffer), source.as_ref());
         assert_eq!(buffer.panes().len(), 2);
-        assert!(buffer.promote_transient_view(&replacement));
-        assert_eq!(buffer.active_view(), Some(&preview));
-        assert!(buffer.close_transient_view(replacement));
-        assert_eq!(buffer.active_editor_instance(), displaced.as_ref());
-        assert_eq!(buffer.get_active_view().unwrap().editor_instance, displaced);
+        assert!(pane_editors.promote_transient_view(&mut buffer, &replacement));
+        assert_eq!(buffer.get_active_view(), Some(&preview));
+        assert!(pane_editors.close_transient_view(&mut buffer, replacement));
+        assert_eq!(pane_editors.active(&buffer), displaced.as_ref());
+        assert_eq!(crate::buffer::active_pane_view(&buffer), Some(&AppView::Form("profile/table".into())));
         assert!(!buffer.history.iter().any(|view| view == &preview));
     }
 
     #[test]
     fn closing_a_stale_preview_does_not_replace_new_navigation() {
-        let mut buffer = BufferState::with_initial_view(AppView::Form("profile/table".into()));
-        let replacement = buffer.open_transient_view(
+        let mut buffer = BufferState::new(AppView::Form("profile/table".into()));
+        let mut pane_editors = PaneEditors::default();
+        pane_editors.sync_editor_pane(&mut buffer);
+        let replacement = pane_editors.open_transient_view(
+            &mut buffer,
             AppView::Preview { target: PreviewTarget::new("ledger", "profile", "profile/table") },
             PaneSplit::Vertical,
         );
-        buffer.next_editor_pane();
-        buffer.navigate_to(AppView::Auth);
-        assert!(!buffer.close_transient_view(replacement));
-        assert_eq!(buffer.active_view(), Some(&AppView::Auth));
-        assert_eq!(buffer.active_pane_view(), Some(&AppView::Auth));
+        pane_editors.next_editor_pane(&mut buffer);
+        pane_editors.navigate_to(&mut buffer, AppView::Auth);
+        assert!(!pane_editors.close_transient_view(&mut buffer, replacement));
+        assert_eq!(buffer.get_active_view(), Some(&AppView::Auth));
+        assert_eq!(crate::buffer::active_pane_view(&buffer), Some(&AppView::Auth));
     }
 
     #[test]
     fn opening_a_form_path_reuses_its_explicit_editor_buffer() {
-        let mut buffer = BufferState::with_initial_view(AppView::Intro);
-        let (view, editor) = buffer.open_form_buffer("profile/table".into());
-        buffer.navigate_to(AppView::Auth);
-        buffer.navigate_to(AppView::Form("profile/table".into()));
-        assert_eq!(buffer.active_view(), Some(&view));
-        assert_eq!(buffer.active_editor_instance(), Some(&editor));
+        let mut buffer = BufferState::new(AppView::Intro);
+        let mut pane_editors = PaneEditors::default();
+        pane_editors.sync_editor_pane(&mut buffer);
+        let (view, editor) = pane_editors.open_form_buffer(&mut buffer, "profile/table".into());
+        pane_editors.navigate_to(&mut buffer, AppView::Auth);
+        pane_editors.navigate_to(&mut buffer, AppView::Form("profile/table".into()));
+        assert_eq!(buffer.get_active_view(), Some(&view));
+        assert_eq!(pane_editors.active(&buffer), Some(&editor));
         assert_eq!(buffer.history.len(), 3);
     }
 
     #[test]
     fn print_navigation_keeps_the_originating_split_editor() {
-        let mut buffer = BufferState::with_initial_view(AppView::Form("profile/table".into()));
-        buffer.split_editor_pane(PaneSplit::Vertical);
-        let editor = buffer.active_editor_instance().cloned();
+        let mut buffer = BufferState::new(AppView::Form("profile/table".into()));
+        let mut pane_editors = PaneEditors::default();
+        pane_editors.sync_editor_pane(&mut buffer);
+        pane_editors.split_editor_pane(&mut buffer, PaneSplit::Vertical);
+        let editor = pane_editors.active(&buffer).cloned();
         let context = PrintContext {
             path: "profile/table".into(),
             profile_name: "profile".into(),
@@ -729,24 +651,79 @@ mod tests {
             position: 1,
             enabled_document_templates: Vec::new(),
         };
-        buffer.navigate_to(AppView::Print { context: Some(context) });
-        assert_eq!(buffer.active_editor_instance(), editor.as_ref());
-        assert!(buffer.close_client_buffer());
-        assert_eq!(buffer.active_view(), Some(&AppView::Form("profile/table".into())));
-        assert_eq!(buffer.active_editor_instance(), editor.as_ref());
+        pane_editors.navigate_to(&mut buffer, AppView::Print { context: Some(context) });
+        assert_eq!(pane_editors.active(&buffer), editor.as_ref());
+        assert!(pane_editors.close_client_buffer(&mut buffer));
+        assert_eq!(buffer.get_active_view(), Some(&AppView::Form("profile/table".into())));
+        assert_eq!(pane_editors.active(&buffer), editor.as_ref());
     }
 
     #[test]
     fn permissions_sanitize_every_pane_and_history_entry() {
-        let mut buffer = BufferState::with_initial_view(AppView::Admin);
-        buffer.navigate_to(AppView::Form("profile/table".into()));
-        buffer.split_editor_pane(PaneSplit::Horizontal);
-        assert!(buffer.sanitize_for_role(None));
+        let mut buffer = BufferState::new(AppView::Admin);
+        let mut pane_editors = PaneEditors::default();
+        pane_editors.sync_editor_pane(&mut buffer);
+        pane_editors.navigate_to(&mut buffer, AppView::Form("profile/table".into()));
+        pane_editors.split_editor_pane(&mut buffer, PaneSplit::Horizontal);
+        assert!(pane_editors.sanitize_for_role(&mut buffer, None));
         assert_eq!(buffer.history.len(), 1);
-        assert_eq!(buffer.active_view(), Some(&AppView::Login));
+        assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
         assert!(buffer.panes().iter().all(|pane| {
-            pane.view.target == AppView::Login && pane.view.editor_instance.is_none()
+            pane.view == AppView::Login && pane_editors.for_pane(pane).is_none()
         }));
-        assert!(!buffer.sanitize_for_role(None));
+        assert!(!pane_editors.sanitize_for_role(&mut buffer, None));
     }
+
+    #[test]
+    fn explicit_form_buffer_split_keeps_its_keyed_editor() {
+        let mut buffer = BufferState::new(AppView::Intro);
+        let mut pane_editors = PaneEditors::default();
+        let (view, editor) = pane_editors.open_form_buffer(&mut buffer, "profile/table".into());
+        assert!(pane_editors.split_editor_pane(&mut buffer, PaneSplit::Vertical));
+        assert_eq!(buffer.get_active_view(), Some(&view));
+        assert_eq!(pane_editors.active(&buffer), Some(&editor));
+        assert_eq!(buffer.history, vec![AppView::Intro, view]);
+        assert!(pane_editors.previous_editor_pane(&mut buffer));
+        assert_eq!(pane_editors.active(&buffer), Some(&editor));
+    }
+
+    #[test]
+    fn switching_from_explicit_buffer_to_plain_form_restores_canonical_editor() {
+        let view = AppView::Form("profile/table".into());
+        let mut buffer = BufferState::new(view.clone());
+        let mut pane_editors = PaneEditors::default();
+        pane_editors.open_form_buffer(&mut buffer, "profile/table".into());
+        buffer.active_index = 0;
+        pane_editors.sync_editor_pane(&mut buffer);
+        assert_eq!(buffer.get_active_view(), Some(&view));
+        assert_eq!(pane_editors.active(&buffer), Some(&EditorInstanceId::canonical("profile/table")));
+    }
+
+    #[test]
+    fn closing_and_resetting_remove_pane_editor_associations() {
+        let mut buffer = BufferState::new(AppView::Intro);
+        let mut pane_editors = PaneEditors::default();
+        pane_editors.navigate_to(&mut buffer, AppView::Form("profile/table".into()));
+        pane_editors.split_editor_pane(&mut buffer, PaneSplit::Vertical);
+        let closed_id = buffer.panes()[buffer.active_pane_index()].pane_id;
+        assert!(pane_editors.close_editor_pane(&mut buffer));
+        assert!(!pane_editors.instances.contains_key(&closed_id));
+        assert_eq!(pane_editors.instances.len(), 1);
+        pane_editors.reset_to(&mut buffer, AppView::Intro);
+        assert!(pane_editors.instances.is_empty());
+        assert_eq!(buffer.history, vec![AppView::Intro]);
+        assert_eq!(buffer.panes().len(), 1);
+    }
+
+    #[test]
+    fn sanitizing_reports_editor_changes_even_when_views_are_unchanged() {
+        let mut buffer = BufferState::new(AppView::Form("profile/table".into()));
+        let original_workspace = buffer.clone();
+        let mut pane_editors = PaneEditors::default();
+        assert!(pane_editors.sanitize_for_role(&mut buffer, Some(&UserRole::Admin)));
+        assert_eq!(buffer, original_workspace);
+        assert_eq!(pane_editors.active(&buffer), Some(&EditorInstanceId::canonical("profile/table")));
+        assert!(!pane_editors.sanitize_for_role(&mut buffer, Some(&UserRole::Admin)));
+    }
+
 }
