@@ -54,7 +54,7 @@ pub fn render_login(
 
     let button_chunks = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(34), Constraint::Percentage(33), Constraint::Percentage(33)])
+        .constraints([Constraint::Percentage(25), Constraint::Percentage(25), Constraint::Percentage(25), Constraint::Percentage(25)])
         .split(chunks[1]);
 
     let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
@@ -73,7 +73,7 @@ pub fn render_login(
     );
     render_button(
         f,
-        button_chunks[2],
+        button_chunks[3],
         &secondary_label,
         return_active,
         theme,
@@ -81,6 +81,8 @@ pub fn render_login(
 
     render_button(f, button_chunks[1], "SSH key",
         focus_query.is_focused(&FocusTarget::Button(LoginButton::SshKey.index())), theme);
+    render_button(f, button_chunks[2], "Connections",
+        focus_query.is_focused(&FocusTarget::Button(LoginButton::Connections.index())), theme);
 
     f.render_widget(
         Paragraph::new(crate::tr!(

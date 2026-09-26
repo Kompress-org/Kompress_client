@@ -20,6 +20,7 @@ use crate::pages::register::RegisterFormState;
 
 #[derive(Debug)]
 pub enum Page {
+    Connections(crate::connection_management::picker::ConnectionPage),
     Intro(IntroState),
     Auth(AuthPageState),
     Login(LoginFormState),
@@ -85,6 +86,12 @@ impl Router {
     // ═══════════════════════════════════════════════════════════════════════════
     // NAVIGATION METHODS - Called by NavigationCoordinator
     // ═══════════════════════════════════════════════════════════════════════════
+
+    pub fn go_to_connections(&mut self) {
+        if !matches!(self.current, Page::Connections(_)) {
+            self.set_current(Page::Connections(crate::connection_management::picker::ConnectionPage::new()));
+        }
+    }
 
     /// Navigate to Intro page
     pub fn go_to_intro(&mut self) {
@@ -265,6 +272,7 @@ impl Router {
     /// Get the current page as AppView (for buffer sync)
     pub fn current_as_view(&self) -> AppView {
         match &self.current {
+            Page::Connections(_) => AppView::Connections,
             Page::Intro(_) => AppView::Intro,
             Page::Auth(_) => AppView::Auth,
             Page::Login(_) => AppView::Login,

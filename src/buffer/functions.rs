@@ -7,6 +7,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
     match view {
         AppView::Intro => 1,
         AppView::Auth
+        | AppView::Connections
         | AppView::Login
         | AppView::Register
         | AppView::SshLogin

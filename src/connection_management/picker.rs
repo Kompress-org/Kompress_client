@@ -1,23 +1,14 @@
-use std::time::Duration;
-
 use anyhow::{Context, Result, ensure};
-use crossterm::event::Event;
 use komp_app::connection_management::{
     Connection, Registry, Startup, Store, runtime::VerifiedConnection,
 };
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::{Modifier, Style},
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
 };
-use tui_pages::{
-    canvas::{self, CanvasFormEditorHost, CanvasWidgetState, DataProvider, FormEditor},
-    prelude::*,
-};
+use tui_pages::canvas::{self, CanvasFormEditorHost, DataProvider, FormEditor};
 use uuid::Uuid;
-
-use crate::tui::terminal::TerminalCore;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum View {
@@ -42,7 +33,6 @@ enum Control {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Select,
     Add,
     Retry,
     Open,
@@ -54,11 +44,6 @@ enum Action {
     Save(bool),
     Back,
     Quit,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Purpose {
-    Remove(Uuid),
-    Discard,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Operation {
@@ -98,7 +83,7 @@ impl DataProvider for Fields {
     }
 }
 
-struct State {
+pub(crate) struct State {
     store: Store,
     registry: Registry,
     selected: Option<Uuid>,
@@ -108,15 +93,28 @@ struct State {
     busy: bool,
     message: String,
 }
-impl CanvasWidgetState for State {
-    fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn CanvasFormEditorHost)
-    }
-    fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
-        (id == 0).then_some(&mut self.editor as &mut dyn CanvasFormEditorHost)
+impl std::fmt::Debug for State {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConnectionPage")
+            .field("selected", &self.selected)
+            .field("busy", &self.busy)
+            .finish_non_exhaustive()
     }
 }
 impl State {
+    pub(crate) fn for_management(store: Store) -> Result<Self> {
+        let registry = store.load()?;
+        Ok(Self {
+            store,
+            registry,
+            selected: None,
+            editing: None,
+            editor: FormEditor::new(Fields::default()),
+            pending: None,
+            busy: false,
+            message: "Choose a server to manage.".into(),
+        })
+    }
     fn reload(&mut self) -> Result<()> {
         self.registry = self.store.load()?;
         Ok(())
@@ -148,7 +146,7 @@ impl State {
             });
         self.editor.data_provider() != &original
     }
-    fn save(&mut self, open: bool) -> Result<()> {
+    fn save(&mut self) -> Result<()> {
         let fields = self.editor.data_provider();
         let name = if fields.name.trim().is_empty() {
             fields.endpoint.trim()
@@ -189,9 +187,6 @@ impl State {
         self.editing = None;
         self.reload()?;
         self.message = "Server saved.".into();
-        if open {
-            self.pending = Some(Operation::Open(id));
-        }
         Ok(())
     }
     fn remove(&mut self, id: Uuid) -> Result<()> {
@@ -212,134 +207,6 @@ impl State {
     }
 }
 
-struct Application;
-impl TuiApplication for Application {
-    type View = View;
-    type Action = Action;
-    type Control = Control;
-    type Modal = DialogData<Purpose>;
-    type Pages = PageFn<Self, State>;
-    type Handler = Handler;
-    type Hooks = CanvasHooks;
-}
-type App = TuiPages<Application>;
-struct Handler;
-impl TuiActionHandler<Application, State> for Handler {
-    type Error = anyhow::Error;
-    type Layer = ();
-    fn handle_action(
-        &mut self,
-        action: Action,
-        ctx: ActionContext<Application>,
-        state: &mut State,
-        _runtime: RuntimeContext<'_, Application>,
-    ) -> Result<ActionOutcome<Application>> {
-        if action == Action::Quit {
-            return Ok(ActionOutcome::effect(TuiEffect::Quit));
-        }
-        if state.busy {
-            return Ok(ActionOutcome::none());
-        }
-        let effect = match action {
-            Action::Select => {
-                if let Some(FocusTarget::SectionItem { section: 0, item }) = ctx.focus {
-                    state.selected = Some(
-                        state
-                            .registry
-                            .connections
-                            .get(item)
-                            .context("Server list changed; retry")?
-                            .id,
-                    );
-                    TuiEffect::Navigate(View::Details)
-                } else {
-                    TuiEffect::None
-                }
-            }
-            Action::Add => {
-                state.edit(None);
-                TuiEffect::Navigate(View::Editor)
-            }
-            Action::Edit => {
-                let connection = state.selected()?.clone();
-                ensure!(
-                    !connection.managed,
-                    "This server is managed by your administrator"
-                );
-                state.edit(Some(connection));
-                TuiEffect::Navigate(View::Editor)
-            }
-            Action::Open => {
-                state.pending = Some(Operation::Open(state.selected()?.id));
-                TuiEffect::RefreshPage
-            }
-            Action::Retry => {
-                state.reload()?;
-                state.pending = match state.selected {
-                    Some(id) => Some(Operation::Open(id)),
-                    None if state.registry.connections.is_empty() => Some(Operation::Discover),
-                    None => state
-                        .registry
-                        .select_startup()?
-                        .map(|c| Operation::Open(c.id)),
-                };
-                TuiEffect::RefreshPage
-            }
-            Action::Save(open) => {
-                state.save(open)?;
-                TuiEffect::Navigate(View::Details)
-            }
-            Action::Back if ctx.current_view == View::Editor && state.dirty() => {
-                let dialog = DialogData::new(
-                    "Discard server edits?",
-                    "The saved server has not been changed.",
-                    ["Discard", "Keep editing"],
-                    Purpose::Discard,
-                );
-                TuiEffect::Focus(dialog.show_intent())
-            }
-            Action::Back => TuiEffect::Navigate(View::Servers),
-            Action::Remove => {
-                let connection = state.selected()?;
-                ensure!(
-                    !connection.managed,
-                    "This server is managed by your administrator"
-                );
-                let dialog = DialogData::new(
-                    "Remove server?",
-                    format!(
-                        "Remove {} and its saved sign-in from this device?",
-                        connection.name
-                    ),
-                    ["Remove", "Cancel"],
-                    Purpose::Remove(connection.id),
-                );
-                TuiEffect::Focus(dialog.show_intent())
-            }
-            Action::Default | Action::Automatic | Action::Ask => {
-                let selected = if action == Action::Default {
-                    Some(state.selected()?.id)
-                } else {
-                    None
-                };
-                state.store.update(|registry| {
-                    registry.default_connection = selected;
-                    registry.startup = if action == Action::Ask {
-                        Startup::Ask
-                    } else {
-                        Startup::DefaultConnection
-                    };
-                    Ok(())
-                })?;
-                state.reload()?;
-                state.message = "Startup preference saved.".into();
-                TuiEffect::RefreshPage
-            }
-            Action::Quit => unreachable!(),
-        };
-        Ok(ActionOutcome::effect(effect))
-    }
-}
 fn buttons(view: View, state: &State) -> Vec<(Control, Action, &'static str)> {
     if state.busy {
         return vec![(Control::Quit, Action::Quit, "Cancel and quit")];
@@ -374,180 +241,6 @@ fn buttons(view: View, state: &State) -> Vec<(Control, Action, &'static str)> {
     buttons.push((Control::Quit, Action::Quit, "Quit"));
     buttons
 }
-fn page(
-    view: &View,
-    state: &State,
-    _focus: Option<&FocusTarget<Control>>,
-) -> PageSpec<Application> {
-    let mut page = PageSpec::new();
-    if !state.busy {
-        if *view == View::Servers && !state.registry.connections.is_empty() {
-            page = page.focus(
-                PageFocusBuilder::new().section_with_items(0, state.registry.connections.len()),
-            );
-        }
-        if *view == View::Editor {
-            page = page
-                .focus(PageFocusBuilder::new().canvas_fields(2))
-                .canvas_editor(&state.editor);
-        }
-    }
-    for (control, action, _) in buttons(*view, state) {
-        page = page.button(control, action);
-    }
-    page
-}
-fn render(frame: &mut Frame, app: &App, state: &State) {
-    let area = frame.area();
-    let rows = Layout::vertical([
-        Constraint::Min(6),
-        Constraint::Length(6),
-        Constraint::Length(1),
-    ])
-    .split(area);
-    let columns =
-        Layout::horizontal([Constraint::Percentage(65), Constraint::Percentage(35)]).split(rows[0]);
-    match app.current_view() {
-        View::Servers => {
-            let items: Vec<_> = state
-                .registry
-                .connections
-                .iter()
-                .map(|c| {
-                    ListItem::new(format!(
-                        "{}{}\n  {}",
-                        c.name,
-                        if state.registry.default_connection == Some(c.id) {
-                            " [startup default]"
-                        } else {
-                            ""
-                        },
-                        c.endpoint
-                    ))
-                })
-                .collect();
-            let mut selected = ListState::default();
-            if let Some(FocusTarget::SectionItem { section: 0, item }) = app.focus.current() {
-                selected.select(Some(item));
-            }
-            if items.is_empty() {
-                frame.render_widget(
-                    Paragraph::new(
-                        "No saved servers. Start a local server and retry, or add its address.",
-                    )
-                    .wrap(Wrap { trim: true })
-                    .block(Block::default().title("Connections").borders(Borders::ALL)),
-                    columns[0],
-                );
-            } else {
-                frame.render_stateful_widget(
-                    List::new(items)
-                        .block(Block::default().title("Connections").borders(Borders::ALL))
-                        .highlight_symbol("> ")
-                        .highlight_style(Style::default().add_modifier(Modifier::REVERSED)),
-                    columns[0],
-                    &mut selected,
-                );
-            }
-        }
-        View::Details => {
-            let text = state
-                .selected()
-                .map(|c| {
-                    format!(
-                        "{}\n{}\n\n{}\n\nOpen verifies the server before continuing to sign-in.",
-                        c.name,
-                        c.endpoint,
-                        if c.managed { "Managed" } else { "" }
-                    )
-                })
-                .unwrap_or_else(|e| e.to_string());
-            frame.render_widget(
-                Paragraph::new(text)
-                    .wrap(Wrap { trim: true })
-                    .block(Block::default().title("Server").borders(Borders::ALL)),
-                columns[0],
-            );
-        }
-        View::Editor => {
-            let fields =
-                Layout::vertical([Constraint::Min(6), Constraint::Length(3)]).split(columns[0]);
-            canvas::render_canvas_with_suggestions_default(frame, area, fields[0], &state.editor);
-            frame.render_widget(Paragraph::new("Remote servers require HTTPS; local servers can use http://localhost:50051.").wrap(Wrap { trim: true }), fields[1]);
-        }
-    }
-    let actions = buttons(*app.current_view(), state);
-    let height = if usize::from(columns[1].height) >= actions.len() * 3 {
-        3
-    } else {
-        1
-    };
-    let visible = (usize::from(columns[1].height) / height).max(1);
-    let focused = actions
-        .iter()
-        .position(|(control, _, _)| app.is_focused(*control))
-        .unwrap_or(0);
-    let offset = focused.saturating_sub(visible - 1);
-    let visible_actions: Vec<_> = actions.iter().skip(offset).take(visible).collect();
-    let button_rows = Layout::vertical(vec![
-        Constraint::Length(height as u16);
-        visible_actions.len()
-    ])
-    .split(columns[1]);
-    for ((control, _, label), area) in visible_actions.into_iter().zip(button_rows.iter()) {
-        render_button(frame, *area, label, app.is_focused(*control));
-    }
-    frame.render_widget(
-        Paragraph::new(if state.busy {
-            "Checking server… You can quit while the check is running."
-        } else {
-            &state.message
-        })
-        .wrap(Wrap { trim: true })
-        .block(Block::default().title("Status").borders(Borders::ALL)),
-        rows[1],
-    );
-    frame.render_widget(
-        Paragraph::new("Tab/arrows: focus · Enter: select · Esc: leave field/list · Ctrl+C: quit"),
-        rows[2],
-    );
-    if let Some(data) = dialog::current_dialog(&app.focus) {
-        render_dialog(
-            frame,
-            area,
-            data,
-            dialog::active_button(&app.focus).unwrap_or(0),
-            &DialogTheme::default(),
-        );
-    }
-}
-fn render_button(frame: &mut Frame, area: Rect, label: &str, focused: bool) {
-    let style = if focused {
-        Style::default().add_modifier(Modifier::REVERSED)
-    } else {
-        Style::default()
-    };
-    let button = Paragraph::new(label).style(style);
-    frame.render_widget(
-        if area.height >= 3 {
-            button.block(Block::default().borders(Borders::ALL))
-        } else {
-            button
-        },
-        area,
-    );
-}
-
-fn build(view: View, state: &State) -> App {
-    let mut app = App::builder(view, page, Handler)
-        .canvas_form_editor(0)
-        .on_navigation(NavigationAction::Activate, Action::Select)
-        .vim_defaults()
-        .build();
-    app.refresh_page(state);
-    app
-}
-
 struct RunningTask(Option<tokio::task::JoinHandle<Result<VerifiedConnection>>>);
 impl Drop for RunningTask {
     fn drop(&mut self) {
@@ -557,142 +250,367 @@ impl Drop for RunningTask {
     }
 }
 
-pub(super) async fn choose(
-    store: Store,
-    explicit: Option<Uuid>,
-    endpoint: String,
-    choose_manually: bool,
-) -> Result<Option<VerifiedConnection>> {
-    let registry = store.load()?;
-    let selected = match explicit {
-        Some(id) => Some(registry.get(id)?.id),
-        None => registry.select_startup()?.map(|c| c.id),
-    };
-    let pending = if choose_manually {
-        None
-    } else {
-        selected.map(Operation::Open).or_else(|| {
-            registry
-                .connections
-                .is_empty()
-                .then_some(Operation::Discover)
-        })
-    };
-    let mut state = State {
-        store,
-        registry,
-        selected,
-        editing: None,
-        editor: FormEditor::new(Fields::default()),
-        pending,
-        busy: false,
-        message:
-            "Choose a server and open it. Your account and company are selected after connecting."
-                .into(),
-    };
-    let mut app = build(
-        if selected.is_some() && !choose_manually {
-            View::Details
-        } else {
-            View::Servers
-        },
-        &state,
-    );
-    let mut terminal = TerminalCore::new()?;
-    let mut task = RunningTask(None);
-    let mut redraw = true;
-    loop {
-        if let Some(operation) = state.pending.take() {
-            let store = state.store.clone();
-            let endpoint = endpoint.clone();
-            state.busy = true;
-            state.message.clear();
-            task.0 = Some(tokio::spawn(async move {
+pub(crate) struct ConnectionPage {
+    state: State,
+    view: View,
+    task: RunningTask,
+    startup: bool,
+    remember: bool,
+    device_label: String,
+    pending_remove: Option<Uuid>,
+    pending_open: Option<Uuid>,
+}
+
+impl std::fmt::Debug for ConnectionPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConnectionPage")
+            .field("state", &self.state)
+            .field("view", &self.view)
+            .finish()
+    }
+}
+
+impl ConnectionPage {
+    pub(crate) fn new() -> Self {
+        let startup_request = super::take_startup_request();
+        let store = super::store().expect("client paths were initialized before navigation");
+        let mut state = State::for_management(store.clone()).unwrap_or_else(|error| State {
+            store,
+            registry: Registry::default(),
+            selected: None,
+            editing: None,
+            editor: FormEditor::new(Fields::default()),
+            pending: None,
+            busy: false,
+            message: format!("Could not load saved servers: {error:#}"),
+        });
+        let mut view = View::Servers;
+        if let Some(request) = &startup_request {
+            let selection = match request.selected_id {
+                Some(id) => state.registry.get(id).map(|connection| Some(connection.id)),
+                None => state.registry.select_startup().map(|connection| connection.map(|connection| connection.id)),
+            };
+            match selection {
+                Ok(selected) => {
+                    state.selected = selected;
+                    if !request.manual {
+                        state.pending = selected.map(Operation::Open).or_else(||
+                            state.registry.connections.is_empty().then_some(Operation::Discover));
+                        if selected.is_some() { view = View::Details; }
+                    }
+                }
+                Err(error) => state.message = format!("{error:#}"),
+            }
+        }
+        Self {
+            state,
+            view,
+            task: RunningTask(None),
+            startup: startup_request.is_some(),
+            remember: startup_request.as_ref().is_some_and(|request| request.remember),
+            device_label: startup_request.map(|request| request.device_label).unwrap_or_else(|| "Terminal".into()),
+            pending_remove: None,
+            pending_open: None,
+        }
+    }
+
+    pub(crate) fn login_options(&self) -> (bool, String) {
+        (self.remember, self.device_label.clone())
+    }
+
+    pub(crate) fn focus_targets(&self) -> Vec<crate::focus_manager::FocusTarget> {
+        use crate::focus_manager::{FocusTarget as ClientFocusTarget, PageFocusBuilder};
+        let mut builder = PageFocusBuilder::new();
+        if !self.state.busy {
+            if self.view == View::Servers && !self.state.registry.connections.is_empty() {
+                builder = builder.section(0);
+            }
+            if self.view == View::Editor {
+                builder = builder.canvas_fields(2);
+            }
+        }
+        for (control, _, _) in buttons(self.view, &self.state) {
+            builder = builder.target(ClientFocusTarget::Button(control as usize));
+        }
+        builder.build()
+    }
+
+    pub(crate) fn section_len(&self) -> usize {
+        if self.view == View::Servers { self.state.registry.connections.len() } else { 0 }
+    }
+
+    pub(crate) fn editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
+        (self.view == View::Editor && id == 0).then_some(&self.state.editor as &dyn CanvasFormEditorHost)
+    }
+
+    pub(crate) fn editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
+        (self.view == View::Editor && id == 0).then_some(&mut self.state.editor as &mut dyn CanvasFormEditorHost)
+    }
+
+    pub(crate) async fn poll(&mut self) -> Result<Option<VerifiedConnection>> {
+        if let Some(operation) = self.state.pending.take() {
+            let store = self.state.store.clone();
+            let endpoint = match operation {
+                Operation::Discover => match super::configured_endpoint() {
+                    Ok(endpoint) => endpoint,
+                    Err(error) => {
+                        self.state.message = format!("{error:#}");
+                        return Ok(None);
+                    }
+                },
+                Operation::Open(_) => String::new(),
+            };
+            self.state.busy = true;
+            self.state.message.clear();
+            self.task.0 = Some(tokio::spawn(async move {
                 match operation {
                     Operation::Open(id) => VerifiedConnection::open_detected(store, id).await,
                     Operation::Discover => VerifiedConnection::discover(store, &endpoint).await,
                 }
             }));
-            redraw = true;
         }
-        if task.0.as_ref().is_some_and(|task| task.is_finished()) {
-            let result = task
-                .0
-                .take()
-                .expect("completed connection task")
-                .await
-                .context("Connection worker stopped")
-                .and_then(|result| result);
+        if self.task.0.as_ref().is_some_and(|task| task.is_finished()) {
+            let result = self.task.0.take().expect("completed connection task").await
+                .context("Connection worker stopped").and_then(|result| result);
             match result {
                 Ok(verified) => return Ok(Some(verified)),
                 Err(error) => {
-                    state.busy = false;
-                    state.message = format!("{error:#}");
-                    if let Err(error) = state.reload() {
-                        state.message.push_str(&format!("\n{error:#}"));
+                    self.state.busy = false;
+                    self.state.message = format!("{error:#}");
+                    if let Err(error) = self.state.reload() {
+                        self.state.message.push_str(&format!("\n{error:#}"));
                     }
-                    redraw = true;
                 }
             }
         }
-        if redraw {
-            app.refresh_page(&state);
-            terminal.draw(|frame| render(frame, &app, &state))?;
-            redraw = false;
+        Ok(None)
+    }
+
+    pub(crate) fn confirm_remove(&mut self) -> Result<()> {
+        if let Some(id) = self.pending_remove.take() { self.state.remove(id)?; }
+        Ok(())
+    }
+
+    pub(crate) fn confirm_open(&mut self) {
+        self.state.pending = self.pending_open.take().map(Operation::Open);
+    }
+
+    pub(crate) fn discard_edits(&mut self) {
+        self.view = View::Servers;
+        self.state.editing = None;
+    }
+
+    fn handle_client_action(&mut self, action: Action) -> Result<crate::executor::handler::PageActionResult> {
+        use crate::buffer::AppView;
+        use crate::executor::action::AppAction;
+        use crate::executor::handler::PageActionResult;
+        use crate::ui::DialogPurpose;
+        if self.state.busy && action != Action::Quit { return Ok(PageActionResult::none()); }
+        match action {
+            Action::Add => { self.state.edit(None); self.view = View::Editor; }
+            Action::Edit => {
+                let connection = self.state.selected()?.clone();
+                self.state.edit(Some(connection));
+                self.view = View::Editor;
+            }
+            Action::Open => {
+                let id = self.state.selected()?.id;
+                if self.startup {
+                    self.state.pending = Some(Operation::Open(id));
+                    return Ok(PageActionResult::none());
+                }
+                if super::selected().ok() == Some(id)
+                    && super::endpoint().ok().as_deref() == Some(self.state.selected()?.endpoint.as_str()) {
+                    return Ok(PageActionResult::app(AppAction::CloseCurrentBuffer));
+                }
+                self.pending_open = Some(id);
+                return Ok(PageActionResult::app(AppAction::ShowDialog {
+                    title: "Switch server?".into(),
+                    message: "The current client session and open work will close before connecting to this server.".into(),
+                    buttons: vec!["Switch server".into(), "Cancel".into()],
+                    purpose: DialogPurpose::ConfirmSwitchConnection,
+                }));
+            }
+            Action::Retry => {
+                self.state.reload()?;
+                self.state.pending = match self.state.selected {
+                    Some(id) => Some(Operation::Open(id)),
+                    None if self.state.registry.connections.is_empty() => Some(Operation::Discover),
+                    None => self.state.registry.select_startup()?.map(|c| Operation::Open(c.id)),
+                };
+            }
+            Action::Save(open) => {
+                self.state.save()?;
+                self.view = View::Details;
+                if open { return self.handle_client_action(Action::Open); }
+            }
+            Action::Back if self.view == View::Editor && self.state.dirty() => {
+                return Ok(PageActionResult::app(AppAction::ShowDialog {
+                    title: "Discard server edits?".into(),
+                    message: "The edited server has not been saved.".into(),
+                    buttons: vec!["Discard".into(), "Keep editing".into()],
+                    purpose: DialogPurpose::DiscardConnectionEdits,
+                }));
+            }
+            Action::Back => self.view = View::Servers,
+            Action::Remove => {
+                let connection = self.state.selected()?;
+                let id = connection.id;
+                let name = connection.name.clone();
+                ensure!(self.startup || super::selected().ok() != Some(id),
+                    "Switch to another server before removing the current connection");
+                self.pending_remove = Some(id);
+                return Ok(PageActionResult::app(AppAction::ShowDialog {
+                    title: "Remove server?".into(),
+                    message: format!("Remove {name} and its saved sign-in from this device?"),
+                    buttons: vec!["Remove".into(), "Cancel".into()],
+                    purpose: DialogPurpose::ConfirmRemoveConnection,
+                }));
+            }
+            Action::Default | Action::Automatic | Action::Ask => {
+                let selected = if action == Action::Default { Some(self.state.selected()?.id) } else { None };
+                self.state.store.update(|registry| {
+                    registry.default_connection = selected;
+                    registry.startup = if action == Action::Ask { Startup::Ask } else { Startup::DefaultConnection };
+                    Ok(())
+                })?;
+                self.state.reload()?;
+                self.state.message = "Startup preference saved.".into();
+            }
+            Action::Quit => return Ok(PageActionResult::app(if self.startup {
+                AppAction::ForceQuit
+            } else {
+                AppAction::CloseCurrentBuffer
+            })),
         }
-        if !terminal.poll_event(Duration::from_millis(25))? {
-            continue;
-        }
-        let event = terminal.read_event()?;
-        if let Event::Key(key) = &event {
-            match dialog::handle_key(&mut app.focus, *key) {
-                DialogKey::Consumed => {
-                    redraw = true;
-                    continue;
-                }
-                DialogKey::Resolved(DialogResult::Selected {
-                    purpose: Some(purpose),
-                    index: 0,
-                }) => {
-                    let result = match purpose {
-                        Purpose::Remove(id) => state.remove(id),
-                        Purpose::Discard => Ok(()),
-                    };
-                    match result {
-                        Ok(()) => {
-                            app.apply_effect(TuiEffect::Navigate(View::Servers), &state);
-                        }
-                        Err(error) => state.message = format!("{error:#}"),
-                    }
-                    redraw = true;
-                    continue;
-                }
-                DialogKey::Resolved(_) => {
-                    redraw = true;
-                    continue;
-                }
-                DialogKey::Ignored => {}
+        Ok(PageActionResult::focus(crate::focus_manager::register_page(self.focus_targets())))
+    }
+}
+
+impl crate::focus_manager::Focusable for ConnectionPage {
+    fn focus_targets(&self) -> Vec<crate::focus_manager::FocusTarget> { self.focus_targets() }
+}
+
+impl crate::executor::handler::ActionHandler for ConnectionPage {
+    fn handle_action(
+        &mut self,
+        _app_state: &crate::state::app::state::AppState,
+        focus: &crate::focus_manager::FocusTarget,
+        action: &crate::interaction::action::ResolvedAction,
+    ) -> Result<crate::executor::handler::PageActionResult> {
+        if matches!(action, crate::interaction::action::ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
+            if let crate::focus_manager::FocusTarget::SectionItem { section: 0, item } = focus {
+                self.state.selected = Some(self.state.registry.connections.get(*item)
+                    .context("Server list changed; retry")?.id);
+                self.view = View::Details;
+                return Ok(crate::executor::handler::PageActionResult::focus(
+                    crate::focus_manager::register_page(self.focus_targets())));
             }
         }
-        match app.handle_event(event, &mut state) {
-            Ok(output) if output.quit_requested => {
-                if let Some(task) = task.0.take() {
-                    task.abort();
-                    let _ = task.await;
+        Ok(crate::executor::handler::PageActionResult::unhandled())
+    }
+
+    fn handle_button(&mut self, index: usize) -> Result<crate::executor::handler::PageActionResult> {
+        let Some((_, action, _)) = buttons(self.view, &self.state).into_iter()
+            .find(|(control, _, _)| *control as usize == index) else {
+            return Ok(crate::executor::handler::PageActionResult::unhandled());
+        };
+        self.handle_client_action(action)
+    }
+}
+
+impl crate::pages::widgets::PageCanvasWidgets for ConnectionPage {
+    fn canvas_form_editor_ref<'a>(
+        &'a self,
+        _app_state: &'a crate::state::app::state::AppState,
+        _focus: Option<&crate::focus_manager::FocusTarget>,
+        id: usize,
+    ) -> Option<&'a dyn CanvasFormEditorHost> {
+        self.editor_ref(id)
+    }
+
+    fn canvas_form_editor<'a>(
+        &'a mut self,
+        _app_state: &'a mut crate::state::app::state::AppState,
+        _focus: Option<&crate::focus_manager::FocusTarget>,
+        id: usize,
+    ) -> Option<&'a mut dyn CanvasFormEditorHost> {
+        self.editor(id)
+    }
+}
+
+impl ConnectionPage {
+    pub(crate) fn render_client(
+        &self,
+        frame: &mut Frame,
+        area: Rect,
+        theme: &crate::config::colors::themes::Theme,
+        focus: &crate::focus_manager::FocusQuery,
+    ) {
+        use crate::focus_manager::FocusTarget as ClientFocusTarget;
+        let block = Block::default().title(" Connections ").borders(Borders::ALL)
+            .border_style(theme.border).style(theme.app_bg);
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        let rows = Layout::vertical([Constraint::Min(5), Constraint::Length(4), Constraint::Length(1)]).split(inner);
+        let columns = Layout::horizontal([Constraint::Percentage(65), Constraint::Percentage(35)]).split(rows[0]);
+        match self.view {
+            View::Servers => {
+                let items: Vec<_> = self.state.registry.connections.iter().map(|connection| {
+                    ListItem::new(format!("{}{}\n  {}", connection.name,
+                        if self.state.registry.default_connection == Some(connection.id) { " [startup default]" } else { "" },
+                        connection.endpoint))
+                }).collect();
+                let mut selected = ListState::default();
+                if let Some(crate::focus_manager::FocusTarget::SectionItem { section: 0, item }) = focus.current.as_ref() {
+                    selected.select(Some(*item));
                 }
-                return Ok(None);
+                if items.is_empty() {
+                    frame.render_widget(Paragraph::new("No saved servers. Start a local server and retry, or add its address.")
+                        .wrap(Wrap { trim: true }).block(Block::default().title("Saved servers").borders(Borders::ALL))
+                        .style(theme.text), columns[0]);
+                } else {
+                    frame.render_stateful_widget(List::new(items).block(Block::default().title("Saved servers").borders(Borders::ALL))
+                        .highlight_symbol("> ").highlight_style(theme.active_item), columns[0], &mut selected);
+                }
             }
-            Ok(_) => {}
-            Err(tui_pages::TuiPagesError::Handler(error)) => state.message = format!("{error:#}"),
+            View::Details => {
+                let details = self.state.selected().map(|connection|
+                    format!("{}\n{}\n\nOpen starts a fresh client session.", connection.name, connection.endpoint))
+                    .unwrap_or_else(|error| error.to_string());
+                frame.render_widget(Paragraph::new(details).wrap(Wrap { trim: true })
+                    .block(Block::default().title("Server").borders(Borders::ALL)).style(theme.text), columns[0]);
+            }
+            View::Editor => {
+                if focus.is_on_canvas() {
+                    canvas::render_canvas(frame, columns[0], &self.state.editor, &theme.styles);
+                } else {
+                    canvas::render_canvas_without_cursor(frame, columns[0], &self.state.editor, &theme.styles);
+                }
+            }
         }
-        redraw = true;
+        let actions = buttons(self.view, &self.state);
+        let height = if usize::from(columns[1].height) >= actions.len() * 3 { 3 } else { 1 };
+        let visible = actions.len().min((usize::from(columns[1].height) / height).max(1));
+        let focused = actions.iter().position(|(control, _, _)|
+            focus.is_focused(&ClientFocusTarget::Button(*control as usize))).unwrap_or(0);
+        let offset = focused.saturating_sub(visible - 1);
+        let areas = Layout::vertical(vec![Constraint::Length(height as u16); visible]).split(columns[1]);
+        for ((control, _, label), area) in actions.iter().skip(offset).take(visible).zip(areas.iter()) {
+            let label = if *control == Control::Quit && !self.startup { "Return" } else { label };
+            crate::components::render_button(frame, *area, label,
+                focus.is_focused(&ClientFocusTarget::Button(*control as usize)), theme);
+        }
+        frame.render_widget(Paragraph::new(if self.state.busy { "Checking server…" } else { &self.state.message })
+            .wrap(Wrap { trim: true }).block(Block::default().title("Status").borders(Borders::ALL))
+            .style(theme.text), rows[1]);
+        frame.render_widget(Paragraph::new("Tab/arrows: focus · Enter: select · Esc: back").style(theme.muted), rows[2]);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::path::PathBuf;
 
     struct Fixture(PathBuf);
@@ -703,7 +621,7 @@ mod tests {
         }
     }
     fn fixture() -> (Fixture, State) {
-        let path = std::env::temp_dir().join(format!("komp-connection-picker-{}", Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("komp-connection-page-{}", Uuid::new_v4()));
         let state = State {
             store: Store::new(path.clone()),
             registry: Registry::default(),
@@ -716,110 +634,46 @@ mod tests {
         };
         (Fixture(path), state)
     }
-    fn press(app: &mut App, state: &mut State, code: KeyCode) {
-        app.handle_key(KeyEvent::new(code, KeyModifiers::NONE), state)
-            .unwrap();
-    }
     #[test]
-    fn picker_selection_uses_framework_section_navigation() {
+    fn offline_save_does_not_start_a_connection() {
         let (_fixture, mut state) = fixture();
-        let connection =
-            Connection::new("Office".into(), "https://office").unwrap();
-        let id = connection.id;
-        state.registry.connections.push(connection);
-        let mut app = build(View::Servers, &state);
-        press(&mut app, &mut state, KeyCode::Enter);
-        if *app.current_view() == View::Servers {
-            press(&mut app, &mut state, KeyCode::Enter);
-        }
-        assert_eq!(*app.current_view(), View::Details);
-        assert_eq!(state.selected, Some(id));
-        assert!(state.pending.is_none());
-        press(&mut app, &mut state, KeyCode::Enter);
-        assert_eq!(state.pending, Some(Operation::Open(id)));
-    }
-    #[test]
-    fn offline_save_uses_canvas_values_and_does_not_start_a_connection() {
-        let (_fixture, mut state) = fixture();
-        state.editor.set_mode(canvas::AppMode::Ins);
-        let mut app = build(View::Editor, &state);
-        app.handle_event(
-            Event::Paste("https://offline.example:50051".into()),
-            &mut state,
-        )
-        .unwrap();
-        assert_eq!(
-            state.editor.data_provider().endpoint,
-            "https://offline.example:50051"
-        );
-        state.save(false).unwrap();
+        state.editor.data_provider_mut().endpoint = "https://offline.example:50051".into();
+        state.save().unwrap();
         assert!(state.pending.is_none());
         assert_eq!(state.store.load().unwrap().connections.len(), 1);
-        assert_eq!(
-            state.selected().unwrap().endpoint,
-            "https://offline.example:50051"
-        );
+        assert_eq!(state.selected().unwrap().endpoint, "https://offline.example:50051");
     }
     #[test]
-    fn editing_preserves_trust_and_concurrent_edits_are_rejected() {
+    fn editing_preserves_trust_and_rejects_concurrent_changes() {
         let (_fixture, mut state) = fixture();
-        let mut connection =
-            Connection::new("Office".into(), "https://office").unwrap();
+        let mut connection = Connection::new("Office".into(), "https://office").unwrap();
         let identity = Uuid::new_v4();
         connection.server_id = Some(identity);
         let id = connection.id;
-        state
-            .store
-            .update(|registry| {
-                registry.connections.push(connection.clone());
-                Ok(())
-            })
-            .unwrap();
+        state.store.update(|registry| {
+            registry.connections.push(connection.clone());
+            Ok(())
+        }).unwrap();
         state.edit(Some(connection));
         state.editor.data_provider_mut().name = "Renamed".into();
-        state.save(false).unwrap();
+        state.save().unwrap();
         assert_eq!(state.selected().unwrap().server_id, Some(identity));
         state.edit(Some(state.selected().unwrap().clone()));
-        state
-            .store
-            .update(|registry| {
-                registry.connections[0].endpoint = "https://new-office".into();
-                Ok(())
-            })
-            .unwrap();
-        assert!(state.save(false).is_err());
-        assert_eq!(
-            state.store.load().unwrap().get(id).unwrap().endpoint,
-            "https://new-office"
-        );
-    }
-    #[test]
-    fn busy_picker_does_not_route_text_into_the_editor() {
-        let (_fixture, mut state) = fixture();
-        state.busy = true;
-        state.editor.set_mode(canvas::AppMode::Ins);
-        let mut app = build(View::Editor, &state);
-        app.handle_event(
-            Event::Paste("https://unexpected.example".into()),
-            &mut state,
-        )
-        .unwrap();
-        assert!(state.editor.data_provider().endpoint.is_empty());
-        assert!(state.pending.is_none());
+        state.store.update(|registry| {
+            registry.connections[0].endpoint = "https://new-office".into();
+            Ok(())
+        }).unwrap();
+        assert!(state.save().is_err());
+        assert_eq!(state.store.load().unwrap().get(id).unwrap().endpoint, "https://new-office");
     }
     #[test]
     fn managed_connections_have_no_edit_or_remove_controls() {
         let (_fixture, mut state) = fixture();
-        let mut connection =
-            Connection::new("Managed".into(), "https://office").unwrap();
+        let mut connection = Connection::new("Managed".into(), "https://office").unwrap();
         connection.managed = true;
         state.selected = Some(connection.id);
         state.registry.connections.push(connection);
         let controls = buttons(View::Details, &state);
-        assert!(
-            !controls
-                .iter()
-                .any(|(control, _, _)| matches!(control, Control::Edit | Control::Remove))
-        );
+        assert!(!controls.iter().any(|(control, _, _)| matches!(control, Control::Edit | Control::Remove)));
     }
 }

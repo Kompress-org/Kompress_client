@@ -72,6 +72,7 @@ impl ActionExecutor {
             };
 
             let result = match &mut router.current {
+                Page::Connections(page) => page.handle_button(button_name),
                 Page::Intro(page) => page.handle_button(button_name),
                 Page::Auth(page) => page.handle_button(button_name),
                 Page::Login(page) => page.handle_button(button_name),
@@ -211,6 +212,7 @@ impl ActionExecutor {
 
         // Normal keybind handling
         let result = match &mut router.current {
+            Page::Connections(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
             Page::Auth(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
@@ -425,6 +427,7 @@ impl ActionExecutor {
             | AppAction::OpenExport { .. }
             | AppAction::NextBuffer
             | AppAction::PreviousBuffer
+            | AppAction::ForceQuit
             | AppAction::CloseCurrentBuffer
             | AppAction::DiscardAndCloseCurrentFormRow => RoutingOutcome::effect(action),
             _ => Self::handle_app_action(

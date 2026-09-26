@@ -135,6 +135,7 @@ impl PageCanvasWidgets for Page {
         id: usize,
     ) -> Option<&'a dyn CanvasFormEditorHost> {
         match self {
+            Self::Connections(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::Login(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::SshAuth(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::Security(page) => page.canvas_form_editor_ref(app_state, focus, id),
@@ -163,6 +164,7 @@ impl PageCanvasWidgets for Page {
         id: usize,
     ) -> Option<&'a mut dyn CanvasFormEditorHost> {
         match self {
+            Self::Connections(page) => page.canvas_form_editor(app_state, focus, id),
             Self::Login(page) => page.canvas_form_editor(app_state, focus, id),
             Self::SshAuth(page) => page.canvas_form_editor(app_state, focus, id),
             Self::Security(page) => page.canvas_form_editor(app_state, focus, id),
@@ -292,6 +294,7 @@ impl PageCanvasWidgets for Page {
         action: &CanvasAction,
     ) -> PageCanvasOutcome {
         match self {
+            Self::Connections(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::Login(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::SshAuth(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::Security(page) => page.handle_canvas_action(app_state, grpc, focus, action),

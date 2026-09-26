@@ -255,6 +255,7 @@ impl NavigationCoordinator {
         }
 
         match view {
+            AppView::Connections => router.go_to_connections(),
             AppView::Intro => router.go_to_intro(),
             AppView::Auth => router.go_to_auth(),
             AppView::Login => router.go_to_login(),
@@ -321,6 +322,7 @@ impl NavigationCoordinator {
     /// Convert Router.current to AppView
     fn router_to_view(router: &Router) -> AppView {
         match &router.current {
+            Page::Connections(_) => AppView::Connections,
             Page::Intro(_) => AppView::Intro,
             Page::Auth(_) => AppView::Auth,
             Page::Login(_) => AppView::Login,
@@ -382,6 +384,7 @@ impl NavigationCoordinator {
     /// For Form pages, returns empty vec - focus registration is handled separately via loader.rs
     fn get_focus_targets_for_view(router: &Router) -> Vec<FocusTarget> {
         match &router.current {
+            Page::Connections(state) => state.focus_targets(),
             Page::Intro(state) => state.focus_targets(),
             Page::Auth(state) => state.focus_targets(),
             Page::Login(state) => state.focus_targets(),
@@ -417,6 +420,7 @@ use crate::interaction::routing::handler::PageIdentifier;
 impl From<&AppView> for PageIdentifier {
     fn from(view: &AppView) -> Self {
         match view {
+            AppView::Connections => PageIdentifier::Connections,
             AppView::Intro => PageIdentifier::Intro,
             AppView::Auth => PageIdentifier::Auth,
             AppView::Login => PageIdentifier::Login,

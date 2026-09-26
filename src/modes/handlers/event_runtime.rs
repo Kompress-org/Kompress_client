@@ -293,6 +293,7 @@ fn tui_focus_builder(
 
 fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget> {
     match &router.current {
+        Page::Connections(state) => state.focus_targets(),
         Page::Intro(state) => state.focus_targets(),
         Page::Auth(state) => {
             state.focus_targets_for_auth(app_state.auth_state.auth_token.is_some())
@@ -322,6 +323,7 @@ fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget>
 
 fn section_item_count(router: &Router, app_state: &AppState, section: usize) -> usize {
     match &router.current {
+        Page::Connections(state) => if section == 0 { state.section_len() } else { 0 },
         Page::Admin(state) => match section {
             0 => state.profiles.len(),
             1 => state.get_table_count(app_state),

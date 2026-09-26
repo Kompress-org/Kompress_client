@@ -121,7 +121,13 @@ pub async fn run_ui() -> Result<()> {
     crate::steel::warm_client_runtime();
     install_panic_hook(client_paths.panic_log_file());
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
-    let mut grpc_client = GrpcClient::from_channel(crate::connection_management::channel().await?)
+    let needs_connection = crate::connection_management::selected_id().is_err();
+    let channel = if needs_connection {
+        tonic::transport::Endpoint::from_static(komp_app::transport::DEFAULT_GRPC_ENDPOINT).connect_lazy()
+    } else {
+        crate::connection_management::channel().await?
+    };
+    let mut grpc_client = GrpcClient::from_channel(channel)
         .context("Failed to create GrpcClient")?;
 
     // Channels for async operations
@@ -146,7 +152,8 @@ pub async fn run_ui() -> Result<()> {
             save_logic_result_sender.clone(), save_validation_result_sender.clone(),
             save_form_result_sender.clone(), import_result_sender.clone(),
         )?;
-        state.server_endpoint = crate::connection_management::endpoint()?;
+        state.server_endpoint = crate::connection_management::endpoint()
+            .unwrap_or_else(|_| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
         state.form_navigation = form_navigation.clone();
         state.configure_output_directory(&config)?;
         state.load_theme(&config.colors.theme)?;
@@ -160,6 +167,7 @@ pub async fn run_ui() -> Result<()> {
 
     let mut auto_logged_in = false;
     let mut restore_error = None;
+    if !needs_connection {
     terminal.draw(|frame| {
         tui_pages::render_dialog(frame, frame.area(), &tui_pages::DialogData::<()>::loading("Connecting", "Restoring your saved sign-in…"), 0, &tui_pages::DialogTheme::default());
     })?;
@@ -189,6 +197,7 @@ pub async fn run_ui() -> Result<()> {
             restore_error = Some(format!("Saved sign-in could not be loaded. Sign in again.\n{e:#}"));
         }
     }
+    }
 
     // ═══════════════════════════════════════════════════════════════════════
     // INITIAL APP SETUP
@@ -216,7 +225,9 @@ pub async fn run_ui() -> Result<()> {
         }
     }
 
-    let initial_view = if auto_logged_in && requires_setup {
+    let initial_view = if needs_connection {
+        AppView::Connections
+    } else if auto_logged_in && requires_setup {
         AppView::Security
     } else if auto_logged_in {
         AppView::Intro
@@ -230,7 +241,9 @@ pub async fn run_ui() -> Result<()> {
     )
     .context("Failed to create event handler")?;
     let mut router = Router::new();
-    if matches!(&initial_view, AppView::Login) {
+    if matches!(&initial_view, AppView::Connections) {
+        router.go_to_connections();
+    } else if matches!(&initial_view, AppView::Login) {
         router.go_to_login();
     }
     let mut buffer_state = BufferState::with_initial_view(initial_view.clone());
@@ -269,6 +282,18 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
 
     loop {
+        if let Page::Connections(page) = &mut router.current {
+            match page.poll().await {
+                Ok(Some(verified)) => {
+                    let (remember, device_label) = page.login_options();
+                    crate::connection_management::switch_to(verified, remember, device_label).await;
+                    return Ok(());
+                }
+                Ok(None) => {}
+                Err(error) => app_state.interaction.command_message = format!("{error:#}"),
+            }
+            needs_redraw = true;
+        }
         let position_before_event = get_current_position(&router, &mut app_state);
         if app_state.auth_state.auth_token.is_some() {
             if let Some(message) = crate::connection_management::session_failure() {

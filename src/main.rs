@@ -43,5 +43,8 @@ async fn main() -> Result<()> {
 
     dotenv().ok();
     if !client::connection_management::prepare().await? { return Ok(()); }
-    run_ui().await
+    loop {
+        run_ui().await?;
+        if !client::connection_management::take_switch_requested() { return Ok(()); }
+    }
 }

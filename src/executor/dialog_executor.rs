@@ -30,6 +30,31 @@ impl ActionExecutor {
         };
 
         match purpose {
+            Some(DialogPurpose::ConfirmSwitchConnection) => {
+                if let Page::Connections(page) = &mut router.current {
+                    if index == 0 { page.confirm_open(); }
+                }
+            }
+            Some(DialogPurpose::ConfirmRemoveConnection) => {
+                if let Page::Connections(page) = &mut router.current {
+                    if index == 0 {
+                        if let Err(error) = page.confirm_remove() {
+                            state.interaction.command_message = format!("{error:#}");
+                        }
+                    }
+                    if let Some(orchestrator) = orchestrator {
+                        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(page.focus_targets()));
+                    }
+                }
+            }
+            Some(DialogPurpose::DiscardConnectionEdits) => {
+                if let Page::Connections(page) = &mut router.current {
+                    if index == 0 { page.discard_edits(); }
+                    if let Some(orchestrator) = orchestrator {
+                        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(page.focus_targets()));
+                    }
+                }
+            }
             Some(DialogPurpose::AccountingMutation) => {
                 let pending = state.accounting.pending.take();
                 if index == 1 { return pending.map(AppAction::AccountingMutation); }

@@ -64,6 +64,8 @@ pub fn default_view_for_role(role: Option<&UserRole>) -> AppView {
 
 pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppView {
     match view {
+        AppView::Connections if role.is_none() => AppView::Connections,
+        AppView::Connections => default_view_for_role(role),
         AppView::Intro | AppView::Auth | AppView::Login | AppView::Register | AppView::Scratch => {
             view.clone()
         }

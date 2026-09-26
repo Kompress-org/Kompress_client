@@ -7,6 +7,7 @@ use tui_pages::canvas::CanvasAction;
 use tui_pages::{InputHint, KeyChord};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PageIdentifier {
+    Connections,
     Intro,
     Auth,
     Login,

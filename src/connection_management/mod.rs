@@ -1,13 +1,22 @@
-mod picker;
+pub(crate) mod picker;
 
-use std::{sync::{Arc, Mutex, OnceLock}, io::{self, Write}};
+use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, io::{self, Write}};
 use anyhow::{Context, Result, bail, ensure};
 use komp_app::connection_management::{Connection, Startup, Store, ManagedSession, runtime::VerifiedConnection};
 use common::proto::komp_ac::{auth::LoginResponse, connection_management::ClientKind};
 use uuid::Uuid;
 
 struct Selection { id: Uuid, remember: bool, device_label: String, endpoint: String }
-static SELECTION: OnceLock<Selection> = OnceLock::new();
+static SELECTION: Mutex<Option<Selection>> = Mutex::new(None);
+static SWITCH_REQUESTED: AtomicBool = AtomicBool::new(false);
+static STARTUP_REQUEST: Mutex<Option<StartupRequest>> = Mutex::new(None);
+pub(crate) struct StartupRequest {
+    pub selected_id: Option<Uuid>,
+    pub remember: bool,
+    pub device_label: String,
+    pub manual: bool,
+}
+pub(crate) fn take_startup_request() -> Option<StartupRequest> { STARTUP_REQUEST.lock().unwrap().take() }
 static PREPARED: tokio::sync::Mutex<Option<VerifiedConnection>> = tokio::sync::Mutex::const_new(None);
 static SESSION: Mutex<Option<Arc<ManagedSession>>> = Mutex::new(None);
 static PENDING_LOGIN: tokio::sync::Mutex<Option<komp_app::connection_management::runtime::PendingLogin>> = tokio::sync::Mutex::const_new(None);
@@ -18,12 +27,29 @@ pub fn preserve_account(user: String) { *LOCKED_ACCOUNT.lock().unwrap() = Some(u
 pub fn resumed_account() { *LOCKED_ACCOUNT.lock().unwrap() = None; }
 pub fn session_failure() -> Option<String> { session().ok().and_then(|session| session.failure()) }
 pub fn store() -> Result<Store> { Ok(Store::new(crate::config::storage::ClientPaths::discover()?.config_dir().join("connection_management"))) }
-pub fn default_remember() -> bool { SELECTION.get().is_some_and(|s| s.remember) }
+pub fn default_remember() -> bool { SELECTION.lock().unwrap().as_ref().is_some_and(|s| s.remember) }
 pub fn remember_choice(value: &str) -> Result<bool> {
     match value.trim().to_ascii_lowercase().as_str() { "yes" => Ok(true), "no" => Ok(false), _ => bail!("Keep signed in must be yes or no") }
 }
-pub fn endpoint() -> Result<String> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.endpoint.clone()) }
-fn selected() -> Result<Uuid> { Ok(SELECTION.get().context("Choose a connection before opening the TUI")?.id) }
+pub fn endpoint() -> Result<String> { Ok(SELECTION.lock().unwrap().as_ref().context("Choose a connection before opening the TUI")?.endpoint.clone()) }
+fn selected() -> Result<Uuid> { Ok(SELECTION.lock().unwrap().as_ref().context("Choose a connection before opening the TUI")?.id) }
+pub(crate) fn selected_id() -> Result<Uuid> { selected() }
+pub fn take_switch_requested() -> bool { SWITCH_REQUESTED.swap(false, Ordering::SeqCst) }
+pub(crate) async fn switch_to(verified: VerifiedConnection, remember: bool, device_label: String) {
+    cancel_verification().await;
+    let previous = SESSION.lock().unwrap().take();
+    if let Some(previous) = previous { previous.close().await; }
+    *PROFILE.lock().unwrap() = None;
+    *LOCKED_ACCOUNT.lock().unwrap() = None;
+    *SELECTION.lock().unwrap() = Some(Selection {
+        id: verified.connection.id,
+        endpoint: verified.connection.endpoint.clone(),
+        remember,
+        device_label,
+    });
+    *PREPARED.lock().await = Some(verified);
+    SWITCH_REQUESTED.store(true, Ordering::SeqCst);
+}
 pub(crate) fn session() -> Result<Arc<ManagedSession>> { SESSION.lock().unwrap().clone().context("Sign in first") }
 pub(crate) async fn channel() -> Result<tonic::transport::Channel> {
     if let Some(verified) = PREPARED.lock().await.as_ref() { return Ok(verified.channel.clone()); }
@@ -31,10 +57,9 @@ pub(crate) async fn channel() -> Result<tonic::transport::Channel> {
     komp_app::transport::connect_channel(&endpoint()?).await
 }
 
-/// Management runs before the terminal UI so a server switch cannot carry live
-/// editors, imports, or application caches into a different environment.
+/// Parse connection commands before starting the client page runtime. The
+/// connection page verifies a server before the application opens a session.
 pub async fn prepare() -> Result<bool> {
-    let store = store()?;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let choose_manually = args.len() == 1 && args[0] == "connections";
     if !choose_manually && args.first().is_some_and(|s| s == "connections") { manage(&args[1..]).await?; return Ok(false); }
@@ -50,12 +75,7 @@ pub async fn prepare() -> Result<bool> {
             _ => bail!("Use --connection ID [--remember], or connections help"),
         }
     }
-    let endpoint = configured_endpoint()?;
-    let Some(verified) = picker::choose(store, selected_id, endpoint, choose_manually).await? else { return Ok(false); };
-    let id = verified.connection.id;
-    let endpoint = verified.connection.endpoint.clone();
-    SELECTION.set(Selection { id, remember, device_label, endpoint }).map_err(|_| anyhow::anyhow!("Connection already selected"))?;
-    *PREPARED.lock().await = Some(verified);
+    *STARTUP_REQUEST.lock().unwrap() = Some(StartupRequest { selected_id, remember, device_label, manual: choose_manually });
     Ok(true)
 }
 fn configured_endpoint() -> Result<String> {
@@ -148,20 +168,21 @@ pub async fn restore() -> Result<()> {
 pub async fn login(username: String, password: String, remember: bool) -> Result<LoginResponse> {
     cancel_verification().await;
     ensure_selection_unchanged()?;
+    let device_label = SELECTION.lock().unwrap().as_ref().map(|s| s.device_label.clone()).unwrap_or_else(|| "Terminal".into());
     let previous = SESSION.lock().unwrap().take();
     if let Some(previous) = previous { previous.close().await; }
     let session = VerifiedConnection::open(store()?, selected()?).await?.login(username, password, ClientKind::Tui,
-        SELECTION.get().map(|s| s.device_label.clone()).unwrap_or_else(|| "Terminal".into()), env!("CARGO_PKG_VERSION").into(), remember).await?;
+        device_label, env!("CARGO_PKG_VERSION").into(), remember).await?;
     accept_login(session).await
 }
 pub async fn ssh_login(username: String, fingerprint: String, agent: komp_app::ssh_auth::AgentOptions, remember: bool) -> Result<LoginResponse> {
     cancel_verification().await;
     ensure_selection_unchanged()?;
-    let selection = SELECTION.get().context("Choose a connection first")?;
+    let device_label = SELECTION.lock().unwrap().as_ref().context("Choose a connection first")?.device_label.clone();
     let previous = SESSION.lock().unwrap().take();
     if let Some(previous) = previous { previous.close().await; }
     let attempt = VerifiedConnection::open(store()?, selected()?).await?.ssh_login(username, fingerprint, agent,
-        ClientKind::Tui, selection.device_label.clone(), env!("CARGO_PKG_VERSION").into(), remember).await?;
+        ClientKind::Tui, device_label, env!("CARGO_PKG_VERSION").into(), remember).await?;
     accept_login(attempt).await
 }
 async fn accept_login(attempt: komp_app::connection_management::runtime::LoginAttempt) -> Result<LoginResponse> {
