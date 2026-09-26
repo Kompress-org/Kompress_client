@@ -1,5 +1,6 @@
 pub(crate) mod picker;
 pub(crate) mod login;
+pub(crate) mod welcome;
 
 use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, io::{self, Write}};
 use anyhow::{Context, Result, bail, ensure};

@@ -8,7 +8,8 @@ loopback families for the built-in local default. If startup is set to ask, or
 checking fails, the client stays on Welcome so the user can choose or retry.
 A successful connection opens the app's home screen even without an account
 session. Sign-in is available through the app's account controls when wanted;
-remembered sign-in continues to work.
+remembered sign-in continues to work. Login retains its original form and actions,
+separate from both the compact connection screen and the saved-connections picker.
 
 **Change server** opens Connections. The picker offers **Open**, **Add server**,
 **Detect local server**, and **Return**. Activate a highlighted server to open it
@@ -26,7 +27,7 @@ checks from `komp-app::connection_management`.
 Welcome, Connections, and Login use the client's shared panes, buttons, theme, focus,
 canvas editor, dialogs, and normal status and command panels. Connection checks
 run in abortable tasks so the pages remain responsive. Leaving Welcome cancels
-an unfinished check. Retry is available directly on Welcome and Login.
+an unfinished check. Retry is available on Welcome.
 
 Opening a different server verifies the destination and starts a fresh client
 session before restoring sign-in. Saved sign-in errors appear in a dialog.

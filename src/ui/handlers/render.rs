@@ -119,6 +119,10 @@ pub fn render_ui(
     let pane_owner = current_page.pane_layout_owner();
     let mut pane_layout = pane_owner.map(|owner| pane_layout_store.context(owner));
     let canvas_suggestions_anchor = match current_page {
+        Page::Welcome(page) => {
+            page.render(f, main_content_area, theme, &focus_query);
+            None
+        }
         Page::Connections(page) => {
             page.render_client(f, main_content_area, theme, &focus_query);
             None

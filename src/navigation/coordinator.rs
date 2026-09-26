@@ -255,6 +255,7 @@ impl NavigationCoordinator {
     /// For Form pages, returns empty vec - focus registration is handled separately via loader.rs
     fn get_focus_targets_for_view(router: &Router) -> Vec<FocusTarget> {
         match &router.current {
+            Page::Welcome(state) => state.focus_targets(),
             Page::Connections(state) => state.focus_targets(),
             Page::Intro(state) => state.focus_targets(),
             Page::Auth(state) => state.focus_targets(),
@@ -294,7 +295,8 @@ impl From<&AppView> for PageIdentifier {
             AppView::Connections => PageIdentifier::Connections,
             AppView::Intro => PageIdentifier::Intro,
             AppView::Auth => PageIdentifier::Auth,
-            AppView::Welcome | AppView::Login => PageIdentifier::Login,
+            AppView::Welcome => PageIdentifier::Welcome,
+            AppView::Login => PageIdentifier::Login,
             AppView::Register => PageIdentifier::Register,
             AppView::ChangePassword => PageIdentifier::ChangePassword,
             AppView::SshLogin | AppView::SshKeys => PageIdentifier::SshAuth,

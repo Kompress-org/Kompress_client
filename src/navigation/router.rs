@@ -20,6 +20,7 @@ use crate::pages::register::RegisterFormState;
 
 #[derive(Debug)]
 pub enum Page {
+    Welcome(crate::connection_management::welcome::WelcomePage),
     Connections(crate::connection_management::picker::ConnectionPage),
     Intro(IntroState),
     Auth(AuthPageState),
@@ -83,7 +84,7 @@ impl Router {
         }
 
         match view {
-            AppView::Welcome => self.set_current(Page::Login(LoginFormState::welcome())),
+            AppView::Welcome => self.set_current(Page::Welcome(Default::default())),
             AppView::Connections => self.go_to_connections(),
             AppView::Intro => self.go_to_intro(),
             AppView::Auth => self.go_to_auth(),
@@ -194,7 +195,7 @@ impl Router {
 
     /// Navigate to Login page
     fn go_to_login(&mut self) {
-        if !matches!(&self.current, Page::Login(page) if !page.is_welcome()) {
+        if !matches!(self.current, Page::Login(_)) {
             self.set_current(Page::Login(LoginFormState::new()));
         }
     }
@@ -360,7 +361,8 @@ impl Router {
             Page::Connections(_) => AppView::Connections,
             Page::Intro(_) => AppView::Intro,
             Page::Auth(_) => AppView::Auth,
-            Page::Login(page) => if page.is_welcome() { AppView::Welcome } else { AppView::Login },
+            Page::Welcome(_) => AppView::Welcome,
+            Page::Login(_) => AppView::Login,
             Page::Register(_) => AppView::Register,
             Page::ChangePassword(state) => state.app_view(),
             Page::SshAuth(page) => page.app_view(),

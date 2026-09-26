@@ -81,7 +81,6 @@ fn login_default_focus_targets_are_exact() {
             FocusTarget::Button(LoginButton::Login.index()),
             FocusTarget::Button(LoginButton::SshKey.index()),
             FocusTarget::Button(LoginButton::Connections.index()),
-            FocusTarget::Button(LoginButton::Retry.index()),
             FocusTarget::Button(LoginButton::Return.index()),
         ]
     );

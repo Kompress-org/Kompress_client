@@ -274,7 +274,7 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
 
     loop {
-        if let Page::Login(page) = &mut router.current {
+        if let Page::Welcome(page) = &mut router.current {
             let status = page.connection.status;
             if let Some(verified) = page.connection.poll().await {
                 let (remember, device_label) = crate::connection_management::login_options();
@@ -282,7 +282,7 @@ pub async fn run_ui() -> Result<()> {
                 return Ok(());
             }
             needs_redraw |= status != page.connection.status;
-            if page.is_welcome() && page.connection.ready() {
+            if page.connection.ready() {
                 let (_, intent) = NavigationCoordinator::navigate(
                     NavigationEvent::NavigateTo(AppView::Intro), &mut router,
                     &mut event_handler.tui.buffer, &mut event_handler.pane_editors,

@@ -276,6 +276,7 @@ fn tui_focus_builder(
 
 fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget> {
     match &router.current {
+        Page::Welcome(state) => state.focus_targets(),
         Page::Connections(state) => state.focus_targets(),
         Page::Intro(state) => state.focus_targets(),
         Page::Auth(state) => {
