@@ -60,8 +60,8 @@ fn navigation_protects_management_and_preserves_ssh_screen_identity() {
     assert_eq!(normalize_view_for_role(&AppView::SshLogin, None), AppView::SshLogin);
     assert_eq!(normalize_view_for_role(&AppView::SshKeys, Some(&UserRole::Data("accountant".into()))), AppView::SshKeys);
     let mut router = Router::new();
-    router.go_to_ssh_auth(Mode::Login); assert_eq!(router.current_as_view(), AppView::SshLogin);
-    router.go_to_ssh_auth(Mode::Manage); assert_eq!(router.current_as_view(), AppView::SshKeys);
+    router.load(&AppView::SshLogin); assert_eq!(router.current_as_view(), AppView::SshLogin);
+    router.load(&AppView::SshKeys); assert_eq!(router.current_as_view(), AppView::SshKeys);
 }
 #[tokio::test]
 async fn leaving_a_screen_aborts_its_in_flight_work() {

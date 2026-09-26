@@ -1,3 +1,4 @@
+use crate::buffer::BufferNavigation;
 use super::FormState;
 use crate::buffer::{AppView, BufferState};
 use crate::editor_instance::EditorInstanceId;
@@ -54,7 +55,7 @@ pub fn open(state: &mut AppState, buffer: &mut BufferState, router: &mut Router,
     let Some(source) = state.form_state_for_path_ref(path) else { return; };
     let form = search_form(source);
     let origin_editor = state.editor_instance_for_path(path);
-    let origin = buffer.get_active_view().cloned().unwrap_or_else(|| AppView::Form(path.to_string()));
+    let origin = buffer.active_view().cloned().unwrap_or_else(|| AppView::Form(path.to_string()));
     let (view, editor) = buffer.open_form_buffer(path.to_string());
     state.form_editor.insert(editor.clone(), FormEditor::new(form));
     state.form_search = Some(FormSearchSession { origin, origin_editor, view: view.clone(), editor, picker_text: String::new() });
@@ -66,7 +67,7 @@ fn navigate(state: &mut AppState, buffer: &mut BufferState, router: &mut Router,
     focus.apply_client_focus_intent(FocusIntent::ClearOverlay);
     if let Some(index) = buffer.history.iter().position(|candidate| candidate == &view) {
         buffer.active_index = index;
-        buffer.sync_active_pane_to_active_buffer();
+        buffer.sync_editor_pane();
     }
     let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
     state.set_active_editor_instance(buffer.active_editor_instance().cloned());
@@ -90,7 +91,7 @@ pub fn remember_picker(state: &mut AppState, picker: &PickerData) {
 
 pub fn finish(state: &mut AppState, buffer: &mut BufferState, router: &mut Router, focus: &mut ClientFocusManager) {
     let Some(session) = state.form_search.take() else { return; };
-    buffer.replace_workspace_view(&session.view, session.origin.clone());
+    buffer.replace_client_view(&session.view, session.origin.clone());
     buffer.history.retain(|view| view != &session.view);
     buffer.active_index = buffer.active_index.min(buffer.history.len().saturating_sub(1));
     state.form_editor.remove(&session.editor);

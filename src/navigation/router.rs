@@ -75,6 +75,90 @@ impl Router {
         }
     }
 
+    pub fn load(&mut self, view: &AppView) {
+        // Only update if different to avoid unnecessary state resets
+        let current_view = self.current_as_view();
+        if current_view == *view {
+            return;
+        }
+
+        match view {
+            AppView::Connections => self.go_to_connections(),
+            AppView::Intro => self.go_to_intro(),
+            AppView::Auth => self.go_to_auth(),
+            AppView::Login => self.go_to_login(),
+            AppView::Register => self.go_to_register(),
+            AppView::ChangePassword => self.go_to_change_password(),
+            AppView::SshLogin => self.go_to_ssh_auth(crate::ssh_auth::state::Mode::Login),
+            AppView::SshKeys => self.go_to_ssh_auth(crate::ssh_auth::state::Mode::Manage),
+            AppView::Security => self.go_to_security(crate::security::Mode::Settings),
+            AppView::VerifyLogin => self.go_to_security(crate::security::Mode::Verify),
+            AppView::ResetPassword => self.go_to_reset_password(),
+            AppView::Admin => self.go_to_admin(),
+            AppView::NonAdmin => self.go_to_non_admin(),
+            AppView::Print { context } => self.go_to_print(context.clone()),
+            AppView::PrintPreview { data } => self.go_to_print_preview(data.clone()),
+            AppView::AddValidation {
+                profile_name,
+                table_id,
+                table_name,
+                target_column,
+            } => self.go_to_add_validation(
+                profile_name.clone(),
+                *table_id,
+                table_name.clone(),
+                target_column.clone(),
+            ),
+            AppView::AddValidationSet { profile_name } => {
+                self.go_to_add_validation_set(profile_name.clone())
+            }
+            AppView::AddValidationRule {
+                profile_name,
+                set_local,
+                return_to_set,
+            } => self.go_to_add_validation_rule(profile_name.clone(), *set_local, *return_to_set),
+            AppView::AddValidationRulePicker { profile_name } => {
+                self.go_to_add_validation_rule_picker(profile_name.clone())
+            }
+            AppView::AddTable { profile_name } => self.go_to_add_table(profile_name.clone()),
+            AppView::AddLogic {
+                profile_name,
+                table_id,
+                table_name,
+                target_column,
+            } => self.go_to_add_logic(
+                profile_name.clone(),
+                *table_id,
+                table_name.clone(),
+                target_column.clone(),
+            ),
+            AppView::Import {
+                profile_name,
+                table_name,
+            } => self.go_to_import(profile_name.clone(), table_name.clone()),
+            AppView::Export {
+                profile_name,
+                table_name,
+            } => self.go_to_export(profile_name.clone(), table_name.clone()),
+            AppView::Form(path) | AppView::FormBuffer { path, .. } => self.go_to_form(path),
+            AppView::Preview { target } => self.go_to_preview(target.clone()),
+            AppView::Accounting { profile_name } => self.go_to_accounting(profile_name),
+            AppView::Scratch => {} // Scratch is virtual, no page
+        }
+    }
+
+    pub fn matches_view(&self, view: &AppView) -> bool {
+        if matches!(view, AppView::Scratch) {
+            return true;
+        }
+        let current = self.current_as_view();
+        if current.form_path().is_some() || view.form_path().is_some() {
+            return current.form_path() == view.form_path();
+        }
+        std::mem::discriminant(&current) == std::mem::discriminant(view)
+            || matches!((&self.current, view), (Page::AddValidationRule(_), AppView::AddValidationRulePicker { .. }))
+    }
+
     pub fn page_and_pane_layouts_mut(&mut self) -> (&mut Page, &mut PaneLayoutStore) {
         (&mut self.current, &mut self.pane_layouts)
     }
@@ -87,59 +171,59 @@ impl Router {
     // NAVIGATION METHODS - Called by NavigationCoordinator
     // ═══════════════════════════════════════════════════════════════════════════
 
-    pub fn go_to_connections(&mut self) {
+    fn go_to_connections(&mut self) {
         if !matches!(self.current, Page::Connections(_)) {
             self.set_current(Page::Connections(crate::connection_management::picker::ConnectionPage::new()));
         }
     }
 
     /// Navigate to Intro page
-    pub fn go_to_intro(&mut self) {
+    fn go_to_intro(&mut self) {
         // Only recreate if not already on intro
         if !matches!(self.current, Page::Intro(_)) {
             self.set_current(Page::Intro(IntroState::default()));
         }
     }
 
-    pub fn go_to_auth(&mut self) {
+    fn go_to_auth(&mut self) {
         if !matches!(self.current, Page::Auth(_)) {
             self.set_current(Page::Auth(AuthPageState));
         }
     }
 
     /// Navigate to Login page
-    pub fn go_to_login(&mut self) {
+    fn go_to_login(&mut self) {
         if !matches!(self.current, Page::Login(_)) {
             self.set_current(Page::Login(LoginFormState::new()));
         }
     }
 
     /// Navigate to Register page
-    pub fn go_to_register(&mut self) {
+    fn go_to_register(&mut self) {
         if !matches!(self.current, Page::Register(_)) {
             self.set_current(Page::Register(RegisterFormState::new()));
         }
     }
 
     /// Navigate to the Change Password page
-    pub fn go_to_change_password(&mut self) {
+    fn go_to_change_password(&mut self) {
         if !matches!(self.current, Page::ChangePassword(_)) {
             self.set_current(Page::ChangePassword(ChangePasswordFormState::new()));
         }
     }
 
-    pub fn go_to_security(&mut self, mode: crate::security::Mode) {
+    fn go_to_security(&mut self, mode: crate::security::Mode) {
         if !matches!(&self.current, Page::Security(page) if page.mode() == mode) {
             self.set_current(Page::Security(crate::security::SecurityPage::new(mode)));
         }
     }
-    pub fn go_to_ssh_auth(&mut self, mode: crate::ssh_auth::state::Mode) {
+    fn go_to_ssh_auth(&mut self, mode: crate::ssh_auth::state::Mode) {
         if !matches!(&self.current, Page::SshAuth(page) if page.mode() == mode) {
             self.set_current(Page::SshAuth(crate::ssh_auth::state::SshPage::new(mode)));
         }
     }
 
-    pub fn go_to_reset_password(&mut self) {
+    fn go_to_reset_password(&mut self) {
         if !matches!(
             &self.current,
             Page::ChangePassword(state)
@@ -151,48 +235,48 @@ impl Router {
     }
 
     /// Navigate to Admin page
-    pub fn go_to_admin(&mut self) {
+    fn go_to_admin(&mut self) {
         if !matches!(self.current, Page::Admin(_)) {
             self.set_current(Page::Admin(AdminState::default()));
         }
     }
 
     /// Navigate to NonAdmin page (for non-admin users)
-    pub fn go_to_non_admin(&mut self) {
+    fn go_to_non_admin(&mut self) {
         if !matches!(self.current, Page::NonAdmin(_)) {
             self.set_current(Page::NonAdmin(NonAdminState::default()));
         }
     }
 
-    pub fn go_to_accounting(&mut self, profile: &str) {
+    fn go_to_accounting(&mut self, profile: &str) {
         if !matches!(&self.current, Page::Accounting(current) if current == profile) {
             self.set_current(Page::Accounting(profile.to_string()));
         }
     }
 
-    pub fn go_to_preview(&mut self, target: PreviewTarget) {
+    fn go_to_preview(&mut self, target: PreviewTarget) {
         if !matches!(&self.current, Page::Preview(current) if current == &target) {
             self.set_current(Page::Preview(target));
         }
     }
 
-    pub fn go_to_print(&mut self, context: Option<PrintContext>) {
+    fn go_to_print(&mut self, context: Option<PrintContext>) {
         if !matches!(&self.current, Page::Print(page) if page.context == context) {
             self.set_current(Page::Print(PrintState::new(context)));
         }
     }
 
-    pub fn go_to_print_preview(&mut self, data: PrintPreviewData) {
+    fn go_to_print_preview(&mut self, data: PrintPreviewData) {
         self.set_current(Page::PrintPreview(PrintPreviewState::new(data)));
     }
 
     /// Navigate to AddTable page
-    pub fn go_to_add_table(&mut self, profile_name: String) {
+    fn go_to_add_table(&mut self, profile_name: String) {
         self.set_current(Page::AddTable(AddTablePageState::new(profile_name)));
     }
 
     /// Navigate to AddValidation page
-    pub fn go_to_add_validation(
+    fn go_to_add_validation(
         &mut self,
         profile_name: String,
         table_id: i64,
@@ -207,13 +291,13 @@ impl Router {
         )));
     }
 
-    pub fn go_to_add_validation_set(&mut self, profile_name: String) {
+    fn go_to_add_validation_set(&mut self, profile_name: String) {
         self.set_current(Page::AddValidationSet(AddValidationSetPageState::new(
             profile_name,
         )));
     }
 
-    pub fn go_to_add_validation_rule(
+    fn go_to_add_validation_rule(
         &mut self,
         profile_name: String,
         set_local: bool,
@@ -226,12 +310,12 @@ impl Router {
         )));
     }
 
-    pub fn go_to_add_validation_rule_picker(&mut self, profile_name: String) {
+    fn go_to_add_validation_rule_picker(&mut self, profile_name: String) {
         self.go_to_add_validation_rule(profile_name, false, false);
     }
 
     /// Navigate to AddLogic page
-    pub fn go_to_add_logic(
+    fn go_to_add_logic(
         &mut self,
         profile_name: String,
         table_id: i64,
@@ -246,16 +330,16 @@ impl Router {
         )));
     }
 
-    pub fn go_to_import(&mut self, profile_name: String, table_name: String) {
+    fn go_to_import(&mut self, profile_name: String, table_name: String) {
         self.set_current(Page::Import(ImportPageState::new(profile_name, table_name)));
     }
 
-    pub fn go_to_export(&mut self, profile_name: String, table_name: String) {
+    fn go_to_export(&mut self, profile_name: String, table_name: String) {
         self.set_current(Page::Export(ExportPageState::new(profile_name, table_name)));
     }
 
     /// Navigate to a Form page by path
-    pub fn go_to_form(&mut self, path: &str) {
+    fn go_to_form(&mut self, path: &str) {
         // Check if already on this exact form
         if let Page::Form(current_path) = &self.current {
             if current_path == path {

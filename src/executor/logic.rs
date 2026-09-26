@@ -1,5 +1,6 @@
 // src/executor/logic.rs
 
+use crate::buffer::BufferNavigation;
 use crate::bottom_panel::handler;
 use crate::bottom_panel::handler::CommandHandler;
 use crate::buffer::{AppView, BufferState, PrintContext, PrintPreviewData, get_view_layer};

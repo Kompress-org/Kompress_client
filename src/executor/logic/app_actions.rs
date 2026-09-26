@@ -361,10 +361,10 @@ impl ActionExecutor {
                         grpc,
                     );
                     if let Some(active_view) = buffer.history.get_mut(buffer.active_index) {
-                        *active_view = AppView::PrintPreview {
+                        active_view.target = AppView::PrintPreview {
                             data: page.data.clone(),
                         };
-                        buffer.sync_active_pane_to_active_buffer();
+                        buffer.sync_editor_pane();
                     }
                 }
                 None

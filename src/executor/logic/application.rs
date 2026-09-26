@@ -272,7 +272,7 @@ impl ActionExecutor {
             }
             AppAction::DiscardAndCloseCurrentFormRow => {
                 if let Some(path) = buffer
-                    .get_active_view()
+                    .active_view()
                     .and_then(AppView::form_path)
                     .map(str::to_string)
                 {
@@ -329,19 +329,19 @@ impl ActionExecutor {
                 Self::split_pane(PaneSplit::Horizontal, state, buffer, router, orchestrator);
             }
             AppAction::ClosePane => {
-                if buffer.close_active_pane() {
+                if buffer.close_editor_pane() {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 } else {
                     state.interaction.command_message = crate::tr!("status-cannot-close-only-pane");
                 }
             }
             AppAction::FocusNextPane => {
-                if buffer.focus_next_pane() {
+                if buffer.next_editor_pane() {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 }
             }
             AppAction::FocusPrevPane => {
-                if buffer.focus_previous_pane() {
+                if buffer.previous_editor_pane() {
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 }
             }
@@ -422,7 +422,7 @@ impl ActionExecutor {
             return false;
         }
         let Some(active_path) = buffer
-            .get_active_view()
+            .active_view()
             .and_then(AppView::form_path)
             .map(str::to_string)
         else {
@@ -466,7 +466,7 @@ impl ActionExecutor {
         };
 
         let active_form_path = buffer
-            .get_active_view()
+            .active_view()
             .and_then(AppView::form_path)
             .map(str::to_string);
         if let Some(path) = active_form_path {
@@ -479,7 +479,7 @@ impl ActionExecutor {
                     return false;
                 }
                 buffer.active_index = index;
-                buffer.sync_active_pane_to_active_buffer();
+                buffer.sync_editor_pane();
                 Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 true
             }
@@ -490,7 +490,7 @@ impl ActionExecutor {
             } => {
                 if index != buffer.active_index {
                     buffer.active_index = index;
-                    buffer.sync_active_pane_to_active_buffer();
+                    buffer.sync_editor_pane();
                     Self::sync_router_to_active_buffer(state, buffer, router, orchestrator);
                 }
                 if let Some(form_state) = state.form_state_for_path(&path) {
@@ -509,11 +509,12 @@ impl ActionExecutor {
         let active_layer = buffer
             .history
             .get(buffer.active_index)
-            .map(get_view_layer)
+            .map(|view| get_view_layer(view))
             .unwrap_or(1);
         let mut targets = Vec::new();
 
-        for (index, view) in buffer.history.iter().enumerate() {
+        for (index, entry) in buffer.history.iter().enumerate() {
+            let view = &entry.target;
             if get_view_layer(view) != active_layer {
                 continue;
             }
@@ -574,7 +575,7 @@ impl ActionExecutor {
     }
 
     fn active_form_has_unsaved_changes(state: &AppState, buffer: &BufferState) -> bool {
-        let Some(active_view) = buffer.get_active_view() else {
+        let Some(active_view) = buffer.active_view() else {
             return false;
         };
         if !active_view.is_form() {
@@ -598,7 +599,7 @@ impl ActionExecutor {
             return;
         }
 
-        if buffer.split_active_pane(split) {
+        if buffer.split_editor_pane(split) {
             if let Some(active_instance) = buffer.active_editor_instance().cloned() {
                 let source_instance =
                     state
@@ -623,7 +624,7 @@ impl ActionExecutor {
         orchestrator: &mut ClientFocusManager,
     ) {
         Self::sync_active_editor_instance(state, buffer);
-        let view = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
+        let view = buffer.active_view().cloned().unwrap_or(AppView::Intro);
         let (_, focus_intent) =
             NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer);
         if let Some(intent) = focus_intent {

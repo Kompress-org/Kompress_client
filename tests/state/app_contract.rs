@@ -1,5 +1,6 @@
 //! AppState editor and interaction contracts.
 
+use client::buffer::BufferNavigation;
 use client::config::binds::config::Config;
 use client::editor_instance::EditorInstanceId;
 use client::pages::forms::{FieldDefinition, FormState};
@@ -363,7 +364,7 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
     assert!(search::active(&state));
     assert_eq!(state.form_state_for_path_ref("profile/table").unwrap().values[0], "filter value");
     search::open(&mut state, &mut buffer, &mut router, &mut focus, "profile/table");
-    assert_eq!(buffer.get_active_view(), Some(&search_view));
+    assert_eq!(buffer.active_view(), Some(&search_view));
     assert_eq!(buffer.history.len(), 2);
     assert_eq!(state.form_search.as_ref().unwrap().picker_text, "extra text");
     assert_eq!(state.form_state_for_path_ref("profile/table").unwrap().values[0], "filter value");
@@ -374,7 +375,7 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
     search::finish(&mut state, &mut buffer, &mut router, &mut focus);
     assert!(state.form_search.is_none());
     assert_eq!(buffer.history, vec![origin.clone()]);
-    assert_eq!(buffer.get_active_view(), Some(&origin));
+    assert_eq!(buffer.active_view(), Some(&origin));
     assert_eq!(state.form_editor.len(), 1);
     let original = state.form_state_for_path_ref("profile/table").unwrap();
     assert_eq!(original.values[0], "unsaved original");
@@ -399,7 +400,7 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
     NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
     state.set_active_editor_instance(buffer.active_editor_instance().cloned());
     search::discard(&mut state);
-    assert_eq!(buffer.get_active_view(), Some(&origin));
+    assert_eq!(buffer.active_view(), Some(&origin));
     assert!(state.form_search.is_none());
     assert_eq!(state.form_state_for_path_ref("profile/table").unwrap().values[0], "unsaved original");
 }

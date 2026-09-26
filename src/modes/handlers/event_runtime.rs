@@ -152,9 +152,26 @@ impl CanvasWidgetState for ClientTuiState<'_> {
 }
 
 #[derive(Debug, Default)]
-pub struct ClientTuiActionHandler;
+pub struct ClientTuiActionHandler {
+    pending: std::collections::VecDeque<PendingClientAction>,
+}
+
+#[derive(Debug)]
+struct PendingClientAction {
+    resolution: ActionResolution,
+    ticket: tui_pages::ActionTicket,
+}
 
 impl ClientTuiActionHandler {
+    fn defer(
+        &mut self,
+        resolution: ActionResolution,
+        ticket: tui_pages::ActionTicket,
+    ) -> ActionOutcome<ClientTuiApplication> {
+        self.pending.push_back(PendingClientAction { resolution, ticket });
+        ActionOutcome::pending(ticket)
+    }
+
     fn layers() -> &'static [ClientActionLayer] {
         &[
             ClientActionLayer::Canvas,
@@ -175,10 +192,6 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
     type Error = anyhow::Error;
     type Layer = ClientActionLayer;
 
-    fn action_layers() -> &'static [Self::Layer] {
-        Self::layers()
-    }
-
     fn begin_action(
         &mut self,
         action: &ResolvedAction,
@@ -190,67 +203,37 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
         Ok(())
     }
 
-    fn handle_action_layer(
-        &mut self,
-        layer: Self::Layer,
-        _action: &ResolvedAction,
-        _ctx: &ActionContext<ClientTuiApplication>,
-        state: &mut ClientTuiState<'a>,
-        runtime: RuntimeContext<'_, ClientTuiApplication>,
-    ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-        let resolution = state
-            .prepared_resolution
-            .clone()
-            .expect("tui-pages calls begin_action before registered action layers");
-        let (routing, execution) = state.execute_layer(
-            layer,
-            &resolution,
-            runtime.focus,
-            runtime.commands,
-            runtime.action_ticket,
-        );
-        Ok(ActionOutcome {
-            routing,
-            effects: Vec::new(),
-            execution,
-        })
-    }
-
     fn handle_action(
         &mut self,
         _action: ResolvedAction,
         _ctx: ActionContext<ClientTuiApplication>,
-        _state: &mut ClientTuiState<'a>,
-        _runtime: RuntimeContext<'_, ClientTuiApplication>,
+        state: &mut ClientTuiState<'a>,
+        runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-        Ok(ActionOutcome::continue_routing())
+        let resolution = state.prepared_resolution.take()
+            .expect("tui-pages prepares an action before dispatching it");
+        Ok(self.defer(resolution, runtime.action_ticket))
     }
 
     fn handle_text(
         &mut self,
         chord: KeyChord,
         _ctx: ActionContext<ClientTuiApplication>,
-        state: &mut ClientTuiState<'a>,
+        _state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-        state.execute_layer(
-            ClientActionLayer::Canvas,
-            &ActionResolution::Type(chord),
-            runtime.focus,
-            runtime.commands,
-            runtime.action_ticket,
-        );
-        Ok(ActionOutcome::none())
+        Ok(self.defer(ActionResolution::Type(chord), runtime.action_ticket))
     }
 }
 
 fn client_page_spec(
-    _view: &AppView,
+    view: &WorkspaceView,
     state: &dyn ClientTuiRuntimeState,
-    _focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+    focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
 ) -> PageSpec<ClientTuiApplication> {
     let targets = page_focus_targets(state.router(), state.app_state());
-    let focus = state.current_focus();
+    let focus = focus.cloned().map(FocusTarget::from_tui);
+    debug_assert!(state.router().matches_view(&view.target));
     PageSpec::new()
         .focus(tui_focus_builder(
             targets,
@@ -408,4 +391,84 @@ fn mode_stack_for_focus(
 
 fn accepts_text_input(focus: Option<&FocusTarget>, router: &Router, app_state: &AppState) -> bool {
     input_context::accepts_text_input(focus, router, app_state)
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    #[derive(Default)]
+    struct NavigationProbe {
+        views: Vec<AppView>,
+    }
+
+    impl CanvasWidgetState for NavigationProbe {}
+
+    impl PageProvider<ClientTuiApplication, NavigationProbe> for ClientPageProvider {
+        fn page_spec(
+            &self,
+            _view: &WorkspaceView,
+            _state: &NavigationProbe,
+            _focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+        ) -> PageSpec<ClientTuiApplication> {
+            PageSpec::new()
+        }
+    }
+
+    impl TuiActionHandler<ClientTuiApplication, NavigationProbe> for ClientTuiActionHandler {
+        type Error = anyhow::Error;
+        type Layer = ();
+
+        fn handle_action(
+            &mut self,
+            action: ResolvedAction,
+            ctx: ActionContext<ClientTuiApplication>,
+            state: &mut NavigationProbe,
+            runtime: RuntimeContext<'_, ClientTuiApplication>,
+        ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
+            state.views.push(ctx.current_view.target);
+            Ok(self.defer(ActionResolution::GlobalLogic(action), runtime.action_ticket))
+        }
+    }
+
+    fn macro_runtime() -> ClientTuiPages {
+        ClientTuiPages::builder(
+            AppView::Login.into(), ClientPageProvider, ClientTuiActionHandler::default(),
+        )
+            .action_registry(actions::action_registry())
+            .action_macros_toml("[macros]\nmove_twice = [\"next_buffer\", \"previous_buffer\"]\n")
+            .unwrap()
+            .keybindings_toml("[keymap.global]\nmove_twice = [\"x\"]\n")
+            .unwrap()
+            .build()
+    }
+
+    #[test]
+    fn macro_continues_with_the_runtime_workspace_after_a_deferred_action() {
+        let mut tui = macro_runtime();
+        let mut state = NavigationProbe::default();
+        tui.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE), &mut state).unwrap();
+        assert_eq!(state.views, vec![AppView::Login]);
+        let pending = tui.handler_mut().pending.pop_front().unwrap();
+        assert!(tui.handler_mut().pending.is_empty());
+
+        tui.buffer.navigate_to(AppView::Register);
+        tui.resume_action_macro(pending.ticket, true, &mut state).unwrap();
+        assert_eq!(state.views, vec![AppView::Login, AppView::Register]);
+        let last = tui.handler_mut().pending.pop_front().unwrap();
+        tui.resume_action_macro(last.ticket, true, &mut state).unwrap();
+        assert!(tui.handler_mut().pending.is_empty());
+    }
+
+    #[test]
+    fn failed_deferred_action_cancels_the_remaining_macro() {
+        let mut tui = macro_runtime();
+        let mut state = NavigationProbe::default();
+        tui.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE), &mut state).unwrap();
+        let pending = tui.handler_mut().pending.pop_front().unwrap();
+        tui.resume_action_macro(pending.ticket, false, &mut state).unwrap();
+        assert_eq!(state.views, vec![AppView::Login]);
+        assert!(tui.handler_mut().pending.is_empty());
+    }
 }

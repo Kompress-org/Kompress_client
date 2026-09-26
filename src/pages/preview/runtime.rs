@@ -1,3 +1,4 @@
+use crate::buffer::BufferNavigation;
 use super::{PreviewProvider, PreviewSource, PreviewTarget, PreviewViewState, provider};
 use crate::buffer::{AppView, BufferState, TemporaryPaneReplacement};
 use crate::services::grpc_client::GrpcClient;
@@ -122,7 +123,7 @@ impl PreviewRuntime {
         let targets = buffer
             .panes()
             .iter()
-            .filter_map(|pane| match &pane.view {
+            .filter_map(|pane| match &pane.view.target {
                 AppView::Preview { target } => Some(target.clone()),
                 _ => None,
             })
@@ -189,8 +190,8 @@ mod tests {
     use super::*;
 
     fn form_buffer() -> BufferState {
-        let mut buffer = BufferState::default();
-        buffer.update_history(AppView::Form("profile.table".to_string()));
+        let mut buffer = BufferState::with_initial_view(AppView::Intro);
+        buffer.navigate_to(AppView::Form("profile.table".to_string()));
         buffer
     }
 
@@ -224,7 +225,7 @@ mod tests {
             buffer
                 .panes()
                 .iter()
-                .any(|pane| matches!(&pane.view, AppView::Preview { target } if target.kind == "ledger")),
+                .any(|pane| matches!(&pane.view.target, AppView::Preview { target } if target.kind == "ledger")),
             "no preview pane"
         );
     }

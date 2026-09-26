@@ -1,5 +1,6 @@
 // src/ui/handlers/render.rs
 
+use crate::buffer::BufferNavigation;
 use crate::bottom_panel::layout::{bottom_panel_constraints, render_bottom_panel};
 use crate::buffer::render_buffer_list;
 use crate::buffer::state::{AppView, BufferState};
@@ -34,9 +35,9 @@ use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::ui::overlay::CanvasSuggestionsOverlayTarget;
-use tui_pages::{PaneSession, PaneSplit};
+use tui_pages::PaneSplit;
 
-type WorkspacePane = PaneSession<AppView, Option<EditorInstanceId>>;
+use crate::buffer::WorkspacePane;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Margin, Rect},
@@ -616,7 +617,7 @@ fn render_split_pane(
     focused: bool,
     draw_cursor: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    match &pane.view {
+    match &pane.view.target {
         AppView::Form(path) | AppView::FormBuffer { path, .. } => render_form_buffer(
             f,
             area,

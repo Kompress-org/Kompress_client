@@ -6,6 +6,7 @@
 //! as FocusIntent values and applied by the tui-pages focus runtime.
 //!
 
+use crate::buffer::BufferNavigation;
 use crate::buffer::{AppView, BufferState};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::navigation::{Page, Router};
@@ -66,11 +67,11 @@ impl NavigationCoordinator {
         debug!("NavigateTo: {:?}", view);
 
         // 1. Update buffer history
-        buffer.update_history(view.clone());
-        let resolved_view = buffer.get_active_view().cloned().unwrap_or(view);
+        buffer.navigate_to(view.clone());
+        let resolved_view = buffer.active_view().cloned().unwrap_or(view);
 
         // 2. Sync router to match
-        Self::sync_router_to_view(router, &resolved_view);
+        router.load(&resolved_view);
 
         // 3. Return focus intent for the new page (caller applies it)
         let targets = Self::get_focus_targets_for_view(router);
@@ -97,7 +98,7 @@ impl NavigationCoordinator {
         }
 
         let old_index = buffer.active_index;
-        let old_view = buffer.history.get(old_index).cloned();
+        let old_view = buffer.history.get(old_index).map(|view| view.target.clone());
 
         // Determine if current view is a workspace view (Form)
         let is_workspace = old_view.as_ref().is_some_and(AppView::is_form);
@@ -114,7 +115,7 @@ impl NavigationCoordinator {
                 (new_index + len - 1) % len
             };
 
-            let candidate = buffer.history.get(new_index).cloned();
+            let candidate = buffer.history.get(new_index).map(|view| view.target.clone());
             let candidate_is_workspace = candidate.as_ref().is_some_and(AppView::is_form);
 
             if candidate_is_workspace == is_workspace {
@@ -129,18 +130,18 @@ impl NavigationCoordinator {
 
         // 1. Update buffer
         buffer.active_index = new_index;
-        buffer.sync_active_pane_to_active_buffer();
+        buffer.sync_editor_pane();
 
         // 2. Get the new active view
         let new_view = match buffer.history.get(new_index) {
-            Some(v) => v.clone(),
+            Some(v) => v.target.clone(),
             None => return (NavigationResult::NoChange, None),
         };
 
         debug!("SwitchBuffer: {:?} -> {:?}", old_view, new_view);
 
         // 3. Sync router
-        Self::sync_router_to_view(router, &new_view);
+        router.load(&new_view);
 
         // 4. Return focus intent for new page (caller applies it)
         let targets = Self::get_focus_targets_for_view(router);
@@ -168,14 +169,14 @@ impl NavigationCoordinator {
             return (NavigationResult::NoChange, None);
         }
 
-        let closed_view = buffer.history.get(buffer.active_index).cloned();
+        let closed_view = buffer.active_view().cloned();
 
         // 1. Remove from buffer
         buffer.history.remove(buffer.active_index);
 
         // Ensure we have at least Intro
         if buffer.history.is_empty() {
-            buffer.history.push(AppView::Intro);
+            buffer.history.push(AppView::Intro.into());
         }
 
         let preferred_view_after_close = match closed_view.as_ref() {
@@ -201,7 +202,7 @@ impl NavigationCoordinator {
             {
                 buffer.active_index = index;
             } else {
-                buffer.history.push(preferred_view);
+                buffer.history.push(preferred_view.into());
                 buffer.active_index = buffer.history.len().saturating_sub(1);
             }
         } else if buffer.active_index >= buffer.history.len() {
@@ -213,17 +214,17 @@ impl NavigationCoordinator {
         let new_view = buffer
             .history
             .get(buffer.active_index)
-            .cloned()
+            .map(|view| view.target.clone())
             .unwrap_or(AppView::Intro);
 
         debug!("CloseBuffer: {:?} -> {:?}", closed_view, new_view);
         if let Some(closed_view) = closed_view.as_ref() {
-            buffer.replace_workspace_view(closed_view, new_view.clone());
+            buffer.replace_client_view(closed_view, new_view.clone());
         }
-        buffer.sync_active_pane_to_active_buffer();
+        buffer.sync_editor_pane();
 
         // 3. Sync router
-        Self::sync_router_to_view(router, &new_view);
+        router.load(&new_view);
 
         // 4. Return focus intent (caller applies it)
         let targets = Self::get_focus_targets_for_view(router);
@@ -245,140 +246,6 @@ impl NavigationCoordinator {
     // ═══════════════════════════════════════════════════════════════════════════
     // SYNC HELPERS
     // ═══════════════════════════════════════════════════════════════════════════
-
-    /// Sync Router.current to match the given AppView
-    fn sync_router_to_view(router: &mut Router, view: &AppView) {
-        // Only update if different to avoid unnecessary state resets
-        let current_view = Self::router_to_view(router);
-        if current_view == *view {
-            return;
-        }
-
-        match view {
-            AppView::Connections => router.go_to_connections(),
-            AppView::Intro => router.go_to_intro(),
-            AppView::Auth => router.go_to_auth(),
-            AppView::Login => router.go_to_login(),
-            AppView::Register => router.go_to_register(),
-            AppView::ChangePassword => router.go_to_change_password(),
-            AppView::SshLogin => router.go_to_ssh_auth(crate::ssh_auth::state::Mode::Login),
-            AppView::SshKeys => router.go_to_ssh_auth(crate::ssh_auth::state::Mode::Manage),
-            AppView::Security => router.go_to_security(crate::security::Mode::Settings),
-            AppView::VerifyLogin => router.go_to_security(crate::security::Mode::Verify),
-            AppView::ResetPassword => router.go_to_reset_password(),
-            AppView::Admin => router.go_to_admin(),
-            AppView::NonAdmin => router.go_to_non_admin(),
-            AppView::Print { context } => router.go_to_print(context.clone()),
-            AppView::PrintPreview { data } => router.go_to_print_preview(data.clone()),
-            AppView::AddValidation {
-                profile_name,
-                table_id,
-                table_name,
-                target_column,
-            } => router.go_to_add_validation(
-                profile_name.clone(),
-                *table_id,
-                table_name.clone(),
-                target_column.clone(),
-            ),
-            AppView::AddValidationSet { profile_name } => {
-                router.go_to_add_validation_set(profile_name.clone())
-            }
-            AppView::AddValidationRule {
-                profile_name,
-                set_local,
-                return_to_set,
-            } => router.go_to_add_validation_rule(profile_name.clone(), *set_local, *return_to_set),
-            AppView::AddValidationRulePicker { profile_name } => {
-                router.go_to_add_validation_rule_picker(profile_name.clone())
-            }
-            AppView::AddTable { profile_name } => router.go_to_add_table(profile_name.clone()),
-            AppView::AddLogic {
-                profile_name,
-                table_id,
-                table_name,
-                target_column,
-            } => router.go_to_add_logic(
-                profile_name.clone(),
-                *table_id,
-                table_name.clone(),
-                target_column.clone(),
-            ),
-            AppView::Import {
-                profile_name,
-                table_name,
-            } => router.go_to_import(profile_name.clone(), table_name.clone()),
-            AppView::Export {
-                profile_name,
-                table_name,
-            } => router.go_to_export(profile_name.clone(), table_name.clone()),
-            AppView::Form(path) | AppView::FormBuffer { path, .. } => router.go_to_form(path),
-            AppView::Preview { target } => router.go_to_preview(target.clone()),
-            AppView::Accounting { profile_name } => router.go_to_accounting(profile_name),
-            AppView::Scratch => {} // Scratch is virtual, no page
-        }
-    }
-
-    /// Convert Router.current to AppView
-    fn router_to_view(router: &Router) -> AppView {
-        match &router.current {
-            Page::Connections(_) => AppView::Connections,
-            Page::Intro(_) => AppView::Intro,
-            Page::Auth(_) => AppView::Auth,
-            Page::Login(_) => AppView::Login,
-            Page::Register(_) => AppView::Register,
-            Page::ChangePassword(state) => state.app_view(),
-            Page::SshAuth(page) => page.app_view(),
-            Page::Security(page) => page.app_view(),
-            Page::Admin(_) => AppView::Admin,
-            Page::NonAdmin(_) => AppView::NonAdmin,
-            Page::Print(page) => AppView::Print {
-                context: page.context.clone(),
-            },
-            Page::PrintPreview(page) => AppView::PrintPreview {
-                data: page.data.clone(),
-            },
-            Page::AddValidation(page) => AppView::AddValidation {
-                profile_name: page.state.profile_name.clone(),
-                table_id: page.state.selected_table_id.unwrap_or_default(),
-                table_name: page.state.selected_table_name.clone().unwrap_or_default(),
-                target_column: page.state.target_column.clone(),
-            },
-            Page::AddValidationSet(page) => AppView::AddValidationSet {
-                profile_name: page.state.profile_name.clone(),
-            },
-            Page::AddValidationRule(page) => AppView::AddValidationRule {
-                profile_name: page.state.profile_name.clone(),
-                set_local: page.state.set_local,
-                return_to_set: page.state.return_to_set,
-            },
-            Page::AddValidationRulePicker(page) => AppView::AddValidationRulePicker {
-                profile_name: page.state.profile_name.clone(),
-            },
-            Page::AddTable(page) => AppView::AddTable {
-                profile_name: page.state.profile_name.clone(),
-            },
-            Page::AddLogic(page) => AppView::AddLogic {
-                profile_name: page.state.profile_name.clone(),
-                table_id: page.state.selected_table_id.unwrap_or_default(),
-                table_name: page.state.selected_table_name.clone().unwrap_or_default(),
-                target_column: page.state.target_column.clone(),
-            },
-            Page::Import(page) => AppView::Import {
-                profile_name: page.state.target_profile.clone(),
-                table_name: page.state.target_table.clone(),
-            },
-            Page::Export(page) => AppView::Export {
-                profile_name: page.state.target_profile.clone(),
-                table_name: page.state.target_table.clone(),
-            },
-            Page::Form(path) => AppView::Form(path.clone()),
-            Page::Accounting(profile) => AppView::Accounting { profile_name: profile.clone() },
-            Page::Preview(target) => AppView::Preview {
-                target: target.clone(),
-            },
-        }
-    }
 
     /// Get the focus targets for a given view by asking the page's Focusable implementation
     /// For Form pages, returns empty vec - focus registration is handled separately via loader.rs

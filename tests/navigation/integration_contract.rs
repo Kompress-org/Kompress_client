@@ -1,5 +1,6 @@
 //! Combined navigation, buffer, router, and focus registration contracts.
 
+use client::buffer::BufferNavigation;
 use crate::common::FocusManagerTestExt;
 use client::buffer::{AppView, BufferState};
 use client::focus_manager::ClientFocusManager;
@@ -16,7 +17,7 @@ fn apply_intent(orchestrator: &mut ClientFocusManager, intent: Option<FocusInten
 #[test]
 fn navigate_to_page_updates_buffer_router_and_focus_together() {
     let mut router = Router::new();
-    let mut buffer = BufferState::default();
+    let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
     let mut orchestrator = crate::common::input_orchestrator();
 
     let (result, intent) = NavigationCoordinator::navigate(
@@ -30,7 +31,7 @@ fn navigate_to_page_updates_buffer_router_and_focus_together() {
         result,
         NavigationResult::Navigated { to: AppView::Login }
     ));
-    assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
+    assert_eq!(buffer.active_view(), Some(&AppView::Login));
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
         orchestrator.current_target(),
@@ -41,7 +42,7 @@ fn navigate_to_page_updates_buffer_router_and_focus_together() {
 #[test]
 fn navigate_to_form_updates_buffer_router_without_focus_registration() {
     let mut router = Router::new();
-    let mut buffer = BufferState::default();
+    let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
     let mut orchestrator = crate::common::input_orchestrator();
     orchestrator.register_client_page(vec![FocusTarget::Button(0)]);
 
@@ -59,7 +60,7 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
         }
     ));
     assert_eq!(
-        buffer.get_active_view(),
+        buffer.active_view(),
         Some(&AppView::Form("profile/table".to_string()))
     );
     assert!(matches!(router.current, Page::Form(ref path) if path == "profile/table"));
@@ -72,7 +73,7 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
 #[test]
 fn navigate_to_form_reuses_existing_same_path_form_buffer() {
     let mut router = Router::new();
-    let mut buffer = BufferState::default();
+    let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
     let (_, instance) = buffer.open_form_buffer("profile/table".to_string());
     NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(AppView::Admin),
@@ -93,7 +94,7 @@ fn navigate_to_form_reuses_existing_same_path_form_buffer() {
         } if path == "profile/table"
     ));
     assert!(matches!(
-        buffer.get_active_view(),
+        buffer.active_view(),
         Some(AppView::FormBuffer { path, .. }) if path == "profile/table"
     ));
     assert_eq!(buffer.active_editor_instance(), Some(&instance));
@@ -103,7 +104,7 @@ fn navigate_to_form_reuses_existing_same_path_form_buffer() {
 #[test]
 fn switch_buffer_restores_router_and_focus_for_page_views() {
     let mut router = Router::new();
-    let mut buffer = BufferState::default();
+    let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
     let mut orchestrator = crate::common::input_orchestrator();
 
     NavigationCoordinator::navigate(
@@ -128,7 +129,7 @@ fn switch_buffer_restores_router_and_focus_for_page_views() {
             to: AppView::Login
         }
     ));
-    assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
+    assert_eq!(buffer.active_view(), Some(&AppView::Login));
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
         orchestrator.current_target(),
@@ -139,7 +140,7 @@ fn switch_buffer_restores_router_and_focus_for_page_views() {
 #[test]
 fn close_buffer_falls_back_to_previous_view_and_registers_focus() {
     let mut router = Router::new();
-    let mut buffer = BufferState::default();
+    let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
     let mut orchestrator = crate::common::input_orchestrator();
 
     NavigationCoordinator::navigate(
@@ -164,7 +165,7 @@ fn close_buffer_falls_back_to_previous_view_and_registers_focus() {
             now_on: AppView::Login
         }
     ));
-    assert_eq!(buffer.get_active_view(), Some(&AppView::Login));
+    assert_eq!(buffer.active_view(), Some(&AppView::Login));
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
         orchestrator.current_target(),
@@ -175,7 +176,7 @@ fn close_buffer_falls_back_to_previous_view_and_registers_focus() {
 #[test]
 fn close_add_validation_rule_prefers_validation_set_return_target() {
     let mut router = Router::new();
-    let mut buffer = BufferState::default();
+    let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
     let mut orchestrator = crate::common::input_orchestrator();
     let profile_name = "profile".to_string();
 
@@ -201,7 +202,7 @@ fn close_add_validation_rule_prefers_validation_set_return_target() {
         }
     ));
     assert_eq!(
-        buffer.get_active_view(),
+        buffer.active_view(),
         Some(&AppView::AddValidationSet { profile_name })
     );
     assert!(matches!(router.current, Page::AddValidationSet(_)));

@@ -1,5 +1,6 @@
 // src/executor/dialog_executor.rs
 
+use crate::buffer::BufferNavigation;
 use crate::buffer::state::{AppView, BufferState};
 use crate::executor::action::AppAction;
 use crate::executor::logic::ActionExecutor;
@@ -76,7 +77,7 @@ impl ActionExecutor {
             }
             Some(DialogPurpose::LoginSuccess) => {
                 if index == 0 {
-                    buffer.close_active_buffer();
+                    buffer.close_client_buffer();
                     buffer.sanitize_for_role(state.auth_state.role.as_ref());
                     return Some(AppAction::Navigate(AppView::Intro));
                 } else {
@@ -86,14 +87,14 @@ impl ActionExecutor {
 
             Some(DialogPurpose::RegisterSuccess) => {
                 if index == 0 {
-                    buffer.close_active_buffer();
+                    buffer.close_client_buffer();
                     return Some(AppAction::Navigate(AppView::Login));
                 }
             }
 
             Some(DialogPurpose::ChangePasswordSuccess) => {
                 if index == 0 {
-                    buffer.close_active_buffer();
+                    buffer.close_client_buffer();
                     return Some(AppAction::Navigate(AppView::Auth));
                 }
             }

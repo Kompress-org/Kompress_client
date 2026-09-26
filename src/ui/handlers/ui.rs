@@ -1,7 +1,7 @@
 // src/ui/handlers/ui.rs
 
-use crate::buffer::state::AppView;
-use crate::buffer::state::BufferState;
+use crate::buffer::BufferNavigation;
+use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
 use crate::config::form_navigation::FormNavigationConfig;
 use crate::config::storage::ClientPaths;
@@ -241,17 +241,11 @@ pub async fn run_ui() -> Result<()> {
     )
     .context("Failed to create event handler")?;
     let mut router = Router::new();
-    if matches!(&initial_view, AppView::Connections) {
-        router.go_to_connections();
-    } else if matches!(&initial_view, AppView::Login) {
-        router.go_to_login();
-    }
-    let mut buffer_state = BufferState::with_initial_view(initial_view.clone());
-    let mut locked_workspace: Option<(AppState, Router, BufferState, EventHandler)> = None;
+    let mut locked_workspace: Option<(AppState, Router, EventHandler)> = None;
     let (_, focus_intent) = NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(initial_view.clone()),
         &mut router,
-        &mut buffer_state,
+        &mut event_handler.tui.buffer,
     );
     if let Some(intent) = focus_intent {
         event_handler.tui.focus.apply_client_focus_intent(intent);
@@ -261,7 +255,7 @@ pub async fn run_ui() -> Result<()> {
     }
 
     if auto_logged_in {
-        buffer_state.sanitize_for_role(app_state.auth_state.role.as_ref());
+        event_handler.tui.buffer.sanitize_for_role(app_state.auth_state.role.as_ref());
         info!("Initial view set to {:?} due to stored auth.", initial_view);
     }
 
@@ -300,23 +294,21 @@ pub async fn run_ui() -> Result<()> {
                 if let Some(user) = &app_state.auth_state.user_id { crate::connection_management::preserve_account(user.clone()); }
                 let saved_state = std::mem::replace(&mut app_state, fresh_state()?);
                 let saved_router = std::mem::replace(&mut router, Router::new());
-                let saved_buffers = std::mem::replace(&mut buffer_state, BufferState::with_initial_view(AppView::Login));
                 let saved_handler = std::mem::replace(&mut event_handler, EventHandler::new(&config, &action_macros_toml)?);
-                locked_workspace = Some((saved_state, saved_router, saved_buffers, saved_handler));
+                locked_workspace = Some((saved_state, saved_router, saved_handler));
                 grpc_client.set_auth_token(None);
-                let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Login), &mut router, &mut buffer_state);
+                let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Login), &mut router, &mut event_handler.tui.buffer);
                 if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
                 app_state.interaction.command_message = message;
                 needs_redraw = true;
-            } else if let Some((mut saved_state, saved_router, saved_buffers, saved_handler)) = locked_workspace.take() {
+            } else if let Some((mut saved_state, saved_router, saved_handler)) = locked_workspace.take() {
                 saved_state.auth_state = std::mem::take(&mut app_state.auth_state);
                 saved_state.profile_tree = std::mem::take(&mut app_state.profile_tree);
                 app_state = saved_state;
                 router = saved_router;
-                buffer_state = saved_buffers;
                 event_handler = saved_handler;
                 crate::connection_management::resumed_account();
-                sync_navigation_access(&mut router, &mut buffer_state, &mut event_handler.tui.focus, app_state.auth_state.role.as_ref());
+                sync_navigation_access(&mut router, &mut event_handler.tui.buffer, &mut event_handler.tui.focus, app_state.auth_state.role.as_ref());
                 app_state.interaction.command_message = "Session resumed. Your work has been preserved.".into();
                 needs_redraw = true;
             }
@@ -326,7 +318,7 @@ pub async fn run_ui() -> Result<()> {
             && !matches!(&router.current, crate::navigation::Page::Security(_) | crate::navigation::Page::ChangePassword(_) | crate::navigation::Page::SshAuth(_))
         {
             crate::dialog::hide_dialog(&mut event_handler.tui.focus);
-            let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut buffer_state);
+            let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut event_handler.tui.buffer);
             if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
             needs_redraw = true;
         }
@@ -349,7 +341,7 @@ pub async fn run_ui() -> Result<()> {
             needs_redraw |= changed;
             if let Some(path) = path {
                 let (_, intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(AppView::Form(path)), &mut router, &mut buffer_state,
+                    NavigationEvent::NavigateTo(AppView::Form(path)), &mut router, &mut event_handler.tui.buffer,
                 );
                 app_state.set_active_editor_instance(None);
                 if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
@@ -389,7 +381,6 @@ pub async fn run_ui() -> Result<()> {
                     let mut tui_state = ClientTuiState::new(
                         &mut app_state,
                         &mut router,
-                        &mut buffer_state,
                         &mut terminal,
                         &mut grpc_client,
                         &mut event_handler.navigation_state,
@@ -403,6 +394,7 @@ pub async fn run_ui() -> Result<()> {
                             error.context("Failed to handle pasted input")
                         })?
                 };
+                event_handler.finish_actions(&mut app_state, &mut router, &mut terminal, &mut grpc_client, &config)?;
                 if let Page::Form(path) = &router.current {
                     app_state.sync_form_grid_input(path);
                 }
@@ -423,7 +415,7 @@ pub async fn run_ui() -> Result<()> {
                     && key.kind == crossterm_event::KeyEventKind::Press)
                 && crate::pages::forms::search::active(&app_state)
             {
-                crate::pages::forms::search::finish(&mut app_state, &mut buffer_state, &mut router, &mut event_handler.tui.focus);
+                crate::pages::forms::search::finish(&mut app_state, &mut event_handler.tui.buffer, &mut router, &mut event_handler.tui.focus);
                 event_handler.tui.reset_input_routing();
                 app_state.interaction.keybinding_menu = None;
                 needs_redraw = true;
@@ -432,21 +424,10 @@ pub async fn run_ui() -> Result<()> {
             {
                 needs_redraw = true;
             } else if let crossterm_event::Event::Key(key_event) = event {
-                let router_view = router.current_as_view();
-                let history_view = match (&router_view, buffer_state.get_active_view()) {
-                    (AppView::Form(path), Some(active_view))
-                        if active_view.form_path() == Some(path.as_str()) =>
-                    {
-                        active_view.clone()
-                    }
-                    _ => router_view,
-                };
-                event_handler.tui.buffer.update_history(history_view);
                 let output = {
                     let mut tui_state = ClientTuiState::new(
                         &mut app_state,
                         &mut router,
-                        &mut buffer_state,
                         &mut terminal,
                         &mut grpc_client,
                         &mut event_handler.navigation_state,
@@ -460,6 +441,7 @@ pub async fn run_ui() -> Result<()> {
                             error.context("Failed to handle key input")
                         })?
                 };
+                event_handler.finish_actions(&mut app_state, &mut router, &mut terminal, &mut grpc_client, &config)?;
                 if let Page::Form(path) = &router.current {
                     app_state.sync_form_grid_input(path);
                 }
@@ -495,9 +477,9 @@ pub async fn run_ui() -> Result<()> {
             }
 
             // SYNC FORM VIEW STATE (Coordinator cannot modify AppState)
-            if let Some(path) = buffer_state.get_active_view().and_then(AppView::form_path) {
+            if let Some(path) = event_handler.tui.buffer.active_view().and_then(AppView::form_path) {
                 app_state
-                    .set_active_editor_instance(buffer_state.active_editor_instance().cloned());
+                    .set_active_editor_instance(event_handler.tui.buffer.active_editor_instance().cloned());
                 if let Some((profile, table)) = path.split_once('/') {
                     app_state.set_current_view_table(profile.to_string(), table.to_string());
                 }
@@ -516,7 +498,7 @@ pub async fn run_ui() -> Result<()> {
 
         needs_redraw |= crate::security::poll(&mut router, &mut app_state, &mut grpc_client, &mut event_handler.tui.focus).await;
         needs_redraw |= crate::ssh_auth::logic::poll(&mut router, &mut app_state, &mut grpc_client,
-            &mut event_handler.tui.focus, &mut buffer_state).await;
+            &mut event_handler.tui.focus, &mut event_handler.tui.buffer).await;
 
         let page_loader_outcome = {
             needs_redraw |= process_login_result(
@@ -525,7 +507,7 @@ pub async fn run_ui() -> Result<()> {
                 &mut app_state,
                 &mut grpc_client,
                 &mut event_handler.tui.focus,
-                &mut buffer_state,
+                &mut event_handler.tui.buffer,
             )
             .await;
 
@@ -578,7 +560,6 @@ pub async fn run_ui() -> Result<()> {
                         let mut tui_state = ClientTuiState::new(
                             &mut app_state,
                             &mut router,
-                            &mut buffer_state,
                             &mut terminal,
                             &mut grpc_client,
                             &mut event_handler.navigation_state,
@@ -592,6 +573,7 @@ pub async fn run_ui() -> Result<()> {
                                 error.context("Failed to resume action macro")
                             })?
                     };
+                    event_handler.finish_actions(&mut app_state, &mut router, &mut terminal, &mut grpc_client, &config)?;
                     if matches!(
                         resume,
                         tui_pages::ActionMacroResume::Completed {
@@ -612,7 +594,7 @@ pub async fn run_ui() -> Result<()> {
 
             needs_redraw |= sync_navigation_access(
                 &mut router,
-                &mut buffer_state,
+                &mut event_handler.tui.buffer,
                 &mut event_handler.tui.focus,
                 app_state.auth_state.role.as_ref(),
             );
@@ -623,7 +605,7 @@ pub async fn run_ui() -> Result<()> {
                 &config,
                 &mut event_handler.tui.focus,
                 &mut router,
-                &mut buffer_state,
+                &mut event_handler.tui.buffer,
                 &mut prev_view_profile_name,
                 &mut prev_view_table_name,
                 position_before_event,
@@ -709,7 +691,7 @@ pub async fn run_ui() -> Result<()> {
                     render_ui(
                         f,
                         &mut router,
-                        &buffer_state,
+                        &event_handler.tui.buffer,
                         &theme,
                         &mut event_handler.tui.focus,
                         &mut event_handler.navigation_state,
@@ -798,7 +780,7 @@ fn sync_navigation_access(
 ) -> bool {
     let history_changed = buffer_state.sanitize_for_role(role);
     let target_view = buffer_state
-        .get_active_view()
+        .active_view()
         .cloned()
         .unwrap_or_else(|| normalize_view_for_role(&AppView::Intro, role));
 

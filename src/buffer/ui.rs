@@ -43,7 +43,8 @@ pub fn render_buffer_list(
 
     let current_table_name = app_state.current_view_table_name.as_deref();
 
-    'buffers: for (original_index, view) in buffer_state.history.iter().enumerate() {
+    'buffers: for (original_index, entry) in buffer_state.history.iter().enumerate() {
+        let view = &entry.target;
         // Filter: Only process views matching the active layer
         if get_view_layer(view) != active_layer {
             continue;

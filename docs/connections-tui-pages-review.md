@@ -113,3 +113,44 @@ Some migration work would need changes in the framework itself:
 Form drafts, editor identity, permission checks, and confirmation policies need
 to be accounted for in any broader migration. The Connections-page discussion
 did not authorize that migration.
+
+## Navigation consolidation implemented after this review
+
+The navigation migration now uses `EventHandler.tui.buffer` as the live workspace.
+`client::buffer::BufferState` aliases `tui_pages::BufferState<WorkspaceView>`;
+there is no additional client history or workspace in the event loop. Rendering,
+input actions, asynchronous results, permissions, and session lock/restoration
+all use that buffer. The framework itself is unchanged.
+
+`WorkspaceView` carries the application target and editor identity. Buffer identity
+is determined by the target, while each pane can retain an independent editor.
+Client navigation policies still handle form-path reuse, grouped buffer cycling,
+close destinations, and temporary preview restoration. Ordinary history and pane
+operations use the existing framework methods.
+
+`Router` now loads the mutable page model from the selected workspace target;
+its individual page constructors are private. The event loop no longer copies
+its page back into the framework before each key. This preserves the existing
+page initialization behavior; a store retaining every page's mutable state across
+navigation is not introduced.
+
+The framework action handler defers client actions with its existing action-ticket
+contract. After input dispatch returns, the runtime owner executes them against
+its own buffer and then resumes the macro. An asynchronous save retains its ticket
+until completion. This avoids borrowing a second buffer during input dispatch and
+ensures subsequent macro actions receive the updated view.
+
+New regression coverage is in `buffer::state::tests` and
+`modes::handlers::event::workspace_tests`. Existing buffer, navigation, preview,
+search, and SSH page-loading contracts were adapted to the new types without
+changing their expected behavior. Builds and tests were not run under the
+workspace verification and disk constraints.
+
+Verification to run using the usual cached client build configuration:
+
+- Client unit tests filtered to `buffer::state::tests` and `workspace_tests`.
+- Client `contracts` integration tests filtered to `buffer::`, `navigation::`,
+  `pages::ledger_preview_contract::`, and `state::app_contract::`.
+- The SSH unit test `navigation_protects_management_and_preserves_ssh_screen_identity`.
+- Interactively exercise session lock/resume, unsaved-buffer confirmation, and
+  search/preview restoration.

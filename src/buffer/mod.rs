@@ -6,7 +6,7 @@ pub mod ui;
 
 pub use functions::*;
 pub use state::{
-    AppView, BufferState, DocumentArchiveEntry, PrintContext, PrintPreviewData,
+    AppView, BufferState, BufferNavigation, WorkspaceView, WorkspacePane, DocumentArchiveEntry, PrintContext, PrintPreviewData,
     TemporaryPaneReplacement,
 };
 pub use ui::render_buffer_list;

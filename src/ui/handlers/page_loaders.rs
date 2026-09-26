@@ -1,3 +1,4 @@
+use crate::buffer::BufferNavigation;
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::binds::config::Config;
 use crate::dialog::{hide_dialog, show_dialog, show_loading_dialog, update_dialog};
@@ -62,12 +63,12 @@ pub async fn process_page_loaders(
         }
     }
 
-    if let Some(AppView::Admin) = buffer_state.get_active_view() {
+    if let Some(AppView::Admin) = buffer_state.active_view() {
         needs_redraw |=
             refresh_admin_page(grpc_client, app_state, orchestrator, router, buffer_state).await;
     }
 
-    if let Some(AppView::NonAdmin) = buffer_state.get_active_view() {
+    if let Some(AppView::NonAdmin) = buffer_state.active_view() {
         needs_redraw |=
             refresh_non_admin_page(grpc_client, app_state, orchestrator, router, buffer_state)
                 .await;

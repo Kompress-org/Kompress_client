@@ -1,4 +1,5 @@
 // src/tui/functions/common/logout.rs
+use crate::buffer::BufferNavigation;
 use crate::buffer::state::{AppView, BufferState};
 use crate::config::storage::delete_auth_data;
 use crate::state::app::state::AppState;

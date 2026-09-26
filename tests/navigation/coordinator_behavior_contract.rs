@@ -14,6 +14,7 @@
 //! - closing AddValidationRule { return_to_set: false } goes to Admin
 //! - closing replaces matching workspace pane views
 
+use client::buffer::BufferNavigation;
 use client::buffer::BufferState;
 use client::focus_manager::FocusIntent;
 use client::navigation::Router;
@@ -31,7 +32,7 @@ mod navigate_to {
     }
 
     fn make_buffer() -> BufferState {
-        BufferState::default()
+        BufferState::with_initial_view(client::buffer::AppView::Intro)
     }
 
     #[test]
@@ -49,7 +50,7 @@ mod navigate_to {
         assert!(
             matches!(result, NavigationResult::Navigated { to } if matches!(to, client::buffer::AppView::Admin))
         );
-        assert!(buffer.history.contains(&view));
+        assert!(buffer.history.iter().any(|candidate| candidate == &view));
     }
 
     #[test]
@@ -65,7 +66,7 @@ mod navigate_to {
 
         // Router should now be on Admin page
         // We check via the current view conversion
-        let current_view = buffer.get_active_view();
+        let current_view = buffer.active_view();
         assert!(matches!(current_view, Some(client::buffer::AppView::Admin)));
     }
 
@@ -101,7 +102,7 @@ mod navigate_to {
         // Form views should return empty targets (focus handled separately)
         // Note: This may return None or an empty RegisterPage
         // The key is we don't panic and the buffer is updated
-        let active = buffer.get_active_view();
+        let active = buffer.active_view();
         assert!(matches!(active, Some(client::buffer::AppView::Form(p)) if p == "test/path"));
     }
 
@@ -190,7 +191,7 @@ mod buffer_switching {
     #[test]
     fn next_buffer_does_nothing_with_one_buffer() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         let (result, _) =
             NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer);
@@ -201,7 +202,7 @@ mod buffer_switching {
     #[test]
     fn previous_buffer_does_nothing_with_one_buffer() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         let (result, _) = NavigationCoordinator::navigate(
             NavigationEvent::PreviousBuffer,
@@ -215,12 +216,12 @@ mod buffer_switching {
     #[test]
     fn next_buffer_switches_within_same_group() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Add multiple views to history
-        buffer.update_history(client::buffer::AppView::Intro);
-        buffer.update_history(client::buffer::AppView::Login);
-        buffer.update_history(client::buffer::AppView::Admin);
+        buffer.navigate_to(client::buffer::AppView::Intro);
+        buffer.navigate_to(client::buffer::AppView::Login);
+        buffer.navigate_to(client::buffer::AppView::Admin);
 
         let (result, _) =
             NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer);
@@ -232,11 +233,11 @@ mod buffer_switching {
     #[test]
     fn buffer_switching_wraps() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Add a couple of views
-        buffer.update_history(client::buffer::AppView::Intro);
-        buffer.update_history(client::buffer::AppView::Admin);
+        buffer.navigate_to(client::buffer::AppView::Intro);
+        buffer.navigate_to(client::buffer::AppView::Admin);
 
         // Navigate forward multiple times to wrap around
         let mut last_result = NavigationResult::NoChange;
@@ -259,12 +260,12 @@ mod buffer_switching {
     #[test]
     fn buffer_switching_separates_workspace_from_non_workspace() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Add non-workspace and workspace views
-        buffer.update_history(client::buffer::AppView::Intro);
-        buffer.update_history(client::buffer::AppView::Admin);
-        buffer.update_history(client::buffer::AppView::Form("path1".to_string()));
+        buffer.navigate_to(client::buffer::AppView::Intro);
+        buffer.navigate_to(client::buffer::AppView::Admin);
+        buffer.navigate_to(client::buffer::AppView::Form("path1".to_string()));
 
         // Switch forward - should stay in non-workspace group
         let (result, _) =
@@ -291,7 +292,7 @@ mod close_buffer {
     #[test]
     fn close_buffer_does_nothing_when_history_empty() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Clear the history to simulate truly empty (though Default ensures Intro)
         buffer.history.clear();
@@ -307,10 +308,10 @@ mod close_buffer {
     #[test]
     fn close_buffer_with_one_view_returns_intro() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Buffer always has at least Intro
-        let active_view = buffer.get_active_view();
+        let active_view = buffer.active_view();
         assert!(matches!(active_view, Some(client::buffer::AppView::Intro)));
 
         let (result, _) =
@@ -325,11 +326,11 @@ mod close_buffer {
     #[test]
     fn close_buffer_falls_back_to_previous() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Add multiple views
-        buffer.update_history(client::buffer::AppView::Intro);
-        buffer.update_history(client::buffer::AppView::Admin);
+        buffer.navigate_to(client::buffer::AppView::Intro);
+        buffer.navigate_to(client::buffer::AppView::Admin);
 
         // Go to Admin (index 1)
         NavigationCoordinator::navigate(
@@ -349,7 +350,7 @@ mod close_buffer {
     #[test]
     fn close_add_validation_rule_return_to_set_goes_to_add_validation_set() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Add AddValidationRule with return_to_set: true
         let rule_view = client::buffer::AppView::AddValidationRule {
@@ -357,7 +358,7 @@ mod close_buffer {
             set_local: false,
             return_to_set: true,
         };
-        buffer.update_history(rule_view);
+        buffer.navigate_to(rule_view);
 
         let (result, _) =
             NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
@@ -374,7 +375,7 @@ mod close_buffer {
     #[test]
     fn close_add_validation_rule_no_return_goes_to_admin() {
         let mut router = make_router();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Add AddValidationRule with return_to_set: false
         let rule_view = client::buffer::AppView::AddValidationRule {
@@ -382,7 +383,7 @@ mod close_buffer {
             set_local: false,
             return_to_set: false,
         };
-        buffer.update_history(rule_view);
+        buffer.navigate_to(rule_view);
 
         let (result, _) =
             NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
@@ -403,13 +404,13 @@ mod replace_workspace_view {
 
     #[test]
     fn replace_workspace_view_updates_workspace_pane() {
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         // Update history to have a Form view
-        buffer.update_history(client::buffer::AppView::Form("test/form".to_string()));
+        buffer.navigate_to(client::buffer::AppView::Form("test/form".to_string()));
 
         // Replace the workspace pane view with Admin
-        buffer.replace_workspace_view(
+        buffer.replace_client_view(
             &client::buffer::AppView::Form("test/form".to_string()),
             client::buffer::AppView::Admin,
         );
@@ -420,7 +421,7 @@ mod replace_workspace_view {
         // Find the pane that was updated
         let admin_pane_exists = panes
             .iter()
-            .any(|p| matches!(p.view, client::buffer::AppView::Admin));
+            .any(|p| matches!(p.view.target, client::buffer::AppView::Admin));
         assert!(
             admin_pane_exists,
             "Should have at least one pane with Admin view"
@@ -438,7 +439,7 @@ mod focus_intent_returned {
     #[test]
     fn navigate_returns_register_page_for_page_view() {
         let mut router = Router::new();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
         let (_, maybe_intent) = NavigationCoordinator::navigate(
             NavigationEvent::NavigateTo(client::buffer::AppView::Login),
@@ -455,10 +456,10 @@ mod focus_intent_returned {
     #[test]
     fn switch_buffer_returns_register_page() {
         let mut router = Router::new();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
-        buffer.update_history(client::buffer::AppView::Intro);
-        buffer.update_history(client::buffer::AppView::Admin);
+        buffer.navigate_to(client::buffer::AppView::Intro);
+        buffer.navigate_to(client::buffer::AppView::Admin);
 
         let (_, maybe_intent) =
             NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer);
@@ -469,10 +470,10 @@ mod focus_intent_returned {
     #[test]
     fn close_buffer_returns_register_page() {
         let mut router = Router::new();
-        let mut buffer = BufferState::default();
+        let mut buffer = BufferState::with_initial_view(client::buffer::AppView::Intro);
 
-        buffer.update_history(client::buffer::AppView::Intro);
-        buffer.update_history(client::buffer::AppView::Admin);
+        buffer.navigate_to(client::buffer::AppView::Intro);
+        buffer.navigate_to(client::buffer::AppView::Admin);
 
         let (_, maybe_intent) =
             NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer);
