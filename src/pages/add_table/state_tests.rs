@@ -1,4 +1,5 @@
 mod tests {
+    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     use crate::executor::action::AppAction;
     use common::proto::komp_ac::table_definition::{
@@ -221,7 +222,7 @@ mod tests {
         assert_eq!(page.state.step, AddTableStep::Columns);
         // ... and only an informational dialog is produced.
         assert!(matches!(
-            result.app_action,
+            result.app_action(),
             Some(AppAction::ShowDialog { .. })
         ));
     }

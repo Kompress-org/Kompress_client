@@ -108,7 +108,7 @@ pub fn render_intro(
     );
 
     let open_forms_focused =
-        focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((IntroButton::Continue).into())));
+        focus_query.is_focused(&FocusTarget::Button((IntroButton::Continue).into()));
     let open_forms = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Min(1), Constraint::Length(12)])
@@ -168,7 +168,7 @@ pub fn render_intro(
         ])
         .split(rows[6]);
     for (area, (text, index)) in button_areas.iter().zip(&buttons) {
-        let active = focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((*index).into())));
+        let active = focus_query.is_focused(&FocusTarget::Button((*index).into()));
         render_button(f, *area, text, active, theme);
     }
 }

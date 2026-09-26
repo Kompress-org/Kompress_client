@@ -1,4 +1,5 @@
 mod tests {
+    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     use anyhow::Result;
 
@@ -50,7 +51,7 @@ mod tests {
 
         let result = state.handle_button(AdminButton::AddLogic.into()).unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::ShowDialog { title, message, .. }) => {
                 assert_eq!(title, "No Column Selected");
                 assert_eq!(message, "Please select a column first to add logic.");
@@ -66,7 +67,7 @@ mod tests {
 
         let result = state.handle_button(AdminButton::AddLogic.into()).unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::OpenAddLogic {
                 profile_name,
                 table_id,
@@ -102,7 +103,7 @@ mod tests {
 
         assert_eq!(state.selected_profile_index, Some(0));
         assert!(matches!(
-            result.app_action,
+            result.app_action(),
             Some(AppAction::SetSelectedProfile {
                 profile_name: Some(ref profile_name),
             }) if profile_name == "finance"
@@ -128,7 +129,7 @@ mod tests {
 
         assert_eq!(state.selected_profile_index, None);
         assert!(matches!(
-            result.app_action,
+            result.app_action(),
             Some(AppAction::SetSelectedProfile { profile_name: None })
         ));
     }
@@ -172,7 +173,7 @@ mod tests {
 
         let result = state.handle_button(AdminButton::Export.into()).unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::OpenExport {
                 profile_name,
                 table_name,
@@ -191,7 +192,7 @@ mod tests {
 
         let result = state.handle_button(AdminButton::Import.into()).unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::OpenImport {
                 profile_name,
                 table_name,
@@ -209,7 +210,7 @@ mod tests {
 
         let result = state.handle_button(AdminButton::Import.into()).unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::OpenImport {
                 profile_name,
                 table_name,
@@ -230,7 +231,7 @@ mod tests {
             .handle_button(AdminButton::AddValidation.into())
             .unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::OpenAddValidation {
                 profile_name,
                 table_id,
@@ -252,7 +253,7 @@ mod tests {
 
         let result = state.handle_button(AdminButton::AddRule.into()).unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::OpenAddValidationSet { profile_name }) => {
                 assert_eq!(profile_name, "");
             }
@@ -267,7 +268,7 @@ mod tests {
 
         let result = state.handle_button(AdminButton::AddRule.into()).unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::OpenAddValidationSet { profile_name }) => {
                 assert_eq!(profile_name, "");
             }
@@ -282,7 +283,7 @@ mod tests {
 
         let result = state.handle_button(AdminButton::AddTable.into()).unwrap();
 
-        match result.app_action {
+        match result.app_action() {
             Some(AppAction::OpenAddTable { profile_name }) => {
                 assert!(profile_name.is_empty());
             }
@@ -306,9 +307,9 @@ mod tests {
             .unwrap();
 
         assert!(matches!(
-            result.app_action,
+            result.app_action(),
             Some(AppAction::OpenAdminPicker)
         ));
-        assert!(result.focus_intent.is_none());
+        assert!(result.focus_intent().is_none());
     }
 }

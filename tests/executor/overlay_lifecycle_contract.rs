@@ -59,7 +59,7 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
     let mut orchestrator = crate::common::input_orchestrator();
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
-    orchestrator.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(0))]);
+    orchestrator.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
     CommandHandler::open(&mut state, &mut orchestrator, &mut resolver);
     state.interaction.command_input.push_char('w');
     state.interaction.command_message = "message".to_string();
@@ -76,7 +76,7 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
     assert_eq!(state.interaction.command_message, "");
     assert!(matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::Button(client::focus_manager::Control::Button(0)))
+        Some(FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))))
     ));
 }
 

@@ -39,7 +39,7 @@ pub trait FocusManagerExt {
 impl FocusManagerExt for tui_pages::FocusManager<Control, OverlayPayload> {
     fn current_target(&self) -> Option<FocusTarget> {
         match self.overlay() {
-            Some(tui_pages::OverlayFocus::Simple(kind)) => Some(kind_to_target(kind)),
+            Some(tui_pages::OverlayFocus::Simple(_)) => self.current(),
             Some(tui_pages::OverlayFocus::Modal {
                 data: OverlayPayload::Dialog(_),
                 index,
@@ -156,14 +156,6 @@ impl FocusManagerExt for tui_pages::FocusManager<Control, OverlayPayload> {
         &mut self,
         intent: tui_pages::FocusIntent<Control, OverlayPayload>,
     ) {
-        if let tui_pages::FocusIntent::Set(tui_pages::FocusTarget::SectionItem { section, item }) =
-            intent
-        {
-            self.enter_section_at(section, item.saturating_add(1), item);
-            sync_picker_selection_from_modal_index(self);
-            return;
-        }
-
         self.apply_focus_intent(intent);
         sync_picker_selection_from_modal_index(self);
     }
@@ -194,11 +186,7 @@ impl FocusManagerExt for tui_pages::FocusManager<Control, OverlayPayload> {
     }
 
     fn client_targets(&self) -> Vec<FocusTarget> {
-        self.targets()
-            .iter()
-            .cloned()
-            
-            .collect()
+        self.targets().to_vec()
     }
 
     fn client_index(&self) -> usize {
@@ -214,17 +202,6 @@ impl FocusManagerExt for tui_pages::FocusManager<Control, OverlayPayload> {
                 .unwrap_or(0),
             None => 0,
         }
-    }
-}
-
-fn kind_to_target(kind: &Control) -> FocusTarget {
-    match kind {
-        Control::Button(index) => FocusTarget::Button(crate::focus_manager::Control::Button((*index).into())),
-        Control::CommandBar => FocusTarget::Overlay(crate::focus_manager::Control::CommandBar),
-        Control::SearchPalette => FocusTarget::Overlay(crate::focus_manager::Control::SearchPalette),
-        Control::FindFilePalette => FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette),
-        Control::Sidebar => FocusTarget::Overlay(crate::focus_manager::Control::Sidebar),
-        Control::Picker => FocusTarget::Overlay(crate::focus_manager::Control::Picker),
     }
 }
 

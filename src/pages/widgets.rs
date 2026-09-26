@@ -444,3 +444,61 @@ pub fn canvas_mode_stack(
     }
     modes
 }
+
+
+pub fn page_spec(
+    targets: Vec<FocusTarget>,
+    section_items: impl Fn(usize) -> usize,
+) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
+    use crate::focus_manager::Control;
+    let mut focus = tui_pages::PageFocusBuilder::new();
+    for target in &targets {
+        match target {
+            FocusTarget::Button(_) => {},
+            FocusTarget::Section(section) => {
+                focus = focus.section_with_items(*section, section_items(*section));
+            }
+            other => focus = focus.target(other.clone()),
+        }
+    }
+    let mut spec = tui_pages::PageSpec::new().focus(focus);
+    for target in &targets {
+        if let FocusTarget::Button(Control::Button(button)) = target {
+            spec = spec.button(Control::Button(*button), crate::interaction::action::ResolvedAction::Activate(*button));
+        }
+    }
+    spec.focus_targets = targets;
+    spec
+}
+
+impl Page {
+    pub fn page_spec(&self, app: &AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
+        use crate::focus_manager::Focusable;
+        match self {
+            Page::Welcome(page) => page.page_spec(app),
+            Page::Connections(page) => page.page_spec(app),
+            Page::Intro(page) => page.page_spec(app),
+            Page::Login(page) => page.page_spec(app),
+            Page::Register(page) => page.page_spec(app),
+            Page::ChangePassword(page) => page.page_spec(app),
+            Page::SshAuth(page) => page.page_spec(app),
+            Page::Security(page) => page.page_spec(app),
+            Page::Admin(page) => page.page_spec(app),
+            Page::NonAdmin(page) => page.page_spec(app),
+            Page::Print(page) => page.page_spec(app),
+            Page::PrintPreview(page) => page.page_spec(app),
+            Page::AddValidation(page) => page.page_spec(app),
+            Page::AddValidationSet(page) => page.page_spec(app),
+            Page::AddValidationRule(page) => page.page_spec(app),
+            Page::AddValidationRulePicker(page) => page.page_spec(app),
+            Page::AddLogic(page) => page.page_spec(app),
+            Page::AddTable(page) => page.page_spec(app),
+            Page::Import(page) => page.page_spec(app),
+            Page::Export(page) => page.page_spec(app),
+            Page::Auth(page) => page.page_spec(app),
+            Page::Form(path) => page_spec(crate::pages::forms::widgets::focus_targets(app, path), |_| 0),
+            Page::Preview(_) => page_spec(vec![FocusTarget::Section(0)], |_| 0),
+            Page::Accounting(profile) => page_spec(crate::pages::accounting::widgets::focus_targets(app, profile), |_| 0),
+        }
+    }
+}

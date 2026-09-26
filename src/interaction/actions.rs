@@ -321,6 +321,11 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         )
         .modes(INTRO),
     );
+    entries.push(BindableActionInfo::new(cmd(KeybindActionCommand::CancelFormSearch),
+        "cancel_form_search", "Cancel the active form search").modes(&["form_search"]));
+    entries.push(BindableActionInfo::new(cmd(KeybindActionCommand::AcceptCompanyCompletion),
+        "accept_company_completion", "Accept the selected company suggestion")
+        .modes(&["company_completion", "company_completion_end"]));
     entries.extend(tui_pages::canvas::canvas_bindable_actions());
     tui_pages::ActionRegistry::from_entries(entries)
 }
@@ -347,6 +352,9 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
     let intent = ResolvedAction::Intent;
     let mut reg = InputRegistry::empty();
+    bind(&mut reg, "company_completion", "tab", cmd(KeybindActionCommand::AcceptCompanyCompletion));
+    bind(&mut reg, "company_completion_end", "right", cmd(KeybindActionCommand::AcceptCompanyCompletion));
+    bind(&mut reg, "form_search", "ctrl+g", cmd(KeybindActionCommand::CancelFormSearch));
 
     for digit in 0..=9 {
         bind(
@@ -473,6 +481,28 @@ mod tests {
             .filter(|notice| matches!(notice, BindingNotice::InvalidEntry(_)))
             .collect();
         assert!(invalid.is_empty(), "unresolved keymap entries: {invalid:?}");
+    }
+
+    #[test]
+    fn search_cancellation_and_completion_use_scoped_remappable_bindings() {
+        let config: crate::config::binds::config::Config = toml::from_str(
+            "[keybindings.form_search]\ncancel_form_search = [\"ctrl+y\"]\n[keybindings.company_completion]\naccept_company_completion = [\"ctrl+t\"]\n",
+        ).unwrap();
+        let (_, registry, _) = BindingStore::with_user_config(
+            &builtin_defaults(), &config.keybinding_config().unwrap(), &action_registry(),
+        ).unwrap();
+        let mut pipeline = InputPipeline::new(registry);
+        for (mode, key, action) in [
+            ("form_search", 'y', KeybindActionCommand::CancelFormSearch),
+            ("company_completion", 't', KeybindActionCommand::AcceptCompanyCompletion),
+        ] {
+            let event = KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL);
+            assert_eq!(pipeline.process(event, &[mode], false),
+                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(action))));
+        }
+        let event = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
+        assert!(!matches!(pipeline.process(event, &["global"], false),
+            PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CancelFormSearch)))));
     }
 
     #[test]

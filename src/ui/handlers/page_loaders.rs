@@ -220,7 +220,7 @@ pub async fn process_page_loaders(
         && active_view_before_preview != active_view_after_preview
         && let Some(view) = active_view_after_preview
     {
-        navigate_to_view(view, orchestrator, router, buffer_state, pane_editors);
+        navigate_to_view(view, orchestrator, router, buffer_state, pane_editors, app_state);
         app_state.set_active_editor_instance(pane_editors.active(buffer_state).cloned());
     }
     // Fetch visible previews after the panes have settled, so a preview opened
@@ -276,7 +276,7 @@ async fn refresh_admin_page(
         }
         false
     } else {
-        navigate_to_view(AppView::Admin, orchestrator, router, buffer_state, pane_editors)
+        navigate_to_view(AppView::Admin, orchestrator, router, buffer_state, pane_editors, app_state)
     }
 }
 
@@ -312,7 +312,7 @@ async fn refresh_non_admin_page(
         }
         false
     } else {
-        navigate_to_view(AppView::NonAdmin, orchestrator, router, buffer_state, pane_editors)
+        navigate_to_view(AppView::NonAdmin, orchestrator, router, buffer_state, pane_editors, app_state)
     }
 }
 
@@ -322,9 +322,10 @@ fn navigate_to_view(
     router: &mut Router,
     buffer_state: &mut BufferState,
     pane_editors: &mut PaneEditors,
+    app_state: &AppState,
 ) -> bool {
     let (_, focus_intent) =
-        NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer_state, pane_editors);
+        NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer_state, pane_editors, app_state);
     if let Some(intent) = focus_intent {
         orchestrator.apply_client_focus_intent(intent);
     }

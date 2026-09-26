@@ -4,70 +4,19 @@ use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::interaction::action::ResolvedAction;
 use crate::state::app::state::AppState;
 use anyhow;
-use tui_pages::ActionRouting;
 
-#[derive(Debug)]
-pub struct PageActionResult {
-    pub routing: ActionRouting,
-    pub app_action: Option<AppAction>,
-    pub focus_intent: Option<FocusIntent>,
+pub type PageOutcome = tui_pages::RoutingOutcome<AppAction>;
+
+pub fn app(action: AppAction) -> PageOutcome {
+    PageOutcome::effect(action)
 }
 
-impl Default for PageActionResult {
-    fn default() -> Self {
-        Self {
-            routing: ActionRouting::Handled,
-            app_action: None,
-            focus_intent: None,
-        }
-    }
+pub fn focus(intent: FocusIntent) -> PageOutcome {
+    PageOutcome::effect(AppAction::Ui(tui_pages::TuiEffect::Focus(intent)))
 }
 
-impl PageActionResult {
-    pub fn none() -> Self {
-        Self::default()
-    }
-
-    pub fn unhandled() -> Self {
-        Self {
-            routing: ActionRouting::Continue,
-            app_action: None,
-            focus_intent: None,
-        }
-    }
-
-    pub fn app(action: AppAction) -> Self {
-        Self {
-            routing: ActionRouting::Handled,
-            app_action: Some(action),
-            focus_intent: None,
-        }
-    }
-
-    pub fn focus(intent: FocusIntent) -> Self {
-        Self {
-            routing: ActionRouting::Handled,
-            app_action: None,
-            focus_intent: Some(intent),
-        }
-    }
-
-    pub fn with(app_action: Option<AppAction>, focus_intent: Option<FocusIntent>) -> Self {
-        Self {
-            routing: ActionRouting::Handled,
-            app_action,
-            focus_intent,
-        }
-    }
-}
-
-impl From<Option<AppAction>> for PageActionResult {
-    fn from(value: Option<AppAction>) -> Self {
-        match value {
-            Some(action) => Self::app(action),
-            None => Self::unhandled(),
-        }
-    }
+pub fn from_action(action: Option<AppAction>) -> PageOutcome {
+    action.map(app).unwrap_or_else(PageOutcome::continue_routing)
 }
 
 /// Common interface to deliver high‑level actions to pages or components.
@@ -78,10 +27,33 @@ pub trait ActionHandler {
         app_state: &AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult>;
+    ) -> anyhow::Result<PageOutcome>;
 
     /// Handle button activation (called when Select is pressed on a button)
-    fn handle_button(&mut self, _button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
-        Ok(PageActionResult::unhandled())
+    fn handle_button(&mut self, _button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+        Ok(PageOutcome::continue_routing())
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub trait PageOutcomeExt {
+        fn app_action(&self) -> Option<AppAction>;
+        fn focus_intent(&self) -> Option<FocusIntent>;
+    }
+
+    impl PageOutcomeExt for PageOutcome {
+        fn app_action(&self) -> Option<AppAction> {
+            self.effects.iter().find(|action| !matches!(action, AppAction::Ui(_))).cloned()
+        }
+
+        fn focus_intent(&self) -> Option<FocusIntent> {
+            self.effects.iter().find_map(|action| match action {
+                AppAction::Ui(tui_pages::TuiEffect::Focus(intent)) => Some(intent.clone()),
+                _ => None,
+            })
+        }
     }
 }

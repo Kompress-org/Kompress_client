@@ -11,6 +11,12 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
+        if matches!(action, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::AcceptCompanyCompletion))) {
+            if let Page::Form(path) = &router.current {
+                crate::pages::forms::widgets::accept_company_completion(state, path);
+            }
+            return RoutingOutcome::none();
+        }
 
         if let Page::Accounting(profile) = &router.current {
             if let Some(action) = crate::pages::accounting::widgets::page_action(state, profile, &action) {
@@ -44,16 +50,15 @@ impl ActionExecutor {
         if let Page::Form(path) = &router.current
             && crate::pages::forms::widgets::blocks_form_action(state, path, &action)
         {
-            // Buffer and pane actions are routed globally. Everything arriving
-            // here is a server-facing form operation and stays disabled in the grid.
+            // Server-facing form operations stay disabled while editing the grid.
             return RoutingOutcome::none();
         }
 
-        if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
+        if matches!(action, ResolvedAction::Activate(crate::focus_manager::PageButton::Intro(crate::pages::intro::IntroButton::Continue)))
             && matches!(
                 &focus,
                 Some(FocusTarget::Button(crate::focus_manager::Control::Button(index)))
-                    if *index == crate::pages::intro::IntroButton::Continue
+                    if *index == crate::pages::intro::IntroButton::Continue.into()
             )
             && matches!(&router.current, Page::Intro(page) if page.has_table_number_input())
         {
@@ -65,13 +70,7 @@ impl ActionExecutor {
             );
         }
 
-        // Check if this is a button activation (Select on a focused button)
-        if Self::is_button_select(&action, &focus) {
-            let button_name = match focus {
-                Some(FocusTarget::Button(crate::focus_manager::Control::Button(name))) => name,
-                _ => return RoutingOutcome::continue_routing(),
-            };
-
+        if let ResolvedAction::Activate(button_name) = action {
             let result = match &mut router.current {
                 Page::Welcome(page) => page.handle_button(button_name),
                 Page::Connections(page) => page.handle_button(button_name),
@@ -94,7 +93,7 @@ impl ActionExecutor {
                 Page::NonAdmin(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
-                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) => Ok(PageActionResult::unhandled()),
+                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) => Ok(PageOutcome::continue_routing()),
             };
 
             return match result {
@@ -111,7 +110,7 @@ impl ActionExecutor {
                 ),
                 Err(e) => {
                     tracing::error!("Button error: {}", e);
-                    RoutingOutcome::none()
+                    RoutingOutcome::failed()
                 }
             };
         }
@@ -320,7 +319,7 @@ impl ActionExecutor {
                             path,
                             &CanvasAction::Intent(tui_pages::InteractionIntent::Select),
                         );
-                        Ok(PageActionResult::none())
+                        Ok(PageOutcome::none())
                     } else {
                         Ok(crate::pages::forms::logic::handle_form_action(
                             &action, path, state,
@@ -332,7 +331,7 @@ impl ActionExecutor {
                     ))
                 }
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         };
 
         match result {
@@ -349,14 +348,14 @@ impl ActionExecutor {
             ),
             Err(e) => {
                 tracing::error!("Page action error: {}", e);
-                RoutingOutcome::none()
+                RoutingOutcome::failed()
             }
         }
     }
 
     #[allow(clippy::too_many_arguments)]
     fn apply_page_result(
-        page_result: PageActionResult,
+        page_result: PageOutcome,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         grpc: &mut GrpcClient,
@@ -366,30 +365,22 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
-        if let Some(intent) = page_result.focus_intent {
-            orchestrator.apply_client_focus_intent(intent);
-        }
-        let dispatched = page_result
-            .app_action
-            .map(|app_action| {
-                Self::dispatch_app_action(
-                    app_action,
-                    state,
-                    orchestrator,
-                    grpc,
-                    router,
-                    config,
-                    buffer,
-                    pane_editors,
-                    action_ticket,
-                )
-            })
-            .unwrap_or_else(RoutingOutcome::none);
-        RoutingOutcome {
+        let mut result = RoutingOutcome {
             routing: page_result.routing,
-            effects: dispatched.effects,
-            execution: dispatched.execution,
+            effects: Vec::new(),
+            execution: page_result.execution,
+        };
+        for action in page_result.effects {
+            let dispatched = Self::dispatch_app_action(
+                action, state, orchestrator, grpc, router, config, buffer, pane_editors, action_ticket,
+            );
+            result.effects.extend(dispatched.effects);
+            if !matches!(dispatched.execution, tui_pages::ActionExecution::Completed) {
+                result.execution = dispatched.execution;
+                break;
+            }
         }
+        result
     }
 
     fn dispatch_app_action(
@@ -404,6 +395,7 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         match action {
+            AppAction::Ui(_) => RoutingOutcome::effect(action),
             form_action @ (AppAction::FormSave { .. }
             | AppAction::FormSaveAndChangePosition { .. }
             | AppAction::FormRevert { .. }
@@ -452,11 +444,4 @@ impl ActionExecutor {
             .unwrap_or_else(RoutingOutcome::none),
         }
     }
-    fn is_button_select(action: &ResolvedAction, focus: &Option<FocusTarget>) -> bool {
-        matches!(
-            action,
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
-        ) && matches!(focus, Some(FocusTarget::Button(crate::focus_manager::Control::Button(_))))
-    }
-
 }

@@ -323,7 +323,7 @@ pub fn render_admin_panel_admin(
                 f,
                 *chunk,
                 label,
-                focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((*btn_index).into()))),
+                focus_query.is_focused(&FocusTarget::Button((*btn_index).into())),
                 theme,
             );
         }
@@ -343,7 +343,7 @@ pub fn render_admin_panel_admin(
                 f,
                 *chunk,
                 label,
-                focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((*btn_index).into()))),
+                focus_query.is_focused(&FocusTarget::Button((*btn_index).into())),
                 theme,
             );
         }

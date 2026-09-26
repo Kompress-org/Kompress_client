@@ -106,22 +106,22 @@ fn boundary_exit_top_maps_to_host_outcome() {
 #[test]
 fn focus_manager_exits_canvas_forward_to_next_button() {
     let mut focus = FocusManager::new();
-    focus.register_client_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(client::focus_manager::Control::Button(0))]);
+    focus.register_client_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
 
     focus.exit_canvas_forward();
 
-    assert_eq!(focus.current_target(), Some(FocusTarget::Button(client::focus_manager::Control::Button(0))));
+    assert_eq!(focus.current_target(), Some(FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))));
 }
 
 #[test]
 fn focus_manager_exits_canvas_backward_to_previous_button() {
     let mut focus = FocusManager::new();
-    focus.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(0)), FocusTarget::CanvasField(0)]);
+    focus.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::CanvasField(0)]);
     focus.set_client_focus(FocusTarget::CanvasField(0));
 
     focus.exit_canvas_backward();
 
-    assert_eq!(focus.current_target(), Some(FocusTarget::Button(client::focus_manager::Control::Button(0))));
+    assert_eq!(focus.current_target(), Some(FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))));
 }
 
 #[test]

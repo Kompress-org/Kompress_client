@@ -290,7 +290,7 @@ fn render_buttons(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &FocusQ
     ];
 
     for (index, (button, label)) in buttons.iter().enumerate() {
-        let focused = focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((button).into())));
+        let focused = focus_query.is_focused(&FocusTarget::Button((button).into()));
         render_button(f, chunks[index], label, focused, theme);
     }
 }
@@ -530,7 +530,7 @@ fn render_print_preview_buttons(
         .split(area);
 
     for (index, (button, label)) in buttons.iter().enumerate() {
-        let focused = focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((button).into())));
+        let focused = focus_query.is_focused(&FocusTarget::Button((button).into()));
         render_button(f, chunks[index], label, focused, theme);
     }
 }

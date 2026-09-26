@@ -96,7 +96,7 @@ fn render_button_row(
             f,
             *area,
             label,
-            focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((*index).into()))),
+            focus_query.is_focused(&FocusTarget::Button((*index).into())),
             theme,
         );
     }

@@ -1,5 +1,5 @@
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
@@ -38,9 +38,9 @@ impl ActionHandler for AddValidationRulePickerPageState {
         _app_state: &crate::state::app::state::AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
-            ResolvedAction::Keybind(KeybindAction::Revert) => Ok(PageActionResult::app(
+            ResolvedAction::Keybind(KeybindAction::Revert) => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::AddValidationSet {
                     profile_name: self.state.profile_name.clone(),
                 }),
@@ -49,23 +49,23 @@ impl ActionHandler for AddValidationRulePickerPageState {
                 if matches!(focus, FocusTarget::Section(section) if *section == RULE_MENU_SECTION)
                     && self.state.rule_count() > 0
                 {
-                    return Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                    return Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
                         item_count: self.state.rule_count(),
                     }));
                 }
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddValidationRulePicker(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AddValidationRulePickerButton::Back => Ok(PageActionResult::app(
+            AddValidationRulePickerButton::Back => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::AddValidationSet {
                     profile_name: self.state.profile_name.clone(),
                 }),
@@ -75,6 +75,15 @@ impl ActionHandler for AddValidationRulePickerPageState {
 }
 
 impl Focusable for AddValidationRulePickerPageState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            crate::pages::add_validation_rule_picker::state::RULE_MENU_SECTION => {
+                self.state.rule_count()
+            }
+            _ => 0,
+        }
+    }
+
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(RULE_MENU_SECTION)

@@ -45,14 +45,14 @@ impl DataProvider for Fields {
     fn field_count(&self) -> usize {
         2
     }
-    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_name(&self, index: usize) -> &str {
         if index == 0 {
             "Server address"
         } else {
             "Name (optional)"
         }
     }
-    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_value(&self, index: usize) -> &str {
         if index == 0 {
             &self.endpoint
         } else {
@@ -314,21 +314,21 @@ impl ConnectionPage {
         self.state.add();
     }
 
-    fn perform_action(&mut self, action: Action) -> crate::executor::handler::PageActionResult {
+    fn perform_action(&mut self, action: Action) -> crate::executor::handler::PageOutcome {
         match self.handle_client_action(action) {
             Ok(result) => result,
             Err(error) => {
                 self.state.message = format!("{error:#}");
-                crate::executor::handler::PageActionResult::none()
+                crate::executor::handler::PageOutcome::none()
             }
         }
     }
 
-    fn handle_client_action(&mut self, action: Action) -> Result<crate::executor::handler::PageActionResult> {
+    fn handle_client_action(&mut self, action: Action) -> Result<crate::executor::handler::PageOutcome> {
         use crate::executor::action::AppAction;
-        use crate::executor::handler::PageActionResult;
+        use crate::executor::handler::PageOutcome;
         use crate::ui::DialogPurpose;
-        if self.state.busy && action != Action::Quit { return Ok(PageActionResult::none()); }
+        if self.state.busy && action != Action::Quit { return Ok(PageOutcome::none()); }
         match action {
             Action::Add => { self.state.add(); self.view = View::Editor; }
             Action::Detect => { self.state.pending = Some(Operation::Detect); }
@@ -336,14 +336,14 @@ impl ConnectionPage {
                 let id = self.state.selected()?.id;
                 if super::selected_id().is_err() {
                     self.state.pending = Some(Operation::Open(id));
-                    return Ok(PageActionResult::none());
+                    return Ok(PageOutcome::none());
                 }
                 if super::selected().ok() == Some(id)
                     && super::endpoint().ok().as_deref() == Some(self.state.selected()?.endpoint.as_str()) {
-                    return Ok(PageActionResult::app(AppAction::CloseCurrentBuffer));
+                    return Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer));
                 }
                 self.pending_open = Some(id);
-                return Ok(PageActionResult::app(AppAction::ShowDialog {
+                return Ok(crate::executor::handler::app(AppAction::ShowDialog {
                     title: "Switch server?".into(),
                     message: "The current client session and open work will close before connecting to this server.".into(),
                     buttons: vec!["Switch server".into(), "Cancel".into()],
@@ -356,7 +356,7 @@ impl ConnectionPage {
                 if open { return self.handle_client_action(Action::Open); }
             }
             Action::Back if self.view == View::Editor && self.state.dirty() => {
-                return Ok(PageActionResult::app(AppAction::ShowDialog {
+                return Ok(crate::executor::handler::app(AppAction::ShowDialog {
                     title: "Discard server edits?".into(),
                     message: "The edited server has not been saved.".into(),
                     buttons: vec!["Discard".into(), "Keep editing".into()],
@@ -364,17 +364,21 @@ impl ConnectionPage {
                 }));
             }
             Action::Back => { self.view = View::Servers; self.state.message.clear(); }
-            Action::Quit => return Ok(PageActionResult::app(if self.startup {
+            Action::Quit => return Ok(crate::executor::handler::app(if self.startup {
                 AppAction::ForceQuit
             } else {
                 AppAction::CloseCurrentBuffer
             })),
         }
-        Ok(PageActionResult::focus(crate::focus_manager::register_page(self.focus_targets())))
+        Ok(crate::executor::handler::focus(crate::focus_manager::register_page(self.focus_targets())))
     }
 }
 
 impl crate::focus_manager::Focusable for ConnectionPage {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        if section == 0 { self.section_len() } else { 0 }
+    }
+
     fn focus_targets(&self) -> Vec<crate::focus_manager::FocusTarget> { self.focus_targets() }
 }
 
@@ -384,7 +388,7 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
         _app_state: &crate::state::app::state::AppState,
         focus: &crate::focus_manager::FocusTarget,
         action: &crate::interaction::action::ResolvedAction,
-    ) -> Result<crate::executor::handler::PageActionResult> {
+    ) -> Result<crate::executor::handler::PageOutcome> {
         use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
         if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
             | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))) {
@@ -394,8 +398,8 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
                 Action::Back
             }));
         }
-        if self.state.busy { return Ok(crate::executor::handler::PageActionResult::none()); }
         if matches!(action, crate::interaction::action::ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
+            if self.state.busy { return Ok(crate::executor::handler::PageOutcome::none()); }
             if self.view == View::Servers
                 && let crate::focus_manager::FocusTarget::SectionItem { section: 0, item } = focus {
                 self.state.selected = Some(self.state.registry.connections.get(*item)
@@ -403,13 +407,13 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
                 return Ok(self.perform_action(Action::Open));
             }
         }
-        Ok(crate::executor::handler::PageActionResult::unhandled())
+        Ok(crate::executor::handler::PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> Result<crate::executor::handler::PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> Result<crate::executor::handler::PageOutcome> {
         let Some((_, action, _)) = buttons(self.view, &self.state).into_iter()
-            .find(|(control, _, _)| control.index() == index) else {
-            return Ok(crate::executor::handler::PageActionResult::unhandled());
+            .find(|(control, _, _)| crate::focus_manager::PageButton::Connections(*control) == button) else {
+            return Ok(crate::executor::handler::PageOutcome::continue_routing());
         };
         Ok(self.perform_action(action))
     }
@@ -505,7 +509,7 @@ impl ConnectionPage {
             for ((control, _, label), area) in actions.iter().zip(areas.iter()) {
                 let label = if *control == Control::Quit && !self.startup { "Return" } else { label };
                 render_button(frame, *area, label,
-                    focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((control).into()))), theme);
+                    focus.is_focused(&FocusTarget::Button((control).into())), theme);
             }
         }
     }
@@ -513,6 +517,7 @@ impl ConnectionPage {
 
 #[cfg(test)]
 mod tests {
+    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     use std::path::PathBuf;
 
@@ -555,7 +560,7 @@ mod tests {
 
     #[test]
     fn framework_focus_remembers_the_server_when_moving_to_open() {
-        use crate::focus_manager::{FocusTarget, Control, OverlayPayload};
+        use crate::focus_manager::{FocusTarget, Control as FocusControl, OverlayPayload};
         let (_fixture, mut state) = fixture();
         let office = Connection::new("Office".into(), "https://office").unwrap();
         let local = Connection::new("Local".into(), "http://localhost:50051").unwrap();
@@ -567,12 +572,12 @@ mod tests {
             remember: false, device_label: "Terminal".into(), pending_open: None,
             server_list: ListState::default(),
         };
-        let mut focus = tui_pages::FocusManager::<Control, OverlayPayload>::new();
-        focus.register_page(page.focus_targets().iter().map(FocusTarget::to_tui).collect());
+        let mut focus = tui_pages::FocusManager::<FocusControl, OverlayPayload>::new();
+        focus.register_page(page.focus_targets());
         focus.next();
         page.remember_selection(focus.current().as_ref());
         focus.next();
-        assert_eq!(focus.current(), Some(FocusTarget::Button(crate::focus_manager::Control::Button((Control::Open.index()).into()))));
+        assert_eq!(focus.current(), Some(FocusTarget::Button(crate::focus_manager::Control::Button(Control::Open.into()))));
         assert_eq!(page.state.selected, Some(selected));
     }
 
@@ -596,12 +601,12 @@ mod tests {
             remember: false, device_label: "Terminal".into(), pending_open: None,
             server_list: ListState::default(),
         };
-        assert!(matches!(page.handle_button(Control::Quit.index()).unwrap().app_action,
+        assert!(matches!(page.handle_button(Control::Quit.into()).unwrap().app_action(),
             Some(crate::executor::action::AppAction::CloseCurrentBuffer)));
         page.startup = true;
-        assert!(matches!(page.handle_button(Control::Quit.index()).unwrap().app_action,
+        assert!(matches!(page.handle_button(Control::Quit.into()).unwrap().app_action(),
             Some(crate::executor::action::AppAction::ForceQuit)));
-        page.handle_button(Control::Detect.index()).unwrap();
+        page.handle_button(Control::Detect.into()).unwrap();
         assert_eq!(page.state.pending, Some(Operation::Detect));
     }
 }

@@ -1,7 +1,7 @@
 // src/state/pages/intro.rs
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::FocusTarget;
 use crate::focus_manager::Focusable;
 use crate::state::app::state::AppState;
@@ -54,14 +54,14 @@ impl ActionHandler for IntroState {
         _app_state: &AppState,
         _focus: &FocusTarget,
         _action: &crate::interaction::action::ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         // Intro does not process keybinds directly
-        Ok(PageActionResult::unhandled())
+        Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::Intro(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         let action = match button {
@@ -70,7 +70,7 @@ impl ActionHandler for IntroState {
             IntroButton::Auth => AppAction::Navigate(AppView::Auth),
             IntroButton::DocumentArchive => AppAction::OpenDocumentArchive,
         };
-        Ok(PageActionResult::app(action))
+        Ok(crate::executor::handler::app(action))
     }
 }
 

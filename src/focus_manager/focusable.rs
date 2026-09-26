@@ -8,6 +8,7 @@ use super::target::FocusTarget;
 /// # Example
 /// ```rust
 /// use client::focus_manager::{Focusable, FocusTarget};
+/// use client::pages::login::LoginButton;
 ///
 /// // Example struct implementing Focusable
 /// struct LoginFormState;
@@ -17,8 +18,8 @@ use super::target::FocusTarget;
 ///         vec![
 ///             FocusTarget::CanvasField(0),  // username
 ///             FocusTarget::CanvasField(1),  // password
-///             FocusTarget::Button(crate::focus_manager::Control::Button(0)),        // login button
-///             FocusTarget::Button(crate::focus_manager::Control::Button(1)),        // return button
+///             FocusTarget::Button(LoginButton::Login.into()),        // login button
+///             FocusTarget::Button(LoginButton::Return.into()),        // return button
 ///         ]
 ///     }
 /// }
@@ -28,51 +29,14 @@ pub trait Focusable {
     /// The order determines navigation sequence (next/prev).
     fn focus_targets(&self) -> Vec<FocusTarget>;
 
+    fn section_item_count(&self, _app: &crate::state::app::state::AppState, _section: usize) -> usize {
+        0
+    }
+
+    fn page_spec(&self, app: &crate::state::app::state::AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
+        crate::pages::widgets::page_spec(self.focus_targets(), |section| self.section_item_count(app, section))
+    }
+
     /// Optional: called when focus changes to one of this component's targets
     fn on_focus_change(&mut self, _target: &FocusTarget) {}
 }
-
-/*
-// Example implementations
-// In src/pages/login/state.rs:
-
-impl Focusable for LoginFormState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        vec![
-            FocusTarget::CanvasField(0),  // username field
-            FocusTarget::CanvasField(1),  // password field
-            FocusTarget::Button(crate::focus_manager::Control::Button("login".into())),
-            FocusTarget::Button(crate::focus_manager::Control::Button("return".into())),
-        ]
-    }
-}
-
-// In src/pages/intro/state.rs:
-
-impl Focusable for IntroState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        vec![
-            FocusTarget::Button(crate::focus_manager::Control::Button("continue".into())),
-            FocusTarget::Button(crate::focus_manager::Control::Button("admin".into())),
-            FocusTarget::Button(crate::focus_manager::Control::Button("login".into())),
-            FocusTarget::Button(crate::focus_manager::Control::Button("register".into())),
-        ]
-    }
-}
-
-// In src/pages/forms/state.rs:
-
-impl Focusable for FormState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut targets: Vec<FocusTarget> = (0..self.field_count())
-            .map(FocusTarget::CanvasField)
-            .collect();
-
-        // Add page buttons if any
-        targets.push(FocusTarget::Button(crate::focus_manager::Control::Button("save".into())));
-        targets.push(FocusTarget::Button(crate::focus_manager::Control::Button("revert".into())));
-
-        targets
-    }
-}
-*/

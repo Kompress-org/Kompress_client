@@ -34,7 +34,7 @@ pub async fn process_login_result(
             page.editor = tui_pages::canvas::FormEditor::new(page.state.clone());
             hide_dialog(orchestrator);
             let (_, intent) = crate::navigation::NavigationCoordinator::navigate(
-                crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers, pane_editors);
+                crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers, pane_editors, app_state);
             if let Some(intent) = intent { use crate::focus_manager::FocusManagerExt; orchestrator.apply_client_focus_intent(intent); }
             true
         }

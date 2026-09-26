@@ -3,7 +3,7 @@ use crate::buffer::AppView;
 use crate::components::{Pane, render_button};
 use crate::config::colors::themes::Theme;
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
 use ratatui::{
     Frame,
@@ -35,20 +35,20 @@ impl ActionHandler for WelcomePage {
         _app_state: &crate::state::app::state::AppState,
         _focus: &FocusTarget,
         _action: &crate::interaction::action::ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
-        Ok(PageActionResult::unhandled())
+    ) -> anyhow::Result<PageOutcome> {
+        Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         match button {
             crate::focus_manager::PageButton::Welcome(WelcomeButton::Retry) => {
                 self.connection.retry();
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            crate::focus_manager::PageButton::Welcome(WelcomeButton::Connections) => Ok(PageActionResult::app(AppAction::Navigate(
+            crate::focus_manager::PageButton::Welcome(WelcomeButton::Connections) => Ok(crate::executor::handler::app(AppAction::Navigate(
                 AppView::Connections,
             ))),
-            None => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 }
@@ -113,14 +113,14 @@ impl WelcomePage {
             frame,
             buttons[0],
             "Retry",
-            focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((WelcomeButton::Retry).into()))),
+            focus.is_focused(&FocusTarget::Button((WelcomeButton::Retry).into())),
             theme,
         );
         render_button(
             frame,
             buttons[1],
             "Change server",
-            focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((WelcomeButton::Connections).into()))),
+            focus.is_focused(&FocusTarget::Button((WelcomeButton::Connections).into())),
             theme,
         );
     }
@@ -128,6 +128,7 @@ impl WelcomePage {
 
 #[cfg(test)]
 mod tests {
+    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
 
     #[test]
@@ -136,17 +137,17 @@ mod tests {
         assert_eq!(
             page.focus_targets(),
             vec![
-                FocusTarget::Button(crate::focus_manager::Control::Button((WelcomeButton::Retry).into())),
-                FocusTarget::Button(crate::focus_manager::Control::Button((WelcomeButton::Connections).into()))
+                FocusTarget::Button((WelcomeButton::Retry).into()),
+                FocusTarget::Button((WelcomeButton::Connections).into())
             ]
         );
         assert!(matches!(
             page.handle_button(WelcomeButton::Connections.into())
                 .unwrap()
-                .app_action,
+                .app_action(),
             Some(AppAction::Navigate(AppView::Connections))
         ));
-        assert!(page.handle_button(usize::MAX).unwrap().app_action.is_none());
+        assert!(page.handle_button(crate::pages::login::LoginButton::Login.into()).unwrap().app_action().is_none());
     }
 
     #[test]

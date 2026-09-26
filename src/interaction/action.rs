@@ -23,6 +23,8 @@ pub enum KeybindActionCommand {
     PickerToggle,
     PickerToggleCurrent,
     FormSearch,
+    CancelFormSearch,
+    AcceptCompanyCompletion,
     FormFilter,
     ToggleGridView,
     KeybindingsPicker,
@@ -105,6 +107,8 @@ pub enum KeybindAction {
 
 #[derive(Debug, Clone, PartialEq, Eq, Display)]
 pub enum ResolvedAction {
+    #[strum(serialize = "activate_{0:?}")]
+    Activate(crate::focus_manager::PageButton),
     #[strum(serialize = "keybind_{0}")]
     Keybind(KeybindAction),
     #[strum(serialize = "canvas_{0:?}")]

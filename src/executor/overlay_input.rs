@@ -138,7 +138,7 @@ pub fn handle_paste(
     match orchestrator.current_target() {
             Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)) => {
                 if matches!(
-                    app_state.interaction.command_input.input_mut().paste(&text),
+                    app_state.interaction.command_input.input_mut().paste(text),
                     TextInputEventOutcome::Handled
                 ) {
                     app_state.interaction.command_input.input_changed();
@@ -152,7 +152,7 @@ pub fn handle_paste(
             }
             Some(FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette)) => {
                 if matches!(
-                    navigation_state.paste(&text),
+                    navigation_state.paste(text),
                     TextInputEventOutcome::Handled
                 ) {
                     app_state.interaction.command_message.clear();
@@ -162,7 +162,7 @@ pub fn handle_paste(
             Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker)) => {
                 if app_state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) { return true; }
                 orchestrator.with_picker_mut(|picker| {
-                    let _ = picker.paste(&text);
+                    let _ = picker.paste(text);
                     crate::pages::forms::picker::schedule_active_form_picker_search(
                         app_state,
                         grpc_client,

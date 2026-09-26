@@ -79,7 +79,7 @@ pub fn render_register(
         .split(chunks[3]);
 
     let register_active =
-        focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((RegisterButton::Register).into())));
+        focus_query.is_focused(&FocusTarget::Button((RegisterButton::Register).into()));
     render_button(
         f,
         button_chunks[0],
@@ -89,7 +89,7 @@ pub fn render_register(
     );
 
     let return_active =
-        focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((RegisterButton::Return).into())));
+        focus_query.is_focused(&FocusTarget::Button((RegisterButton::Return).into()));
     render_button(
         f,
         button_chunks[1],

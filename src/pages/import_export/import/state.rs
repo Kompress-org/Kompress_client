@@ -1,5 +1,5 @@
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::import_export::import::data::ImportData;
@@ -93,26 +93,25 @@ impl ActionHandler for ImportPageState {
         _app_state: &AppState,
         _focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         let _ = action;
-        Ok(PageActionResult::unhandled())
+        Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         self.sync_from_editor();
-        let button = match button {
-            Some(button) => button,
-            None => return Ok(PageActionResult::unhandled()),
+        let crate::focus_manager::PageButton::Import(button) = button else {
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            ImportButton::Preview => Ok(PageActionResult::app(AppAction::PreviewCsvImport)),
+            ImportButton::Preview => Ok(crate::executor::handler::app(AppAction::PreviewCsvImport)),
             ImportButton::ExportHead if self.can_export_head() => {
-                Ok(PageActionResult::app(AppAction::ExportCsvImportHead))
+                Ok(crate::executor::handler::app(AppAction::ExportCsvImportHead))
             }
-            ImportButton::ExportHead => Ok(PageActionResult::none()),
-            ImportButton::Import => Ok(PageActionResult::app(AppAction::RunCsvImport)),
-            ImportButton::Cancel => Ok(PageActionResult::app(
+            ImportButton::ExportHead => Ok(PageOutcome::none()),
+            ImportButton::Import => Ok(crate::executor::handler::app(AppAction::RunCsvImport)),
+            ImportButton::Cancel => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::Admin),
             )),
         }

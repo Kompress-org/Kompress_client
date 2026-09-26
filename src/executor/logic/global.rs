@@ -15,7 +15,7 @@ impl ActionExecutor {
         }
     }
 
-    fn route_type(
+    pub(crate) fn route_type(
         chord: KeyChord,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
@@ -105,6 +105,8 @@ impl ActionExecutor {
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         router: &mut Router,
+        buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
         terminal: &mut TerminalCore,
         grpc: &mut GrpcClient,
         command_resolver: &mut CommandResolver<ResolvedAction>,
@@ -113,7 +115,7 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         match action {
-            ResolvedAction::Intent(_) => RoutingOutcome::continue_routing(),
+            ResolvedAction::Activate(_) | ResolvedAction::Intent(_) => RoutingOutcome::continue_routing(),
             ResolvedAction::Keybind(kb) => match kb {
                 // App-level
                 KeybindAction::ForceQuit => {
@@ -163,7 +165,17 @@ impl ActionExecutor {
                     let target = current.as_ref();
 
                     match cmd {
+                        KeybindActionCommand::CancelFormSearch => {
+                            crate::pages::forms::search::finish(state, buffer, pane_editors, router, orchestrator);
+                            state.interaction.keybinding_menu = None;
+                            RoutingOutcome::none()
+                        }
                         KeybindActionCommand::EnterCommandMode => {
+                            if matches!(target, Some(FocusTarget::Overlay(
+                                crate::focus_manager::Control::Picker | crate::focus_manager::Control::FindFilePalette
+                                | crate::focus_manager::Control::SearchPalette))) {
+                                return RoutingOutcome::none();
+                            }
                             crate::bottom_panel::handler::CommandHandler::open(
                                 state,
                                 orchestrator,
@@ -171,7 +183,8 @@ impl ActionExecutor {
                             );
                             RoutingOutcome::none()
                         }
-                        KeybindActionCommand::CommandBackspace
+                        KeybindActionCommand::AcceptCompanyCompletion
+                        | KeybindActionCommand::CommandBackspace
                         | KeybindActionCommand::CommandAutocomplete
                         | KeybindActionCommand::CommandAutocompletePrevious
                         | KeybindActionCommand::CommandIncomplete

@@ -1,4 +1,5 @@
 mod tests {
+    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     use common::proto::komp_ac::table_validation::{
         ValidationRuleDefinition, ValidationSetDefinition,
@@ -159,7 +160,7 @@ mod tests {
 
         assert!(!page.new_set_draft_active);
         assert_eq!(
-            result.focus_intent,
+            result.focus_intent(),
             Some(FocusIntent::EnterSection { item_count: 1 })
         );
     }
@@ -259,9 +260,9 @@ mod tests {
             .handle_button(AddValidationSetButton::Cancel.into())
             .expect("cancel should succeed");
 
-        assert!(result.app_action.is_none());
+        assert!(result.app_action().is_none());
         assert_eq!(
-            result.focus_intent,
+            result.focus_intent(),
             Some(crate::focus_manager::register_page_and_enter_section(
                 page.focus_targets(),
                 ADD_VALIDATION_SET_SETS_SECTION,
@@ -444,7 +445,7 @@ mod tests {
             })
         );
         assert_eq!(
-            result.focus_intent,
+            result.focus_intent(),
             Some(crate::focus_manager::register_page_and_enter_section(
                 page.focus_targets(),
                 ADD_VALIDATION_SET_SETS_SECTION,
@@ -476,7 +477,7 @@ mod tests {
             .expect("picker toggle should succeed");
 
         assert!(matches!(
-            result.app_action,
+            result.app_action(),
             Some(AppAction::ToggleAddValidationSetLibrarySearch)
         ));
     }
@@ -497,7 +498,7 @@ mod tests {
             .expect("picker toggle should succeed");
 
         assert!(matches!(
-            result.app_action,
+            result.app_action(),
             Some(AppAction::ToggleAddValidationSetLibrarySearch)
         ));
     }
@@ -669,7 +670,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            result.focus_intent,
+            result.focus_intent(),
             Some(crate::focus_manager::register_page_and_enter_section(
                 page.focus_targets(),
                 ADD_VALIDATION_SET_SETS_SECTION,
@@ -900,7 +901,7 @@ mod tests {
                 .visible_buttons()
                 .contains(&AddValidationSetButton::AddGlobalRule)
         );
-        assert!(result.focus_intent.is_none());
+        assert!(result.focus_intent().is_none());
     }
 
     #[test]
@@ -924,7 +925,7 @@ mod tests {
 
         assert_eq!(page.state.validation_sets.len(), 1);
         assert_eq!(page.state.validation_set_names, vec!["base"]);
-        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action
+        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action()
         else {
             panic!("expected confirm delete validation set action");
         };
@@ -953,7 +954,7 @@ mod tests {
             .expect("remove should succeed");
 
         assert_eq!(page.state.validation_sets.len(), 1);
-        let Some(AppAction::ShowDialog { .. }) = result.app_action else {
+        let Some(AppAction::ShowDialog { .. }) = result.app_action() else {
             panic!("expected remove error dialog");
         };
     }
@@ -990,7 +991,7 @@ mod tests {
 
         assert_eq!(page.state.validation_sets.len(), 1);
         assert_eq!(page.state.reusable_rules.len(), 1);
-        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action
+        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action()
         else {
             panic!("expected confirm delete library items action");
         };
@@ -1028,7 +1029,7 @@ mod tests {
 
         assert_eq!(page.state.reusable_rules.len(), 1);
         assert_eq!(page.state.reusable_rule_names, vec!["required"]);
-        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action
+        let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action()
         else {
             panic!("expected confirm delete validation rule action");
         };

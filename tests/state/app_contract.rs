@@ -355,11 +355,11 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
     let mut menu = picker::build_form_picker("profile/table", form, FormPickerSearchScope::CurrentTable, None);
     menu.input_mut().set_text("extra text");
     search::remember_picker(&mut state, &menu);
-    NavigationCoordinator::navigate(NavigationEvent::PreviousBuffer, &mut router, &mut buffer, &mut pane_editors);
+    NavigationCoordinator::navigate(NavigationEvent::PreviousBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
     state.set_active_editor_instance(pane_editors.active(&buffer).cloned());
     assert!(!search::active(&state));
     assert_eq!(state.form_state_for_path_ref("profile/table").unwrap().values[0], "unsaved original");
-    NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer, &mut pane_editors);
+    NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
     state.set_active_editor_instance(pane_editors.active(&buffer).cloned());
     assert!(search::active(&state));
     assert_eq!(state.form_state_for_path_ref("profile/table").unwrap().values[0], "filter value");
@@ -391,16 +391,18 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
         )),
         "profile/table", &state,
     );
-    assert!(matches!(close.app_action, Some(client::executor::action::AppAction::CloseCurrentBuffer)));
+    assert!(matches!(close.app_action(), Some(client::executor::action::AppAction::CloseCurrentBuffer)));
     let escape = client::pages::forms::logic::handle_form_action(
         &client::interaction::action::ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
         "profile/table", &state,
     );
     assert_eq!(escape.routing, tui_pages::ActionRouting::Continue);
-    NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors);
+    NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
     state.set_active_editor_instance(pane_editors.active(&buffer).cloned());
     search::discard(&mut state);
     assert_eq!(buffer.get_active_view(), Some(&origin));
     assert!(state.form_search.is_none());
     assert_eq!(state.form_state_for_path_ref("profile/table").unwrap().values[0], "unsaved original");
 }
+
+use crate::common::PageOutcomeExt as _;

@@ -7,8 +7,9 @@
 //!
 
 use crate::buffer::{AppView, BufferState, PaneEditors};
-use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
-use crate::navigation::{Page, Router};
+use crate::focus_manager::FocusIntent;
+use crate::state::app::state::AppState;
+use crate::navigation::Router;
 use tracing::debug;
 
 /// Navigation events that trigger coordinated state changes
@@ -45,16 +46,17 @@ impl NavigationCoordinator {
         router: &mut Router,
         buffer: &mut BufferState,
         pane_editors: &mut PaneEditors,
+        app: &AppState,
     ) -> (NavigationResult, Option<FocusIntent>) {
         match event {
-            NavigationEvent::NavigateTo(view) => Self::navigate_to(view, router, buffer, pane_editors),
+            NavigationEvent::NavigateTo(view) => Self::navigate_to(view, router, buffer, pane_editors, app),
             NavigationEvent::ReplaceCurrent(view) => {
-                let _ = Self::close_buffer(router, buffer, pane_editors);
-                Self::navigate_to(view, router, buffer, pane_editors)
+                let _ = Self::close_buffer(router, buffer, pane_editors, app);
+                Self::navigate_to(view, router, buffer, pane_editors, app)
             }
-            NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer, pane_editors),
-            NavigationEvent::PreviousBuffer => Self::switch_buffer(false, router, buffer, pane_editors),
-            NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer, pane_editors),
+            NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer, pane_editors, app),
+            NavigationEvent::PreviousBuffer => Self::switch_buffer(false, router, buffer, pane_editors, app),
+            NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer, pane_editors, app),
         }
     }
 
@@ -64,6 +66,7 @@ impl NavigationCoordinator {
         router: &mut Router,
         buffer: &mut BufferState,
         pane_editors: &mut PaneEditors,
+        app: &AppState,
     ) -> (NavigationResult, Option<FocusIntent>) {
         debug!("NavigateTo: {:?}", view);
 
@@ -75,7 +78,7 @@ impl NavigationCoordinator {
         router.load(&resolved_view);
 
         // 3. Return focus intent for the new page (caller applies it)
-        let targets = Self::get_focus_targets_for_view(router);
+        let targets = router.current.page_spec(app).focus_targets;
         let focus_intent = if targets.is_empty() {
             None
         } else {
@@ -94,6 +97,7 @@ impl NavigationCoordinator {
         router: &mut Router,
         buffer: &mut BufferState,
         pane_editors: &mut PaneEditors,
+        app: &AppState,
     ) -> (NavigationResult, Option<FocusIntent>) {
         if buffer.history.len() <= 1 {
             return (NavigationResult::NoChange, None);
@@ -146,7 +150,7 @@ impl NavigationCoordinator {
         router.load(&new_view);
 
         // 4. Return focus intent for new page (caller applies it)
-        let targets = Self::get_focus_targets_for_view(router);
+        let targets = router.current.page_spec(app).focus_targets;
         let focus_intent = if targets.is_empty() {
             None
         } else {
@@ -167,6 +171,7 @@ impl NavigationCoordinator {
         router: &mut Router,
         buffer: &mut BufferState,
         pane_editors: &mut PaneEditors,
+        app: &AppState,
     ) -> (NavigationResult, Option<FocusIntent>) {
         if buffer.history.is_empty() {
             return (NavigationResult::NoChange, None);
@@ -231,7 +236,7 @@ impl NavigationCoordinator {
         router.load(&new_view);
 
         // 4. Return focus intent (caller applies it)
-        let targets = Self::get_focus_targets_for_view(router);
+        let targets = router.current.page_spec(app).focus_targets;
         let focus_intent = if targets.is_empty() {
             None
         } else {
@@ -247,78 +252,4 @@ impl NavigationCoordinator {
         )
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // SYNC HELPERS
-    // ═══════════════════════════════════════════════════════════════════════════
-
-    /// Get the focus targets for a given view by asking the page's Focusable implementation
-    /// For Form pages, returns empty vec - focus registration is handled separately via loader.rs
-    fn get_focus_targets_for_view(router: &Router) -> Vec<FocusTarget> {
-        match &router.current {
-            Page::Welcome(state) => state.focus_targets(),
-            Page::Connections(state) => state.focus_targets(),
-            Page::Intro(state) => state.focus_targets(),
-            Page::Auth(state) => state.focus_targets(),
-            Page::Login(state) => state.focus_targets(),
-            Page::Register(state) => state.focus_targets(),
-            Page::ChangePassword(state) => state.focus_targets(),
-            Page::SshAuth(page) => page.focus_targets(),
-            Page::Security(page) => page.focus_targets(),
-            Page::Admin(state) => state.focus_targets(),
-            Page::NonAdmin(state) => state.focus_targets(),
-            Page::Print(state) => state.focus_targets(),
-            Page::PrintPreview(state) => state.focus_targets(),
-            Page::AddValidation(state) => state.focus_targets(),
-            Page::AddValidationSet(state) => state.focus_targets(),
-            Page::AddValidationRule(state) => state.focus_targets(),
-            Page::AddValidationRulePicker(state) => state.focus_targets(),
-            Page::AddLogic(state) => state.focus_targets(),
-            Page::AddTable(state) => state.focus_targets(),
-            Page::Import(state) => state.focus_targets(),
-            Page::Export(state) => state.focus_targets(),
-            Page::Form(_) => vec![], // Form focus handled separately via loader.rs
-            Page::Preview(_) => vec![FocusTarget::Section(0)],
-            Page::Accounting(_) => vec![FocusTarget::CanvasField(0)],
-        }
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// CONVENIENCE: Conversion between AppView and PageIdentifier
-// ═══════════════════════════════════════════════════════════════════════════════
-
-use crate::interaction::routing::handler::PageIdentifier;
-
-impl From<&AppView> for PageIdentifier {
-    fn from(view: &AppView) -> Self {
-        match view {
-            AppView::Connections => PageIdentifier::Connections,
-            AppView::Intro => PageIdentifier::Intro,
-            AppView::Auth => PageIdentifier::Auth,
-            AppView::Welcome => PageIdentifier::Welcome,
-            AppView::Login => PageIdentifier::Login,
-            AppView::Register => PageIdentifier::Register,
-            AppView::ChangePassword => PageIdentifier::ChangePassword,
-            AppView::SshLogin | AppView::SshKeys => PageIdentifier::SshAuth,
-            AppView::Security | AppView::VerifyLogin => PageIdentifier::Security,
-            AppView::ResetPassword => PageIdentifier::ResetPassword,
-            AppView::Admin => PageIdentifier::Admin,
-            AppView::NonAdmin => PageIdentifier::NonAdmin,
-            AppView::Print { .. } | AppView::PrintPreview { .. } => PageIdentifier::NonAdmin,
-            AppView::AddValidation { .. } => PageIdentifier::AddValidation,
-            AppView::AddValidationSet { .. } => PageIdentifier::AddValidationSet,
-            AppView::AddValidationRule { .. } => PageIdentifier::AddValidationRule,
-            AppView::AddValidationRulePicker { .. } => PageIdentifier::AddValidationRulePicker,
-            AppView::AddTable { .. } => PageIdentifier::AddTable,
-            AppView::AddLogic { .. } => PageIdentifier::AddLogic,
-            AppView::Import { .. } => PageIdentifier::Admin,
-            AppView::Export { .. } => PageIdentifier::Admin,
-            AppView::Form(path) | AppView::FormBuffer { path, .. } => {
-                PageIdentifier::Form(path.clone())
-            }
-            AppView::Preview { .. } => PageIdentifier::Preview,
-            AppView::Accounting { .. } => PageIdentifier::Accounting,
-            AppView::Scratch => PageIdentifier::Admin, // fallback
-        }
-    }
 }

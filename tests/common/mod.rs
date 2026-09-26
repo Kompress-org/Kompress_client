@@ -235,3 +235,23 @@ impl FocusManagerTestExt for FocusManager {
 pub fn buffer_state(view: client::buffer::AppView) -> (client::buffer::BufferState, client::buffer::PaneEditors) {
     (client::buffer::BufferState::new(view), client::buffer::PaneEditors::default())
 }
+
+use client::executor::{action::AppAction, handler::PageOutcome};
+
+pub trait PageOutcomeExt {
+    fn app_action(&self) -> Option<AppAction>;
+    fn focus_intent(&self) -> Option<FocusIntent>;
+}
+
+impl PageOutcomeExt for PageOutcome {
+    fn app_action(&self) -> Option<AppAction> {
+        self.effects.iter().find(|action| !matches!(action, AppAction::Ui(_))).cloned()
+    }
+
+    fn focus_intent(&self) -> Option<FocusIntent> {
+        self.effects.iter().find_map(|action| match action {
+            AppAction::Ui(tui_pages::TuiEffect::Focus(intent)) => Some(intent.clone()),
+            _ => None,
+        })
+    }
+}

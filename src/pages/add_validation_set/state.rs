@@ -1,6 +1,6 @@
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_set::data::{
@@ -184,32 +184,32 @@ impl ActionHandler for AddValidationSetPageState {
         _app_state: &crate::state::app::state::AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::CommandLine(
                 crate::interaction::action::KeybindActionCommand::PickerToggle,
-            )) => Ok(PageActionResult::app(
+            )) => Ok(crate::executor::handler::app(
                 AppAction::ToggleAddValidationSetLibrarySearch,
             )),
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.validate_for_save().map(Into::into)
+                self.validate_for_save().map(crate::executor::handler::from_action)
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+                Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Exit) => {
                 if self.new_set_draft_active {
-                    Ok(PageActionResult::focus(self.request_return_to_library()))
+                    Ok(crate::executor::handler::focus(self.request_return_to_library()))
                 } else {
-                    Ok(PageActionResult::none())
+                    Ok(PageOutcome::none())
                 }
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                 } else if matches!(focus, FocusTarget::Overlay(crate::focus_manager::Control::Picker)) {
-                    return Ok(PageActionResult::app(
+                    return Ok(crate::executor::handler::app(
                         AppAction::SelectAddValidationSetLibrarySearchResult,
                     ));
                 } else if let FocusTarget::Section(section) = focus {
@@ -221,7 +221,7 @@ impl ActionHandler for AddValidationSetPageState {
                                 self.library_item_count()
                             };
                             if item_count > 0 {
-                                return Ok(PageActionResult::focus(
+                                return Ok(crate::executor::handler::focus(
                                     crate::focus_manager::FocusIntent::EnterSection { item_count },
                                 ));
                             }
@@ -230,7 +230,7 @@ impl ActionHandler for AddValidationSetPageState {
                             if !self.new_set_draft_active {
                                 let item_count = self.selected_preview_rule_item_count();
                                 if item_count > 0 {
-                                    return Ok(PageActionResult::focus(
+                                    return Ok(crate::executor::handler::focus(
                                         crate::focus_manager::FocusIntent::EnterSection {
                                             item_count,
                                         },
@@ -252,7 +252,7 @@ impl ActionHandler for AddValidationSetPageState {
                                         let selected_item = self
                                             .toggle_private_rule_in_draft(rule_item_index)
                                             .unwrap_or(*item);
-                                        return Ok(PageActionResult::focus(
+                                        return Ok(crate::executor::handler::focus(
                                             self.refresh_draft_rule_focus_targets(selected_item),
                                         ));
                                     }
@@ -260,11 +260,11 @@ impl ActionHandler for AddValidationSetPageState {
                                         let selected_item = self
                                             .toggle_global_rule_in_draft(entry)
                                             .unwrap_or(*item);
-                                        return Ok(PageActionResult::focus(
+                                        return Ok(crate::executor::handler::focus(
                                             self.refresh_draft_rule_focus_targets(selected_item),
                                         ));
                                     }
-                                    None => return Ok(PageActionResult::unhandled()),
+                                    None => return Ok(PageOutcome::continue_routing()),
                                 }
                             } else if *item < self.library_item_count() {
                                 self.toggle_library_entry_by_position(*item);
@@ -274,34 +274,34 @@ impl ActionHandler for AddValidationSetPageState {
                         _ => {}
                     }
                 }
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddValidationSet(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
             AddValidationSetButton::NewSet => {
                 self.start_new_set();
-                Ok(PageActionResult::focus(self.confirm_new_set()))
+                Ok(crate::executor::handler::focus(self.confirm_new_set()))
             }
-            AddValidationSetButton::SaveSet => self.validate_for_save().map(Into::into),
+            AddValidationSetButton::SaveSet => self.validate_for_save().map(crate::executor::handler::from_action),
             AddValidationSetButton::AddGlobalRule => {
                 if self.new_set_draft_active {
-                    Ok(PageActionResult::none())
+                    Ok(PageOutcome::none())
                 } else {
                     self.remove_current_library_seed_selection();
-                    Ok(PageActionResult::none())
+                    Ok(PageOutcome::none())
                 }
             }
-            AddValidationSetButton::PrivateRule => self.open_private_rule().map(Into::into),
+            AddValidationSetButton::PrivateRule => self.open_private_rule().map(crate::executor::handler::from_action),
             AddValidationSetButton::GlobalRule => {
-                Ok(PageActionResult::app(AppAction::OpenAddValidationRule {
+                Ok(crate::executor::handler::app(AppAction::OpenAddValidationRule {
                     profile_name: self.state.profile_name.clone(),
                     set_local: false,
                     return_to_set: true,
@@ -309,12 +309,12 @@ impl ActionHandler for AddValidationSetPageState {
             }
             AddValidationSetButton::Remove => {
                 if self.new_set_draft_active {
-                    return Ok(PageActionResult::none());
+                    return Ok(PageOutcome::none());
                 }
 
                 let targets = self.selected_delete_targets();
                 if targets.is_empty() {
-                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                    return Ok(crate::executor::handler::app(AppAction::ShowDialog {
                         title: crate::tr!("dialog-remove-error-title"),
                         message: crate::tr!("validation-set-no-rule-selected"),
                         buttons: vec![crate::tr!("common-ok")],
@@ -322,17 +322,17 @@ impl ActionHandler for AddValidationSetPageState {
                     }));
                 }
 
-                Ok(PageActionResult::app(
+                Ok(crate::executor::handler::app(
                     AppAction::ConfirmDeleteValidationSetLibraryItems { targets },
                 ))
             }
             AddValidationSetButton::Cancel => {
                 if self.new_set_draft_active {
-                    Ok(PageActionResult::focus(
+                    Ok(crate::executor::handler::focus(
                         self.discard_new_set_draft_and_return_to_library(),
                     ))
                 } else {
-                    Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+                    Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
                 }
             }
         }
@@ -340,6 +340,26 @@ impl ActionHandler for AddValidationSetPageState {
 }
 
 impl Focusable for AddValidationSetPageState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            crate::pages::add_validation_set::state::ADD_VALIDATION_SET_SETS_SECTION => {
+                if self.new_set_draft_active {
+                    self.draft_rule_item_count()
+                } else {
+                    self.library_item_count()
+                }
+            }
+            crate::pages::add_validation_set::state::ADD_VALIDATION_SET_PREVIEW_SECTION => {
+                if self.new_set_draft_active {
+                    0
+                } else {
+                    self.selected_preview_rule_item_count()
+                }
+            }
+            _ => 0,
+        }
+    }
+
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new();
         if self.new_set_draft_active {

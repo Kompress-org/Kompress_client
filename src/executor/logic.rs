@@ -9,14 +9,13 @@ use crate::dialog::state::DialogData;
 use crate::editor_instance::EditorInstanceId;
 use crate::executor::action::AppAction;
 use crate::executor::global_handlers;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::executor::overlay_input;
 use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget};
 use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, ResolvedAction,
 };
-use crate::interaction::routing::handler::ActionResolution;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::NavigationCoordinator;
 use crate::navigation::NavigationEvent;

@@ -1,5 +1,5 @@
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
@@ -152,12 +152,12 @@ impl AddTablePageState {
         self.sync_editor_from_state();
     }
 
-    fn delete_selected_columns(&mut self) -> PageActionResult {
+    fn delete_selected_columns(&mut self) -> PageOutcome {
         let outcome = self.state.delete_selected_columns();
         self.sync_editor_from_state();
         match outcome {
-            Ok(_) => PageActionResult::none(),
-            Err(message) => PageActionResult::app(AppAction::ShowDialog {
+            Ok(_) => PageOutcome::none(),
+            Err(message) => crate::executor::handler::app(AppAction::ShowDialog {
                 title: crate::tr!("dialog-delete-column-title"),
                 message,
                 buttons: vec![crate::tr!("common-ok")],
@@ -189,7 +189,7 @@ impl AddTablePageState {
         self.sync_editor_from_state();
     }
 
-    fn continue_to_options(&mut self) -> anyhow::Result<PageActionResult> {
+    fn continue_to_options(&mut self) -> anyhow::Result<PageOutcome> {
         self.sync_from_editor();
         self.state.table_name = self.state.table_name.trim().to_string();
 
@@ -197,27 +197,27 @@ impl AddTablePageState {
         if !self.state.is_global() && let Some(error) =
             validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
         {
-            return Ok(PageActionResult::app(save_error(error)));
+            return Ok(crate::executor::handler::app(save_error(error)));
         }
         if let Some(error) = validate_accounting_currency(&self.state) {
-            return Ok(PageActionResult::app(save_error(error)));
+            return Ok(crate::executor::handler::app(save_error(error)));
         }
         if let Some(error) = validate_identifier(
             &self.state.table_name,
             &crate::tr!("field-table-name"),
             true,
         ) {
-            return Ok(PageActionResult::app(save_error(error)));
+            return Ok(crate::executor::handler::app(save_error(error)));
         }
         if self.state.table_name_conflicts() {
-            return Ok(PageActionResult::app(save_error(crate::tr!(
+            return Ok(crate::executor::handler::app(save_error(crate::tr!(
                 "error-table-name-conflict",
                 "table" => self.state.table_name.clone(),
                 "profile" => profile_name.clone()
             ))));
         }
         if self.state.columns.is_empty() {
-            return Ok(PageActionResult::app(save_error(crate::tr!(
+            return Ok(crate::executor::handler::app(save_error(crate::tr!(
                 "error-add-column-first"
             ))));
         }
@@ -225,10 +225,10 @@ impl AddTablePageState {
             if let Some(error) =
                 validate_identifier(&column.name, &crate::tr!("field-column-name"), true)
             {
-                return Ok(PageActionResult::app(save_error(error)));
+                return Ok(crate::executor::handler::app(save_error(error)));
             }
             if let Some(error) = validate_field_type(&self.state, &column.data_type) {
-                return Ok(PageActionResult::app(save_error(crate::tr!(
+                return Ok(crate::executor::handler::app(save_error(crate::tr!(
                     "error-column-prefixed",
                     "column" => column.name.clone(),
                     "error" => error
@@ -237,16 +237,16 @@ impl AddTablePageState {
         }
         self.state.step = AddTableStep::Options;
         self.sync_editor_from_state();
-        Ok(PageActionResult::focus(
+        Ok(crate::executor::handler::focus(
             crate::focus_manager::register_page(self.focus_targets()),
         ))
     }
 
-    fn back_to_columns(&mut self) -> PageActionResult {
+    fn back_to_columns(&mut self) -> PageOutcome {
         self.sync_from_editor();
         self.state.step = AddTableStep::Columns;
         self.sync_editor_from_state();
-        PageActionResult::focus(crate::focus_manager::register_page(self.focus_targets()))
+        crate::executor::handler::focus(crate::focus_manager::register_page(self.focus_targets()))
     }
 
     fn try_save(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -334,19 +334,19 @@ impl ActionHandler for AddTablePageState {
         _app_state: &crate::state::app::state::AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.try_save().map(Into::into)
+                self.try_save().map(crate::executor::handler::from_action)
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+                Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
-                    return Ok(PageActionResult::none());
+                    return Ok(PageOutcome::none());
                 }
                 if let FocusTarget::Section(section) = focus {
                     let item_count = match section {
@@ -358,47 +358,55 @@ impl ActionHandler for AddTablePageState {
                         _ => 0,
                     };
                     if item_count == 0 {
-                        return Ok(PageActionResult::unhandled());
+                        return Ok(PageOutcome::continue_routing());
                     }
-                    return Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                    return Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
                         item_count,
                     }));
                 }
                 if let FocusTarget::SectionItem { section, item } = focus {
                     self.toggle_section_item(*section, *item);
                 }
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddTable(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AddTableButton::Save => self.try_save().map(Into::into),
+            AddTableButton::Save => self.try_save().map(crate::executor::handler::from_action),
             AddTableButton::Continue => self.continue_to_options(),
             AddTableButton::Back => Ok(self.back_to_columns()),
             AddTableButton::DeleteColumn => Ok(self.delete_selected_columns()),
-            AddTableButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
+            AddTableButton::Cancel => Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer)),
             AddTableButton::AddColumn => {
                 self.add_column();
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            AddTableButton::Canvas => Ok(PageActionResult::none()),
+            AddTableButton::Canvas => Ok(PageOutcome::none()),
         }
     }
 }
 
 impl Focusable for AddTablePageState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            0 => self.column_count(),
+            1 => self.link_count(),
+            2 => self.row_display_candidate_count(),
+            _ => 0,
+        }
+    }
+
     fn focus_targets(&self) -> Vec<FocusTarget> {
         match self.state.step {
             // Columns step: the input panel (canvas fields) is on screen.
-            AddTableStep::Columns => PageFocusBuilder::new()
-                .canvas_field_indices(self.editor.navigable_fields())
+            AddTableStep::Columns => self.editor.navigable_fields().into_iter().fold(PageFocusBuilder::new(), |builder, field| builder.canvas_field(field))
                 .button(AddTableButton::AddColumn.into())
                 .section(AddTableSection::Columns as usize)
                 .button(AddTableButton::Continue.into())

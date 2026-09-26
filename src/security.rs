@@ -2,7 +2,7 @@ use crate::{
     buffer::AppView,
     executor::{
         action::AppAction,
-        handler::{ActionHandler, PageActionResult},
+        handler::{ActionHandler, PageOutcome},
     },
     focus_manager::{ClientFocusManager, FocusQuery, FocusTarget, Focusable, PageFocusBuilder},
     navigation::{Page, Router},
@@ -138,7 +138,7 @@ impl Fields {
             two_factor::proof(self.recovery.clone(), true)
         })
     }
-    fn slot(&self, button: crate::focus_manager::PageButton) -> usize {
+    fn slot(&self, index: usize) -> usize {
         if self.mode == Mode::Verify {
             index + 1
         } else {
@@ -150,7 +150,7 @@ impl DataProvider for Fields {
     fn field_count(&self) -> usize {
         if self.mode == Mode::Verify { 2 } else { 11 }
     }
-    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_name(&self, index: usize) -> &str {
         match self.slot(index) {
             0 => "Current password",
             1 => "Authenticator code",
@@ -166,7 +166,7 @@ impl DataProvider for Fields {
             _ => "",
         }
     }
-    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_value(&self, index: usize) -> &str {
         match self.slot(index) {
             0 => &self.password,
             1 => &self.code,
@@ -201,7 +201,7 @@ impl DataProvider for Fields {
             _ => {}
         }
     }
-    fn display_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> {
+    fn display_value(&self, index: usize) -> Option<&str> {
         (self.slot(index) == 0).then_some(self.password_display.as_str())
     }
 }
@@ -412,7 +412,7 @@ impl ActionHandler for SecurityPage {
         _: &AppState,
         _: &FocusTarget,
         action: &crate::interaction::action::ResolvedAction,
-    ) -> Result<PageActionResult> {
+    ) -> Result<PageOutcome> {
         use crate::interaction::action::{KeybindAction, ResolvedAction};
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) if self.mode == Mode::Verify => {
@@ -421,19 +421,19 @@ impl ActionHandler for SecurityPage {
             ResolvedAction::Keybind(KeybindAction::Revert) if self.codes.is_empty() => {
                 self.handle_button(SecurityButton::Return.into())
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> Result<PageOutcome> {
         if self.pending.is_some() {
-            return Ok(PageActionResult::none());
+            return Ok(PageOutcome::none());
         }
-        let Some((button, _)) = self.buttons().into_iter().find(|(b, _)| b == index) else {
-            return Ok(PageActionResult::unhandled());
+        let Some((button, _)) = self.buttons().into_iter().find(|(b, _)| crate::focus_manager::PageButton::Security(*b) == button) else {
+            return Ok(PageOutcome::continue_routing());
         };
         let operation = match button {
-            SecurityButton::SshKeys => return Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(AppView::SshKeys))),
-            SecurityButton::Password => return Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(AppView::ChangePassword))),
+            SecurityButton::SshKeys => return Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(AppView::SshKeys))),
+            SecurityButton::Password => return Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(AppView::ChangePassword))),
             SecurityButton::SaveSettings => Operation::SaveSettings,
             SecurityButton::RevokeOtherSessions => Operation::RevokeOtherSessions,
             SecurityButton::VerifyAction => Operation::VerifyAction,
@@ -449,10 +449,10 @@ impl ActionHandler for SecurityPage {
             SecurityButton::DismissCodes => {
                 self.codes.clear();
                 self.message = "Recovery codes saved.".into();
-                return Ok(PageActionResult::none());
+                return Ok(PageOutcome::none());
             }
             SecurityButton::Return => {
-                return Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                return Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
                     if self.mode == Mode::Verify {
                         AppView::Login
                     } else {
@@ -461,7 +461,7 @@ impl ActionHandler for SecurityPage {
                 )));
             }
         };
-        Ok(PageActionResult::app(AppAction::Security(operation)))
+        Ok(crate::executor::handler::app(AppAction::Security(operation)))
     }
 }
 impl crate::pages::widgets::PageCanvasWidgets for SecurityPage {
@@ -667,7 +667,7 @@ pub fn render(
                 f,
                 columns[column],
                 label,
-                focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((button).into()))),
+                focus.is_focused(&FocusTarget::Button((button).into())),
                 theme,
             );
         }

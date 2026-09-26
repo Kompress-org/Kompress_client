@@ -1,5 +1,5 @@
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
@@ -160,19 +160,19 @@ impl ActionHandler for AddLogicPageState {
         _app_state: &crate::state::app::state::AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.validate_for_save().map(Into::into)
+                self.validate_for_save().map(crate::executor::handler::from_action)
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+                Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
-                    return Ok(PageActionResult::none());
+                    return Ok(PageOutcome::none());
                 }
 
                 if self.is_script_editor_focus(Some(focus))
@@ -180,30 +180,30 @@ impl ActionHandler for AddLogicPageState {
                 {
                     let _ = self.script_editor.apply_suggestion();
                     self.script_editor.check_suggestion_trigger();
-                    return Ok(PageActionResult::none());
+                    return Ok(PageOutcome::none());
                 }
 
                 if self.is_script_preview_section_focus(Some(focus)) {
                     self.enter_script_editor();
-                    return Ok(PageActionResult::focus(crate::focus_manager::focus_set(
+                    return Ok(crate::executor::handler::focus(crate::focus_manager::focus_set(
                         self.script_editor_focus_target(),
                     )));
                 }
 
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddLogic(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AddLogicButton::Save => self.validate_for_save().map(Into::into),
-            AddLogicButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
+            AddLogicButton::Save => self.validate_for_save().map(crate::executor::handler::from_action),
+            AddLogicButton::Cancel => Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer)),
         }
     }
 }

@@ -3,6 +3,9 @@
 Recorded: 2026-09-26. Based on source inspection and the staged changes in the
 `client` repository. No builds or tests were run.
 
+The review below is historical. The broader migration was subsequently authorized;
+see **Current integration** for the implemented design and outstanding verification.
+
 ## Scope clarification
 
 The discussion concerned the newly added **Connections screen**. The review
@@ -94,8 +97,8 @@ source of the scope confusion in the discussion.
 | Navigation state | The client has a `Router` and its own [`BufferState`](../src/buffer/state.rs), alongside `TuiPages.buffer`. The [event loop](../src/ui/handlers/ui.rs) copies the current view into the framework before handling a key. | Establish one authoritative workspace and active-view state. |
 | Focus | The actual focus manager is already provided by `tui-pages`. The client maintains another [`FocusTarget`](../src/focus_manager/target.rs) enum, conversions, and page-registration helpers around it. | Use framework focus targets with application-specific typed controls where feasible. |
 | Page descriptions | `client_page_spec` ignores the framework-supplied view and focus, deriving its description from the client router and captured focus instead. Focus targets and section counts are collected in separate matches. | Derive each page's complete description from the runtime context. |
-| Action routing | [`ActionDecider`](../src/interaction/routing/handler.rs) and the client executor operate inside `TuiActionHandler`. The handler currently returns an empty framework effects list while client code applies its own effects. | Return framework UI effects directly and retain application-specific actions for domain operations. |
-| Input paths | The event loop intercepts search cancellation as raw `Ctrl+g`, and [overlay paste](../src/ui/handlers/overlay_paste.rs) is handled separately. | Register cancellation as a typed configurable action; investigate shared overlay input hooks for consistent key and paste handling. |
+| Action routing | `ActionDecider` and the client executor operate inside `TuiActionHandler`. The handler currently returns an empty framework effects list while client code applies its own effects. | Return framework UI effects directly and retain application-specific actions for domain operations. |
+| Input paths | The event loop intercepts search cancellation as raw `Ctrl+g`, and overlay paste is handled separately. | Register cancellation as a typed configurable action; investigate shared overlay input hooks for consistent key and paste handling. |
 
 Some migration work would need changes in the framework itself:
 
@@ -114,54 +117,67 @@ Form drafts, editor identity, permission checks, and confirmation policies need
 to be accounted for in any broader migration. The Connections-page discussion
 did not authorize that migration.
 
-## Navigation consolidation implemented after this review
+## Current integration
 
-The navigation migration now uses `EventHandler.tui.buffer` as the live workspace.
-`client::buffer::BufferState` aliases `tui_pages::BufferState<AppView>`;
-there is no additional client history or workspace in the event loop. Rendering,
-input actions, asynchronous results, permissions, and session lock/restoration
-all use that buffer. The framework itself is unchanged.
+The client uses one `TuiPages<ClientTuiApplication>` runtime for its workspace,
+focus, input resolution, action layers, macros, and canvas hooks.
+`EventHandler.tui.buffer` owns `BufferState<AppView>`. The separately owned
+`PaneEditors` stores editor associations by `PaneId`; it does not duplicate
+history, pane selection, or layout. `AppView` retains derived equality without
+editor metadata. Form splits, keyed form buffers, and temporary previews retain
+their existing editor identity policies.
 
-`AppView` keeps its derived equality and contains no pane editor metadata.
-`EventHandler.pane_editors` owns editor associations keyed by `PaneId` separately
-from the runtime buffer. Its navigation methods take `&mut BufferState` explicitly;
-callers pass ordinary references to these two owned values. Read-only consumers
-take `&BufferState` and receive `&PaneEditors` only when they need editor metadata.
-There is no borrowed buffer wrapper or additional history or pane selection.
-Ordinary form splits retain independent editors, while explicit `FormBuffer`
-splits retain their keyed
-editor, matching the previous behavior. Temporary previews save and restore both
-the displaced view and its editor association. Closing panes and resetting the
-workspace remove the corresponding associations.
+The client uses native `FocusTarget<Control>` and `PageFocusBuilder<Control>`.
+`PageButton` carries each page's button enum, so activation cannot confuse equal
+numeric positions on different pages. Pages supply their focus order, button
+actions, and section counts through `PageSpec`. Navigation uses those same page
+specs; the coordinator no longer maintains another page/focus match.
 
-Client navigation policies still handle form-path reuse, grouped buffer cycling,
-close destinations, and temporary preview restoration. Ordinary history and pane
-operations use the existing framework methods.
+The framework dispatches client action layers directly. `ActionDecider`,
+`ActionResolution`, `PageIdentifier`, the deferred client action queue, and the
+custom `PageActionResult` have been removed. Pages return native
+`RoutingOutcome<AppAction>` values. Domain effects run in the client; UI effects
+use `TuiEffect<ClientTuiApplication>`. A synchronous action updates the live
+workspace before the next macro step. A genuinely asynchronous action retains
+its framework ticket until completion or failure.
 
-`Router` now loads the mutable page model from the selected workspace target;
-its individual page constructors are private. The event loop no longer copies
-its page back into the framework before each key. This preserves the existing
-page initialization behavior; a store retaining every page's mutable state across
-navigation is not introduced.
+Paste reaches canvas hooks first, then the application's `handle_paste`
+callback for overlay inputs. The event loop no longer intercepts overlay paste,
+search cancellation, or company-completion keys. Search cancellation and
+completion have typed, configurable bindings in scoped input modes. Page routing
+allows grid workspace shortcuts to reach the application layer and preserves
+picker-toggle behavior in the owning page.
 
-The framework action handler defers client actions with its existing action-ticket
-contract. After input dispatch returns, the runtime owner executes them against
-its own buffer and then resumes the macro. An asynchronous save retains its ticket
-until completion. This avoids borrowing a second buffer during input dispatch and
-ensures subsequent macro actions receive the updated view.
+The remaining client adapters are application policy: page construction, form
+editor identities, permissions, grouped buffer cycling, close destinations,
+server operations, picker data, and confirmation dialogs. `Router` holds the
+active page model and loads it from the selected runtime view.
 
-New regression coverage is in `buffer::state::tests` and
-`modes::handlers::event::workspace_tests`. Existing buffer, navigation, preview,
-search, and SSH page-loading contracts were adapted to the new types without
-changing their expected behavior. Builds and tests were not run under the
-workspace verification and disk constraints.
+### Framework boundary
 
-Verification to run using the usual cached client build configuration:
+`tui-pages` contains no client view, control, editor identity, service, or policy.
+Its changes are generic:
 
-- Client unit tests filtered to `buffer::state::tests`, `workspace_tests`, and
-  `pages::preview::runtime::tests`.
-- Client `contracts` integration tests filtered to `buffer::`, `navigation::`,
-  `pages::ledger_preview_contract::`, and `state::app_contract::`.
-- The SSH unit test `navigation_protects_management_and_preserves_ssh_screen_identity`.
-- Interactively exercise session lock/resume, unsaved-buffer confirmation, and
-  search/preview restoration.
+- `RuntimeContext` exposes the runtime-owned `BufferState<C::View>` to handlers.
+- `TuiActionHandler::handle_paste` receives paste declined by widget hooks.
+- `PageSpec::button_action` exposes a declared action for a typed control.
+- Focusing a section item uses its registered count, clamping to valid items.
+  The client no longer invents a count to force section entry.
+
+### Verification
+
+Source and diff review completed. Rust builds and tests were not run under the
+repository's verification and disk constraints. These changes still need compiler
+and runtime validation using the usual cached configuration:
+
+- Client unit tests: `workspace_tests`, `interaction::actions::tests`, and the
+  modified page-state tests.
+- Client `contracts`: `interaction::routing`, `executor::logic_contract`,
+  `navigation`, `focus_manager`, `pages::action_results_contract`,
+  `pages::runtime_actions_contract`, and `canvas_integration`.
+- tui-pages unit tests: `runtime_context_tests`, plus the existing runtime and
+  canvas integration suites when running broader verification.
+- Interactive checks: command/picker paste, Connections editing and busy state,
+  dynamic sections, configurable search cancellation and company completion,
+  save macros, unsaved-close dialogs, pane splits, preview/search restoration,
+  and session lock/resume.

@@ -2,7 +2,7 @@
 
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
@@ -53,7 +53,7 @@ impl RegisterState {
         }
     }
 
-    pub fn get_current_input(&self, field_button: crate::focus_manager::PageButton) -> &str {
+    pub fn get_current_input(&self, field_index: usize) -> &str {
         match field_index {
             0 => &self.username,
             1 => &self.email,
@@ -65,7 +65,7 @@ impl RegisterState {
         }
     }
 
-    pub fn get_current_input_mut(&mut self, button: crate::focus_manager::PageButton) -> &mut String {
+    pub fn get_current_input_mut(&mut self, index: usize) -> &mut String {
         match index {
             0 => &mut self.username,
             1 => &mut self.email,
@@ -95,7 +95,7 @@ impl DataProvider for RegisterState {
         6
     }
 
-    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_name(&self, index: usize) -> &str {
         // Locale is fixed at startup, so the localized labels are computed once
         // and stored for the program lifetime (the trait requires `&str`).
         static LABELS: std::sync::OnceLock<[String; 6]> = std::sync::OnceLock::new();
@@ -115,7 +115,7 @@ impl DataProvider for RegisterState {
         }
     }
 
-    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_value(&self, index: usize) -> &str {
         match index {
             0 => &self.username,
             1 => &self.email,
@@ -140,11 +140,11 @@ impl DataProvider for RegisterState {
         self.has_unsaved_changes = true;
     }
 
-    fn supports_suggestions(&self, field_button: crate::focus_manager::PageButton) -> bool {
+    fn supports_suggestions(&self, field_index: usize) -> bool {
         matches!(field_index, 4..=5)
     }
 
-    fn suggestion_trigger(&self, field_button: crate::focus_manager::PageButton) -> tui_pages::canvas::SuggestionTrigger {
+    fn suggestion_trigger(&self, field_index: usize) -> tui_pages::canvas::SuggestionTrigger {
         if matches!(field_index, 4..=5) {
             tui_pages::canvas::SuggestionTrigger::WhenFieldStarts
         } else {
@@ -333,17 +333,17 @@ impl ActionHandler for RegisterFormState {
         _app_state: &AppState,
         _focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) => {
                 tracing::info!("Register form save via ActionHandler");
-                Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
                     AppView::Intro,
                 )))
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
-                Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
                     AppView::Intro,
                 )))
             }
@@ -351,26 +351,26 @@ impl ActionHandler for RegisterFormState {
                 // If suggestions are active, apply the selected suggestion
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
-                    return Ok(PageActionResult::none());
+                    return Ok(PageOutcome::none());
                 }
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::Register(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
             RegisterButton::Register => {
                 tracing::info!("Register button pressed");
-                self.try_register().map(Into::into)
+                self.try_register().map(crate::executor::handler::from_action)
             }
             RegisterButton::Return => {
-                Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+                Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
                     AppView::Auth,
                 )))
             }

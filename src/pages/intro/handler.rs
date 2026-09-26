@@ -22,7 +22,7 @@ pub fn handle_intro_nav(
     if matches!(nav, KeybindDefaults::Select)
         && matches!(
             orchestrator.current_target(),
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) if index == super::IntroButton::Continue
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) if index == super::IntroButton::Continue.into()
         )
     {
         if let Some(number) = page.take_table_number() {
@@ -50,10 +50,7 @@ pub fn handle_intro_nav(
 
     match nav {
         KeybindDefaults::Select => match page.handle_button(index) {
-            Ok(result) => result
-                .app_action
-                .map(RoutingOutcome::effect)
-                .unwrap_or_else(RoutingOutcome::none),
+            Ok(result) => result,
             Err(e) => {
                 tracing::error!("Intro button error: {}", e);
                 RoutingOutcome::none()

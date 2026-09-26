@@ -111,7 +111,7 @@ pub async fn poll(router: &mut Router, app: &mut AppState, grpc: &mut GrpcClient
     page.replace_fields(fields);
     if verify_login {
         let (_, intent) = crate::navigation::NavigationCoordinator::navigate(
-            crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers, pane_editors);
+            crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers, pane_editors, app);
         if let Some(intent) = intent { focus.apply_client_focus_intent(intent); }
     }
     if let Some(message) = session_ended {

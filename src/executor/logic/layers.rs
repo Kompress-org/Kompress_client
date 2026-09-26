@@ -62,7 +62,7 @@ impl ActionExecutor {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn execute_layer(
         layer: ClientActionLayer,
-        resolution: &ActionResolution,
+        action: &ResolvedAction,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         grpc: &mut GrpcClient,
@@ -74,26 +74,24 @@ impl ActionExecutor {
         navigation_state: &mut NavigationState,
         config: &Config,
         action_ticket: tui_pages::ActionTicket,
-    ) -> (ActionRouting, tui_pages::ActionExecution) {
+    ) -> tui_pages::ActionOutcome<crate::modes::handlers::event::ClientTuiApplication> {
         let outcome = match layer {
             ClientActionLayer::Canvas => Self::route_canvas_layer(
-                resolution,
+                action,
                 state,
                 orchestrator,
                 router,
                 grpc,
-                command_resolver,
-                navigation_state,
             ),
             ClientActionLayer::CommandBar => Self::route_command_bar_layer(
-                resolution,
+                action,
                 state,
                 orchestrator,
                 command_resolver,
                 navigation_state,
             ),
             ClientActionLayer::FindFile => Self::route_find_file_layer(
-                resolution,
+                action,
                 state,
                 orchestrator,
                 command_resolver,
@@ -101,31 +99,14 @@ impl ActionExecutor {
                 grpc,
                 config,
             ),
-            ClientActionLayer::Intro => match resolution {
-                ActionResolution::GlobalLogic(
-                    action @ ResolvedAction::Keybind(
-                        KeybindAction::IntroTableDigit(_) | KeybindAction::IntroTableBackspace,
-                    ),
-                ) if matches!(
-                    orchestrator.current_target(),
-                    Some(FocusTarget::Button(crate::focus_manager::Control::Button(index)))
-                        if index == crate::pages::intro::IntroButton::Continue
-                ) =>
-                {
-                    let ResolvedAction::Keybind(action) = action else {
-                        unreachable!();
-                    };
-                    crate::pages::intro::handle_intro_table_input(action, router)
-                }
-                _ => match Self::navigation_for_resolution(resolution) {
-                    Some(nav) => {
-                        crate::pages::intro::handle_intro_nav(&nav, orchestrator, router, state)
-                    }
-                    None => RoutingOutcome::continue_routing(),
-                },
+            ClientActionLayer::Intro => match action {
+                ResolvedAction::Keybind(action @ (KeybindAction::IntroTableDigit(_) | KeybindAction::IntroTableBackspace))
+                    if matches!(orchestrator.current_target(), Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Intro(crate::pages::intro::IntroButton::Continue))))) =>
+                    crate::pages::intro::handle_intro_table_input(action, router),
+                _ => RoutingOutcome::continue_routing(),
             },
             ClientActionLayer::Picker => Self::route_picker_layer(
-                resolution,
+                action,
                 state,
                 orchestrator,
                 router,
@@ -138,21 +119,19 @@ impl ActionExecutor {
                 pane_editors,
                 action_ticket,
             ),
-            ClientActionLayer::Page => match resolution {
-                ActionResolution::PageLogic { action, .. } => Self::route_page(
-                    action.clone(),
-                    state,
-                    orchestrator,
-                    router,
-                    grpc,
-                    buffer,
-                    pane_editors,
-                    config,
-                    action_ticket,
-                ),
-                _ => RoutingOutcome::continue_routing(),
+            ClientActionLayer::Page => {
+                let focus = orchestrator.current_target();
+                let focus_owns_exit = matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))
+                    && !focus.as_ref().is_some_and(FocusTarget::is_canvas)
+                    && !matches!(router.current, Page::Connections(_));
+                if focus.as_ref().is_some_and(FocusTarget::is_overlay) || focus_owns_exit {
+                    RoutingOutcome::continue_routing()
+                } else {
+                    Self::route_page(action.clone(), state, orchestrator, router, grpc, buffer,
+                        pane_editors, config, action_ticket)
+                }
             },
-            ClientActionLayer::Focus => match Self::navigation_for_resolution(resolution) {
+            ClientActionLayer::Focus => match Self::navigation_for_action(action) {
                 Some(nav) => Self::route_focus_navigation(
                     &nav,
                     state,
@@ -166,36 +145,16 @@ impl ActionExecutor {
                 ),
                 None => RoutingOutcome::continue_routing(),
             },
-            ClientActionLayer::Application => {
-                let action = match resolution {
-                    ActionResolution::PageLogic { action, .. }
-                    | ActionResolution::GlobalLogic(action) => Some(action.clone()),
-                    _ => None,
-                };
-                match action {
-                    Some(action) => Self::route_global(
-                        action,
-                        state,
-                        orchestrator,
-                        router,
-                        terminal,
-                        grpc,
-                        command_resolver,
-                        navigation_state,
-                        config,
-                        action_ticket,
-                    ),
-                    // CanvasLogic / Type / Wait / Unresolved resolutions are
-                    // owned by earlier layers; if one reaches the final layer
-                    // the application has nothing to do with it, so the action
-                    // stays unresolved and the runtime fallback may claim it.
-                    None => RoutingOutcome::continue_routing(),
-                }
-            }
+            ClientActionLayer::Application => Self::route_global(
+                action.clone(), state, orchestrator, router, buffer, pane_editors, terminal, grpc,
+                command_resolver, navigation_state, config, action_ticket,
+            ),
         };
 
         let execution = outcome.execution;
+        let mut effects = Vec::new();
         for event in outcome.effects {
+            if let AppAction::Ui(effect) = event { effects.push(effect); continue; }
             let event = if matches!(&event, AppAction::Accounting(_) | AppAction::AccountingMutation(_)) {
                 Self::handle_app_action(event, state, orchestrator, grpc, router, config, buffer, pane_editors)
             } else { Some(event) };
@@ -204,11 +163,10 @@ impl ActionExecutor {
                 else { Self::apply_action(event, state, buffer, pane_editors, router, orchestrator); }
             }
         }
-        (outcome.routing, execution)
+        tui_pages::ActionOutcome { routing: outcome.routing, execution, effects }
     }
 
-    fn navigation_for_resolution(resolution: &ActionResolution) -> Option<KeybindDefaults> {
-        let action = Self::action_for_resolution(resolution)?;
+    fn navigation_for_action(action: &ResolvedAction) -> Option<KeybindDefaults> {
         match action {
             ResolvedAction::Intent(intent) => Some(match intent {
                 tui_pages::InteractionIntent::Move(
@@ -229,24 +187,15 @@ impl ActionExecutor {
         }
     }
 
-    fn action_for_resolution(resolution: &ActionResolution) -> Option<&ResolvedAction> {
-        match resolution {
-            ActionResolution::PageLogic { action, .. }
-            | ActionResolution::GlobalLogic(action)
-            | ActionResolution::CanvasLogic { action } => Some(action),
-            _ => None,
-        }
-    }
-
-    fn command_for_resolution(resolution: &ActionResolution) -> Option<&KeybindActionCommand> {
-        match Self::action_for_resolution(resolution)? {
+    fn command_for_action(action: &ResolvedAction) -> Option<&KeybindActionCommand> {
+        match action {
             ResolvedAction::Keybind(KeybindAction::CommandLine(command)) => Some(command),
             _ => None,
         }
     }
 
     fn route_command_bar_layer(
-        resolution: &ActionResolution,
+        action: &ResolvedAction,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         command_resolver: &mut CommandResolver<ResolvedAction>,
@@ -256,7 +205,7 @@ impl ActionExecutor {
             return RoutingOutcome::continue_routing();
         }
 
-        if let Some(nav) = Self::navigation_for_resolution(resolution) {
+        if let Some(nav) = Self::navigation_for_action(action) {
             return handler::handle_command_bar_nav(
                 &nav,
                 state,
@@ -266,7 +215,7 @@ impl ActionExecutor {
             );
         }
 
-        match Self::command_for_resolution(resolution) {
+        match Self::command_for_action(action) {
             Some(KeybindActionCommand::CommandBackspace) => {
                 let target = orchestrator.current_target();
                 CommandHandler::backspace(
@@ -307,7 +256,7 @@ impl ActionExecutor {
     }
 
     fn route_find_file_layer(
-        resolution: &ActionResolution,
+        action: &ResolvedAction,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         command_resolver: &mut CommandResolver<ResolvedAction>,
@@ -322,7 +271,7 @@ impl ActionExecutor {
             return RoutingOutcome::continue_routing();
         }
 
-        if let Some(nav) = Self::navigation_for_resolution(resolution) {
+        if let Some(nav) = Self::navigation_for_action(action) {
             return handler::handle_find_file_nav(
                 &nav,
                 state,
@@ -334,7 +283,7 @@ impl ActionExecutor {
             );
         }
 
-        match Self::command_for_resolution(resolution) {
+        match Self::command_for_action(action) {
             Some(KeybindActionCommand::CommandBackspace) => {
                 let target = orchestrator.current_target();
                 CommandHandler::backspace(
@@ -362,13 +311,13 @@ impl ActionExecutor {
                 CommandHandler::open_find_file(state, orchestrator, navigation_state);
                 RoutingOutcome::none()
             }
-            _ => match Self::action_for_resolution(resolution) {
-                Some(ResolvedAction::Canvas(CanvasAction::MoveDown | CanvasAction::NextField)) => {
+            _ => match action {
+                ResolvedAction::Canvas(CanvasAction::MoveDown | CanvasAction::NextField) => {
                     navigation_state.select_next();
                     state.interaction.command_message.clear();
                     RoutingOutcome::none()
                 }
-                Some(ResolvedAction::Canvas(CanvasAction::MoveUp | CanvasAction::PrevField)) => {
+                ResolvedAction::Canvas(CanvasAction::MoveUp | CanvasAction::PrevField) => {
                     navigation_state.select_previous();
                     state.interaction.command_message.clear();
                     RoutingOutcome::none()
@@ -380,53 +329,37 @@ impl ActionExecutor {
 
     #[allow(clippy::too_many_arguments)]
     fn route_canvas_layer(
-        resolution: &ActionResolution,
+        action: &ResolvedAction,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         router: &mut Router,
         grpc: &mut GrpcClient,
-        command_resolver: &mut CommandResolver<ResolvedAction>,
-        navigation_state: &mut NavigationState,
     ) -> RoutingOutcome<AppAction> {
-        match resolution {
-            ActionResolution::CanvasLogic { action } => {
-                let current_focus = orchestrator.current_target();
-                let ResolvedAction::Canvas(canvas_action) = action else {
-                    return RoutingOutcome::continue_routing();
-                };
-                match router.current.handle_canvas_action(
-                    state,
-                    grpc,
-                    current_focus.as_ref(),
-                    canvas_action,
-                ) {
-                    PageCanvasOutcome::Handled(intent) => {
-                        if let Some(intent) = intent {
-                            tracing::info!("Applying focus intent from canvas: {:?}", intent);
-                            orchestrator.apply_client_focus_intent(intent);
-                        }
-                        RoutingOutcome::none()
-                    }
-                    PageCanvasOutcome::Unhandled => RoutingOutcome::continue_routing(),
-                }
-            }
-            ActionResolution::Type(chord) => {
-                let intent = Self::route_type(
-                    *chord,
-                    state,
-                    orchestrator,
-                    router,
-                    grpc,
-                    command_resolver,
-                    navigation_state,
-                );
+        let current_focus = orchestrator.current_target();
+        if !current_focus.as_ref().is_some_and(FocusTarget::is_canvas) {
+            return RoutingOutcome::continue_routing();
+        }
+        let canvas_action = match action {
+            ResolvedAction::Canvas(action) => action.clone(),
+            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => match nav {
+                KeybindDefaults::Up => CanvasAction::MoveUp,
+                KeybindDefaults::Down => CanvasAction::MoveDown,
+                KeybindDefaults::Left => CanvasAction::MoveLeft,
+                KeybindDefaults::Right => CanvasAction::MoveRight,
+                KeybindDefaults::Next => CanvasAction::NextField,
+                KeybindDefaults::Prev => CanvasAction::PrevField,
+                _ => return RoutingOutcome::continue_routing(),
+            },
+            _ => return RoutingOutcome::continue_routing(),
+        };
+        match router.current.handle_canvas_action(state, grpc, current_focus.as_ref(), &canvas_action) {
+            PageCanvasOutcome::Handled(intent) => {
                 if let Some(intent) = intent {
                     orchestrator.apply_client_focus_intent(intent);
                 }
                 RoutingOutcome::none()
             }
-            _ => RoutingOutcome::continue_routing(),
+            PageCanvasOutcome::Unhandled => RoutingOutcome::continue_routing(),
         }
     }
-
 }

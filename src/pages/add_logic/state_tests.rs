@@ -1,4 +1,5 @@
 mod tests {
+    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     fn make_page() -> AddLogicPageState {
         let mut page = AddLogicPageState::new(
@@ -61,8 +62,8 @@ mod tests {
                 FocusTarget::CanvasField(1),
                 FocusTarget::InternalCanvasField(SCRIPT_PREVIEW_FIELD_INDEX),
                 FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
-                FocusTarget::Button(crate::focus_manager::Control::Button((AddLogicButton::Save).into())),
-                FocusTarget::Button(crate::focus_manager::Control::Button((AddLogicButton::Cancel).into())),
+                FocusTarget::Button((AddLogicButton::Save).into()),
+                FocusTarget::Button((AddLogicButton::Cancel).into()),
             ]
         );
     }
@@ -567,7 +568,7 @@ mod tests {
             )
             .expect("select should succeed");
 
-        assert!(result.focus_intent.is_none());
+        assert!(result.focus_intent().is_none());
         assert_eq!(page.script_editor.current_text(), first_suggestion);
     }
 

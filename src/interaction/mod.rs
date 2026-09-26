@@ -8,4 +8,3 @@ pub mod action;
 pub mod actions;
 pub mod command_registry;
 pub mod input_context;
-pub mod routing;

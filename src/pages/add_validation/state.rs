@@ -1,5 +1,5 @@
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation::data::{
@@ -145,19 +145,19 @@ impl ActionHandler for AddValidationPageState {
         _app_state: &crate::state::app::state::AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::CommandLine(
                 crate::interaction::action::KeybindActionCommand::PickerToggle,
-            )) => Ok(PageActionResult::app(
+            )) => Ok(crate::executor::handler::app(
                 AppAction::ToggleAddValidationLibrarySearch,
             )),
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.validate_for_save().map(Into::into)
+                self.validate_for_save().map(crate::executor::handler::from_action)
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(AppAction::CloseCurrentBuffer))
+                Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Exit) => {
                 if matches!(
@@ -168,16 +168,16 @@ impl ActionHandler for AddValidationPageState {
                     }
                 ) {
                     self.deselect_column();
-                    return Ok(PageActionResult::focus(FocusIntent::LeaveSection));
+                    return Ok(crate::executor::handler::focus(FocusIntent::LeaveSection));
                 }
 
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
                 } else if matches!(focus, FocusTarget::Overlay(crate::focus_manager::Control::Picker)) {
-                    return Ok(PageActionResult::app(
+                    return Ok(crate::executor::handler::app(
                         AppAction::SelectAddValidationLibrarySearchResult,
                     ));
                 } else if let FocusTarget::Section(section) = focus {
@@ -189,7 +189,7 @@ impl ActionHandler for AddValidationPageState {
                     };
                     if item_count > 0 {
                         if *section == ADD_VALIDATION_COLUMNS_SECTION {
-                            return Ok(PageActionResult::focus(
+                            return Ok(crate::executor::handler::focus(
                                 crate::focus_manager::register_page_and_enter_section(
                                     self.focus_targets(),
                                     *section,
@@ -198,7 +198,7 @@ impl ActionHandler for AddValidationPageState {
                                 ),
                             ));
                         }
-                        return Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                        return Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
                             item_count,
                         }));
                     }
@@ -212,7 +212,7 @@ impl ActionHandler for AddValidationPageState {
                                 if !self.apply_library_entry_by_position(*item)
                                     && self.selected_column_has_stored_validation()
                                 {
-                                    return Ok(PageActionResult::app(AppAction::ShowDialog {
+                                    return Ok(crate::executor::handler::app(AppAction::ShowDialog {
                                         title: crate::tr!("dialog-stored-validation-title"),
                                         message: crate::tr!("status-remove-stored-first"),
                                         buttons: vec![crate::tr!("common-ok")],
@@ -229,26 +229,41 @@ impl ActionHandler for AddValidationPageState {
                         _ => {}
                     }
                 }
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddValidation(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AddValidationButton::Save => self.validate_for_save().map(Into::into),
-            AddValidationButton::Remove => self.remove_selected_validation().map(Into::into),
-            AddValidationButton::Cancel => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
+            AddValidationButton::Save => self.validate_for_save().map(crate::executor::handler::from_action),
+            AddValidationButton::Remove => self.remove_selected_validation().map(crate::executor::handler::from_action),
+            AddValidationButton::Cancel => Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer)),
         }
     }
 }
 
 impl Focusable for AddValidationPageState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            crate::pages::add_validation::state::ADD_VALIDATION_COLUMNS_SECTION => {
+                self.state.table_columns.len()
+            }
+            crate::pages::add_validation::state::ADD_VALIDATION_LIBRARY_SECTION => {
+                self.library_item_count()
+            }
+            crate::pages::add_validation::state::ADD_VALIDATION_PREVIEW_SECTION => {
+                self.selected_preview_rule_item_count()
+            }
+            _ => 0,
+        }
+    }
+
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(ADD_VALIDATION_COLUMNS_SECTION)

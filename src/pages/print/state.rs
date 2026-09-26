@@ -1,6 +1,6 @@
 use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::forms::FormState;
@@ -201,7 +201,7 @@ impl PrintPreviewState {
         self.editor.data_provider().to_json()
     }
 
-    pub fn field_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> {
+    pub fn field_value(&self, index: usize) -> Option<&str> {
         let provider = self.editor.data_provider();
         if index < provider.field_count() {
             Some(provider.field_value(index))
@@ -210,7 +210,7 @@ impl PrintPreviewState {
         }
     }
 
-    pub fn field_path(&self, button: crate::focus_manager::PageButton) -> Option<&str> {
+    pub fn field_path(&self, index: usize) -> Option<&str> {
         self.editor
             .data_provider()
             .fields
@@ -233,6 +233,21 @@ include!("preview_data.rs");
 
 include!("state/workflow.rs");
 impl Focusable for PrintState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            section if section == crate::pages::print::state::PrintSection::Templates as usize => {
+                self.templates.len()
+            }
+            section if section == crate::pages::print::state::PrintSection::Targets as usize => {
+                self.target_entries.len()
+            }
+            section if section == crate::pages::print::state::PrintSection::Sources as usize => {
+                self.source_options.len()
+            }
+            _ => 0,
+        }
+    }
+
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(PrintSection::Templates as usize)
@@ -263,7 +278,7 @@ impl ActionHandler for PrintState {
         app_state: &AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 match focus {
@@ -281,9 +296,9 @@ impl ActionHandler for PrintState {
                             _ => 0,
                         };
                         if item_count == 0 {
-                            return Ok(PageActionResult::unhandled());
+                            return Ok(PageOutcome::continue_routing());
                         }
-                        Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                        Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
                             item_count,
                         }))
                     }
@@ -295,7 +310,7 @@ impl ActionHandler for PrintState {
                             if self.target_count() > 0 {
                                 let target_index = self.target_list_state.selected().unwrap_or(0);
                                 self.target_list_state.select(Some(target_index));
-                                return Ok(PageActionResult::focus(
+                                return Ok(crate::executor::handler::focus(
                                     crate::focus_manager::focus_set(FocusTarget::SectionItem {
                                         section: PrintSection::Targets as usize,
                                         item: target_index,
@@ -303,7 +318,7 @@ impl ActionHandler for PrintState {
                                 ));
                             }
                         }
-                        Ok(PageActionResult::none())
+                        Ok(PageOutcome::none())
                     }
                     _ if Self::selected_focus_item(focus, PrintSection::Targets).is_some() => {
                         if let Some(index) = Self::selected_focus_item(focus, PrintSection::Targets)
@@ -316,7 +331,7 @@ impl ActionHandler for PrintState {
                             {
                                 let source_index = self.source_list_state.selected().unwrap_or(0);
                                 self.source_list_state.select(Some(source_index));
-                                return Ok(PageActionResult::focus(
+                                return Ok(crate::executor::handler::focus(
                                     crate::focus_manager::focus_set(FocusTarget::SectionItem {
                                         section: PrintSection::Sources as usize,
                                         item: source_index,
@@ -324,7 +339,7 @@ impl ActionHandler for PrintState {
                                 ));
                             }
                         }
-                        Ok(PageActionResult::none())
+                        Ok(PageOutcome::none())
                     }
                     _ if Self::selected_focus_item(focus, PrintSection::Sources).is_some() => {
                         let mut mapped = false;
@@ -348,37 +363,36 @@ impl ActionHandler for PrintState {
                                 .or_else(|| self.target_list_state.selected())
                                 .unwrap_or(0);
                             self.target_list_state.select(Some(target_index));
-                            return Ok(PageActionResult::focus(crate::focus_manager::focus_set(
+                            return Ok(crate::executor::handler::focus(crate::focus_manager::focus_set(
                                 FocusTarget::SectionItem {
                                     section: PrintSection::Targets as usize,
                                     item: target_index,
                                 },
                             )));
                         }
-                        Ok(PageActionResult::none())
+                        Ok(PageOutcome::none())
                     }
-                    _ => Ok(PageActionResult::unhandled()),
+                    _ => Ok(PageOutcome::continue_routing()),
                 }
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
-        let button = match button {
-            Some(button) => button,
-            None => return Ok(PageActionResult::unhandled()),
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+        let crate::focus_manager::PageButton::Print(button) = button else {
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            PrintButton::Export => Ok(PageActionResult::app(AppAction::RunPrintJsonExport)),
+            PrintButton::Export => Ok(crate::executor::handler::app(AppAction::RunPrintJsonExport)),
             PrintButton::Cancel => {
                 let view = self
                     .context
                     .as_ref()
                     .map(|context| crate::buffer::AppView::Form(context.path.clone()))
                     .unwrap_or(crate::buffer::AppView::NonAdmin);
-                Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(view)))
+                Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(view)))
             }
         }
     }
@@ -390,25 +404,25 @@ impl ActionHandler for PrintPreviewState {
         _app_state: &AppState,
         _focus: &FocusTarget,
         _action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
-        Ok(PageActionResult::unhandled())
+    ) -> anyhow::Result<PageOutcome> {
+        Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::PrintPreview(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
             PrintPreviewButton::Edit if !self.is_archive_index() => {
                 self.editing = true;
-                Ok(PageActionResult::focus(
+                Ok(crate::executor::handler::focus(
                     crate::focus_manager::register_page(self.focus_targets()),
                 ))
             }
-            PrintPreviewButton::Save => Ok(PageActionResult::app(AppAction::SavePrintPreview)),
-            PrintPreviewButton::Edit => Ok(PageActionResult::none()),
-            PrintPreviewButton::Close => Ok(PageActionResult::app(AppAction::CloseCurrentBuffer)),
+            PrintPreviewButton::Save => Ok(crate::executor::handler::app(AppAction::SavePrintPreview)),
+            PrintPreviewButton::Edit => Ok(PageOutcome::none()),
+            PrintPreviewButton::Close => Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer)),
         }
     }
 }

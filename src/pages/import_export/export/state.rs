@@ -1,5 +1,5 @@
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::import_export::export::data::ExportData;
@@ -79,21 +79,20 @@ impl ActionHandler for ExportPageState {
         _app_state: &AppState,
         _focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         let _ = action;
-        Ok(PageActionResult::unhandled())
+        Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         self.sync_from_editor();
-        let button = match button {
-            Some(button) => button,
-            None => return Ok(PageActionResult::unhandled()),
+        let crate::focus_manager::PageButton::Export(button) = button else {
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            ExportButton::Export => Ok(PageActionResult::app(AppAction::RunCsvExport)),
-            ExportButton::Cancel => Ok(PageActionResult::app(
+            ExportButton::Export => Ok(crate::executor::handler::app(AppAction::RunCsvExport)),
+            ExportButton::Cancel => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::Admin),
             )),
         }

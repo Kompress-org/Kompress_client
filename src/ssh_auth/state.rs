@@ -1,5 +1,5 @@
 use anyhow::{Result, ensure};
-use crate::{buffer::AppView, executor::{action::AppAction, handler::{ActionHandler, PageActionResult}},
+use crate::{buffer::AppView, executor::{action::AppAction, handler::{ActionHandler, PageOutcome}},
     focus_manager::{Focusable, FocusTarget, PageFocusBuilder}, state::app::state::AppState};
 use tui_pages::{define_buttons, canvas::{DataProvider, FormEditor, SuggestionItem, SuggestionTrigger}};
 use komp_app::ssh_auth::AgentOptions;
@@ -31,7 +31,7 @@ impl Fields {
     }
     pub fn agent(&self) -> AgentOptions { AgentOptions { socket: (!self.socket.is_empty()).then(|| self.socket.clone()) } }
     pub fn clear_password(&mut self) { self.password.clear(); self.password_display.clear(); }
-    fn slot(&self, button: crate::focus_manager::PageButton) -> usize { if self.mode == Mode::Login { if index == 3 { 7 } else { index } } else { index + 1 } }
+    fn slot(&self, index: usize) -> usize { if self.mode == Mode::Login { if index == 3 { 7 } else { index } } else { index + 1 } }
     pub fn validate(&self, operation: Operation) -> Result<()> {
         match operation {
             Operation::Login | Operation::Register | Operation::Verify => {
@@ -52,10 +52,10 @@ impl Fields {
 }
 impl DataProvider for Fields {
     fn field_count(&self) -> usize { if self.mode == Mode::Login { 4 } else { 6 } }
-    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_name(&self, index: usize) -> &str {
         match self.slot(index) { 0 => "Username or email", 1 => "Agent socket (optional)", 2 => "Agent key", 3 => "Key label", 4 => "Current ERP password", 5 => "Account ID (blank = mine)", 6 => "Registered key", 7 => "Keep signed in (yes/no)", _ => "" }
     }
-    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_value(&self, index: usize) -> &str {
         match self.slot(index) { 0 => &self.username, 1 => &self.socket, 2 => &self.agent_key, 3 => &self.label, 4 => &self.password, 5 => &self.target, 6 => &self.registered_key, 7 => &self.remember_device, _ => "" }
     }
     fn set_field_value(&mut self, index: usize, value: String) {
@@ -71,9 +71,9 @@ impl DataProvider for Fields {
             _ => {},
         }
     }
-    fn display_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> { (self.slot(index) == 4).then_some(self.password_display.as_str()) }
-    fn supports_suggestions(&self, button: crate::focus_manager::PageButton) -> bool { matches!(self.slot(index), 2 | 6) }
-    fn suggestion_trigger(&self, button: crate::focus_manager::PageButton) -> SuggestionTrigger {
+    fn display_value(&self, index: usize) -> Option<&str> { (self.slot(index) == 4).then_some(self.password_display.as_str()) }
+    fn supports_suggestions(&self, index: usize) -> bool { matches!(self.slot(index), 2 | 6) }
+    fn suggestion_trigger(&self, index: usize) -> SuggestionTrigger {
         if self.supports_suggestions(index) { SuggestionTrigger::WhenFieldStarts } else { SuggestionTrigger::None }
     }
     fn fetch_suggestions_sync(&self, index: usize, query: &str) -> Vec<SuggestionItem> {
@@ -112,24 +112,24 @@ impl Focusable for SshPage {
     }
 }
 impl ActionHandler for SshPage {
-    fn handle_action(&mut self, _state: &AppState, _focus: &FocusTarget, action: &crate::interaction::action::ResolvedAction) -> Result<PageActionResult> {
+    fn handle_action(&mut self, _state: &AppState, _focus: &FocusTarget, action: &crate::interaction::action::ResolvedAction) -> Result<PageOutcome> {
         use crate::interaction::action::{ResolvedAction, KeybindAction};
         match action {
             ResolvedAction::Keybind(KeybindAction::Revert) => self.handle_button(SshButton::Return.into()),
             ResolvedAction::Keybind(KeybindAction::Save) if self.mode() == Mode::Login => self.handle_button(SshButton::Login.into()),
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> Result<PageActionResult> {
-        if self.pending.is_some() { return Ok(PageActionResult::none()); }
-        let Some((button, _)) = self.buttons().into_iter().find(|(button, _)| button == index) else { return Ok(PageActionResult::unhandled()); };
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> Result<PageOutcome> {
+        if self.pending.is_some() { return Ok(PageOutcome::none()); }
+        let Some((button, _)) = self.buttons().into_iter().find(|(candidate, _)| crate::focus_manager::PageButton::Ssh(*candidate) == button) else { return Ok(PageOutcome::continue_routing()); };
         let operation = match button {
             SshButton::LoadAgent => Operation::LoadAgent, SshButton::LoadRegistered => Operation::LoadRegistered,
             SshButton::Verify => Operation::Verify, SshButton::Login => Operation::Login, SshButton::Register => Operation::Register, SshButton::Remove => Operation::Remove,
-            SshButton::Return => return Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(if self.mode() == Mode::Login { AppView::Login } else { AppView::Auth }))),
+            SshButton::Return => return Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(if self.mode() == Mode::Login { AppView::Login } else { AppView::Auth }))),
         };
-        if let Err(error) = self.editor.data_provider().validate(operation) { self.message = error.to_string(); return Ok(PageActionResult::none()); }
-        Ok(PageActionResult::app(AppAction::SshAuth(operation)))
+        if let Err(error) = self.editor.data_provider().validate(operation) { self.message = error.to_string(); return Ok(PageOutcome::none()); }
+        Ok(crate::executor::handler::app(AppAction::SshAuth(operation)))
     }
 }
 impl crate::pages::widgets::PageCanvasWidgets for SshPage {

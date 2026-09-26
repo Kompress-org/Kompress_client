@@ -11,8 +11,9 @@ impl ActionExecutor {
         let role = role.as_ref();
 
         match action {
+            AppAction::Ui(_) => unreachable!("UI effects are applied by the runtime"),
             AppAction::Navigate(view) => {
-                Self::navigate_to_view(view, role, buffer, pane_editors, router, orchestrator);
+                Self::navigate_to_view(view, role, buffer, pane_editors, router, orchestrator, state);
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::ReplaceCurrentBuffer(view) => {
@@ -24,6 +25,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
@@ -83,7 +85,7 @@ impl ActionExecutor {
                 } else {
                     state.preview.suspend();
                     state.preview.apply_pending(buffer, pane_editors);
-                    Self::navigate_to_view(view, role, buffer, pane_editors, router, orchestrator);
+                    Self::navigate_to_view(view, role, buffer, pane_editors, router, orchestrator, state);
                     Self::sync_active_editor_instance(state, buffer, pane_editors);
                 }
             }
@@ -95,6 +97,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
@@ -116,6 +119,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
 
                 if matches!(target_view, AppView::AddValidation { .. }) {
@@ -132,6 +136,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
@@ -151,6 +156,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
@@ -168,6 +174,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
@@ -189,6 +196,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
 
                 if matches!(target_view, AppView::AddLogic { .. }) {
@@ -210,6 +218,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
@@ -227,6 +236,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
 
                 if matches!(target_view, AppView::Export { .. }) {
@@ -276,6 +286,7 @@ impl ActionExecutor {
                     pane_editors,
                     router,
                     orchestrator,
+                    state,
                 );
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
                 if closing_search {
@@ -307,6 +318,7 @@ impl ActionExecutor {
                         pane_editors,
                         router,
                         orchestrator,
+                        state,
                     );
                 }
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
@@ -320,6 +332,7 @@ impl ActionExecutor {
                         pane_editors,
                         router,
                         orchestrator,
+                        state,
                     );
                 }
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
@@ -333,6 +346,7 @@ impl ActionExecutor {
                         pane_editors,
                         router,
                         orchestrator,
+                        state,
                     );
                 }
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
@@ -399,6 +413,7 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
+        state: &AppState,
     ) -> AppView {
         let target_view = normalize_view_for_role(&view, role);
         let (_, focus_intent) = NavigationCoordinator::navigate(
@@ -406,6 +421,7 @@ impl ActionExecutor {
             router,
             buffer,
             pane_editors,
+            state,
         );
         pane_editors.sanitize_for_role(buffer, role);
         if let Some(intent) = focus_intent {
@@ -421,9 +437,10 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
+        state: &AppState,
     ) {
         pane_editors.sanitize_for_role(buffer, role);
-        let (_, focus_intent) = NavigationCoordinator::navigate(event, router, buffer, pane_editors);
+        let (_, focus_intent) = NavigationCoordinator::navigate(event, router, buffer, pane_editors, state);
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);
         }
@@ -644,7 +661,7 @@ impl ActionExecutor {
         Self::sync_active_editor_instance(state, buffer, pane_editors);
         let view = buffer.get_active_view().cloned().unwrap_or(AppView::Intro);
         let (_, focus_intent) =
-            NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer, pane_editors);
+            NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer, pane_editors, state);
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);
         }

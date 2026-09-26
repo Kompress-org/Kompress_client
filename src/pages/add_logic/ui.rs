@@ -191,14 +191,14 @@ pub fn render_add_logic(
         f,
         button_chunks[0],
         &crate::tr!("common-save"),
-        matches!(focus_query.current, Some(FocusTarget::Button(crate::focus_manager::Control::Button(idx))) if idx == AddLogicButton::Save),
+        matches!(focus_query.current, Some(FocusTarget::Button(crate::focus_manager::Control::Button(idx))) if idx == AddLogicButton::Save.into()),
         theme,
     );
     render_button(
         f,
         button_chunks[1],
         &crate::tr!("common-cancel"),
-        matches!(focus_query.current, Some(FocusTarget::Button(crate::focus_manager::Control::Button(idx))) if idx == AddLogicButton::Cancel),
+        matches!(focus_query.current, Some(FocusTarget::Button(crate::focus_manager::Control::Button(idx))) if idx == AddLogicButton::Cancel.into()),
         theme,
     );
 

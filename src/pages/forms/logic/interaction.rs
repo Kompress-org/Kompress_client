@@ -21,47 +21,46 @@ pub fn handle_form_action(
     action: &ResolvedAction,
     path: &str,
     state: &AppState,
-) -> PageActionResult {
+) -> PageOutcome {
     if state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) {
         if matches!(action, ResolvedAction::Keybind(KeybindAction::ArchiveEntry | KeybindAction::DeleteEntry)) {
-            return PageActionResult::none();
+            return PageOutcome::none();
         }
         let result = handle_form_action_with_unsaved_state(action, path, false);
-        return if result.app_action.is_some()
-            && !matches!(&result.app_action, Some(AppAction::CloseCurrentBuffer))
+        return if result.effects.iter().any(|action| !matches!(action, AppAction::CloseCurrentBuffer | AppAction::Ui(_)))
         {
-            PageActionResult::none()
+            PageOutcome::none()
         } else { result };
     }
     if matches!(action, ResolvedAction::Keybind(KeybindAction::ArchiveEntry)) {
         let Some(form) = state.form_state_for_path_ref(path) else {
-            return PageActionResult::none();
+            return PageOutcome::none();
         };
         if form.id <= 0 {
-            return PageActionResult::app(AppAction::ShowDialog {
+            return crate::executor::handler::app(AppAction::ShowDialog {
                 title: "Archive entry".to_string(),
                 message: "Only a saved row can be archived.".to_string(),
                 buttons: vec![crate::tr!("common-ok")],
                 purpose: crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
             });
         }
-        return PageActionResult::app(AppAction::ConfirmArchiveFormRow {
+        return crate::executor::handler::app(AppAction::ConfirmArchiveFormRow {
             path: path.to_string(),
         });
     }
     if matches!(action, ResolvedAction::Keybind(KeybindAction::DeleteEntry)) {
         let Some(form) = state.form_state_for_path_ref(path) else {
-            return PageActionResult::none();
+            return PageOutcome::none();
         };
         if form.id <= 0 {
-            return PageActionResult::app(AppAction::ShowDialog {
+            return crate::executor::handler::app(AppAction::ShowDialog {
                 title: "Delete entry".to_string(),
                 message: "No saved row is loaded.".to_string(),
                 buttons: vec![crate::tr!("common-ok")],
                 purpose: crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
             });
         }
-        return PageActionResult::app(AppAction::ConfirmDeleteFormRow {
+        return crate::executor::handler::app(AppAction::ConfirmDeleteFormRow {
             path: path.to_string(),
             record_id: form.id,
         });
@@ -147,7 +146,7 @@ pub fn handle_form_action_with_unsaved_state(
     action: &ResolvedAction,
     path: &str,
     has_unsaved_changes: bool,
-) -> PageActionResult {
+) -> PageOutcome {
     let app_action = match action {
         ResolvedAction::Keybind(KeybindAction::Save) => Some(AppAction::FormSave {
             path: path.to_string(),
@@ -202,7 +201,7 @@ pub fn handle_form_action_with_unsaved_state(
         );
     }
 
-    PageActionResult::from(app_action)
+    crate::executor::handler::from_action(app_action)
 }
 
 fn step_entry(form_state: &mut FormState, delta: i32, ideal_cursor_column: &mut usize) {

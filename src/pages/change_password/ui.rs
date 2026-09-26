@@ -83,7 +83,7 @@ pub fn render_change_password(
         .split(chunks[3]);
 
     let change_active = focus_query
-        .is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((ChangePasswordButton::Submit).into())));
+        .is_focused(&FocusTarget::Button((ChangePasswordButton::Submit).into()));
     let submit_label = match page.operation() {
         PasswordOperation::ChangeOwn => crate::tr!("password-button-change"),
         PasswordOperation::ResetUser => crate::tr!("password-button-reset"),
@@ -97,7 +97,7 @@ pub fn render_change_password(
     );
 
     let return_active = focus_query
-        .is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((ChangePasswordButton::Return).into())));
+        .is_focused(&FocusTarget::Button((ChangePasswordButton::Return).into()));
     render_button(
         f,
         button_chunks[1],

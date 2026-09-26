@@ -57,28 +57,28 @@ fn form_action_mapping_produces_expected_app_actions() {
     let state = app_state();
 
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Save), path, &state).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Save), path, &state).app_action(),
         Some(AppAction::FormSave { path: p }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry), path, &state).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::SaveAndNextEntry), path, &state).app_action(),
         Some(AppAction::FormSaveAndChangePosition { path: p, delta: 1 }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Revert), path, &state).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::Revert), path, &state).app_action(),
         Some(AppAction::FormRevert { path: p }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry), path, &state).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::RevertAndPreviousEntry), path, &state).app_action(),
         Some(AppAction::FormRevertAndChangePosition { path: p, delta: -1 }) if p == path
     ));
     assert!(matches!(
-        handle_form_action(&ResolvedAction::Keybind(KeybindAction::NextEntry), path, &state).app_action,
+        handle_form_action(&ResolvedAction::Keybind(KeybindAction::NextEntry), path, &state).app_action(),
         Some(AppAction::FormChangePosition { path: p, delta: 1 }) if p == path
     ));
     assert!(matches!(
         handle_form_action(&ResolvedAction::Keybind(KeybindAction::PreviousEntry), path, &state)
-            .app_action,
+            .app_action(),
         Some(AppAction::FormChangePosition { path: p, delta: -1 }) if p == path
     ));
 }
@@ -118,8 +118,8 @@ fn form_action_mapping_ignores_unrelated_actions() {
         &app_state(),
     );
 
-    assert!(result.app_action.is_none());
-    assert!(result.focus_intent.is_none());
+    assert!(result.app_action().is_none());
+    assert!(result.focus_intent().is_none());
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn form_close_buffer_with_unsaved_changes_requests_protected_close() {
 
     let Some(AppAction::ShowDialog {
         buttons, purpose, ..
-    }) = result.app_action
+    }) = result.app_action()
     else {
         panic!("dirty form close should request a confirmation dialog");
     };
@@ -152,7 +152,7 @@ fn form_close_buffer_without_unsaved_changes_closes_current_buffer() {
     );
 
     assert!(matches!(
-        result.app_action,
+        result.app_action(),
         Some(AppAction::CloseCurrentBuffer)
     ));
 }
@@ -178,7 +178,7 @@ fn add_table_selecting_columns_section_enters_section_with_column_count() {
         .unwrap();
 
     assert!(matches!(
-        result.focus_intent,
+        result.focus_intent(),
         Some(FocusIntent::EnterSection { item_count }) if item_count == page.state.columns.len()
     ));
 }
@@ -206,7 +206,7 @@ fn add_table_selecting_preview_enters_display_candidates() {
         .unwrap();
 
     assert!(matches!(
-        result.focus_intent,
+        result.focus_intent(),
         Some(FocusIntent::EnterSection { item_count })
             if item_count == page.state.row_display_candidate_count()
     ));
@@ -247,13 +247,13 @@ fn add_table_revert_closes_current_buffer() {
     let result = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(client::focus_manager::Control::Button(0)),
+            &FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
             &ResolvedAction::Keybind(KeybindAction::Revert),
         )
         .unwrap();
 
     assert!(matches!(
-        result.app_action,
+        result.app_action(),
         Some(AppAction::CloseCurrentBuffer)
     ));
 }
@@ -270,14 +270,14 @@ fn add_validation_picker_toggle_and_picker_select_emit_library_actions() {
     let toggle = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(client::focus_manager::Control::Button(0)),
+            &FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
             &ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::PickerToggle,
             )),
         )
         .unwrap();
     assert!(matches!(
-        toggle.app_action,
+        toggle.app_action(),
         Some(AppAction::ToggleAddValidationLibrarySearch)
     ));
 
@@ -285,7 +285,7 @@ fn add_validation_picker_toggle_and_picker_select_emit_library_actions() {
         .handle_action(&app_state(), &FocusTarget::Overlay(client::focus_manager::Control::Picker), &select_action())
         .unwrap();
     assert!(matches!(
-        select.app_action,
+        select.app_action(),
         Some(AppAction::SelectAddValidationLibrarySearchResult)
     ));
 }
@@ -313,7 +313,7 @@ fn add_validation_column_section_select_registers_and_enters_selected_column() {
         .unwrap();
 
     assert!(matches!(
-        result.focus_intent,
+        result.focus_intent(),
         Some(FocusIntent::RegisterPageAndEnterSection {
             section,
             item_count: 3,
@@ -344,7 +344,7 @@ fn add_validation_escape_from_column_item_leaves_section() {
         .unwrap();
 
     assert!(matches!(
-        result.focus_intent,
+        result.focus_intent(),
         Some(FocusIntent::LeaveSection)
     ));
 }
@@ -361,7 +361,7 @@ fn add_validation_rule_guide_section_select_enters_rule_guide() {
         .unwrap();
 
     assert!(matches!(
-        result.focus_intent,
+        result.focus_intent(),
         Some(FocusIntent::EnterSection { item_count }) if item_count > 0
     ));
 }
@@ -373,14 +373,14 @@ fn add_validation_set_picker_toggle_and_picker_select_emit_library_actions() {
     let toggle = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(client::focus_manager::Control::Button(0)),
+            &FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
             &ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::PickerToggle,
             )),
         )
         .unwrap();
     assert!(matches!(
-        toggle.app_action,
+        toggle.app_action(),
         Some(AppAction::ToggleAddValidationSetLibrarySearch)
     ));
 
@@ -388,7 +388,7 @@ fn add_validation_set_picker_toggle_and_picker_select_emit_library_actions() {
         .handle_action(&app_state(), &FocusTarget::Overlay(client::focus_manager::Control::Picker), &select_action())
         .unwrap();
     assert!(matches!(
-        select.app_action,
+        select.app_action(),
         Some(AppAction::SelectAddValidationSetLibrarySearchResult)
     ));
 }
@@ -401,7 +401,7 @@ fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
         .handle_button(AddValidationSetButton::NewSet.into())
         .unwrap();
     assert!(matches!(
-        new_set.focus_intent,
+        new_set.focus_intent(),
         Some(FocusIntent::RegisterPageAndEnterSection { .. }) | Some(FocusIntent::RegisterPage(_))
     ));
 
@@ -409,7 +409,7 @@ fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
         .handle_button(AddValidationSetButton::Cancel.into())
         .unwrap();
     assert!(matches!(
-        cancel.focus_intent,
+        cancel.focus_intent(),
         Some(FocusIntent::RegisterPageAndEnterSection {
             section: ADD_VALIDATION_SET_SETS_SECTION,
             ..
@@ -435,9 +435,32 @@ fn add_logic_selecting_script_preview_enters_internal_script_editor() {
         .unwrap();
 
     assert!(matches!(
-        result.focus_intent,
+        result.focus_intent(),
         Some(FocusIntent::Set(
             tui_pages::FocusTarget::InternalCanvasField(_)
         ))
     ));
+}
+
+use crate::common::PageOutcomeExt as _;
+
+#[test]
+fn grid_blocks_server_operations_but_preserves_workspace_actions() {
+    use client::interaction::action::KeybindActionPane;
+    use client::pages::forms::{FormState, grid::FormGridState};
+    let mut state = app_state();
+    let path = "books/entries";
+    let form = FormState::new("books".into(), "entries".into(), Vec::new());
+    let grid = FormGridState::from_response(&form, Default::default());
+    state.form_grids.insert(state.editor_instance_for_path(path), grid);
+    for action in [
+        KeybindAction::Buffer(KeybindActionBuffer::NextBuffer),
+        KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer),
+        KeybindAction::Pane(KeybindActionPane::FocusNextPane),
+        KeybindAction::ToggleSidebar,
+        KeybindAction::CommandLine(KeybindActionCommand::EnterCommandMode),
+    ] {
+        assert!(!client::pages::forms::widgets::blocks_form_action(&state, path, &ResolvedAction::Keybind(action)));
+    }
+    assert!(client::pages::forms::widgets::blocks_form_action(&state, path, &ResolvedAction::Keybind(KeybindAction::Save)));
 }

@@ -1,7 +1,7 @@
 impl ActionExecutor {
     #[allow(clippy::too_many_arguments)]
     fn route_picker_layer(
-        resolution: &ActionResolution,
+        action: &ResolvedAction,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
         router: &mut Router,
@@ -21,15 +21,19 @@ impl ActionExecutor {
         orchestrator.with_picker(|picker| crate::pages::forms::search::remember_picker(state, picker));
 
         if orchestrator.with_picker(crate::pages::forms::carry_picker::is_carry).unwrap_or(false) {
-            if let Some(nav) = Self::navigation_for_resolution(resolution) {
+            if let Some(nav) = Self::navigation_for_action(action) {
                 if crate::pages::forms::carry_picker::route_navigation(state, orchestrator, &nav) { return RoutingOutcome::none(); }
             }
-            if let Some(command) = Self::command_for_resolution(resolution) {
+            if let Some(command) = Self::command_for_action(action) {
                 if crate::pages::forms::carry_picker::route_command(state, orchestrator, &command) { return RoutingOutcome::none(); }
             }
         }
 
-        match Self::command_for_resolution(resolution) {
+        match Self::command_for_action(action) {
+            Some(KeybindActionCommand::PickerToggle | KeybindActionCommand::PickerToggleCurrent) => {
+                return Self::route_page(action.clone(), state, orchestrator, router, grpc,
+                    buffer, pane_editors, config, action_ticket);
+            }
             Some(KeybindActionCommand::CommandBackspace) => {
                 let handled = orchestrator
                     .with_picker_mut(|picker| {
@@ -89,7 +93,7 @@ impl ActionExecutor {
             None => {}
         }
 
-        let Some(nav) = Self::navigation_for_resolution(resolution) else {
+        let Some(nav) = Self::navigation_for_action(action) else {
             return RoutingOutcome::continue_routing();
         };
         let intent = match nav {

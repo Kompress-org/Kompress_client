@@ -1,7 +1,7 @@
 // src/pages/login/state.rs
 
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
@@ -71,7 +71,7 @@ impl DataProvider for LoginState {
         3
     }
 
-    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_name(&self, index: usize) -> &str {
         match index {
             0 => "Username/Email",
             1 => "Password",
@@ -80,7 +80,7 @@ impl DataProvider for LoginState {
         }
     }
 
-    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_value(&self, index: usize) -> &str {
         match index {
             0 => &self.username,
             1 => &self.password,
@@ -99,9 +99,9 @@ impl DataProvider for LoginState {
         self.has_unsaved_changes = true;
     }
 
-    fn display_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> { (index == 1).then_some(self.password_display.as_str()) }
+    fn display_value(&self, index: usize) -> Option<&str> { (index == 1).then_some(self.password_display.as_str()) }
 
-    fn supports_suggestions(&self, _field_button: crate::focus_manager::PageButton) -> bool {
+    fn supports_suggestions(&self, _field_index: usize) -> bool {
         false // Login form doesn't support suggestions
     }
 }
@@ -206,27 +206,27 @@ impl ActionHandler for LoginFormState {
         _app_state: &AppState,
         _focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
-            ResolvedAction::Keybind(KeybindAction::Save) => self.try_login().map(Into::into),
+            ResolvedAction::Keybind(KeybindAction::Save) => self.try_login().map(crate::executor::handler::from_action),
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
-                Ok(PageActionResult::app(AppAction::HideDialog))
+                Ok(crate::executor::handler::app(AppAction::HideDialog))
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::Login(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            LoginButton::Login => self.try_login().map(Into::into),
-            LoginButton::SshKey => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::SshLogin))),
-            LoginButton::Connections => Ok(PageActionResult::app(AppAction::Navigate(crate::buffer::AppView::Connections))),
-            LoginButton::Return => Ok(PageActionResult::app(AppAction::LoginSecondary)),
+            LoginButton::Login => self.try_login().map(crate::executor::handler::from_action),
+            LoginButton::SshKey => Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::SshLogin))),
+            LoginButton::Connections => Ok(crate::executor::handler::app(AppAction::Navigate(crate::buffer::AppView::Connections))),
+            LoginButton::Return => Ok(crate::executor::handler::app(AppAction::LoginSecondary)),
         }
     }
 }
@@ -272,6 +272,7 @@ impl LoginFormState {
 
 #[cfg(test)]
 mod tests {
+    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
 
     #[test]
@@ -286,9 +287,9 @@ mod tests {
     #[test]
     fn login_keeps_ssh_and_connections_navigation() {
         let mut page = LoginFormState::new();
-        assert!(matches!(page.handle_button(LoginButton::Connections.into()).unwrap().app_action,
+        assert!(matches!(page.handle_button(LoginButton::Connections.into()).unwrap().app_action(),
             Some(AppAction::Navigate(crate::buffer::AppView::Connections))));
-        assert!(matches!(page.handle_button(LoginButton::SshKey.into()).unwrap().app_action,
+        assert!(matches!(page.handle_button(LoginButton::SshKey.into()).unwrap().app_action(),
             Some(AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::SshLogin))));
     }
 }

@@ -182,7 +182,7 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<(), Self::Error> {
-        state.prepare_resolution(action, ctx, runtime.focus, runtime.commands);
+        state.prepare_action(action, ctx, runtime.focus, runtime.commands);
         Ok(())
     }
 
@@ -198,9 +198,9 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-        let resolution = state.prepared_resolution.clone()
+        let action = state.prepared_action.clone()
             .expect("tui-pages prepares an action before dispatching it");
-        Ok(state.dispatch_layer(layer, &resolution, runtime))
+        Ok(state.dispatch_layer(layer, &action, runtime))
     }
 
     fn handle_action(
@@ -220,7 +220,15 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-        Ok(state.dispatch_layer(ClientActionLayer::Canvas, &ActionResolution::Type(chord), runtime))
+        let intent = ActionExecutor::route_type(
+            chord, state.app_state, runtime.focus, state.router, state.grpc,
+            runtime.commands, state.navigation_state,
+        );
+        state.current_focus = runtime.focus.current_target();
+        Ok(match intent {
+            Some(intent) => ActionOutcome::effect(tui_pages::TuiEffect::Focus(intent)),
+            None => ActionOutcome::none(),
+        })
     }
 
     fn handle_paste(
@@ -245,180 +253,39 @@ impl ClientTuiState<'_> {
     fn dispatch_layer(
         &mut self,
         layer: ClientActionLayer,
-        resolution: &ActionResolution,
+        action: &ResolvedAction,
         runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> ActionOutcome<ClientTuiApplication> {
-        let (routing, execution) = self.execute_layer(
-            layer, resolution, runtime.buffer, runtime.focus, runtime.commands,
+        let mut outcome = self.execute_layer(
+            layer, action, runtime.buffer, runtime.focus, runtime.commands,
             runtime.action_ticket,
         );
         self.app_state.set_active_editor_instance(self.pane_editors.active(runtime.buffer).cloned());
         self.current_focus = runtime.focus.current_target();
-        let mut effects = Vec::new();
-        if routing == ActionRouting::Handled {
-            effects.push(tui_pages::TuiEffect::RefreshPage);
+        if outcome.routing == ActionRouting::Handled {
+            // State mutations can change section counts before a focus effect.
+            outcome.effects.insert(0, tui_pages::TuiEffect::RefreshPage);
+            outcome.effects.push(tui_pages::TuiEffect::RefreshPage);
         }
         if self.app_state.interaction.should_exit {
-            effects.push(tui_pages::TuiEffect::Quit);
+            outcome.effects.push(tui_pages::TuiEffect::Quit);
         }
-        ActionOutcome { routing, effects, execution }
+        outcome
     }
 }
 
 fn client_page_spec(
     view: &AppView,
-    state: &dyn ClientTuiRuntimeState,
-    focus: Option<&tui_pages::FocusTarget<Control>>,
+    state: &ClientTuiState<'_>,
+    focus: Option<&FocusTarget>,
 ) -> PageSpec<ClientTuiApplication> {
-    let targets = page_focus_targets(state.router(), state.app_state());
-    let focus = focus.cloned();
     debug_assert!(state.router().matches_view(view));
-    PageSpec::new()
-        .focus(tui_focus_builder(
-            targets,
-            state.router(),
-            state.app_state(),
-        ))
-        .modes(mode_stack_for_focus(
-            focus.as_ref(),
-            state.router(),
-            state.app_state(),
-        ))
-        .accepts_text_input(accepts_text_input(
-            focus.as_ref(),
-            state.router(),
-            state.app_state(),
-        ))
-}
-
-fn tui_focus_builder(
-    targets: Vec<FocusTarget>,
-    router: &Router,
-    app_state: &AppState,
-) -> tui_pages::PageFocusBuilder<Control> {
-    let mut builder = tui_pages::PageFocusBuilder::new();
-    for target in targets {
-        match target {
-            FocusTarget::Section(section) => {
-                let count = section_item_count(router, app_state, section);
-                builder = if count > 0 {
-                    builder.section_with_items(section, count)
-                } else {
-                    builder.section(section)
-                };
-            }
-            other => builder = builder.target(other),
-        }
-    }
-    builder
-}
-
-fn page_focus_targets(router: &Router, app_state: &AppState) -> Vec<FocusTarget> {
-    match &router.current {
-        Page::Welcome(state) => state.focus_targets(),
-        Page::Connections(state) => state.focus_targets(),
-        Page::Intro(state) => state.focus_targets(),
-        Page::Auth(state) => {
-            state.focus_targets_for_auth(app_state.auth_state.auth_token.is_some())
-        }
-        Page::Login(state) => state.focus_targets(),
-        Page::Register(state) => state.focus_targets(),
-        Page::ChangePassword(state) => state.focus_targets(),
-        Page::SshAuth(page) => page.focus_targets(),
-        Page::Security(page) => page.focus_targets(),
-        Page::Admin(state) => state.focus_targets(),
-        Page::NonAdmin(state) => state.focus_targets(),
-        Page::Print(state) => state.focus_targets(),
-        Page::PrintPreview(state) => state.focus_targets(),
-        Page::AddValidation(state) => state.focus_targets(),
-        Page::AddValidationSet(state) => state.focus_targets(),
-        Page::AddValidationRule(state) => state.focus_targets(),
-        Page::AddValidationRulePicker(state) => state.focus_targets(),
-        Page::AddLogic(state) => state.focus_targets(),
-        Page::AddTable(state) => state.focus_targets(),
-        Page::Import(state) => state.focus_targets(),
-        Page::Export(state) => state.focus_targets(),
-        Page::Form(path) => crate::pages::forms::widgets::focus_targets(app_state, path),
-        Page::Preview(_) => vec![FocusTarget::Section(0)],
-        Page::Accounting(profile) => crate::pages::accounting::widgets::focus_targets(app_state, profile),
-    }
-}
-
-fn section_item_count(router: &Router, app_state: &AppState, section: usize) -> usize {
-    match &router.current {
-        Page::Connections(state) => if section == 0 { state.section_len() } else { 0 },
-        Page::Admin(state) => match section {
-            0 => state.profiles.len(),
-            1 => state.get_table_count(app_state),
-            2 => state.get_column_count(),
-            _ => 0,
-        },
-        Page::NonAdmin(state) => match section {
-            0 => state.profiles.len(),
-            _ => 0,
-        },
-        Page::AddTable(state) => match section {
-            0 => state.column_count(),
-            1 => state.link_count(),
-            2 => state.row_display_candidate_count(),
-            _ => 0,
-        },
-        Page::AddValidation(state) => match section {
-            crate::pages::add_validation::state::ADD_VALIDATION_COLUMNS_SECTION => {
-                state.state.table_columns.len()
-            }
-            crate::pages::add_validation::state::ADD_VALIDATION_LIBRARY_SECTION => {
-                state.library_item_count()
-            }
-            crate::pages::add_validation::state::ADD_VALIDATION_PREVIEW_SECTION => {
-                state.selected_preview_rule_item_count()
-            }
-            _ => 0,
-        },
-        Page::AddValidationSet(state) => match section {
-            crate::pages::add_validation_set::state::ADD_VALIDATION_SET_SETS_SECTION => {
-                if state.new_set_draft_active {
-                    state.draft_rule_item_count()
-                } else {
-                    state.library_item_count()
-                }
-            }
-            crate::pages::add_validation_set::state::ADD_VALIDATION_SET_PREVIEW_SECTION => {
-                if state.new_set_draft_active {
-                    0
-                } else {
-                    state.selected_preview_rule_item_count()
-                }
-            }
-            _ => 0,
-        },
-        Page::AddValidationRule(state) => match section {
-            crate::pages::add_validation_rule::state::ADD_RULE_GUIDE_SECTION => {
-                state.guide.rule_count()
-            }
-            _ => 0,
-        },
-        Page::AddValidationRulePicker(state) => match section {
-            crate::pages::add_validation_rule_picker::state::RULE_MENU_SECTION => {
-                state.state.rule_count()
-            }
-            _ => 0,
-        },
-        Page::Print(state) => match section {
-            section if section == crate::pages::print::state::PrintSection::Templates as usize => {
-                state.templates.len()
-            }
-            section if section == crate::pages::print::state::PrintSection::Targets as usize => {
-                state.target_entries.len()
-            }
-            section if section == crate::pages::print::state::PrintSection::Sources as usize => {
-                state.source_options.len()
-            }
-            _ => 0,
-        },
-        Page::PrintPreview(_) => 0,
-        _ => 0,
-    }
+    let focus = if matches!(focus, Some(FocusTarget::ModalItem(_))) {
+        state.current_focus().or_else(|| focus.cloned())
+    } else { focus.cloned() };
+    state.router().current.page_spec(state.app_state())
+        .modes(mode_stack_for_focus(focus.as_ref(), state.router(), state.app_state()))
+        .accepts_text_input(accepts_text_input(focus.as_ref(), state.router(), state.app_state()))
 }
 
 fn mode_stack_for_focus(
@@ -441,6 +308,8 @@ mod workspace_tests {
     #[derive(Default)]
     struct NavigationProbe {
         views: Vec<AppView>,
+        pending: Option<tui_pages::ActionTicket>,
+        suspend: bool,
     }
 
     impl CanvasWidgetState for NavigationProbe {}
@@ -462,13 +331,20 @@ mod workspace_tests {
 
         fn handle_action(
             &mut self,
-            action: ResolvedAction,
+            _action: ResolvedAction,
             ctx: ActionContext<ClientTuiApplication>,
             state: &mut NavigationProbe,
             runtime: RuntimeContext<'_, ClientTuiApplication>,
         ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
             state.views.push(ctx.current_view);
-            Ok(self.defer(ActionResolution::GlobalLogic(action), runtime.action_ticket))
+            if state.views.len() == 1 {
+                PaneEditors::default().navigate_to(runtime.buffer, AppView::Register);
+                if state.suspend {
+                    state.pending = Some(runtime.action_ticket);
+                    return Ok(ActionOutcome::pending(runtime.action_ticket));
+                }
+            }
+            Ok(ActionOutcome::effect(tui_pages::TuiEffect::RefreshPage))
         }
     }
 
@@ -485,31 +361,31 @@ mod workspace_tests {
     }
 
     #[test]
-    fn macro_continues_with_the_runtime_workspace_after_a_deferred_action() {
+    fn synchronous_macro_observes_workspace_changes_immediately() {
         let mut tui = macro_runtime();
         let mut state = NavigationProbe::default();
         tui.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE), &mut state).unwrap();
-        assert_eq!(state.views, vec![AppView::Login]);
-        let pending = tui.handler_mut().pending.pop_front().unwrap();
-        assert!(tui.handler_mut().pending.is_empty());
-
-        let mut editors = PaneEditors::default();
-        editors.navigate_to(&mut tui.buffer, AppView::Register);
-        tui.resume_action_macro(pending.ticket, true, &mut state).unwrap();
         assert_eq!(state.views, vec![AppView::Login, AppView::Register]);
-        let last = tui.handler_mut().pending.pop_front().unwrap();
-        tui.resume_action_macro(last.ticket, true, &mut state).unwrap();
-        assert!(tui.handler_mut().pending.is_empty());
+        assert_eq!(tui.current_view(), &AppView::Register);
+        assert!(state.pending.is_none());
     }
 
     #[test]
-    fn failed_deferred_action_cancels_the_remaining_macro() {
+    fn asynchronous_macro_resumes_against_the_updated_workspace() {
         let mut tui = macro_runtime();
-        let mut state = NavigationProbe::default();
+        let mut state = NavigationProbe { suspend: true, ..Default::default() };
         tui.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE), &mut state).unwrap();
-        let pending = tui.handler_mut().pending.pop_front().unwrap();
-        tui.resume_action_macro(pending.ticket, false, &mut state).unwrap();
         assert_eq!(state.views, vec![AppView::Login]);
-        assert!(tui.handler_mut().pending.is_empty());
+        tui.resume_action_macro(state.pending.take().unwrap(), true, &mut state).unwrap();
+        assert_eq!(state.views, vec![AppView::Login, AppView::Register]);
+    }
+
+    #[test]
+    fn failed_asynchronous_action_cancels_the_remaining_macro() {
+        let mut tui = macro_runtime();
+        let mut state = NavigationProbe { suspend: true, ..Default::default() };
+        tui.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE), &mut state).unwrap();
+        tui.resume_action_macro(state.pending.take().unwrap(), false, &mut state).unwrap();
+        assert_eq!(state.views, vec![AppView::Login]);
     }
 }

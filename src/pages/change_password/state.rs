@@ -2,7 +2,7 @@
 
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
@@ -72,7 +72,7 @@ impl DataProvider for ChangePasswordState {
         3
     }
 
-    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_name(&self, index: usize) -> &str {
         static CHANGE_LABELS: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
         static RESET_LABELS: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
         let labels = match self.operation {
@@ -94,7 +94,7 @@ impl DataProvider for ChangePasswordState {
         labels.get(index).map_or("", String::as_str)
     }
 
-    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
+    fn field_value(&self, index: usize) -> &str {
         match index {
             0 if self.operation == PasswordOperation::ResetUser => &self.target_username,
             0 => &self.current_password,
@@ -124,11 +124,11 @@ impl DataProvider for ChangePasswordState {
         self.has_unsaved_changes = true;
     }
 
-    fn supports_suggestions(&self, _field_button: crate::focus_manager::PageButton) -> bool {
+    fn supports_suggestions(&self, _field_index: usize) -> bool {
         false
     }
 
-    fn display_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> {
+    fn display_value(&self, index: usize) -> Option<&str> {
         match index {
             0 if self.operation == PasswordOperation::ResetUser => None,
             0..=2 => Some(self.password_displays[index].as_str()),
@@ -306,27 +306,27 @@ impl ActionHandler for ChangePasswordFormState {
         _app_state: &AppState,
         _focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) => {
-                self.try_change_password().map(Into::into)
+                self.try_change_password().map(crate::executor::handler::from_action)
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
-                Ok(PageActionResult::app(AppAction::HideDialog))
+                Ok(crate::executor::handler::app(AppAction::HideDialog))
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::ChangePassword(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            ChangePasswordButton::Submit => self.try_change_password().map(Into::into),
-            ChangePasswordButton::Return => Ok(PageActionResult::app(
+            ChangePasswordButton::Submit => self.try_change_password().map(crate::executor::handler::from_action),
+            ChangePasswordButton::Return => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(AppView::Auth),
             )),
         }

@@ -8,22 +8,6 @@ use tokio::sync::mpsc;
 use tracing::error;
 use tui_pages::canvas::DataProvider;
 
-pub fn accept_company_completion(key: crossterm_event::KeyEvent, router: &Router, app: &mut AppState) -> bool {
-    if key.kind != crossterm_event::KeyEventKind::Press || !key.modifiers.is_empty()
-        || !matches!(key.code, crossterm_event::KeyCode::Tab | crossterm_event::KeyCode::Right)
-    { return false; }
-    let Page::Form(path) = &router.current else { return false; };
-    let Some(editor) = app.editor_for_path(path) else { return false; };
-    let field = editor.current_field();
-    if editor.mode() != tui_pages::canvas::AppMode::Ins || !editor.is_suggestions_open()
-        || !crate::pages::forms::companies::is_company_field(editor.data_provider(), field)
-    { return false; }
-    if key.code == crossterm_event::KeyCode::Right
-        && editor.cursor_position() != editor.data_provider().field_value(field).chars().count()
-    { return false; }
-    editor.apply_suggestion().is_some()
-}
-
 pub fn process_autocomplete_results(
     router: &Router,
     event_handler: &mut EventHandler,

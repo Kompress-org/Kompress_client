@@ -9,6 +9,7 @@ use crate::ui::handlers::context::DialogPurpose;
 
 #[derive(Debug, Clone)]
 pub enum AppAction {
+    Ui(tui_pages::TuiEffect<crate::modes::handlers::event::ClientTuiApplication>),
     Accounting(crate::pages::accounting::AccountingAction),
     AccountingMutation(crate::pages::accounting::state::Mutation),
     // LOGIN

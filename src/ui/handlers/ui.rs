@@ -243,6 +243,7 @@ pub async fn run_ui() -> Result<()> {
         &mut router,
         &mut event_handler.tui.buffer,
         &mut event_handler.pane_editors,
+        &app_state,
     );
     if let Some(intent) = focus_intent {
         event_handler.tui.focus.apply_client_focus_intent(intent);
@@ -292,6 +293,7 @@ pub async fn run_ui() -> Result<()> {
                 let (_, intent) = NavigationCoordinator::navigate(
                     NavigationEvent::NavigateTo(AppView::Intro), &mut router,
                     &mut event_handler.tui.buffer, &mut event_handler.pane_editors,
+                    &app_state,
                 );
                 if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
                 needs_redraw = true;
@@ -318,7 +320,7 @@ pub async fn run_ui() -> Result<()> {
                 let saved_handler = std::mem::replace(&mut event_handler, EventHandler::new(&config, &action_macros_toml)?);
                 locked_workspace = Some((saved_state, saved_router, saved_handler));
                 grpc_client.set_auth_token(None);
-                let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Login), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors);
+                let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Login), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &app_state);
                 if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
                 app_state.interaction.command_message = message;
                 needs_redraw = true;
@@ -329,7 +331,7 @@ pub async fn run_ui() -> Result<()> {
                 router = saved_router;
                 event_handler = saved_handler;
                 crate::connection_management::resumed_account();
-                sync_navigation_access(&mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &mut event_handler.tui.focus, app_state.auth_state.role.as_ref());
+                sync_navigation_access(&mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &mut event_handler.tui.focus, app_state.auth_state.role.as_ref(), &app_state);
                 app_state.interaction.command_message = "Session resumed. Your work has been preserved.".into();
                 needs_redraw = true;
             }
@@ -339,7 +341,7 @@ pub async fn run_ui() -> Result<()> {
             && !matches!(&router.current, crate::navigation::Page::Security(_) | crate::navigation::Page::ChangePassword(_) | crate::navigation::Page::SshAuth(_))
         {
             crate::dialog::hide_dialog(&mut event_handler.tui.focus);
-            let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors);
+            let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &app_state);
             if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
             needs_redraw = true;
         }
@@ -363,6 +365,7 @@ pub async fn run_ui() -> Result<()> {
             if let Some(path) = path {
                 let (_, intent) = NavigationCoordinator::navigate(
                     NavigationEvent::NavigateTo(AppView::Form(path)), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors,
+                    &app_state,
                 );
                 app_state.set_active_editor_instance(None);
                 if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
@@ -391,7 +394,7 @@ pub async fn run_ui() -> Result<()> {
                         &mut grpc_client,
                         &mut event_handler.navigation_state,
                         &config,
-                            &mut event_handler.pane_editors,
+                        &mut event_handler.pane_editors,
                         event_handler.tui.focus.current_target(),
                     );
                     event_handler
@@ -415,20 +418,6 @@ pub async fn run_ui() -> Result<()> {
                     crossterm_event::KeyEvent::new(crossterm_event::KeyCode::Char(' '), crossterm_event::KeyModifiers::NONE),
                     &router, &mut app_state, &grpc_client, &event_handler.autocomplete_result_sender,
                 );
-            } else if matches!(&event, crossterm_event::Event::Key(key)
-                if key.code == crossterm_event::KeyCode::Char('g')
-                    && key.modifiers == crossterm_event::KeyModifiers::CONTROL
-                    && key.kind == crossterm_event::KeyEventKind::Press)
-                && crate::pages::forms::search::active(&app_state)
-            {
-                crate::pages::forms::search::finish(&mut app_state, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &mut router, &mut event_handler.tui.focus);
-                event_handler.tui.reset_input_routing();
-                app_state.interaction.keybinding_menu = None;
-                needs_redraw = true;
-            } else if let crossterm_event::Event::Key(key_event) = event
-                && super::autocomplete::accept_company_completion(key_event, &router, &mut app_state)
-            {
-                needs_redraw = true;
             } else if let crossterm_event::Event::Key(key_event) = event {
                 let output = {
                     let mut tui_state = ClientTuiState::new(
@@ -438,7 +427,7 @@ pub async fn run_ui() -> Result<()> {
                         &mut grpc_client,
                         &mut event_handler.navigation_state,
                         &config,
-                            &mut event_handler.pane_editors,
+                        &mut event_handler.pane_editors,
                         event_handler.tui.focus.current_target(),
                     );
                     event_handler
@@ -605,6 +594,7 @@ pub async fn run_ui() -> Result<()> {
                 &mut event_handler.pane_editors,
                 &mut event_handler.tui.focus,
                 app_state.auth_state.role.as_ref(),
+                &app_state,
             );
 
             process_page_loaders(
@@ -679,6 +669,7 @@ pub async fn run_ui() -> Result<()> {
                 let current_focus = event_handler.tui.focus.current_target();
                 let command_bar_focused = matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)));
                 let widgets = ActivePageWidgets::new(&mut app_state, &mut router, current_focus);
+                event_handler.tui.refresh_page(&widgets);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
                 if picker_visible || event_handler.navigation_state.active || command_bar_focused {
                     cursor_behavior = DefaultCursorBehavior::Active { mode: AppMode::Ins };
@@ -788,6 +779,7 @@ fn sync_navigation_access(
     pane_editors: &mut PaneEditors,
     orchestrator: &mut ClientFocusManager,
     role: Option<&UserRole>,
+    app_state: &AppState,
 ) -> bool {
     let history_changed = pane_editors.sanitize_for_role(buffer_state, role);
     let target_view = buffer_state.get_active_view()
@@ -800,6 +792,7 @@ fn sync_navigation_access(
             router,
             buffer_state,
             pane_editors,
+            &app_state,
         );
         if let Some(intent) = focus_intent {
             orchestrator.apply_client_focus_intent(intent);

@@ -1,6 +1,6 @@
 // src/pages/admin/main/state.rs
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::PageFocusBuilder;
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
 use crate::interaction::action::ResolvedAction;
@@ -81,6 +81,13 @@ impl NonAdminState {
 }
 
 impl Focusable for NonAdminState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            0 => self.profiles.len(),
+            _ => 0,
+        }
+    }
+
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(NonAdminSection::Profiles as usize)
@@ -96,15 +103,15 @@ impl ActionHandler for NonAdminState {
         app_state: &AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
                     FocusTarget::Section(0) => {
                         let item_count = self.profiles.len();
                         if item_count == 0 {
-                            return Ok(PageActionResult::unhandled());
+                            return Ok(PageOutcome::continue_routing());
                         }
-                        Ok(PageActionResult::focus(FocusIntent::EnterSection {
+                        Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
                             item_count,
                         }))
                     }
@@ -116,26 +123,26 @@ impl ActionHandler for NonAdminState {
                                 app_state.selected_profile.as_deref() != Some(profile.as_str())
                             })
                             .cloned();
-                        Ok(PageActionResult::app(AppAction::SetSelectedProfile {
+                        Ok(crate::executor::handler::app(AppAction::SetSelectedProfile {
                             profile_name,
                         }))
                     }
-                _ => Ok(PageActionResult::unhandled()),
+                _ => Ok(PageOutcome::continue_routing()),
             },
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::NonAdmin(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            NonAdminButton::Print => Ok(PageActionResult::app(AppAction::Navigate(
+            NonAdminButton::Print => Ok(crate::executor::handler::app(AppAction::Navigate(
                 crate::buffer::AppView::Print { context: None },
             ))),
-            NonAdminButton::Return => Ok(PageActionResult::app(
+            NonAdminButton::Return => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::Intro),
             )),
         }

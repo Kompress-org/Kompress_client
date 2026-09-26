@@ -22,7 +22,9 @@ pub(crate) fn mode_stack_for_focus(
 ) -> Vec<ModeId> {
     if matches!(focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker)))
         && app_state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) {
-        return vec![ModeId::borrowed("carry")];
+        return if crate::pages::forms::search::active(app_state) {
+            vec![ModeId::borrowed("form_search"), ModeId::borrowed("carry")]
+        } else { vec![ModeId::borrowed("carry")] };
     }
     let hint = focus
         .map(|target| crate::focus_manager::target::mode_hint(&target))
@@ -41,10 +43,18 @@ pub(crate) fn mode_stack_for_focus(
         && (focus.is_none()
             || matches!(
                 focus,
-                Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) if *index == IntroButton::Continue
+                Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) if *index == IntroButton::Continue.into()
             ))
     {
         modes.insert(0, ModeId::borrowed(KeyMode::Intro.as_str()));
+    }
+    if focus.is_some_and(FocusTarget::is_canvas)
+        && let crate::navigation::Page::Form(path) = &router.current
+    {
+        modes.splice(0..0, crate::pages::forms::widgets::company_completion_modes(app_state, path));
+    }
+    if crate::pages::forms::search::active(app_state) {
+        modes.insert(0, ModeId::borrowed("form_search"));
     }
     modes
 }

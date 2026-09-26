@@ -23,8 +23,8 @@ use client::pages::register::{RegisterButton, RegisterFormState};
 
 use crate::common::app_state;
 
-fn app_action(result: client::executor::handler::PageActionResult) -> Option<AppAction> {
-    result.app_action
+fn app_action(result: client::executor::handler::PageOutcome) -> Option<AppAction> {
+    result.app_action()
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn auth_buttons_create_expected_actions() {
         (AuthButton::ResetPassword, AppView::ResetPassword),
         (AuthButton::Return, AppView::Intro),
     ] {
-        match app_action(page.handle_button(button).unwrap()) {
+        match app_action(page.handle_button(button.into()).unwrap()) {
             Some(AppAction::ReplaceCurrentBuffer(actual)) => assert_eq!(actual, expected),
             other => panic!("expected buffer replacement action, got {other:?}"),
         }
@@ -97,7 +97,7 @@ fn login_save_with_empty_username_shows_dialog() {
         .unwrap();
 
     assert!(matches!(
-        result.app_action,
+        result.app_action(),
         Some(AppAction::ShowDialog { title, .. }) if title == "Login Error"
     ));
 }
@@ -173,7 +173,7 @@ fn non_admin_selects_profile_from_shared_app_state() {
         .unwrap();
 
     assert!(matches!(
-        result.app_action,
+        result.app_action(),
         Some(AppAction::SetSelectedProfile { profile_name })
             if profile_name.as_deref() == Some("billing")
     ));
@@ -199,7 +199,7 @@ fn non_admin_deselects_profile_from_shared_app_state() {
         .unwrap();
 
     assert!(matches!(
-        result.app_action,
+        result.app_action(),
         Some(AppAction::SetSelectedProfile { profile_name: None })
     ));
 }
@@ -269,3 +269,5 @@ fn add_logic_cancel_closes_current_buffer() {
         Some(AppAction::CloseCurrentBuffer)
     ));
 }
+
+use crate::common::PageOutcomeExt as _;

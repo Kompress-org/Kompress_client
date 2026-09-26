@@ -1,6 +1,6 @@
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
 use crate::state::app::state::AppState;
 use tui_pages::define_buttons;
@@ -25,32 +25,32 @@ impl ActionHandler for AuthPageState {
         _app_state: &AppState,
         _focus: &FocusTarget,
         _action: &crate::interaction::action::ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
-        Ok(PageActionResult::unhandled())
+    ) -> anyhow::Result<PageOutcome> {
+        Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::Auth(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AuthButton::Security => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(AppView::Security))),
-            AuthButton::SshKeys => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(AppView::SshKeys))),
-            AuthButton::Logout => Ok(PageActionResult::app(AppAction::Logout)),
-            AuthButton::Login => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+            AuthButton::Security => Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(AppView::Security))),
+            AuthButton::SshKeys => Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(AppView::SshKeys))),
+            AuthButton::Logout => Ok(crate::executor::handler::app(AppAction::Logout)),
+            AuthButton::Login => Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
                 AppView::Login,
             ))),
-            AuthButton::Register => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+            AuthButton::Register => Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
                 AppView::Register,
             ))),
-            AuthButton::ChangePassword => Ok(PageActionResult::app(
+            AuthButton::ChangePassword => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(AppView::ChangePassword),
             )),
-            AuthButton::ResetPassword => Ok(PageActionResult::app(
+            AuthButton::ResetPassword => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(AppView::ResetPassword),
             )),
-            AuthButton::Return => Ok(PageActionResult::app(AppAction::ReplaceCurrentBuffer(
+            AuthButton::Return => Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
                 AppView::Intro,
             ))),
         }
@@ -58,6 +58,10 @@ impl ActionHandler for AuthPageState {
 }
 
 impl Focusable for AuthPageState {
+    fn page_spec(&self, app: &AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
+        crate::pages::widgets::page_spec(self.focus_targets_for_auth(app.auth_state.auth_token.is_some()), |_| 0)
+    }
+
     fn focus_targets(&self) -> Vec<FocusTarget> {
         self.focus_targets_for_auth(true)
     }

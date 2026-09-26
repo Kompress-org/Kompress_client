@@ -1,5 +1,5 @@
 use crate::focus_manager::{FocusTarget, Focusable};
-use crate::interaction::action::{KeybindAction, KeybindActionBuffer, ResolvedAction};
+use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::pages::widgets::PageCanvasOutcome;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
@@ -136,8 +136,41 @@ pub fn toggle_grid(app_state: &mut AppState, grpc: &mut GrpcClient, path: &str) 
 
 pub fn blocks_form_action(app_state: &AppState, path: &str, action: &ResolvedAction) -> bool {
     app_state.form_grid_for_path_ref(path).is_some()
-        && !matches!(
-            action,
-            ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer))
-        )
+        && matches!(action, ResolvedAction::Keybind(
+            KeybindAction::Save | KeybindAction::SaveAndNextEntry | KeybindAction::SaveAndQuit
+            | KeybindAction::Revert | KeybindAction::RevertAndPreviousEntry
+            | KeybindAction::NextEntry | KeybindAction::PreviousEntry
+            | KeybindAction::DeleteEntry | KeybindAction::ArchiveEntry | KeybindAction::GoToDefinition
+            | KeybindAction::CommandLine(KeybindActionCommand::PickerToggle
+                | KeybindActionCommand::PickerToggleCurrent | KeybindActionCommand::FormSearch
+                | KeybindActionCommand::FormFilter)
+        ))
+}
+
+/// Expose completion bindings only while the company suggestions can accept them.
+pub fn company_completion_modes(app: &AppState, path: &str) -> Vec<tui_pages::ModeId> {
+    use tui_pages::canvas::{AppMode, DataProvider};
+    if app.form_grid_for_path_ref(path).is_some() { return Vec::new(); }
+    let Some(editor) = app.editor_for_path_ref(path) else { return Vec::new(); };
+    let field = editor.current_field();
+    if editor.mode() != AppMode::Ins || !editor.is_suggestions_open()
+        || !super::companies::is_company_field(editor.data_provider(), field)
+    { return Vec::new(); }
+    let mut modes = Vec::new();
+    if editor.cursor_position() == editor.data_provider().field_value(field).chars().count() {
+        modes.push(tui_pages::ModeId::borrowed("company_completion_end"));
+    }
+    modes.push(tui_pages::ModeId::borrowed("company_completion"));
+    modes
+}
+
+pub fn accept_company_completion(app: &mut AppState, path: &str) {
+    if company_completion_modes(app, path).is_empty() { return; }
+    let changed_field = app.editor_for_path(path).and_then(|editor| {
+        let field = editor.current_field();
+        editor.apply_suggestion().map(|_| field)
+    });
+    if let Some(field) = changed_field {
+        super::logic::handle_form_content_changed(app, path, field);
+    }
 }

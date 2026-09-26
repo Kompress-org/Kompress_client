@@ -1,6 +1,6 @@
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
-use crate::executor::handler::{ActionHandler, PageActionResult};
+use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
@@ -275,22 +275,22 @@ impl ActionHandler for AddValidationRulePageState {
         _app_state: &crate::state::app::state::AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
-    ) -> anyhow::Result<PageActionResult> {
+    ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
             | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.validate_for_primary_save().map(Into::into)
+                self.validate_for_primary_save().map(crate::executor::handler::from_action)
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
-                Ok(PageActionResult::app(self.cancel_action()))
+                Ok(crate::executor::handler::app(self.cancel_action()))
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Exit) => {
                 if self.rule_type_confirmed {
-                    Ok(PageActionResult::focus(
+                    Ok(crate::executor::handler::focus(
                         self.request_return_to_rule_type_picker(),
                     ))
                 } else {
-                    Ok(PageActionResult::none())
+                    Ok(PageOutcome::none())
                 }
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
@@ -302,36 +302,45 @@ impl ActionHandler for AddValidationRulePageState {
                 } = focus
                 {
                     self.guide.select_rule(*item);
-                    return Ok(PageActionResult::focus(self.confirm_rule_type()));
+                    return Ok(crate::executor::handler::focus(self.confirm_rule_type()));
                 } else if matches!(focus, FocusTarget::Section(section) if section == &ADD_RULE_GUIDE_SECTION)
                     && self.guide.rule_count() > 0
                 {
-                    return Ok(PageActionResult::focus(
+                    return Ok(crate::executor::handler::focus(
                         crate::focus_manager::FocusIntent::EnterSection {
                             item_count: self.guide.rule_count(),
                         },
                     ));
                 }
-                Ok(PageActionResult::none())
+                Ok(PageOutcome::none())
             }
-            _ => Ok(PageActionResult::unhandled()),
+            _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddValidationRule(button) = button else {
-            return Ok(PageActionResult::unhandled());
+            return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AddValidationRuleButton::SaveInline => self.validate_for_inline_save().map(Into::into),
-            AddValidationRuleButton::SaveGlobal => self.validate_for_global_save().map(Into::into),
-            AddValidationRuleButton::Cancel => Ok(PageActionResult::app(self.cancel_action())),
+            AddValidationRuleButton::SaveInline => self.validate_for_inline_save().map(crate::executor::handler::from_action),
+            AddValidationRuleButton::SaveGlobal => self.validate_for_global_save().map(crate::executor::handler::from_action),
+            AddValidationRuleButton::Cancel => Ok(crate::executor::handler::app(self.cancel_action())),
         }
     }
 }
 
 impl Focusable for AddValidationRulePageState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            crate::pages::add_validation_rule::state::ADD_RULE_GUIDE_SECTION => {
+                self.guide.rule_count()
+            }
+            _ => 0,
+        }
+    }
+
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new();
         if self.rule_type_confirmed {
