@@ -71,11 +71,11 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
     let path = format!("{}/{}", form_state.profile_name, target_table);
 
     let value = form_state.values.get(reference_field)?.trim();
-    if target_table == common::company_registry::SELECTIONS_TABLE
+    if let Some(directory) = common::proto::komp_ac::companies::CompanyDirectory::from_selections_table(&target_table)
         && (value.is_empty() || form_state.company_autocomplete.unaccepted.contains(&reference_field))
     {
         return Some(GoToDefinition::NewRow {
-            path: format!("{}/{}", form_state.profile_name, common::company_registry::MANUAL_TABLE),
+            path: format!("{}/{}", form_state.profile_name, directory.manual_table()),
         });
     }
     if value.is_empty() {
@@ -319,6 +319,8 @@ mod tests {
         form.values[1] = "00123456".into();
         form.company_autocomplete.unaccepted.insert(1);
         assert_eq!(resolve(&form, 1), Some(GoToDefinition::NewRow { path: "profile/manual_companies".into() }));
+        form.fields[1].link_target_table = Some("sk_cz_company_selections".into());
+        assert_eq!(resolve(&form, 1), Some(GoToDefinition::NewRow { path: "profile/sk_cz_manual_companies".into() }));
     }
 
     #[test]

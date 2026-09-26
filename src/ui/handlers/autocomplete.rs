@@ -165,7 +165,7 @@ pub fn schedule_form_reference_suggestions(
 
     let _ = editor.trigger_suggestions();
 
-    if table_name == common::company_registry::SELECTIONS_TABLE {
+    if let Some(directory) = common::proto::komp_ac::companies::CompanyDirectory::from_selections_table(&table_name) {
         let company = &mut editor.data_provider_mut().company_autocomplete;
         let version = company.invalidate();
         company.unaccepted.insert(field_index);
@@ -181,7 +181,7 @@ pub fn schedule_form_reference_suggestions(
         let task = tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
             if generation.load(std::sync::atomic::Ordering::Relaxed) != version { return; }
-            let response = crate::pages::forms::companies::lookup(&mut client, profile_name, query.clone()).await;
+            let response = crate::pages::forms::companies::lookup(&mut client, profile_name, directory, query.clone()).await;
             let (result, companies) = match response {
                 Ok(companies) => (Ok(Vec::new()), Some(companies)),
                 Err(error) => (Err(error), None),

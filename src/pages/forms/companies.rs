@@ -5,7 +5,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use common::company_registry::{RegistryClient, SELECTIONS_TABLE};
+use common::company_registry::{RegistryClient, merge_suggestions};
 use common::proto::komp_ac::companies::*;
 use tui_pages::canvas::{DataProvider, SuggestionItem};
 
@@ -69,19 +69,23 @@ impl CompanyAutocomplete {
                 let key = suggestion.key.as_ref()?;
                 let details = suggestion.details.as_ref()?;
                 let source = match CompanySource::try_from(key.source).ok()? {
-                    CompanySource::SlovakRpo => "Registry",
+                    CompanySource::SlovakRpo => "RPO",
+                    CompanySource::CzechAres => "ARES",
+                    CompanySource::Gleif => "GLEIF",
                     CompanySource::Manual => "Manual",
                     CompanySource::Unspecified => return None,
                 };
-                let display = if query.trim().bytes().all(|c| c.is_ascii_digit()) {
+                let display = if key.source == CompanySource::Gleif as i32 && key.id.starts_with(&query.trim().to_ascii_uppercase()) {
+                    format!("{} · {} · {} · {} · {source}", key.id, details.name, details.country_code, details.address)
+                } else if query.trim().bytes().all(|c| c.is_ascii_digit()) {
                     format!(
-                        "{} · {} · {} · {source}",
-                        details.registration_number, details.name, details.address
+                        "{} · {} · {} · {} · {source}",
+                        details.registration_number, details.name, details.country_code, details.address
                     )
                 } else {
                     format!(
-                        "{} · {} · {} · {source}",
-                        details.name, details.registration_number, details.address
+                        "{} · {} · {} · {} · {source}",
+                        details.name, details.registration_number, details.country_code, details.address
                     )
                 };
                 Some(SuggestionItem::new(display, token(key)))
@@ -109,10 +113,12 @@ pub fn completion_suffix(typed: &str, display: &str) -> Option<String> {
     None
 }
 
+pub fn field_directory(form: &super::FormState, index: usize) -> Option<CompanyDirectory> {
+    form.fields.get(index)?.link_target_table.as_deref().and_then(CompanyDirectory::from_selections_table)
+}
+
 pub fn is_company_field(form: &super::FormState, index: usize) -> bool {
-    form.fields
-        .get(index)
-        .is_some_and(|field| field.link_target_table.as_deref() == Some(SELECTIONS_TABLE))
+    field_directory(form, index).is_some()
 }
 
 pub fn ensure_ready(form: &super::FormState) -> anyhow::Result<()> {
@@ -161,53 +167,37 @@ pub fn accept(form: &mut super::FormState, index: usize, suggestion: &Suggestion
 pub async fn lookup(
     client: &mut GrpcClient,
     profile: String,
+    directory: CompanyDirectory,
     query: String,
 ) -> Result<Vec<CompanySuggestion>, String> {
     let direct = async {
-        static REGISTRY: std::sync::OnceLock<Result<RegistryClient, String>> =
-            std::sync::OnceLock::new();
-        REGISTRY
-            .get_or_init(|| RegistryClient::new(Duration::from_millis(1500)))
-            .as_ref()
-            .map_err(Clone::clone)?
-            .search(&query)
-            .await
+        static REGISTRY: std::sync::OnceLock<Result<RegistryClient, String>> = std::sync::OnceLock::new();
+        REGISTRY.get_or_init(|| RegistryClient::new(Duration::from_millis(1500)))
+            .as_ref().map_err(Clone::clone)?.search(directory, &query).await
     };
     let saved = client.search_companies(SearchCompaniesRequest {
-        profile_name: profile.clone(),
-        query: query.clone(),
-        registry_lookup: RegistryLookup::SavedOnly.into(),
+        profile_name: profile.clone(), query: query.clone(),
+        registry_lookup: RegistryLookup::SavedOnly.into(), directory: directory.into(),
     });
     let (direct, saved) = tokio::join!(direct, saved);
-    let saved = saved.map_err(|error| error.to_string())?;
-    match direct {
+    let mut saved = saved.map_err(|error| error.to_string())?;
+    let unavailable = match direct {
         Ok(remote) => {
-            let mut suggestions = saved.suggestions;
-            for suggestion in remote {
-                if let Some(existing) = suggestions
-                    .iter_mut()
-                    .find(|saved| saved.key == suggestion.key)
-                {
-                    *existing = suggestion;
-                } else {
-                    suggestions.push(suggestion);
-                }
-            }
-            Ok(suggestions)
+            saved.suggestions = merge_suggestions(saved.suggestions, remote.suggestions);
+            remote.registry_unavailable
         }
-        Err(_) => match client
-            .search_companies(SearchCompaniesRequest {
-                profile_name: profile,
-                query,
-                registry_lookup: RegistryLookup::Fallback.into(),
-            })
-            .await
-        {
-            Ok(response) => Ok(response.suggestions),
-            Err(_) if !saved.suggestions.is_empty() => Ok(saved.suggestions),
-            Err(error) => Err(error.to_string()),
-        },
+        Err(_) => true,
+    };
+    if unavailable {
+        match client.search_companies(SearchCompaniesRequest {
+            profile_name: profile, query, registry_lookup: RegistryLookup::Fallback.into(), directory: directory.into(),
+        }).await {
+            Ok(response) => saved.suggestions = merge_suggestions(saved.suggestions, response.suggestions),
+            Err(_) if !saved.suggestions.is_empty() => {},
+            Err(error) => return Err(error.to_string()),
+        }
     }
+    Ok(saved.suggestions)
 }
 
 pub struct SelectionResult {
@@ -236,8 +226,10 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 .field_versions
                 .get(&field)
                 .unwrap_or(&0);
+            let Some(directory) = field_directory(form, field) else { continue; };
             form.company_autocomplete.verifying.insert(field, version);
             jobs.push((
+                directory,
                 instance.clone(),
                 form.company_autocomplete.generation.clone(),
                 version,
@@ -248,7 +240,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
             ));
         }
     }
-    for (editor, generation, version, field, query, profile, company) in jobs {
+    for (directory, editor, generation, version, field, query, profile, company) in jobs {
         let sender = app.forms_runtime.company_sender.clone();
         let mut client = grpc.clone();
         app.forms_runtime.begin_job();
@@ -258,7 +250,8 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 let selection = client
                     .select_company(SelectCompanyRequest {
                         profile_name: profile.clone(),
-                        key: company.key,
+                        key: company.key.clone(),
+                        directory: directory.into(),
                         preview: company.details.clone(),
                     })
                     .await?;
@@ -267,7 +260,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 } else {
                     Some(
                         client
-                            .get_table_data(profile, SELECTIONS_TABLE.into(), selection.id)
+                            .get_table_data(profile, directory.selections_table().into(), selection.id)
                             .await?,
                     )
                 };
@@ -339,18 +332,10 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 form.apply_link_hydration(update.field, &row.row_display_values, selection.id);
                 form.apply_link_projection_hydration(update.field, &row.data);
                 refresh.push(update.editor);
-                app.interaction.command_message = if update
-                    .company
-                    .key
-                    .is_some_and(|key| key.source == CompanySource::SlovakRpo as i32)
-                {
-                    format!(
-                        "Company selected · {}",
-                        common::company_registry::ATTRIBUTION
-                    )
-                } else {
-                    "Company selected".into()
-                };
+                app.interaction.command_message = update.company.key.as_ref()
+                    .and_then(|key| CompanySource::try_from(key.source).ok())
+                    .map(|source| format!("Company selected · {}", common::company_registry::attribution(source)))
+                    .unwrap_or_else(|| "Company selected".into());
             }
             Ok(_) => {
                 app.interaction.command_message =
@@ -372,6 +357,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use common::company_registry::SELECTIONS_TABLE;
 
     #[test]
     fn typed_ico_is_not_a_saved_link_and_cannot_be_saved_before_acceptance() {
@@ -400,11 +386,11 @@ mod tests {
         assert_ne!(
             token(&CompanyKey {
                 source: CompanySource::Manual.into(),
-                id: 1
+                id: "1".into()
             }),
             token(&CompanyKey {
                 source: CompanySource::SlovakRpo.into(),
-                id: 1
+                id: "1".into()
             })
         );
     }
