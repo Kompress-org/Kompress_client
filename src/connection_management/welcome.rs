@@ -23,8 +23,8 @@ pub struct WelcomePage {
 impl Focusable for WelcomePage {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
-            .button(WelcomeButton::Retry.index())
-            .button(WelcomeButton::Connections.index())
+            .button(WelcomeButton::Retry.into())
+            .button(WelcomeButton::Connections.into())
             .build()
     }
 }
@@ -39,13 +39,13 @@ impl ActionHandler for WelcomePage {
         Ok(PageActionResult::unhandled())
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        match WelcomeButton::from_index(index) {
-            Some(WelcomeButton::Retry) => {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        match button {
+            crate::focus_manager::PageButton::Welcome(WelcomeButton::Retry) => {
                 self.connection.retry();
                 Ok(PageActionResult::none())
             }
-            Some(WelcomeButton::Connections) => Ok(PageActionResult::app(AppAction::Navigate(
+            crate::focus_manager::PageButton::Welcome(WelcomeButton::Connections) => Ok(PageActionResult::app(AppAction::Navigate(
                 AppView::Connections,
             ))),
             None => Ok(PageActionResult::unhandled()),
@@ -113,14 +113,14 @@ impl WelcomePage {
             frame,
             buttons[0],
             "Retry",
-            focus.is_focused(&FocusTarget::Button(WelcomeButton::Retry.index())),
+            focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((WelcomeButton::Retry).into()))),
             theme,
         );
         render_button(
             frame,
             buttons[1],
             "Change server",
-            focus.is_focused(&FocusTarget::Button(WelcomeButton::Connections.index())),
+            focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((WelcomeButton::Connections).into()))),
             theme,
         );
     }
@@ -136,12 +136,12 @@ mod tests {
         assert_eq!(
             page.focus_targets(),
             vec![
-                FocusTarget::Button(WelcomeButton::Retry.index()),
-                FocusTarget::Button(WelcomeButton::Connections.index())
+                FocusTarget::Button(crate::focus_manager::Control::Button((WelcomeButton::Retry).into())),
+                FocusTarget::Button(crate::focus_manager::Control::Button((WelcomeButton::Connections).into()))
             ]
         );
         assert!(matches!(
-            page.handle_button(WelcomeButton::Connections.index())
+            page.handle_button(WelcomeButton::Connections.into())
                 .unwrap()
                 .app_action,
             Some(AppAction::Navigate(AppView::Connections))

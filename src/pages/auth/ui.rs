@@ -50,28 +50,28 @@ pub fn render_auth(
     );
 
     let account_access = [
-        (AuthButton::Login.index(), crate::tr!("intro-btn-login")),
+        (AuthButton::Login, crate::tr!("intro-btn-login")),
         (
-            AuthButton::Register.index(),
+            AuthButton::Register,
             crate::tr!("intro-btn-register"),
         ),
     ];
     let mut account_management = vec![
         (
-            AuthButton::ChangePassword.index(),
+            AuthButton::ChangePassword,
             crate::tr!("password-button-change"),
         ),
         (
-            AuthButton::ResetPassword.index(),
+            AuthButton::ResetPassword,
             crate::tr!("password-button-reset"),
         ),
     ];
     if app_state.auth_state.auth_token.is_some() {
-        account_management.push((AuthButton::Security.index(), "Security".into()));
-        account_management.push((AuthButton::SshKeys.index(), "SSH keys".into()));
-        account_management.push((AuthButton::Logout.index(), crate::tr!("common-logout")));
+        account_management.push((AuthButton::Security, "Security".into()));
+        account_management.push((AuthButton::SshKeys, "SSH keys".into()));
+        account_management.push((AuthButton::Logout, crate::tr!("common-logout")));
     }
-    account_management.push((AuthButton::Return.index(), crate::tr!("common-cancel")));
+    account_management.push((AuthButton::Return, crate::tr!("common-cancel")));
 
     render_button_row(f, rows[1], &account_access, theme, focus_query);
     render_button_row(f, rows[2], &account_management, theme, focus_query);
@@ -96,7 +96,7 @@ fn render_button_row(
             f,
             *area,
             label,
-            focus_query.is_focused(&FocusTarget::Button(*index)),
+            focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((*index).into()))),
             theme,
         );
     }

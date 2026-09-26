@@ -48,7 +48,7 @@ mod tests {
     fn add_logic_requires_selected_column() {
         let mut state = make_state();
 
-        let result = state.handle_button(AdminButton::AddLogic.index()).unwrap();
+        let result = state.handle_button(AdminButton::AddLogic.into()).unwrap();
 
         match result.app_action {
             Some(AppAction::ShowDialog { title, message, .. }) => {
@@ -64,7 +64,7 @@ mod tests {
         let mut state = make_state();
         state.selected_column_index = Some(1);
 
-        let result = state.handle_button(AdminButton::AddLogic.index()).unwrap();
+        let result = state.handle_button(AdminButton::AddLogic.into()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenAddLogic {
@@ -170,7 +170,7 @@ mod tests {
         let mut state = make_state();
         state.selected_table_indices = vec![0, 1];
 
-        let result = state.handle_button(AdminButton::Export.index()).unwrap();
+        let result = state.handle_button(AdminButton::Export.into()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenExport {
@@ -189,7 +189,7 @@ mod tests {
         let mut state = make_state();
         state.selected_table_indices = vec![0, 1];
 
-        let result = state.handle_button(AdminButton::Import.index()).unwrap();
+        let result = state.handle_button(AdminButton::Import.into()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenImport {
@@ -207,7 +207,7 @@ mod tests {
     fn import_with_profile_only_uses_all_profile_tables() {
         let mut state = make_state();
 
-        let result = state.handle_button(AdminButton::Import.index()).unwrap();
+        let result = state.handle_button(AdminButton::Import.into()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenImport {
@@ -227,7 +227,7 @@ mod tests {
         state.selected_column_index = Some(0);
 
         let result = state
-            .handle_button(AdminButton::AddValidation.index())
+            .handle_button(AdminButton::AddValidation.into())
             .unwrap();
 
         match result.app_action {
@@ -250,7 +250,7 @@ mod tests {
     fn add_rule_opens_rules_page_for_selected_profile() {
         let mut state = make_state();
 
-        let result = state.handle_button(AdminButton::AddRule.index()).unwrap();
+        let result = state.handle_button(AdminButton::AddRule.into()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenAddValidationSet { profile_name }) => {
@@ -265,7 +265,7 @@ mod tests {
         let mut state = make_state();
         state.selected_profile_index = None;
 
-        let result = state.handle_button(AdminButton::AddRule.index()).unwrap();
+        let result = state.handle_button(AdminButton::AddRule.into()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenAddValidationSet { profile_name }) => {
@@ -280,7 +280,7 @@ mod tests {
         let mut state = make_state();
         state.selected_profile_index = None;
 
-        let result = state.handle_button(AdminButton::AddTable.index()).unwrap();
+        let result = state.handle_button(AdminButton::AddTable.into()).unwrap();
 
         match result.app_action {
             Some(AppAction::OpenAddTable { profile_name }) => {

@@ -196,8 +196,8 @@ impl ActionHandler for AddLogicPageState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = AddLogicButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::AddLogic(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -214,8 +214,8 @@ impl Focusable for AddLogicPageState {
             .canvas_fields(AddLogicState::INPUT_FIELD_COUNT)
             .internal_canvas_field(SCRIPT_PREVIEW_FIELD_INDEX)
             .section(AddLogicSection::ScriptPreview as usize)
-            .button(AddLogicButton::Save.index())
-            .button(AddLogicButton::Cancel.index())
+            .button(AddLogicButton::Save.into())
+            .button(AddLogicButton::Cancel.into())
             .build()
     }
 }

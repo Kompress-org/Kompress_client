@@ -7,7 +7,7 @@ use crate::components::{PaneLayoutOwner, render_background};
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
 use crate::editor_instance::EditorInstanceId;
-use crate::focus_manager::{FocusManagerExt, OverlayKind, OverlayPayload};
+use crate::focus_manager::{FocusManagerExt, Control, OverlayPayload};
 use crate::modes::general::command_navigation::{NavigationState, TableDependencyGraph};
 use crate::navigation::{Page, Router};
 use crate::pages::add_logic::ui::render_add_logic;
@@ -78,7 +78,7 @@ pub fn render_ui(
     buffer_state: &BufferState,
     pane_editors: &PaneEditors,
     theme: &Theme,
-    focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+    focus_manager: &mut tui_pages::FocusManager<Control, OverlayPayload>,
     navigation_state: &mut NavigationState,
     current_dir: &str,
     current_fps: f64,

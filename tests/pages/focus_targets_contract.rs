@@ -34,10 +34,10 @@ fn intro_default_focus_targets_are_exact() {
     assert_eq!(
         IntroState::default().focus_targets(),
         vec![
-            FocusTarget::Button(IntroButton::Continue.index()),
-            FocusTarget::Button(IntroButton::Admin.index()),
-            FocusTarget::Button(IntroButton::Auth.index()),
-            FocusTarget::Button(IntroButton::DocumentArchive.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::Continue).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::Admin).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::Auth).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::DocumentArchive).into())),
         ]
     );
 }
@@ -47,25 +47,25 @@ fn auth_default_focus_targets_are_exact() {
     assert_eq!(
         AuthPageState.focus_targets(),
         vec![
-            FocusTarget::Button(AuthButton::Login.index()),
-            FocusTarget::Button(AuthButton::Register.index()),
-            FocusTarget::Button(AuthButton::ChangePassword.index()),
-            FocusTarget::Button(AuthButton::ResetPassword.index()),
-            FocusTarget::Button(AuthButton::Security.index()),
-            FocusTarget::Button(AuthButton::SshKeys.index()),
-            FocusTarget::Button(AuthButton::Logout.index()),
-            FocusTarget::Button(AuthButton::Return.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Login).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Register).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::ChangePassword).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::ResetPassword).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Security).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::SshKeys).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Logout).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Return).into())),
         ]
     );
 
     assert_eq!(
         AuthPageState.focus_targets_for_auth(false),
         vec![
-            FocusTarget::Button(AuthButton::Login.index()),
-            FocusTarget::Button(AuthButton::Register.index()),
-            FocusTarget::Button(AuthButton::ChangePassword.index()),
-            FocusTarget::Button(AuthButton::ResetPassword.index()),
-            FocusTarget::Button(AuthButton::Return.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Login).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Register).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::ChangePassword).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::ResetPassword).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Return).into())),
         ]
     );
 }
@@ -78,10 +78,10 @@ fn login_default_focus_targets_are_exact() {
             FocusTarget::CanvasField(0),
             FocusTarget::CanvasField(1),
             FocusTarget::CanvasField(2),
-            FocusTarget::Button(LoginButton::Login.index()),
-            FocusTarget::Button(LoginButton::SshKey.index()),
-            FocusTarget::Button(LoginButton::Connections.index()),
-            FocusTarget::Button(LoginButton::Return.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Login).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::SshKey).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Connections).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Return).into())),
         ]
     );
 }
@@ -95,8 +95,8 @@ fn documents_focus_targets_are_exact() {
     assert_eq!(
         PrintPreviewState::new(data).focus_targets(),
         vec![
-            FocusTarget::Button(PrintPreviewButton::Edit.index()),
-            FocusTarget::Button(PrintPreviewButton::Close.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Edit).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Close).into())),
         ]
     );
 }
@@ -113,8 +113,8 @@ fn register_default_focus_targets_are_exact() {
             FocusTarget::CanvasField(4),
             FocusTarget::CanvasField(5),
             FocusTarget::CanvasField(6),
-            FocusTarget::Button(RegisterButton::Register.index()),
-            FocusTarget::Button(RegisterButton::Return.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((RegisterButton::Register).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((RegisterButton::Return).into())),
         ]
     );
 }
@@ -130,9 +130,9 @@ fn add_table_options_step_removes_canvas_fields() {
             FocusTarget::Section(AddTableSection::Columns as usize),
             FocusTarget::Section(AddTableSection::Relations as usize),
             FocusTarget::Section(AddTableSection::Preview as usize),
-            FocusTarget::Button(AddTableButton::Back.index()),
-            FocusTarget::Button(AddTableButton::Save.index()),
-            FocusTarget::Button(AddTableButton::Cancel.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Back).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Save).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Cancel).into())),
         ]
     );
 }
@@ -152,9 +152,9 @@ fn add_validation_default_focus_targets_are_exact() {
             FocusTarget::Section(ADD_VALIDATION_COLUMNS_SECTION),
             FocusTarget::Section(ADD_VALIDATION_LIBRARY_SECTION),
             FocusTarget::Section(ADD_VALIDATION_PREVIEW_SECTION),
-            FocusTarget::Button(AddValidationButton::Save.index()),
-            FocusTarget::Button(AddValidationButton::Remove.index()),
-            FocusTarget::Button(AddValidationButton::Cancel.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationButton::Save).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationButton::Remove).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationButton::Cancel).into())),
         ]
     );
 }
@@ -167,9 +167,9 @@ fn add_validation_rule_unconfirmed_focuses_guide_then_buttons() {
         page.focus_targets(),
         vec![
             FocusTarget::Section(ADD_RULE_GUIDE_SECTION),
-            FocusTarget::Button(AddValidationRuleButton::SaveInline.index()),
-            FocusTarget::Button(AddValidationRuleButton::SaveGlobal.index()),
-            FocusTarget::Button(AddValidationRuleButton::Cancel.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::SaveInline).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::SaveGlobal).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::Cancel).into())),
         ]
     );
 }
@@ -182,8 +182,8 @@ fn add_validation_rule_global_mode_hides_inline_button() {
         page.focus_targets(),
         vec![
             FocusTarget::Section(ADD_RULE_GUIDE_SECTION),
-            FocusTarget::Button(AddValidationRuleButton::SaveGlobal.index()),
-            FocusTarget::Button(AddValidationRuleButton::Cancel.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::SaveGlobal).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::Cancel).into())),
         ]
     );
 }
@@ -194,7 +194,7 @@ fn add_validation_rule_picker_default_focus_targets_are_exact() {
         AddValidationRulePickerPageState::new("profile".to_string()).focus_targets(),
         vec![
             FocusTarget::Section(RULE_MENU_SECTION),
-            FocusTarget::Button(AddValidationRulePickerButton::Back.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRulePickerButton::Back).into())),
         ]
     );
 }
@@ -205,10 +205,10 @@ fn add_validation_set_default_focus_targets_are_exact() {
         AddValidationSetPageState::new("profile".to_string()).focus_targets(),
         vec![
             FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
-            FocusTarget::Button(AddValidationSetButton::NewSet.index()),
-            FocusTarget::Button(AddValidationSetButton::GlobalRule.index()),
-            FocusTarget::Button(AddValidationSetButton::Remove.index()),
-            FocusTarget::Button(AddValidationSetButton::Cancel.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::NewSet).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::GlobalRule).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::Remove).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::Cancel).into())),
         ]
     );
 }
@@ -230,8 +230,8 @@ fn add_logic_focus_targets_include_internal_script_editor() {
             FocusTarget::CanvasField(1),
             FocusTarget::InternalCanvasField(2),
             FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
-            FocusTarget::Button(AddLogicButton::Save.index()),
-            FocusTarget::Button(AddLogicButton::Cancel.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddLogicButton::Save).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((AddLogicButton::Cancel).into())),
         ]
     );
     assert!(!targets[2].is_top_level_navigable());

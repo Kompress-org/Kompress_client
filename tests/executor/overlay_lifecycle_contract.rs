@@ -49,7 +49,7 @@ fn command_bar_open_clears_text_message_and_focuses_overlay() {
     assert_eq!(state.interaction.command_message, "");
     assert!(matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::CommandBar)
+        Some(FocusTarget::Overlay(client::focus_manager::Control::CommandBar))
     ));
 }
 
@@ -59,7 +59,7 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
     let mut orchestrator = crate::common::input_orchestrator();
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
-    orchestrator.register_client_page(vec![FocusTarget::Button(0)]);
+    orchestrator.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(0))]);
     CommandHandler::open(&mut state, &mut orchestrator, &mut resolver);
     state.interaction.command_input.push_char('w');
     state.interaction.command_message = "message".to_string();
@@ -76,7 +76,7 @@ fn command_bar_close_clears_input_message_and_restores_page_focus() {
     assert_eq!(state.interaction.command_message, "");
     assert!(matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::Button(0))
+        Some(FocusTarget::Button(client::focus_manager::Control::Button(0)))
     ));
 }
 
@@ -87,7 +87,7 @@ fn find_file_close_deactivates_navigation_state() {
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
     navigation.activate_find_file(vec!["profile/table".to_string()]);
-    orchestrator.open_client_overlay(FocusTarget::FindFilePalette);
+    orchestrator.open_client_overlay(FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette));
 
     CommandHandler::close(
         orchestrator.current_target().as_ref(),
@@ -101,7 +101,7 @@ fn find_file_close_deactivates_navigation_state() {
     assert!(navigation.filtered_options.is_empty());
     assert!(!matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::FindFilePalette)
+        Some(FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette))
     ));
 }
 
@@ -113,7 +113,7 @@ fn command_bar_route_char_backspace_and_submit_use_command_input() {
 
     assert!(matches!(
         route_char(
-            &FocusTarget::CommandBar,
+            &FocusTarget::Overlay(client::focus_manager::Control::CommandBar),
             'w',
             &mut state,
             &mut resolver,
@@ -125,7 +125,7 @@ fn command_bar_route_char_backspace_and_submit_use_command_input() {
 
     assert!(matches!(
         route_backspace(
-            &FocusTarget::CommandBar,
+            &FocusTarget::Overlay(client::focus_manager::Control::CommandBar),
             &mut state,
             &mut resolver,
             &mut navigation
@@ -136,7 +136,7 @@ fn command_bar_route_char_backspace_and_submit_use_command_input() {
 
     state.interaction.command_input.push_char('q');
     assert!(matches!(
-        route_submit(&FocusTarget::CommandBar, &mut state, &mut navigation),
+        route_submit(&FocusTarget::Overlay(client::focus_manager::Control::CommandBar), &mut state, &mut navigation),
         OverlayInputResult::Submit(OverlaySubmission::Command(command)) if command == "q"
     ));
 }
@@ -153,7 +153,7 @@ fn find_file_route_char_navigation_backspace_and_submit_use_navigation_state() {
 
     assert!(matches!(
         route_char(
-            &FocusTarget::FindFilePalette,
+            &FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette),
             'i',
             &mut state,
             &mut resolver,
@@ -166,7 +166,7 @@ fn find_file_route_char_navigation_backspace_and_submit_use_navigation_state() {
 
     assert!(matches!(
         route_navigation(
-            &FocusTarget::FindFilePalette,
+            &FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette),
             NavigationDirection::Down,
             &mut navigation
         ),
@@ -178,13 +178,13 @@ fn find_file_route_char_navigation_backspace_and_submit_use_navigation_state() {
     );
 
     assert!(matches!(
-        route_submit(&FocusTarget::FindFilePalette, &mut state, &mut navigation),
+        route_submit(&FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette), &mut state, &mut navigation),
         OverlayInputResult::Submit(OverlaySubmission::NavigateToPath(path)) if path == "profile/invoices"
     ));
 
     assert!(matches!(
         route_backspace(
-            &FocusTarget::FindFilePalette,
+            &FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette),
             &mut state,
             &mut resolver,
             &mut navigation
@@ -202,7 +202,7 @@ fn search_palette_consumes_text_navigation_and_submit_closes() {
 
     assert!(matches!(
         route_char(
-            &FocusTarget::SearchPalette,
+            &FocusTarget::Overlay(client::focus_manager::Control::SearchPalette),
             's',
             &mut state,
             &mut resolver,
@@ -212,14 +212,14 @@ fn search_palette_consumes_text_navigation_and_submit_closes() {
     ));
     assert!(matches!(
         route_navigation(
-            &FocusTarget::SearchPalette,
+            &FocusTarget::Overlay(client::focus_manager::Control::SearchPalette),
             NavigationDirection::Up,
             &mut navigation
         ),
         OverlayInputResult::Consumed
     ));
     assert!(matches!(
-        route_submit(&FocusTarget::SearchPalette, &mut state, &mut navigation),
+        route_submit(&FocusTarget::Overlay(client::focus_manager::Control::SearchPalette), &mut state, &mut navigation),
         OverlayInputResult::Close
     ));
 }
@@ -230,10 +230,10 @@ fn non_input_overlays_are_not_handled_by_overlay_input_router() {
     let mut resolver = command_resolver();
     let mut navigation = NavigationState::new();
 
-    assert!(!is_input_overlay(&FocusTarget::Sidebar));
+    assert!(!is_input_overlay(&FocusTarget::Overlay(client::focus_manager::Control::Sidebar)));
     assert!(matches!(
         route_char(
-            &FocusTarget::Sidebar,
+            &FocusTarget::Overlay(client::focus_manager::Control::Sidebar),
             'x',
             &mut state,
             &mut resolver,

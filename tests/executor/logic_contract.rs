@@ -131,7 +131,7 @@ fn type_resolution_preserves_text_chord_for_overlay_and_canvas_text_paths() {
 fn select_on_dialog_button_is_global_dialog_routing_input() {
     let resolution = client::interaction::routing::handler::ActionDecider::resolve(
         &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
-        &FocusTarget::DialogButton(0),
+        &FocusTarget::ModalItem(0),
         &PageIdentifier::Admin,
     );
 

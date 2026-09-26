@@ -252,7 +252,7 @@ fn render_buttons(
             f,
             button_chunks[index],
             &AddValidationRulePageState::button_label(*button),
-            focus_query.is_focused(&FocusTarget::Button(button.index())),
+            focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((button).into()))),
             theme,
         );
     }

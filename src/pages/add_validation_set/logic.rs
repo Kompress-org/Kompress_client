@@ -44,7 +44,7 @@ pub fn toggle_library_search(
     page: &mut AddValidationSetPageState,
     orchestrator: &mut ClientFocusManager,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }

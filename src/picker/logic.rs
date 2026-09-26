@@ -434,7 +434,7 @@ pub fn toggle_add_logic_dependency_picker(
     orchestrator: &mut ClientFocusManager,
     page: &mut AddLogicPageState,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -462,7 +462,7 @@ pub fn toggle_form_picker(
     search_scope: crate::picker::FormPickerSearchScope,
     default_order_by: Option<&str>,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -536,7 +536,7 @@ pub fn toggle_print_picker(
     grpc: &mut GrpcClient,
     page: &PrintState,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -591,7 +591,7 @@ pub fn toggle_document_picker(
     page: &PrintPreviewState,
     current_category_only: bool,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }

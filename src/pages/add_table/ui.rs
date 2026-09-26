@@ -171,7 +171,7 @@ fn render_columns_step(
         f,
         chunks[2],
         " Add column ",
-        focus_query.is_focused(&FocusTarget::Button(AddTableButton::AddColumn.index())),
+        focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((AddTableButton::AddColumn).into()))),
         theme,
     );
     anchor
@@ -526,7 +526,7 @@ fn render_buttons(
             f,
             chunks[index],
             label,
-            focus_query.is_focused(&FocusTarget::Button(button.index())),
+            focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((button).into()))),
             theme,
         );
     }

@@ -17,8 +17,8 @@ use super::target::FocusTarget;
 ///         vec![
 ///             FocusTarget::CanvasField(0),  // username
 ///             FocusTarget::CanvasField(1),  // password
-///             FocusTarget::Button(0),        // login button
-///             FocusTarget::Button(1),        // return button
+///             FocusTarget::Button(crate::focus_manager::Control::Button(0)),        // login button
+///             FocusTarget::Button(crate::focus_manager::Control::Button(1)),        // return button
 ///         ]
 ///     }
 /// }
@@ -41,8 +41,8 @@ impl Focusable for LoginFormState {
         vec![
             FocusTarget::CanvasField(0),  // username field
             FocusTarget::CanvasField(1),  // password field
-            FocusTarget::Button("login".into()),
-            FocusTarget::Button("return".into()),
+            FocusTarget::Button(crate::focus_manager::Control::Button("login".into())),
+            FocusTarget::Button(crate::focus_manager::Control::Button("return".into())),
         ]
     }
 }
@@ -52,10 +52,10 @@ impl Focusable for LoginFormState {
 impl Focusable for IntroState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         vec![
-            FocusTarget::Button("continue".into()),
-            FocusTarget::Button("admin".into()),
-            FocusTarget::Button("login".into()),
-            FocusTarget::Button("register".into()),
+            FocusTarget::Button(crate::focus_manager::Control::Button("continue".into())),
+            FocusTarget::Button(crate::focus_manager::Control::Button("admin".into())),
+            FocusTarget::Button(crate::focus_manager::Control::Button("login".into())),
+            FocusTarget::Button(crate::focus_manager::Control::Button("register".into())),
         ]
     }
 }
@@ -69,8 +69,8 @@ impl Focusable for FormState {
             .collect();
 
         // Add page buttons if any
-        targets.push(FocusTarget::Button("save".into()));
-        targets.push(FocusTarget::Button("revert".into()));
+        targets.push(FocusTarget::Button(crate::focus_manager::Control::Button("save".into())));
+        targets.push(FocusTarget::Button(crate::focus_manager::Control::Button("revert".into())));
 
         targets
     }

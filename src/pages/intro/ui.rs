@@ -108,7 +108,7 @@ pub fn render_intro(
     );
 
     let open_forms_focused =
-        focus_query.is_focused(&FocusTarget::Button(IntroButton::Continue.index()));
+        focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((IntroButton::Continue).into())));
     let open_forms = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Min(1), Constraint::Length(12)])
@@ -152,11 +152,11 @@ pub fn render_intro(
     }
 
     let buttons = [
-        (crate::tr!("intro-btn-admin"), IntroButton::Admin.index()),
-        (crate::tr!("intro-btn-auth"), IntroButton::Auth.index()),
+        (crate::tr!("intro-btn-admin"), IntroButton::Admin),
+        (crate::tr!("intro-btn-auth"), IntroButton::Auth),
         (
             crate::tr!("intro-btn-document-archive"),
-            IntroButton::DocumentArchive.index(),
+            IntroButton::DocumentArchive,
         ),
     ];
 
@@ -168,7 +168,7 @@ pub fn render_intro(
         ])
         .split(rows[6]);
     for (area, (text, index)) in button_areas.iter().zip(&buttons) {
-        let active = focus_query.is_focused(&FocusTarget::Button(*index));
+        let active = focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((*index).into())));
         render_button(f, *area, text, active, theme);
     }
 }

@@ -104,8 +104,8 @@ fn documents_archive_opens_latest_document_preview() {
     assert_eq!(
         page.focus_targets(),
         vec![
-            FocusTarget::Button(PrintPreviewButton::Edit.index()),
-            FocusTarget::Button(PrintPreviewButton::Close.index()),
+            FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Edit).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Close).into())),
         ]
     );
 }
@@ -247,7 +247,7 @@ fn add_table_revert_closes_current_buffer() {
     let result = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(0),
+            &FocusTarget::Button(client::focus_manager::Control::Button(0)),
             &ResolvedAction::Keybind(KeybindAction::Revert),
         )
         .unwrap();
@@ -270,7 +270,7 @@ fn add_validation_picker_toggle_and_picker_select_emit_library_actions() {
     let toggle = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(0),
+            &FocusTarget::Button(client::focus_manager::Control::Button(0)),
             &ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::PickerToggle,
             )),
@@ -282,7 +282,7 @@ fn add_validation_picker_toggle_and_picker_select_emit_library_actions() {
     ));
 
     let select = page
-        .handle_action(&app_state(), &FocusTarget::Picker, &select_action())
+        .handle_action(&app_state(), &FocusTarget::Overlay(client::focus_manager::Control::Picker), &select_action())
         .unwrap();
     assert!(matches!(
         select.app_action,
@@ -373,7 +373,7 @@ fn add_validation_set_picker_toggle_and_picker_select_emit_library_actions() {
     let toggle = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(0),
+            &FocusTarget::Button(client::focus_manager::Control::Button(0)),
             &ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::PickerToggle,
             )),
@@ -385,7 +385,7 @@ fn add_validation_set_picker_toggle_and_picker_select_emit_library_actions() {
     ));
 
     let select = page
-        .handle_action(&app_state(), &FocusTarget::Picker, &select_action())
+        .handle_action(&app_state(), &FocusTarget::Overlay(client::focus_manager::Control::Picker), &select_action())
         .unwrap();
     assert!(matches!(
         select.app_action,
@@ -398,7 +398,7 @@ fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
     let mut page = AddValidationSetPageState::new("profile".to_string());
 
     let new_set = page
-        .handle_button(AddValidationSetButton::NewSet.index())
+        .handle_button(AddValidationSetButton::NewSet.into())
         .unwrap();
     assert!(matches!(
         new_set.focus_intent,
@@ -406,7 +406,7 @@ fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
     ));
 
     let cancel = page
-        .handle_button(AddValidationSetButton::Cancel.index())
+        .handle_button(AddValidationSetButton::Cancel.into())
         .unwrap();
     assert!(matches!(
         cancel.focus_intent,

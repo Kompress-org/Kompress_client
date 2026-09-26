@@ -29,8 +29,8 @@ impl ActionHandler for AuthPageState {
         Ok(PageActionResult::unhandled())
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = AuthButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::Auth(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -66,13 +66,13 @@ impl Focusable for AuthPageState {
 impl AuthPageState {
     pub fn focus_targets_for_auth(&self, is_authenticated: bool) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new()
-            .button(AuthButton::Login.index())
-            .button(AuthButton::Register.index())
-            .button(AuthButton::ChangePassword.index())
-            .button(AuthButton::ResetPassword.index());
+            .button(AuthButton::Login.into())
+            .button(AuthButton::Register.into())
+            .button(AuthButton::ChangePassword.into())
+            .button(AuthButton::ResetPassword.into());
         if is_authenticated {
-            builder = builder.button(AuthButton::Security.index()).button(AuthButton::SshKeys.index()).button(AuthButton::Logout.index());
+            builder = builder.button(AuthButton::Security.into()).button(AuthButton::SshKeys.into()).button(AuthButton::Logout.into());
         }
-        builder.button(AuthButton::Return.index()).build()
+        builder.button(AuthButton::Return.into()).build()
     }
 }

@@ -1,6 +1,6 @@
 // src/modes/handlers/mode_manager.rs
 
-use crate::focus_manager::{FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload};
+use crate::focus_manager::{FocusManagerExt, FocusTarget, Control, OverlayPayload};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppMode {
@@ -11,10 +11,10 @@ pub enum AppMode {
 impl AppMode {
     /// Derive mode from tui-pages focus.
     pub fn from_focus(
-        focus_manager: &tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+        focus_manager: &tui_pages::FocusManager<Control, OverlayPayload>,
     ) -> Self {
         match focus_manager.current_target() {
-            Some(FocusTarget::CommandBar) => AppMode::Command,
+            Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)) => AppMode::Command,
             _ => AppMode::General,
         }
     }

@@ -81,7 +81,7 @@ pub trait ActionHandler {
     ) -> anyhow::Result<PageActionResult>;
 
     /// Handle button activation (called when Select is pressed on a button)
-    fn handle_button(&mut self, _index: usize) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, _button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
         Ok(PageActionResult::unhandled())
     }
 }

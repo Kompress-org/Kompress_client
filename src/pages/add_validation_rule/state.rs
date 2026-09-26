@@ -318,8 +318,8 @@ impl ActionHandler for AddValidationRulePageState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = AddValidationRuleButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::AddValidationRule(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -341,7 +341,7 @@ impl Focusable for AddValidationRulePageState {
         }
 
         for button in self.visible_buttons() {
-            builder = builder.button(button.index());
+            builder = builder.button(button.into());
         }
 
         builder.build()

@@ -212,25 +212,25 @@ impl AdminState {
             Some(FocusTarget::Section(2)) => {
                 self.current_focus = AdminFocus::ColumnsPane;
             }
-            Some(FocusTarget::Button(0)) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(0))) => {
                 self.current_focus = AdminFocus::Button1;
             }
-            Some(FocusTarget::Button(1)) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(1))) => {
                 self.current_focus = AdminFocus::Button2;
             }
-            Some(FocusTarget::Button(2)) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(2))) => {
                 self.current_focus = AdminFocus::Button3;
             }
-            Some(FocusTarget::Button(3)) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(3))) => {
                 self.current_focus = AdminFocus::Button4;
             }
-            Some(FocusTarget::Button(4)) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(4))) => {
                 self.current_focus = AdminFocus::Button5;
             }
-            Some(FocusTarget::Button(5)) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(5))) => {
                 self.current_focus = AdminFocus::Button6;
             }
-            Some(FocusTarget::Button(6)) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(6))) => {
                 self.current_focus = AdminFocus::Button7;
             }
             _ => {
@@ -315,13 +315,13 @@ impl Focusable for AdminState {
             .section(AdminSection::Profiles as usize)
             .section(AdminSection::Tables as usize)
             .section(AdminSection::Columns as usize)
-            .button(AdminButton::AddLogic.index())
-            .button(AdminButton::AddValidation.index())
-            .button(AdminButton::AddRule.index())
-            .button(AdminButton::AddTable.index())
-            .button(AdminButton::Import.index())
-            .button(AdminButton::Export.index())
-            .button(AdminButton::Logout.index())
+            .button(AdminButton::AddLogic.into())
+            .button(AdminButton::AddValidation.into())
+            .button(AdminButton::AddRule.into())
+            .button(AdminButton::AddTable.into())
+            .button(AdminButton::Import.into())
+            .button(AdminButton::Export.into())
+            .button(AdminButton::Logout.into())
             .build()
     }
 }
@@ -339,7 +339,7 @@ impl ActionHandler for AdminState {
                 KeybindActionCommand::PickerToggle
             ))
         ) {
-            if matches!(focus, FocusTarget::Picker) {
+            if matches!(focus, FocusTarget::Overlay(crate::focus_manager::Control::Picker)) {
                 return Ok(PageActionResult::focus(FocusIntent::ClearOverlay));
             }
 
@@ -451,10 +451,9 @@ impl ActionHandler for AdminState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let button = match AdminButton::from_index(index) {
-            Some(b) => b,
-            None => return Ok(PageActionResult::unhandled()),
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::Admin(button) = button else {
+            return Ok(PageActionResult::unhandled());
         };
 
         match button {

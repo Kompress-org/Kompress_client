@@ -201,7 +201,7 @@ impl PrintPreviewState {
         self.editor.data_provider().to_json()
     }
 
-    pub fn field_value(&self, index: usize) -> Option<&str> {
+    pub fn field_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> {
         let provider = self.editor.data_provider();
         if index < provider.field_count() {
             Some(provider.field_value(index))
@@ -210,7 +210,7 @@ impl PrintPreviewState {
         }
     }
 
-    pub fn field_path(&self, index: usize) -> Option<&str> {
+    pub fn field_path(&self, button: crate::focus_manager::PageButton) -> Option<&str> {
         self.editor
             .data_provider()
             .fields
@@ -238,8 +238,8 @@ impl Focusable for PrintState {
             .section(PrintSection::Templates as usize)
             .section(PrintSection::Targets as usize)
             .section(PrintSection::Sources as usize)
-            .button(PrintButton::Export.index())
-            .button(PrintButton::Cancel.index())
+            .button(PrintButton::Export.into())
+            .button(PrintButton::Cancel.into())
             .build()
     }
 }
@@ -249,11 +249,11 @@ impl Focusable for PrintPreviewState {
         let mut builder = PageFocusBuilder::new();
         if self.editing {
             builder = builder.canvas_fields(self.editor.data_provider().field_count());
-            builder = builder.button(PrintPreviewButton::Save.index());
+            builder = builder.button(PrintPreviewButton::Save.into());
         } else if !self.is_archive_index() {
-            builder = builder.button(PrintPreviewButton::Edit.index());
+            builder = builder.button(PrintPreviewButton::Edit.into());
         }
-        builder.button(PrintPreviewButton::Close.index()).build()
+        builder.button(PrintPreviewButton::Close.into()).build()
     }
 }
 
@@ -364,8 +364,8 @@ impl ActionHandler for PrintState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let button = match PrintButton::from_index(index) {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let button = match button {
             Some(button) => button,
             None => return Ok(PageActionResult::unhandled()),
         };
@@ -394,8 +394,8 @@ impl ActionHandler for PrintPreviewState {
         Ok(PageActionResult::unhandled())
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = PrintPreviewButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::PrintPreview(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 

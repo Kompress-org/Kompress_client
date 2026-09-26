@@ -52,8 +52,8 @@ impl ActionExecutor {
         if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
             && matches!(
                 &focus,
-                Some(FocusTarget::Button(index))
-                    if *index == crate::pages::intro::IntroButton::Continue.index()
+                Some(FocusTarget::Button(crate::focus_manager::Control::Button(index)))
+                    if *index == crate::pages::intro::IntroButton::Continue
             )
             && matches!(&router.current, Page::Intro(page) if page.has_table_number_input())
         {
@@ -68,7 +68,7 @@ impl ActionExecutor {
         // Check if this is a button activation (Select on a focused button)
         if Self::is_button_select(&action, &focus) {
             let button_name = match focus {
-                Some(FocusTarget::Button(name)) => name,
+                Some(FocusTarget::Button(crate::focus_manager::Control::Button(name))) => name,
                 _ => return RoutingOutcome::continue_routing(),
             };
 
@@ -215,88 +215,88 @@ impl ActionExecutor {
 
         // Normal keybind handling
         let result = match &mut router.current {
-            Page::Welcome(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::Connections(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::Welcome(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)), &action),
+            Page::Connections(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)), &action),
             Page::Auth(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
-            Page::SshAuth(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
-            Page::Security(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Sidebar), &action),
+            Page::SshAuth(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)), &action),
+            Page::Security(page) => page.handle_action(state, focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)), &action),
             Page::Login(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::Register(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::ChangePassword(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::AddValidation(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::AddValidationSet(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::AddValidationRule(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::AddValidationRulePicker(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::AddLogic(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::AddTable(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::Import(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::Export(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::Admin(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::NonAdmin(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::Print(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::PrintPreview(page) => page.handle_action(
                 state,
-                focus.as_ref().unwrap_or(&FocusTarget::Sidebar),
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
             ),
             Page::Form(path) => {
@@ -456,7 +456,7 @@ impl ActionExecutor {
         matches!(
             action,
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
-        ) && matches!(focus, Some(FocusTarget::Button(_)))
+        ) && matches!(focus, Some(FocusTarget::Button(crate::focus_manager::Control::Button(_))))
     }
 
 }

@@ -45,12 +45,12 @@ fn login_requires_explicit_key_choice_and_uses_framework_actions() {
     let fields = page.editor.data_provider_mut();
     fields.set_field_value(0, "accountant".into());
     fields.agent_keys = vec![("first".into(), "First".into()), ("second".into(), "Second".into())];
-    assert!(page.handle_button(SshButton::Login.index()).unwrap().app_action.is_none());
+    assert!(page.handle_button(SshButton::Login.into()).unwrap().app_action.is_none());
     page.editor.data_provider_mut().set_field_value(2, "second".into());
-    assert!(matches!(page.handle_button(SshButton::Login.index()).unwrap().app_action, Some(AppAction::SshAuth(Operation::Login))));
-    assert!(page.handle_button(SshButton::Remove.index()).unwrap().app_action.is_none());
+    assert!(matches!(page.handle_button(SshButton::Login.into()).unwrap().app_action, Some(AppAction::SshAuth(Operation::Login))));
+    assert!(page.handle_button(SshButton::Remove.into()).unwrap().app_action.is_none());
     assert!(page.focus_targets().contains(&FocusTarget::CanvasField(2)));
-    assert!(page.focus_targets().contains(&FocusTarget::Button(SshButton::Login.index())));
+    assert!(page.focus_targets().contains(&FocusTarget::Button(crate::focus_manager::Control::Button((SshButton::Login).into()))));
 }
 #[test]
 fn navigation_protects_management_and_preserves_ssh_screen_identity() {
@@ -69,7 +69,7 @@ async fn leaving_a_screen_aborts_its_in_flight_work() {
     let task = tokio::spawn(std::future::pending::<anyhow::Result<super::logic::Outcome>>());
     let abort = task.abort_handle();
     page.pending = Some(task);
-    assert!(page.handle_button(SshButton::Register.index()).unwrap().app_action.is_none());
+    assert!(page.handle_button(SshButton::Register.into()).unwrap().app_action.is_none());
     drop(page);
     tokio::task::yield_now().await;
     assert!(abort.is_finished());

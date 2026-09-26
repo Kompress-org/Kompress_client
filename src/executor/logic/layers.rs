@@ -108,8 +108,8 @@ impl ActionExecutor {
                     ),
                 ) if matches!(
                     orchestrator.current_target(),
-                    Some(FocusTarget::Button(index))
-                        if index == crate::pages::intro::IntroButton::Continue.index()
+                    Some(FocusTarget::Button(crate::focus_manager::Control::Button(index)))
+                        if index == crate::pages::intro::IntroButton::Continue
                 ) =>
                 {
                     let ResolvedAction::Keybind(action) = action else {
@@ -252,7 +252,7 @@ impl ActionExecutor {
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) -> RoutingOutcome<AppAction> {
-        if !matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar)) {
+        if !matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))) {
             return RoutingOutcome::continue_routing();
         }
 
@@ -317,7 +317,7 @@ impl ActionExecutor {
     ) -> RoutingOutcome<AppAction> {
         if !matches!(
             orchestrator.current_target(),
-            Some(FocusTarget::FindFilePalette)
+            Some(FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette))
         ) {
             return RoutingOutcome::continue_routing();
         }

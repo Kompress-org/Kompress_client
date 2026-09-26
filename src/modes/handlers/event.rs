@@ -4,7 +4,7 @@ use crate::bottom_panel::commands::{
 };
 use crate::config::binds::Config;
 use crate::executor::logic::{ActionExecutor, ClientActionLayer};
-use crate::focus_manager::{FocusTarget, Focusable, KeyMode, OverlayKind, OverlayPayload};
+use crate::focus_manager::{FocusTarget, Focusable, KeyMode, Control, OverlayPayload};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, ResolvedAction,
 };
@@ -35,7 +35,7 @@ pub struct ClientTuiApplication;
 impl TuiApplication for ClientTuiApplication {
     type View = AppView;
     type Action = ResolvedAction;
-    type Control = OverlayKind;
+    type Control = Control;
     type Modal = OverlayPayload;
     type Pages = ClientPageProvider;
     type Handler = ClientTuiActionHandler;
@@ -133,8 +133,7 @@ pub(crate) trait ClientTuiRuntimeState: CanvasWidgetState {
         layer: ClientActionLayer,
         resolution: &ActionResolution,
         buffer: &mut BufferState,
-        pane_editors: &mut PaneEditors,
-        focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+        focus: &mut tui_pages::FocusManager<Control, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
         action_ticket: tui_pages::ActionTicket,
     ) -> (ActionRouting, tui_pages::ActionExecution);
@@ -154,7 +153,7 @@ impl<'a> PageProvider<ClientTuiApplication, ClientTuiState<'a>> for ClientPagePr
         &self,
         view: &AppView,
         state: &ClientTuiState<'a>,
-        focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+        focus: Option<&tui_pages::FocusTarget<Control>>,
     ) -> PageSpec<ClientTuiApplication> {
         client_page_spec(view, state, focus)
     }
@@ -165,10 +164,10 @@ impl<'a> PageProvider<ClientTuiApplication, ActivePageWidgets<'a>> for ClientPag
         &self,
         view: &AppView,
         state: &ActivePageWidgets<'a>,
-        focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+        focus: Option<&tui_pages::FocusTarget<Control>>,
     ) -> PageSpec<ClientTuiApplication> {
         debug_assert!(state.router.matches_view(view));
-        let focus = focus.cloned().map(FocusTarget::from_tui);
+        let focus = focus.cloned();
         let targets = page_focus_targets(state.router, state.app_state);
         PageSpec::new()
             .focus(tui_focus_builder(targets, state.router, state.app_state))
@@ -192,6 +191,7 @@ pub struct ClientTuiState<'a> {
     grpc: &'a mut GrpcClient,
     navigation_state: &'a mut NavigationState,
     config: &'a Config,
+    pane_editors: &'a mut PaneEditors,
     current_focus: Option<FocusTarget>,
     prepared_resolution: Option<ActionResolution>,
 }
@@ -205,6 +205,7 @@ impl<'a> ClientTuiState<'a> {
         grpc: &'a mut GrpcClient,
         navigation_state: &'a mut NavigationState,
         config: &'a Config,
+        pane_editors: &'a mut PaneEditors,
         current_focus: Option<FocusTarget>,
     ) -> Self {
         Self {
@@ -214,6 +215,7 @@ impl<'a> ClientTuiState<'a> {
             grpc,
             navigation_state,
             config,
+            pane_editors,
             current_focus,
             prepared_resolution: None,
         }
@@ -223,20 +225,20 @@ impl<'a> ClientTuiState<'a> {
         &mut self,
         action: &ResolvedAction,
         ctx: &ActionContext<ClientTuiApplication>,
-        focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+        focus_manager: &mut tui_pages::FocusManager<Control, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
     ) -> ActionResolution {
         if let Page::Connections(page) = &mut self.router.current {
-            let focus = ctx.focus.clone().map(FocusTarget::from_tui);
+            let focus = ctx.focus.clone();
             page.remember_selection(focus.as_ref());
         }
-        self.current_focus = ctx.focus.clone().map(FocusTarget::from_tui);
+        self.current_focus = ctx.focus.clone();
         let action = self.resolve_command_action(action.clone(), ctx, commands);
-        let focus = ctx.focus.clone().map(FocusTarget::from_tui)
-            .unwrap_or(FocusTarget::Button(0));
+        let focus = ctx.focus.clone()
+            .unwrap_or(FocusTarget::Button(crate::focus_manager::Control::Button(0)));
         let resolution = ActionDecider::resolve(&action, &focus, &PageIdentifier::from(&ctx.current_view));
 
-        if matches!(focus, FocusTarget::CommandBar) {
+        if matches!(focus, FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)) {
             let should_close = match &resolution {
                 ActionResolution::GlobalLogic(ResolvedAction::Keybind(kb))
                 | ActionResolution::PageLogic {
@@ -279,8 +281,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
         layer: ClientActionLayer,
         resolution: &ActionResolution,
         buffer: &mut BufferState,
-        pane_editors: &mut PaneEditors,
-        focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+        focus: &mut tui_pages::FocusManager<Control, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
         action_ticket: tui_pages::ActionTicket,
     ) -> (ActionRouting, tui_pages::ActionExecution) {
@@ -292,7 +293,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             self.grpc,
             self.router,
             buffer,
-            pane_editors,
+            self.pane_editors,
             self.terminal,
             commands,
             self.navigation_state,
@@ -311,7 +312,7 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
             matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select));
         let is_command_bar = matches!(
             ctx.focus,
-            Some(tui_pages::FocusTarget::Overlay(OverlayKind::CommandBar))
+            Some(tui_pages::FocusTarget::Overlay(Control::CommandBar))
         );
         if !is_command_execute || !is_command_bar {
             return action;
@@ -344,53 +345,6 @@ impl ClientTuiRuntimeState for ClientTuiState<'_> {
                 }
             },
         }
-    }
-}
-
-impl EventHandler {
-    pub fn finish_actions(
-        &mut self,
-        app_state: &mut AppState,
-        router: &mut Router,
-        terminal: &mut TerminalCore,
-        grpc: &mut GrpcClient,
-        config: &Config,
-    ) -> Result<()> {
-        while let Some(pending) = self.tui.handler_mut().pending.pop_front() {
-            let mut execution = tui_pages::ActionExecution::Completed;
-            {
-                let mut state = ClientTuiState::new(
-                    app_state, router, terminal, grpc, &mut self.navigation_state,
-                    config, self.tui.focus.current().map(FocusTarget::from_tui),
-                );
-                for &layer in ClientTuiActionHandler::layers() {
-                    let (routing, result) = state.execute_layer(
-                        layer, &pending.resolution, &mut self.tui.buffer, &mut self.pane_editors,
-                        &mut self.tui.focus, &mut self.tui.commands, pending.ticket,
-                    );
-                    execution = result;
-                    if routing == ActionRouting::Handled {
-                        break;
-                    }
-                }
-            }
-            app_state.set_active_editor_instance(self.pane_editors.active(&self.tui.buffer).cloned());
-            let mut state = ClientTuiState::new(
-                app_state, router, terminal, grpc, &mut self.navigation_state,
-                config, self.tui.focus.current().map(FocusTarget::from_tui),
-            );
-            self.tui.refresh_page(&state);
-            if !matches!(execution, tui_pages::ActionExecution::Pending(_)) {
-                let succeeded = execution == tui_pages::ActionExecution::Completed
-                    && !state.app_state.interaction.should_exit;
-                let resume = self.tui.resume_action_macro(pending.ticket, succeeded, &mut state)
-                    .map_err(|tui_pages::TuiPagesError::Handler(error)| error)?;
-                if matches!(resume, tui_pages::ActionMacroResume::Completed { quit_requested: true }) {
-                    state.app_state.interaction.should_exit = true;
-                }
-            }
-        }
-        Ok(())
     }
 }
 

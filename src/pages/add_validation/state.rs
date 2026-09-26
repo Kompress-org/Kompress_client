@@ -176,7 +176,7 @@ impl ActionHandler for AddValidationPageState {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
-                } else if matches!(focus, FocusTarget::Picker) {
+                } else if matches!(focus, FocusTarget::Overlay(crate::focus_manager::Control::Picker)) {
                     return Ok(PageActionResult::app(
                         AppAction::SelectAddValidationLibrarySearchResult,
                     ));
@@ -235,8 +235,8 @@ impl ActionHandler for AddValidationPageState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = AddValidationButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::AddValidation(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -254,9 +254,9 @@ impl Focusable for AddValidationPageState {
             .section(ADD_VALIDATION_COLUMNS_SECTION)
             .section(ADD_VALIDATION_LIBRARY_SECTION)
             .section(ADD_VALIDATION_PREVIEW_SECTION)
-            .button(AddValidationButton::Save.index())
-            .button(AddValidationButton::Remove.index())
-            .button(AddValidationButton::Cancel.index())
+            .button(AddValidationButton::Save.into())
+            .button(AddValidationButton::Remove.into())
+            .button(AddValidationButton::Cancel.into())
             .build()
     }
 }

@@ -84,8 +84,8 @@ impl Focusable for NonAdminState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(NonAdminSection::Profiles as usize)
-            .button(NonAdminButton::Print.index())
-            .button(NonAdminButton::Return.index())
+            .button(NonAdminButton::Print.into())
+            .button(NonAdminButton::Return.into())
             .build()
     }
 }
@@ -126,10 +126,9 @@ impl ActionHandler for NonAdminState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let button = match NonAdminButton::from_index(index) {
-            Some(b) => b,
-            None => return Ok(PageActionResult::unhandled()),
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::NonAdmin(button) = button else {
+            return Ok(PageActionResult::unhandled());
         };
 
         match button {

@@ -373,8 +373,8 @@ impl ActionHandler for AddTablePageState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = AddTableButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::AddTable(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -399,11 +399,11 @@ impl Focusable for AddTablePageState {
             // Columns step: the input panel (canvas fields) is on screen.
             AddTableStep::Columns => PageFocusBuilder::new()
                 .canvas_field_indices(self.editor.navigable_fields())
-                .button(AddTableButton::AddColumn.index())
+                .button(AddTableButton::AddColumn.into())
                 .section(AddTableSection::Columns as usize)
-                .button(AddTableButton::Continue.index())
-                .button(AddTableButton::DeleteColumn.index())
-                .button(AddTableButton::Cancel.index())
+                .button(AddTableButton::Continue.into())
+                .button(AddTableButton::DeleteColumn.into())
+                .button(AddTableButton::Cancel.into())
                 .build(),
             // Options step: only the columns/relations panes and buttons are
             // rendered — the input panel is gone, so it must not be focusable.
@@ -411,9 +411,9 @@ impl Focusable for AddTablePageState {
                 .section(AddTableSection::Columns as usize)
                 .section(AddTableSection::Relations as usize)
                 .section(AddTableSection::Preview as usize)
-                .button(AddTableButton::Back.index())
-                .button(AddTableButton::Save.index())
-                .button(AddTableButton::Cancel.index())
+                .button(AddTableButton::Back.into())
+                .button(AddTableButton::Save.into())
+                .button(AddTableButton::Cancel.into())
                 .build(),
         }
     }

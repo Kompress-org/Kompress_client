@@ -8,14 +8,14 @@ use client::config::binds::config::{
 use client::dialog::state::DialogData;
 use client::focus_manager::ClientFocusManager;
 use client::focus_manager::{
-    FocusIntent, FocusManagerExt, FocusTarget, OverlayKind, OverlayPayload,
+    FocusIntent, FocusManagerExt, FocusTarget, Control, OverlayPayload,
 };
 use client::picker::PickerData;
 use client::state::app::state::AppState;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use std::collections::HashMap;
 
-pub type FocusManager = tui_pages::FocusManager<OverlayKind, OverlayPayload>;
+pub type FocusManager = tui_pages::FocusManager<Control, OverlayPayload>;
 
 /// Create a KeyEvent for testing
 pub fn key_event(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
@@ -133,7 +133,7 @@ impl FocusManagerTestExt for FocusManager {
     }
 
     fn toggle_client_overlay(&mut self, target: FocusTarget) {
-        self.apply_client_focus_intent(FocusIntent::Toggle(target.to_tui()));
+        self.apply_client_focus_intent(FocusIntent::Toggle(target));
     }
 
     fn show_dialog(&mut self, data: DialogData) {

@@ -15,7 +15,7 @@ pub fn render_dialog(
     focus_query: &FocusQuery,
 ) {
     let dialog_active_button_index = match &focus_query.current {
-        Some(FocusTarget::DialogButton(i)) => *i,
+        Some(FocusTarget::ModalItem(i)) => *i,
         _ => 0,
     };
 

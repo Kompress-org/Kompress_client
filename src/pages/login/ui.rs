@@ -57,8 +57,8 @@ pub fn render_login(
         .constraints([Constraint::Percentage(25), Constraint::Percentage(25), Constraint::Percentage(25), Constraint::Percentage(25)])
         .split(chunks[1]);
 
-    let login_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Login.index()));
-    let return_active = focus_query.is_focused(&FocusTarget::Button(LoginButton::Return.index()));
+    let login_active = focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((LoginButton::Login).into())));
+    let return_active = focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((LoginButton::Return).into())));
     let secondary_label = if app_state.auth_state.auth_token.is_some() {
         crate::tr!("login-button-return")
     } else {
@@ -80,9 +80,9 @@ pub fn render_login(
     );
 
     render_button(f, button_chunks[1], "SSH key",
-        focus_query.is_focused(&FocusTarget::Button(LoginButton::SshKey.index())), theme);
+        focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((LoginButton::SshKey).into()))), theme);
     render_button(f, button_chunks[2], "Connections",
-        focus_query.is_focused(&FocusTarget::Button(LoginButton::Connections.index())), theme);
+        focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((LoginButton::Connections).into()))), theme);
 
     f.render_widget(
         Paragraph::new(crate::tr!(

@@ -22,7 +22,7 @@ pub fn handle_intro_nav(
     if matches!(nav, KeybindDefaults::Select)
         && matches!(
             orchestrator.current_target(),
-            Some(FocusTarget::Button(index)) if index == super::IntroButton::Continue.index()
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) if index == super::IntroButton::Continue
         )
     {
         if let Some(number) = page.take_table_number() {
@@ -44,7 +44,7 @@ pub fn handle_intro_nav(
     }
 
     // Only handle when a button is focused
-    let Some(FocusTarget::Button(index)) = orchestrator.current_target() else {
+    let Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) = orchestrator.current_target() else {
         return RoutingOutcome::continue_routing();
     };
 

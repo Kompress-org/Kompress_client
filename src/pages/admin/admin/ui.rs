@@ -291,16 +291,16 @@ pub fn render_admin_panel_admin(
 
     // --- Buttons ---
     let buttons: [(usize, String); 7] = [
-        (AdminButton::AddLogic.index(), crate::tr!("admin-btn-add-logic")),
+        (AdminButton::AddLogic, crate::tr!("admin-btn-add-logic")),
         (
-            AdminButton::AddValidation.index(),
+            AdminButton::AddValidation,
             crate::tr!("admin-btn-add-validation"),
         ),
-        (AdminButton::AddRule.index(), crate::tr!("admin-btn-add-rules")),
-        (AdminButton::AddTable.index(), crate::tr!("admin-btn-add-table")),
-        (AdminButton::Import.index(), crate::tr!("common-import")),
-        (AdminButton::Export.index(), crate::tr!("common-export")),
-        (AdminButton::Logout.index(), crate::tr!("common-cancel")),
+        (AdminButton::AddRule, crate::tr!("admin-btn-add-rules")),
+        (AdminButton::AddTable, crate::tr!("admin-btn-add-table")),
+        (AdminButton::Import, crate::tr!("common-import")),
+        (AdminButton::Export, crate::tr!("common-export")),
+        (AdminButton::Logout, crate::tr!("common-cancel")),
     ];
 
     let button_rows = Layout::default()
@@ -323,7 +323,7 @@ pub fn render_admin_panel_admin(
                 f,
                 *chunk,
                 label,
-                focus_query.is_focused(&FocusTarget::Button(*btn_index)),
+                focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((*btn_index).into()))),
                 theme,
             );
         }
@@ -343,7 +343,7 @@ pub fn render_admin_panel_admin(
                 f,
                 *chunk,
                 label,
-                focus_query.is_focused(&FocusTarget::Button(*btn_index)),
+                focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((*btn_index).into()))),
                 theme,
             );
         }

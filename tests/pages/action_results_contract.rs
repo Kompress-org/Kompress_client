@@ -32,20 +32,20 @@ fn intro_buttons_create_expected_actions() {
     let mut page = IntroState::default();
 
     assert!(matches!(
-        app_action(page.handle_button(IntroButton::Admin.index()).unwrap()),
+        app_action(page.handle_button(IntroButton::Admin.into()).unwrap()),
         Some(AppAction::Navigate(AppView::Admin))
     ));
     assert!(matches!(
-        app_action(page.handle_button(IntroButton::Auth.index()).unwrap()),
+        app_action(page.handle_button(IntroButton::Auth.into()).unwrap()),
         Some(AppAction::Navigate(AppView::Auth))
     ));
     assert!(matches!(
-        app_action(page.handle_button(IntroButton::Continue.index()).unwrap()),
+        app_action(page.handle_button(IntroButton::Continue.into()).unwrap()),
         Some(AppAction::ContinueSelectedProfile)
     ));
     assert!(matches!(
         app_action(
-            page.handle_button(IntroButton::DocumentArchive.index())
+            page.handle_button(IntroButton::DocumentArchive.into())
                 .unwrap()
         ),
         Some(AppAction::OpenDocumentArchive)
@@ -63,14 +63,14 @@ fn auth_buttons_create_expected_actions() {
         (AuthButton::ResetPassword, AppView::ResetPassword),
         (AuthButton::Return, AppView::Intro),
     ] {
-        match app_action(page.handle_button(button.index()).unwrap()) {
+        match app_action(page.handle_button(button).unwrap()) {
             Some(AppAction::ReplaceCurrentBuffer(actual)) => assert_eq!(actual, expected),
             other => panic!("expected buffer replacement action, got {other:?}"),
         }
     }
 
     assert!(matches!(
-        app_action(page.handle_button(AuthButton::Logout.index()).unwrap()),
+        app_action(page.handle_button(AuthButton::Logout.into()).unwrap()),
         Some(AppAction::Logout)
     ));
 }
@@ -80,7 +80,7 @@ fn login_secondary_button_is_resolved_from_auth_state() {
     let mut page = LoginFormState::new();
 
     assert!(matches!(
-        app_action(page.handle_button(LoginButton::Return.index()).unwrap()),
+        app_action(page.handle_button(LoginButton::Return.into()).unwrap()),
         Some(AppAction::LoginSecondary)
     ));
 }
@@ -91,7 +91,7 @@ fn login_save_with_empty_username_shows_dialog() {
     let result = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(LoginButton::Login.index()),
+            &FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Login).into())),
             &ResolvedAction::Keybind(KeybindAction::Save),
         )
         .unwrap();
@@ -107,7 +107,7 @@ fn register_return_button_replaces_current_buffer_with_auth() {
     let mut page = RegisterFormState::new();
 
     assert!(matches!(
-        app_action(page.handle_button(RegisterButton::Return.index()).unwrap()),
+        app_action(page.handle_button(RegisterButton::Return.into()).unwrap()),
         Some(AppAction::ReplaceCurrentBuffer(AppView::Auth))
     ));
 }
@@ -117,7 +117,7 @@ fn register_submit_with_empty_fields_shows_dialog() {
     let mut page = RegisterFormState::new();
 
     assert!(matches!(
-        app_action(page.handle_button(RegisterButton::Register.index()).unwrap()),
+        app_action(page.handle_button(RegisterButton::Register.into()).unwrap()),
         Some(AppAction::TriggerRegister {
             username,
             email,
@@ -139,7 +139,7 @@ fn admin_logout_replaces_current_buffer_with_intro() {
     let mut page = AdminState::default();
 
     assert!(matches!(
-        app_action(page.handle_button(AdminButton::Logout.index()).unwrap()),
+        app_action(page.handle_button(AdminButton::Logout.into()).unwrap()),
         Some(AppAction::ReplaceCurrentBuffer(AppView::Intro))
     ));
 }
@@ -149,7 +149,7 @@ fn admin_add_table_without_selection_opens_new_profile_flow() {
     let mut page = AdminState::default();
 
     assert!(matches!(
-        app_action(page.handle_button(AdminButton::AddTable.index()).unwrap()),
+        app_action(page.handle_button(AdminButton::AddTable.into()).unwrap()),
         Some(AppAction::OpenAddTable { profile_name }) if profile_name.is_empty()
     ));
 }
@@ -209,7 +209,7 @@ fn add_table_cancel_closes_current_buffer() {
     let mut page = AddTablePageState::new("profile".to_string());
 
     assert!(matches!(
-        app_action(page.handle_button(AddTableButton::Cancel.index()).unwrap()),
+        app_action(page.handle_button(AddTableButton::Cancel.into()).unwrap()),
         Some(AppAction::CloseCurrentBuffer)
     ));
 }
@@ -225,7 +225,7 @@ fn add_validation_cancel_closes_current_buffer() {
 
     assert!(matches!(
         app_action(
-            page.handle_button(AddValidationButton::Cancel.index())
+            page.handle_button(AddValidationButton::Cancel.into())
                 .unwrap()
         ),
         Some(AppAction::CloseCurrentBuffer)
@@ -238,7 +238,7 @@ fn add_validation_rule_cancel_closes_current_buffer() {
 
     assert!(matches!(
         app_action(
-            page.handle_button(AddValidationRuleButton::Cancel.index())
+            page.handle_button(AddValidationRuleButton::Cancel.into())
                 .unwrap()
         ),
         Some(AppAction::CloseCurrentBuffer)
@@ -250,7 +250,7 @@ fn add_validation_rule_picker_back_replaces_current_buffer_with_validation_set()
     let mut page = AddValidationRulePickerPageState::new("profile".to_string());
 
     assert!(matches!(
-        app_action(page.handle_button(AddValidationRulePickerButton::Back.index()).unwrap()),
+        app_action(page.handle_button(AddValidationRulePickerButton::Back.into()).unwrap()),
         Some(AppAction::ReplaceCurrentBuffer(AppView::AddValidationSet { profile_name })) if profile_name == "profile"
     ));
 }
@@ -265,7 +265,7 @@ fn add_logic_cancel_closes_current_buffer() {
     );
 
     assert!(matches!(
-        app_action(page.handle_button(AddLogicButton::Cancel.index()).unwrap()),
+        app_action(page.handle_button(AddLogicButton::Cancel.into()).unwrap()),
         Some(AppAction::CloseCurrentBuffer)
     ));
 }

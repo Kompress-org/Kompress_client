@@ -71,7 +71,7 @@ impl DataProvider for LoginState {
         3
     }
 
-    fn field_name(&self, index: usize) -> &str {
+    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
         match index {
             0 => "Username/Email",
             1 => "Password",
@@ -80,7 +80,7 @@ impl DataProvider for LoginState {
         }
     }
 
-    fn field_value(&self, index: usize) -> &str {
+    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
         match index {
             0 => &self.username,
             1 => &self.password,
@@ -99,9 +99,9 @@ impl DataProvider for LoginState {
         self.has_unsaved_changes = true;
     }
 
-    fn display_value(&self, index: usize) -> Option<&str> { (index == 1).then_some(self.password_display.as_str()) }
+    fn display_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> { (index == 1).then_some(self.password_display.as_str()) }
 
-    fn supports_suggestions(&self, _field_index: usize) -> bool {
+    fn supports_suggestions(&self, _field_button: crate::focus_manager::PageButton) -> bool {
         false // Login form doesn't support suggestions
     }
 }
@@ -217,8 +217,8 @@ impl ActionHandler for LoginFormState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = LoginButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::Login(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -235,16 +235,16 @@ impl Focusable for LoginFormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         // vec![
         //     FocusTarget::CanvasField(0), // Canvas as ONE target (placeholder index)
-        //     FocusTarget::Button("login".into()),
-        //     FocusTarget::Button("return".into()),
+        //     FocusTarget::Button(crate::focus_manager::Control::Button("login".into())),
+        //     FocusTarget::Button(crate::focus_manager::Control::Button("return".into())),
         // ]
 
         PageFocusBuilder::new()
             .canvas_fields(3)
-            .button(LoginButton::Login.index())
-            .button(LoginButton::SshKey.index())
-            .button(LoginButton::Connections.index())
-            .button(LoginButton::Return.index())
+            .button(LoginButton::Login.into())
+            .button(LoginButton::SshKey.into())
+            .button(LoginButton::Connections.into())
+            .button(LoginButton::Return.into())
             .build()
     }
 }
@@ -286,9 +286,9 @@ mod tests {
     #[test]
     fn login_keeps_ssh_and_connections_navigation() {
         let mut page = LoginFormState::new();
-        assert!(matches!(page.handle_button(LoginButton::Connections.index()).unwrap().app_action,
+        assert!(matches!(page.handle_button(LoginButton::Connections.into()).unwrap().app_action,
             Some(AppAction::Navigate(crate::buffer::AppView::Connections))));
-        assert!(matches!(page.handle_button(LoginButton::SshKey.index()).unwrap().app_action,
+        assert!(matches!(page.handle_button(LoginButton::SshKey.into()).unwrap().app_action,
             Some(AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::SshLogin))));
     }
 }

@@ -67,8 +67,8 @@ impl Focusable for ExportPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(ExportData::FIELD_COUNT)
-            .button(ExportButton::Export.index())
-            .button(ExportButton::Cancel.index())
+            .button(ExportButton::Export.into())
+            .button(ExportButton::Cancel.into())
             .build()
     }
 }
@@ -84,9 +84,9 @@ impl ActionHandler for ExportPageState {
         Ok(PageActionResult::unhandled())
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
         self.sync_from_editor();
-        let button = match ExportButton::from_index(index) {
+        let button = match button {
             Some(button) => button,
             None => return Ok(PageActionResult::unhandled()),
         };

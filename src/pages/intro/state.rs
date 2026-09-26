@@ -59,8 +59,8 @@ impl ActionHandler for IntroState {
         Ok(PageActionResult::unhandled())
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = IntroButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::Intro(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -77,10 +77,10 @@ impl ActionHandler for IntroState {
 impl Focusable for IntroState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         crate::focus_manager::PageFocusBuilder::new()
-            .button(IntroButton::Continue.index())
-            .button(IntroButton::Admin.index())
-            .button(IntroButton::Auth.index())
-            .button(IntroButton::DocumentArchive.index())
+            .button(IntroButton::Continue.into())
+            .button(IntroButton::Admin.into())
+            .button(IntroButton::Auth.into())
+            .button(IntroButton::DocumentArchive.into())
             .build()
     }
 }

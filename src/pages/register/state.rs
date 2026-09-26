@@ -53,7 +53,7 @@ impl RegisterState {
         }
     }
 
-    pub fn get_current_input(&self, field_index: usize) -> &str {
+    pub fn get_current_input(&self, field_button: crate::focus_manager::PageButton) -> &str {
         match field_index {
             0 => &self.username,
             1 => &self.email,
@@ -65,7 +65,7 @@ impl RegisterState {
         }
     }
 
-    pub fn get_current_input_mut(&mut self, index: usize) -> &mut String {
+    pub fn get_current_input_mut(&mut self, button: crate::focus_manager::PageButton) -> &mut String {
         match index {
             0 => &mut self.username,
             1 => &mut self.email,
@@ -95,7 +95,7 @@ impl DataProvider for RegisterState {
         6
     }
 
-    fn field_name(&self, index: usize) -> &str {
+    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
         // Locale is fixed at startup, so the localized labels are computed once
         // and stored for the program lifetime (the trait requires `&str`).
         static LABELS: std::sync::OnceLock<[String; 6]> = std::sync::OnceLock::new();
@@ -115,7 +115,7 @@ impl DataProvider for RegisterState {
         }
     }
 
-    fn field_value(&self, index: usize) -> &str {
+    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
         match index {
             0 => &self.username,
             1 => &self.email,
@@ -140,11 +140,11 @@ impl DataProvider for RegisterState {
         self.has_unsaved_changes = true;
     }
 
-    fn supports_suggestions(&self, field_index: usize) -> bool {
+    fn supports_suggestions(&self, field_button: crate::focus_manager::PageButton) -> bool {
         matches!(field_index, 4..=5)
     }
 
-    fn suggestion_trigger(&self, field_index: usize) -> tui_pages::canvas::SuggestionTrigger {
+    fn suggestion_trigger(&self, field_button: crate::focus_manager::PageButton) -> tui_pages::canvas::SuggestionTrigger {
         if matches!(field_index, 4..=5) {
             tui_pages::canvas::SuggestionTrigger::WhenFieldStarts
         } else {
@@ -359,8 +359,8 @@ impl ActionHandler for RegisterFormState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = RegisterButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::Register(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -386,15 +386,15 @@ impl Focusable for RegisterFormState {
     //         FocusTarget::CanvasField(2),  // password
     //         FocusTarget::CanvasField(3),  // password confirmation
     //         FocusTarget::CanvasField(4),  // role
-    //         FocusTarget::Button("register".into()),
-    //         FocusTarget::Button("return".into()),
+    //         FocusTarget::Button(crate::focus_manager::Control::Button("register".into())),
+    //         FocusTarget::Button(crate::focus_manager::Control::Button("return".into())),
     //     ]
     // }
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(7)
-            .button(RegisterButton::Register.index())
-            .button(RegisterButton::Return.index())
+            .button(RegisterButton::Register.into())
+            .button(RegisterButton::Return.into())
             .build()
     }
 }

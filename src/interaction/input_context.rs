@@ -20,12 +20,12 @@ pub(crate) fn mode_stack_for_focus(
     router: &Router,
     app_state: &AppState,
 ) -> Vec<ModeId> {
-    if matches!(focus, Some(FocusTarget::Picker))
+    if matches!(focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker)))
         && app_state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) {
         return vec![ModeId::borrowed("carry")];
     }
     let hint = focus
-        .map(|target| target.mode_hint())
+        .map(|target| crate::focus_manager::target::mode_hint(&target))
         .unwrap_or(ModeHint::Stack(&[KeyMode::General, KeyMode::Global]));
 
     let mut modes = match hint {
@@ -41,7 +41,7 @@ pub(crate) fn mode_stack_for_focus(
         && (focus.is_none()
             || matches!(
                 focus,
-                Some(FocusTarget::Button(index)) if *index == IntroButton::Continue.index()
+                Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) if *index == IntroButton::Continue
             ))
     {
         modes.insert(0, ModeId::borrowed(KeyMode::Intro.as_str()));
@@ -54,15 +54,15 @@ pub(crate) fn accepts_text_input(
     router: &Router,
     app_state: &AppState,
 ) -> bool {
-    if matches!(focus, Some(FocusTarget::Picker))
+    if matches!(focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker)))
         && app_state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) {
         return false;
     }
     match focus {
-        Some(FocusTarget::CommandBar)
-        | Some(FocusTarget::FindFilePalette)
-        | Some(FocusTarget::Picker)
-        | Some(FocusTarget::SearchPalette) => true,
+        Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))
+        | Some(FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette))
+        | Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))
+        | Some(FocusTarget::Overlay(crate::focus_manager::Control::SearchPalette)) => true,
         Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)) => {
             tui_pages::canvas::accepts_text_input(current_editor_mode(focus, router, app_state))
         }

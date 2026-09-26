@@ -76,13 +76,13 @@ impl Focusable for ImportPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new()
             .canvas_fields(ImportData::FIELD_COUNT)
-            .button(ImportButton::Preview.index());
+            .button(ImportButton::Preview.into());
         if self.can_export_head() {
-            builder = builder.button(ImportButton::ExportHead.index());
+            builder = builder.button(ImportButton::ExportHead.into());
         }
         builder
-            .button(ImportButton::Import.index())
-            .button(ImportButton::Cancel.index())
+            .button(ImportButton::Import.into())
+            .button(ImportButton::Cancel.into())
             .build()
     }
 }
@@ -98,9 +98,9 @@ impl ActionHandler for ImportPageState {
         Ok(PageActionResult::unhandled())
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
         self.sync_from_editor();
-        let button = match ImportButton::from_index(index) {
+        let button = match button {
             Some(button) => button,
             None => return Ok(PageActionResult::unhandled()),
         };

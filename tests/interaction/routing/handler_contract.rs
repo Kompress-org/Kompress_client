@@ -65,9 +65,9 @@ fn focus_intent_always_becomes_global_logic_on_canvas_field() {
 fn focus_intent_always_becomes_global_logic_on_button() {
     let resolution = resolve(
         ResolvedAction::Focus(client::focus_manager::register_page(vec![
-            FocusTarget::Button(0),
+            FocusTarget::Button(client::focus_manager::Control::Button(0)),
         ])),
-        FocusTarget::Button(0),
+        FocusTarget::Button(client::focus_manager::Control::Button(0)),
         PageIdentifier::Admin,
     );
 
@@ -85,9 +85,9 @@ fn focus_intent_always_becomes_global_logic_on_button() {
 fn focus_intent_always_becomes_global_logic_on_sidebar() {
     let resolution = resolve(
         ResolvedAction::Focus(client::focus_manager::register_page(vec![
-            FocusTarget::Sidebar,
+            FocusTarget::Overlay(client::focus_manager::Control::Sidebar),
         ])),
-        FocusTarget::Sidebar,
+        FocusTarget::Overlay(client::focus_manager::Control::Sidebar),
         PageIdentifier::Admin,
     );
 
@@ -242,7 +242,7 @@ fn up_on_internal_canvas_field_becomes_canvas_logic() {
 fn up_on_button_is_global_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up)),
-        FocusTarget::Button(0),
+        FocusTarget::Button(client::focus_manager::Control::Button(0)),
         PageIdentifier::Admin,
     );
 
@@ -259,7 +259,7 @@ fn navigation_on_sidebar_is_global_logic() {
     ] {
         let resolution = resolve(
             ResolvedAction::Keybind(KeybindAction::Navigation(nav.clone())),
-            FocusTarget::Sidebar,
+            FocusTarget::Overlay(client::focus_manager::Control::Sidebar),
             PageIdentifier::Admin,
         );
 
@@ -277,7 +277,7 @@ fn navigation_on_sidebar_is_global_logic() {
 fn navigation_on_command_bar_is_global_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up)),
-        FocusTarget::CommandBar,
+        FocusTarget::Overlay(client::focus_manager::Control::CommandBar),
         PageIdentifier::Admin,
     );
 
@@ -289,7 +289,7 @@ fn navigation_on_command_bar_is_global_logic() {
 fn navigation_on_picker_is_global_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up)),
-        FocusTarget::Picker,
+        FocusTarget::Overlay(client::focus_manager::Control::Picker),
         PageIdentifier::Admin,
     );
 
@@ -301,7 +301,7 @@ fn navigation_on_picker_is_global_logic() {
 fn navigation_on_dialog_button_is_global_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up)),
-        FocusTarget::DialogButton(0),
+        FocusTarget::ModalItem(0),
         PageIdentifier::Admin,
     );
 
@@ -373,7 +373,7 @@ fn enter_command_mode_on_picker_is_unresolved() {
         ResolvedAction::Keybind(KeybindAction::CommandLine(
             KeybindActionCommand::EnterCommandMode,
         )),
-        FocusTarget::Picker,
+        FocusTarget::Overlay(client::focus_manager::Control::Picker),
         PageIdentifier::Admin,
     );
 
@@ -386,7 +386,7 @@ fn enter_command_mode_on_find_file_palette_is_unresolved() {
         ResolvedAction::Keybind(KeybindAction::CommandLine(
             KeybindActionCommand::EnterCommandMode,
         )),
-        FocusTarget::FindFilePalette,
+        FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette),
         PageIdentifier::Admin,
     );
 
@@ -399,7 +399,7 @@ fn enter_command_mode_on_search_palette_is_unresolved() {
         ResolvedAction::Keybind(KeybindAction::CommandLine(
             KeybindActionCommand::EnterCommandMode,
         )),
-        FocusTarget::SearchPalette,
+        FocusTarget::Overlay(client::focus_manager::Control::SearchPalette),
         PageIdentifier::Admin,
     );
 
@@ -414,7 +414,7 @@ fn enter_command_mode_on_search_palette_is_unresolved() {
 fn select_on_button_becomes_page_logic() {
     let resolution = resolve(
         ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
-        FocusTarget::Button(0),
+        FocusTarget::Button(client::focus_manager::Control::Button(0)),
         PageIdentifier::Admin,
     );
 
@@ -472,7 +472,7 @@ fn select_on_section_item_becomes_page_logic() {
 fn select_on_dialog_button_becomes_global_logic() {
     let resolution = resolve(
         ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
-        FocusTarget::DialogButton(0),
+        FocusTarget::ModalItem(0),
         PageIdentifier::AddValidation,
     );
 
@@ -506,7 +506,7 @@ fn toggle_sidebar_becomes_global_logic() {
 fn toggle_buffer_list_becomes_global_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::ToggleBufferList),
-        FocusTarget::Button(0),
+        FocusTarget::Button(client::focus_manager::Control::Button(0)),
         PageIdentifier::AddValidationSet,
     );
 
@@ -520,7 +520,7 @@ fn toggle_buffer_list_becomes_global_logic() {
 fn force_quit_becomes_global_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::ForceQuit),
-        FocusTarget::Sidebar,
+        FocusTarget::Overlay(client::focus_manager::Control::Sidebar),
         PageIdentifier::Intro,
     );
 
@@ -572,7 +572,7 @@ fn save_and_next_entry_becomes_page_logic() {
 fn save_and_quit_becomes_page_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::SaveAndQuit),
-        FocusTarget::Button(0),
+        FocusTarget::Button(client::focus_manager::Control::Button(0)),
         PageIdentifier::Form("test/form".to_string()),
     );
 
@@ -589,7 +589,7 @@ fn save_and_quit_becomes_page_logic() {
 fn revert_becomes_page_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::Revert),
-        FocusTarget::Sidebar,
+        FocusTarget::Overlay(client::focus_manager::Control::Sidebar),
         PageIdentifier::Admin,
     );
 
@@ -661,7 +661,7 @@ fn next_entry_on_form_becomes_page_logic() {
 fn previous_entry_on_admin_becomes_global_logic() {
     let resolution = resolve(
         ResolvedAction::Keybind(KeybindAction::PreviousEntry),
-        FocusTarget::Sidebar,
+        FocusTarget::Overlay(client::focus_manager::Control::Sidebar),
         PageIdentifier::Admin,
     );
 
@@ -682,7 +682,7 @@ fn next_entry_on_non_form_page_becomes_global_logic() {
     ] {
         let resolution = resolve(
             ResolvedAction::Keybind(KeybindAction::NextEntry),
-            FocusTarget::Button(0),
+            FocusTarget::Button(client::focus_manager::Control::Button(0)),
             page_id,
         );
 
@@ -733,7 +733,7 @@ fn canvas_action_on_internal_canvas_field_becomes_canvas_logic() {
 fn canvas_action_on_button_becomes_global_logic() {
     let resolution = resolve(
         ResolvedAction::Canvas(CanvasAction::InsertChar('x')),
-        FocusTarget::Button(0),
+        FocusTarget::Button(client::focus_manager::Control::Button(0)),
         PageIdentifier::Admin,
     );
 
@@ -747,7 +747,7 @@ fn canvas_action_on_button_becomes_global_logic() {
 fn canvas_action_on_sidebar_becomes_global_logic() {
     let resolution = resolve(
         ResolvedAction::Canvas(CanvasAction::MoveDown),
-        FocusTarget::Sidebar,
+        FocusTarget::Overlay(client::focus_manager::Control::Sidebar),
         PageIdentifier::Admin,
     );
 
@@ -761,7 +761,7 @@ fn canvas_action_on_sidebar_becomes_global_logic() {
 fn canvas_action_on_picker_becomes_global_logic() {
     let resolution = resolve(
         ResolvedAction::Canvas(CanvasAction::NextField),
-        FocusTarget::Picker,
+        FocusTarget::Overlay(client::focus_manager::Control::Picker),
         PageIdentifier::Form("test".to_string()),
     );
 

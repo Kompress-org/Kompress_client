@@ -21,7 +21,7 @@ pub fn render(f: &mut Frame, area: Rect, theme: &Theme, page: &SshPage, focus: &
     for (row, group) in buttons.chunks(3).enumerate() {
         let columns = Layout::default().direction(Direction::Horizontal).constraints(vec![Constraint::Ratio(1, group.len() as u32); group.len()]).split(button_rows[row]);
         for (column, (button, label)) in group.iter().enumerate() {
-            render_button(f, columns[column], label, focus.is_focused(&FocusTarget::Button(button.index())), theme);
+            render_button(f, columns[column], label, focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((button).into()))), theme);
         }
     }
     if page.pending.is_some() || !focus.is_on_canvas() { return None; }

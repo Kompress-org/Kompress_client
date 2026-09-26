@@ -129,8 +129,8 @@ pub fn render_non_admin_panel(
         .constraints([Constraint::Ratio(1, 2); 2])
         .split(main_chunks[1]);
     let buttons = [
-        (NonAdminButton::Print.index(), crate::tr!("common-print")),
-        (NonAdminButton::Return.index(), crate::tr!("common-cancel")),
+        (NonAdminButton::Print, crate::tr!("common-print")),
+        (NonAdminButton::Return, crate::tr!("common-cancel")),
     ];
 
     for (idx, (button_index, label)) in buttons.into_iter().enumerate() {
@@ -138,7 +138,7 @@ pub fn render_non_admin_panel(
             f,
             button_chunks[idx],
             &label,
-            focus_query.is_focused(&FocusTarget::Button(button_index)),
+            focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((button_index).into()))),
             theme,
         );
     }
@@ -247,7 +247,7 @@ fn sync_from_focus_query(
             // FocusManager is on Profiles section (pane focused, not inside list)
             // Don't change list selection - pane focus doesn't select an item
         }
-        Some(FocusTarget::Button(0)) | Some(FocusTarget::Button(1)) => {}
+        Some(FocusTarget::Button(crate::focus_manager::Control::Button(0))) | Some(FocusTarget::Button(crate::focus_manager::Control::Button(1))) => {}
         _ => {
             // Not inside a section - list selection stays as is
         }

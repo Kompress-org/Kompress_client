@@ -55,7 +55,7 @@ impl ActionDecider {
     fn page_owns_select(focus: &FocusTarget) -> bool {
         matches!(
             focus,
-            FocusTarget::Button(_)
+            FocusTarget::Button(crate::focus_manager::Control::Button(_))
                 | FocusTarget::CanvasField(_)
                 | FocusTarget::InternalCanvasField(_)
                 | FocusTarget::Section(_)
@@ -81,7 +81,7 @@ impl ActionDecider {
         {
             return ActionResolution::PageLogic { page_id: page_id.clone(), action: action.clone() };
         }
-        if !matches!(focus, FocusTarget::CommandBar | FocusTarget::Picker | FocusTarget::FindFilePalette | FocusTarget::SearchPalette | FocusTarget::DialogButton(_))
+        if !matches!(focus, FocusTarget::Overlay(crate::focus_manager::Control::CommandBar) | FocusTarget::Overlay(crate::focus_manager::Control::Picker) | FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette) | FocusTarget::Overlay(crate::focus_manager::Control::SearchPalette) | FocusTarget::ModalItem(_))
             && ((matches!(page_id, PageIdentifier::Preview) && matches!(focus, FocusTarget::Section(0)) && matches!(action,
                 ResolvedAction::Keybind(KeybindAction::GoToDefinition | KeybindAction::Navigation(_))
                 | ResolvedAction::Canvas(_) | ResolvedAction::Intent(tui_pages::InteractionIntent::Move(_))))
@@ -170,7 +170,7 @@ impl ActionDecider {
                     KeybindAction::CommandLine(KeybindActionCommand::EnterCommandMode)
                 ) && matches!(
                     focus,
-                    FocusTarget::Picker | FocusTarget::FindFilePalette | FocusTarget::SearchPalette
+                    FocusTarget::Overlay(crate::focus_manager::Control::Picker) | FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette) | FocusTarget::Overlay(crate::focus_manager::Control::SearchPalette)
                 ) {
                     return ActionResolution::Unresolved;
                 }
@@ -244,11 +244,11 @@ mod tests {
     fn connections_owns_exit_without_stealing_dialog_exit() {
         for action in [ResolvedAction::Intent(InteractionIntent::Exit),
             ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))] {
-            for focus in [FocusTarget::SectionItem { section: 0, item: 0 }, FocusTarget::Button(0)] {
+            for focus in [FocusTarget::SectionItem { section: 0, item: 0 }, FocusTarget::Button(crate::focus_manager::Control::Button(0))] {
                 assert!(matches!(ActionDecider::resolve(&action, &focus, &PageIdentifier::Connections),
                     ActionResolution::PageLogic { .. }));
             }
-            assert!(!matches!(ActionDecider::resolve(&action, &FocusTarget::DialogButton(0), &PageIdentifier::Connections),
+            assert!(!matches!(ActionDecider::resolve(&action, &FocusTarget::ModalItem(0), &PageIdentifier::Connections),
                 ActionResolution::PageLogic { .. }));
         }
     }
@@ -258,8 +258,8 @@ mod tests {
         let down = ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down));
         assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::CanvasField(0), &PageIdentifier::Accounting), ActionResolution::CanvasLogic { .. }));
         assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::Section(0), &PageIdentifier::Preview), ActionResolution::PageLogic { .. }));
-        assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::Sidebar, &PageIdentifier::Preview), ActionResolution::GlobalLogic(_)));
-        assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::Picker, &PageIdentifier::Preview), ActionResolution::GlobalLogic(_)));
+        assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::Overlay(crate::focus_manager::Control::Sidebar), &PageIdentifier::Preview), ActionResolution::GlobalLogic(_)));
+        assert!(matches!(ActionDecider::resolve(&down, &FocusTarget::Overlay(crate::focus_manager::Control::Picker), &PageIdentifier::Preview), ActionResolution::GlobalLogic(_)));
         let next = ResolvedAction::Keybind(KeybindAction::NextEntry);
         assert!(matches!(ActionDecider::resolve(&next, &FocusTarget::CanvasField(0), &PageIdentifier::Accounting), ActionResolution::PageLogic { .. }));
     }
@@ -268,7 +268,7 @@ mod tests {
     fn select_intent_uses_page_ownership() {
         let action = ResolvedAction::Intent(InteractionIntent::Select);
         for focus in [
-            FocusTarget::Button(0),
+            FocusTarget::Button(crate::focus_manager::Control::Button(0)),
             FocusTarget::SectionItem {
                 section: 1,
                 item: 2,
@@ -283,7 +283,7 @@ mod tests {
         assert!(matches!(
             ActionDecider::resolve(
                 &action,
-                &FocusTarget::DialogButton(0),
+                &FocusTarget::ModalItem(0),
                 &PageIdentifier::AddTable,
             ),
             ActionResolution::GlobalLogic(_)
@@ -336,7 +336,7 @@ mod tests {
     fn previous_entry_stays_global_outside_forms() {
         let resolution = ActionDecider::resolve(
             &ResolvedAction::Keybind(KeybindAction::PreviousEntry),
-            &FocusTarget::Sidebar,
+            &FocusTarget::Overlay(crate::focus_manager::Control::Sidebar),
             &PageIdentifier::Admin,
         );
 
@@ -368,7 +368,7 @@ mod tests {
             &ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::EnterCommandMode,
             )),
-            &FocusTarget::Picker,
+            &FocusTarget::Overlay(crate::focus_manager::Control::Picker),
             &PageIdentifier::Admin,
         );
 
@@ -379,7 +379,7 @@ mod tests {
     fn buffer_actions_route_to_global_logic() {
         let resolution = ActionDecider::resolve(
             &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
-            &FocusTarget::Button(0),
+            &FocusTarget::Button(crate::focus_manager::Control::Button(0)),
             &PageIdentifier::Admin,
         );
 
@@ -395,7 +395,7 @@ mod tests {
     fn close_buffer_routes_to_global_logic_for_print_page_identifier() {
         let resolution = ActionDecider::resolve(
             &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
-            &FocusTarget::Button(0),
+            &FocusTarget::Button(crate::focus_manager::Control::Button(0)),
             &PageIdentifier::NonAdmin,
         );
 
@@ -411,7 +411,7 @@ mod tests {
     fn close_buffer_routes_to_page_logic_for_forms() {
         let resolution = ActionDecider::resolve(
             &ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer)),
-            &FocusTarget::Button(0),
+            &FocusTarget::Button(crate::focus_manager::Control::Button(0)),
             &PageIdentifier::Form("profile/table".to_string()),
         );
 

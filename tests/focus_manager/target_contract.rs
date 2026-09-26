@@ -11,7 +11,7 @@
 //! - to_tui() mapping for simple overlays, picker, and dialog buttons
 
 use client::focus_manager::KeyMode;
-use client::focus_manager::target::{FocusTarget, ModeHint, OverlayKind};
+use client::focus_manager::target::{FocusTarget, ModeHint, Control};
 
 // =============================================================================
 // mode_hint() for all FocusTarget variants
@@ -39,7 +39,7 @@ mod mode_hint_tests {
     #[test]
     fn command_bar_mode_hint_is_command() {
         assert_eq!(
-            FocusTarget::CommandBar.mode_hint(),
+            FocusTarget::Overlay(client::focus_manager::Control::CommandBar).mode_hint(),
             ModeHint::Stack(&[KeyMode::Command])
         );
     }
@@ -47,7 +47,7 @@ mod mode_hint_tests {
     #[test]
     fn find_file_palette_mode_hint_is_palette_and_command() {
         assert_eq!(
-            FocusTarget::FindFilePalette.mode_hint(),
+            FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette).mode_hint(),
             ModeHint::Stack(&[KeyMode::Palette, KeyMode::Command])
         );
     }
@@ -55,7 +55,7 @@ mod mode_hint_tests {
     #[test]
     fn button_mode_hint_is_general() {
         assert_eq!(
-            FocusTarget::Button(0).mode_hint(),
+            FocusTarget::Button(client::focus_manager::Control::Button(0)).mode_hint(),
             ModeHint::Stack(&[KeyMode::General, KeyMode::Global])
         );
     }
@@ -83,7 +83,7 @@ mod mode_hint_tests {
     #[test]
     fn dialog_button_mode_hint_is_general() {
         assert_eq!(
-            FocusTarget::DialogButton(0).mode_hint(),
+            FocusTarget::ModalItem(0).mode_hint(),
             ModeHint::Stack(&[KeyMode::General, KeyMode::Global])
         );
     }
@@ -91,7 +91,7 @@ mod mode_hint_tests {
     #[test]
     fn picker_mode_hint_is_picker() {
         assert_eq!(
-            FocusTarget::Picker.mode_hint(),
+            FocusTarget::Overlay(client::focus_manager::Control::Picker).mode_hint(),
             ModeHint::Stack(&[KeyMode::Picker])
         );
     }
@@ -99,7 +99,7 @@ mod mode_hint_tests {
     #[test]
     fn search_palette_mode_hint_is_general() {
         assert_eq!(
-            FocusTarget::SearchPalette.mode_hint(),
+            FocusTarget::Overlay(client::focus_manager::Control::SearchPalette).mode_hint(),
             ModeHint::Stack(&[KeyMode::General, KeyMode::Global])
         );
     }
@@ -107,7 +107,7 @@ mod mode_hint_tests {
     #[test]
     fn sidebar_mode_hint_is_general() {
         assert_eq!(
-            FocusTarget::Sidebar.mode_hint(),
+            FocusTarget::Overlay(client::focus_manager::Control::Sidebar).mode_hint(),
             ModeHint::Stack(&[KeyMode::General, KeyMode::Global])
         );
     }
@@ -129,7 +129,7 @@ fn is_canvas_for_internal_canvas_field() {
 
 #[test]
 fn is_not_canvas_for_button() {
-    assert!(!FocusTarget::Button(0).is_canvas());
+    assert!(!FocusTarget::Button(client::focus_manager::Control::Button(0)).is_canvas());
 }
 
 #[test]
@@ -139,17 +139,17 @@ fn is_not_canvas_for_section() {
 
 #[test]
 fn is_not_canvas_for_sidebar() {
-    assert!(!FocusTarget::Sidebar.is_canvas());
+    assert!(!FocusTarget::Overlay(client::focus_manager::Control::Sidebar).is_canvas());
 }
 
 #[test]
 fn is_not_canvas_for_picker() {
-    assert!(!FocusTarget::Picker.is_canvas());
+    assert!(!FocusTarget::Overlay(client::focus_manager::Control::Picker).is_canvas());
 }
 
 #[test]
 fn is_not_canvas_for_dialog_button() {
-    assert!(!FocusTarget::DialogButton(0).is_canvas());
+    assert!(!FocusTarget::ModalItem(0).is_canvas());
 }
 
 // =============================================================================
@@ -168,17 +168,17 @@ fn is_not_top_level_navigable_for_internal_canvas_field() {
 
 #[test]
 fn is_top_level_navigable_for_button() {
-    assert!(FocusTarget::Button(0).is_top_level_navigable());
+    assert!(FocusTarget::Button(client::focus_manager::Control::Button(0)).is_top_level_navigable());
 }
 
 #[test]
 fn is_top_level_navigable_for_sidebar() {
-    assert!(FocusTarget::Sidebar.is_top_level_navigable());
+    assert!(FocusTarget::Overlay(client::focus_manager::Control::Sidebar).is_top_level_navigable());
 }
 
 #[test]
 fn is_top_level_navigable_for_picker() {
-    assert!(FocusTarget::Picker.is_top_level_navigable());
+    assert!(FocusTarget::Overlay(client::focus_manager::Control::Picker).is_top_level_navigable());
 }
 
 // =============================================================================
@@ -187,7 +187,7 @@ fn is_top_level_navigable_for_picker() {
 
 #[test]
 fn is_button_for_button_variant() {
-    assert!(FocusTarget::Button(0).is_button());
+    assert!(FocusTarget::Button(client::focus_manager::Control::Button(0)).is_button());
 }
 
 #[test]
@@ -203,12 +203,12 @@ fn is_not_button_for_section() {
 #[test]
 fn is_not_button_for_dialog_button() {
     // DialogButton is NOT a button, it's a different focus target
-    assert!(!FocusTarget::DialogButton(0).is_button());
+    assert!(!FocusTarget::ModalItem(0).is_button());
 }
 
 #[test]
 fn is_not_button_for_sidebar() {
-    assert!(!FocusTarget::Sidebar.is_button());
+    assert!(!FocusTarget::Overlay(client::focus_manager::Control::Sidebar).is_button());
 }
 
 // =============================================================================
@@ -217,32 +217,32 @@ fn is_not_button_for_sidebar() {
 
 #[test]
 fn is_overlay_for_sidebar() {
-    assert!(FocusTarget::Sidebar.is_overlay());
+    assert!(FocusTarget::Overlay(client::focus_manager::Control::Sidebar).is_overlay());
 }
 
 #[test]
 fn is_overlay_for_command_bar() {
-    assert!(FocusTarget::CommandBar.is_overlay());
+    assert!(FocusTarget::Overlay(client::focus_manager::Control::CommandBar).is_overlay());
 }
 
 #[test]
 fn is_overlay_for_dialog_button() {
-    assert!(FocusTarget::DialogButton(0).is_overlay());
+    assert!(FocusTarget::ModalItem(0).is_overlay());
 }
 
 #[test]
 fn is_overlay_for_picker() {
-    assert!(FocusTarget::Picker.is_overlay());
+    assert!(FocusTarget::Overlay(client::focus_manager::Control::Picker).is_overlay());
 }
 
 #[test]
 fn is_overlay_for_search_palette() {
-    assert!(FocusTarget::SearchPalette.is_overlay());
+    assert!(FocusTarget::Overlay(client::focus_manager::Control::SearchPalette).is_overlay());
 }
 
 #[test]
 fn is_overlay_for_find_file_palette() {
-    assert!(FocusTarget::FindFilePalette.is_overlay());
+    assert!(FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette).is_overlay());
 }
 
 #[test]
@@ -252,7 +252,7 @@ fn is_not_overlay_for_canvas_field() {
 
 #[test]
 fn is_not_overlay_for_button() {
-    assert!(!FocusTarget::Button(0).is_overlay());
+    assert!(!FocusTarget::Button(client::focus_manager::Control::Button(0)).is_overlay());
 }
 
 #[test]
@@ -267,25 +267,25 @@ fn is_not_overlay_for_section() {
 #[test]
 fn overlay_classification_for_tui_pages_migration() {
     let overlay_targets = [
-        (FocusTarget::CommandBar, OverlayKind::CommandBar),
-        (FocusTarget::SearchPalette, OverlayKind::SearchPalette),
-        (FocusTarget::FindFilePalette, OverlayKind::FindFilePalette),
-        (FocusTarget::Sidebar, OverlayKind::Sidebar),
-        (FocusTarget::Picker, OverlayKind::Picker),
+        (FocusTarget::Overlay(client::focus_manager::Control::CommandBar), Control::CommandBar),
+        (FocusTarget::Overlay(client::focus_manager::Control::SearchPalette), Control::SearchPalette),
+        (FocusTarget::Overlay(client::focus_manager::Control::FindFilePalette), Control::FindFilePalette),
+        (FocusTarget::Overlay(client::focus_manager::Control::Sidebar), Control::Sidebar),
+        (FocusTarget::Overlay(client::focus_manager::Control::Picker), Control::Picker),
     ];
 
     for (target, expected_overlay) in overlay_targets {
         assert!(target.is_overlay(), "{:?} should be an overlay", target);
         assert!(matches!(
-            target.to_tui(),
+            target,
             tui_pages::FocusTarget::Overlay(kind) if kind == expected_overlay
         ));
     }
 
-    let dialog_button = FocusTarget::DialogButton(0);
+    let dialog_button = FocusTarget::ModalItem(0);
     assert!(dialog_button.is_overlay());
     assert!(matches!(
-        dialog_button.to_tui(),
+        dialog_button,
         tui_pages::FocusTarget::ModalItem(0)
     ));
 }

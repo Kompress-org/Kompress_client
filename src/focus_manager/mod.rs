@@ -1,34 +1,33 @@
 // src/focus_manager/mod.rs
 
-mod builder;
 pub mod focusable;
 mod manager;
 mod query;
 pub mod target;
 
-pub use builder::PageFocusBuilder;
+pub type PageFocusBuilder = tui_pages::PageFocusBuilder<Control>;
 pub use focusable::Focusable;
 pub use manager::{FocusManagerExt, OverlayPayload};
 pub use query::*;
-pub use target::{FocusTarget, KeyMode, ModeHint, OverlayKind};
+pub use target::{FocusTarget, KeyMode, ModeHint, Control, PageButton};
 
-pub type ClientFocusManager = tui_pages::FocusManager<OverlayKind, OverlayPayload>;
-pub type FocusIntent = tui_pages::FocusIntent<OverlayKind, OverlayPayload>;
+pub type ClientFocusManager = tui_pages::FocusManager<Control, OverlayPayload>;
+pub type FocusIntent = tui_pages::FocusIntent<Control, OverlayPayload>;
 
 pub fn focus_set(target: FocusTarget) -> FocusIntent {
-    FocusIntent::Set(target.to_tui())
+    FocusIntent::Set(target)
 }
 
 pub fn focus_open(target: FocusTarget) -> FocusIntent {
-    FocusIntent::Open(target.to_tui())
+    FocusIntent::Open(target)
 }
 
 pub fn focus_close(target: FocusTarget) -> FocusIntent {
-    FocusIntent::Close(target.to_tui())
+    FocusIntent::Close(target)
 }
 
 pub fn register_page(targets: Vec<FocusTarget>) -> FocusIntent {
-    FocusIntent::RegisterPage(FocusTarget::to_tui_vec(targets))
+    FocusIntent::RegisterPage(targets)
 }
 
 pub fn register_page_and_enter_section(
@@ -38,7 +37,7 @@ pub fn register_page_and_enter_section(
     item: usize,
 ) -> FocusIntent {
     FocusIntent::RegisterPageAndEnterSection {
-        targets: FocusTarget::to_tui_vec(targets),
+        targets: targets,
         section,
         item_count,
         item,

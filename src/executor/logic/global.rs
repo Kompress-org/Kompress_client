@@ -32,7 +32,7 @@ impl ActionExecutor {
             state: crossterm::event::KeyEventState::empty(),
         };
 
-        if matches!(current_focus, Some(FocusTarget::Picker)) {
+        if matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
             if state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) { return None; }
             orchestrator.with_picker_mut(|picker| {
                 let outcome = picker.input_mut().input(ev);
@@ -52,7 +52,7 @@ impl ActionExecutor {
             return None;
         }
 
-        if matches!(current_focus, Some(FocusTarget::CommandBar)) {
+        if matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))) {
             let before = state.interaction.command_input.text().to_string();
             let _ = state.interaction.command_input.input_mut().input(ev);
             if before != state.interaction.command_input.text() {
@@ -63,7 +63,7 @@ impl ActionExecutor {
             return None;
         }
 
-        if matches!(current_focus, Some(FocusTarget::FindFilePalette)) {
+        if matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette))) {
             let outcome = navigation_state.handle_input_key(ev);
             if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
                 state.interaction.command_message.clear();

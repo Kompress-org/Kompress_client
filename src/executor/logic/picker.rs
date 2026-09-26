@@ -14,7 +14,7 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
-        if !matches!(orchestrator.current_target(), Some(FocusTarget::Picker)) {
+        if !matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
             return RoutingOutcome::continue_routing();
         }
 
@@ -300,7 +300,7 @@ impl ActionExecutor {
             KeybindDefaults::Select => {
                 let current_focus = orchestrator.current_target();
 
-                if let Some(FocusTarget::DialogButton(index)) = current_focus {
+                if let Some(FocusTarget::ModalItem(index)) = current_focus {
                     if let Some(dialog_data) = orchestrator.get_dialog_data() {
                         if !dialog_data.buttons.is_empty() {
                             let purpose = orchestrator.get_dialog_purpose();

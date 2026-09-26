@@ -101,7 +101,7 @@ impl CommandHandler {
         command_resolver.reset();
         Self::refresh_completions(state, command_resolver);
         orchestrator
-            .apply_client_focus_intent(crate::focus_manager::focus_open(FocusTarget::CommandBar));
+            .apply_client_focus_intent(crate::focus_manager::focus_open(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)));
     }
 
     pub fn close(
@@ -119,8 +119,8 @@ impl CommandHandler {
         command_resolver.reset();
 
         match t {
-            FocusTarget::CommandBar => {}
-            FocusTarget::FindFilePalette => {
+            FocusTarget::Overlay(crate::focus_manager::Control::CommandBar) => {}
+            FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette) => {
                 navigation_state.deactivate();
             }
             _ => {}
@@ -137,12 +137,12 @@ impl CommandHandler {
         let Some(t) = target else { return };
 
         match t {
-            FocusTarget::CommandBar => {
+            FocusTarget::Overlay(crate::focus_manager::Control::CommandBar) => {
                 state.interaction.command_input.backspace();
                 command_resolver.touch();
                 Self::refresh_completions(state, command_resolver);
             }
-            FocusTarget::FindFilePalette => {
+            FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette) => {
                 navigation_state.backspace();
                 state.interaction.command_message.clear();
             }
@@ -156,7 +156,7 @@ impl CommandHandler {
         navigation_state: &mut NavigationState,
     ) {
         orchestrator.apply_client_focus_intent(crate::focus_manager::focus_open(
-            FocusTarget::FindFilePalette,
+            FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette),
         ));
         crate::bottom_panel::find_file_palette::activate_find_file(state, navigation_state);
     }
@@ -183,7 +183,7 @@ pub fn handle_find_file_nav(
     // only find palette handling
     if !matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::FindFilePalette)
+        Some(FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette))
     ) {
         return RoutingOutcome::continue_routing();
     }
@@ -285,7 +285,7 @@ pub fn handle_command_bar_nav(
     navigation_state: &mut NavigationState,
 ) -> RoutingOutcome<AppAction> {
     // only handle when CommandBar is focused
-    if !matches!(orchestrator.current_target(), Some(FocusTarget::CommandBar)) {
+    if !matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))) {
         return RoutingOutcome::continue_routing();
     }
 

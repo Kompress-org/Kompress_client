@@ -1,4 +1,4 @@
-use super::target::{FocusTarget, OverlayKind};
+use super::target::{FocusTarget, Control};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::ModeHint;
@@ -27,7 +27,7 @@ pub trait FocusManagerExt {
     fn with_picker_mut<R>(&mut self, f: impl FnOnce(&mut PickerData) -> R) -> Option<R>;
     fn apply_client_focus_intent(
         &mut self,
-        intent: tui_pages::FocusIntent<OverlayKind, OverlayPayload>,
+        intent: tui_pages::FocusIntent<Control, OverlayPayload>,
     );
     fn is_inside_section(&self) -> bool;
     fn query_target(&self) -> FocusQuery;
@@ -36,7 +36,7 @@ pub trait FocusManagerExt {
     fn client_index(&self) -> usize;
 }
 
-impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
+impl FocusManagerExt for tui_pages::FocusManager<Control, OverlayPayload> {
     fn current_target(&self) -> Option<FocusTarget> {
         match self.overlay() {
             Some(tui_pages::OverlayFocus::Simple(kind)) => Some(kind_to_target(kind)),
@@ -44,12 +44,12 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
                 data: OverlayPayload::Dialog(_),
                 index,
                 ..
-            }) => Some(FocusTarget::DialogButton(*index)),
+            }) => Some(FocusTarget::ModalItem(*index)),
             Some(tui_pages::OverlayFocus::Modal {
                 data: OverlayPayload::Picker(_),
                 ..
-            }) => Some(FocusTarget::Picker),
-            None => self.current().map(FocusTarget::from_tui),
+            }) => Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker)),
+            None => self.current(),
         }
     }
 
@@ -73,12 +73,12 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
         use crate::focus_manager::KeyMode::Global;
         let backup = ModeHint::Stack(&[Global]);
         self.current_target()
-            .map(|target| target.mode_hint())
+            .map(|target| crate::focus_manager::target::mode_hint(&target))
             .unwrap_or(backup)
     }
 
     fn is_overlay_target_open(&self, target: &FocusTarget) -> bool {
-        self.is_overlay_open(&target.to_tui())
+        self.is_overlay_open(target)
     }
 
     fn is_dialog_visible(&self) -> bool {
@@ -154,7 +154,7 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
 
     fn apply_client_focus_intent(
         &mut self,
-        intent: tui_pages::FocusIntent<OverlayKind, OverlayPayload>,
+        intent: tui_pages::FocusIntent<Control, OverlayPayload>,
     ) {
         if let tui_pages::FocusIntent::Set(tui_pages::FocusTarget::SectionItem { section, item }) =
             intent
@@ -197,13 +197,13 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
         self.targets()
             .iter()
             .cloned()
-            .map(FocusTarget::from_tui)
+            
             .collect()
     }
 
     fn client_index(&self) -> usize {
         let targets = self.client_targets();
-        match self.current().map(FocusTarget::from_tui) {
+        match self.current() {
             Some(FocusTarget::SectionItem { section, .. }) => targets
                 .iter()
                 .position(|target| matches!(target, FocusTarget::Section(id) if *id == section))
@@ -217,19 +217,19 @@ impl FocusManagerExt for tui_pages::FocusManager<OverlayKind, OverlayPayload> {
     }
 }
 
-fn kind_to_target(kind: &OverlayKind) -> FocusTarget {
+fn kind_to_target(kind: &Control) -> FocusTarget {
     match kind {
-        OverlayKind::Button(index) => FocusTarget::Button(*index),
-        OverlayKind::CommandBar => FocusTarget::CommandBar,
-        OverlayKind::SearchPalette => FocusTarget::SearchPalette,
-        OverlayKind::FindFilePalette => FocusTarget::FindFilePalette,
-        OverlayKind::Sidebar => FocusTarget::Sidebar,
-        OverlayKind::Picker => FocusTarget::Picker,
+        Control::Button(index) => FocusTarget::Button(crate::focus_manager::Control::Button((*index).into())),
+        Control::CommandBar => FocusTarget::Overlay(crate::focus_manager::Control::CommandBar),
+        Control::SearchPalette => FocusTarget::Overlay(crate::focus_manager::Control::SearchPalette),
+        Control::FindFilePalette => FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette),
+        Control::Sidebar => FocusTarget::Overlay(crate::focus_manager::Control::Sidebar),
+        Control::Picker => FocusTarget::Overlay(crate::focus_manager::Control::Picker),
     }
 }
 
 fn sync_picker_selection_from_modal_index(
-    focus: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
+    focus: &mut tui_pages::FocusManager<Control, OverlayPayload>,
 ) {
     let Some(tui_pages::FocusTarget::ModalItem(index)) = focus.current() else {
         return;

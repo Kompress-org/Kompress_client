@@ -72,7 +72,7 @@ impl DataProvider for ChangePasswordState {
         3
     }
 
-    fn field_name(&self, index: usize) -> &str {
+    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
         static CHANGE_LABELS: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
         static RESET_LABELS: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
         let labels = match self.operation {
@@ -94,7 +94,7 @@ impl DataProvider for ChangePasswordState {
         labels.get(index).map_or("", String::as_str)
     }
 
-    fn field_value(&self, index: usize) -> &str {
+    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
         match index {
             0 if self.operation == PasswordOperation::ResetUser => &self.target_username,
             0 => &self.current_password,
@@ -124,11 +124,11 @@ impl DataProvider for ChangePasswordState {
         self.has_unsaved_changes = true;
     }
 
-    fn supports_suggestions(&self, _field_index: usize) -> bool {
+    fn supports_suggestions(&self, _field_button: crate::focus_manager::PageButton) -> bool {
         false
     }
 
-    fn display_value(&self, index: usize) -> Option<&str> {
+    fn display_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> {
         match index {
             0 if self.operation == PasswordOperation::ResetUser => None,
             0..=2 => Some(self.password_displays[index].as_str()),
@@ -319,8 +319,8 @@ impl ActionHandler for ChangePasswordFormState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = ChangePasswordButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::ChangePassword(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -337,8 +337,8 @@ impl Focusable for ChangePasswordFormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(3)
-            .button(ChangePasswordButton::Submit.index())
-            .button(ChangePasswordButton::Return.index())
+            .button(ChangePasswordButton::Submit.into())
+            .button(ChangePasswordButton::Return.into())
             .build()
     }
 }

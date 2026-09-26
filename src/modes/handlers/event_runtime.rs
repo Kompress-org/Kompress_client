@@ -152,26 +152,9 @@ impl CanvasWidgetState for ClientTuiState<'_> {
 }
 
 #[derive(Debug, Default)]
-pub struct ClientTuiActionHandler {
-    pending: std::collections::VecDeque<PendingClientAction>,
-}
-
-#[derive(Debug)]
-struct PendingClientAction {
-    resolution: ActionResolution,
-    ticket: tui_pages::ActionTicket,
-}
+pub struct ClientTuiActionHandler;
 
 impl ClientTuiActionHandler {
-    fn defer(
-        &mut self,
-        resolution: ActionResolution,
-        ticket: tui_pages::ActionTicket,
-    ) -> ActionOutcome<ClientTuiApplication> {
-        self.pending.push_back(PendingClientAction { resolution, ticket });
-        ActionOutcome::pending(ticket)
-    }
-
     fn layers() -> &'static [ClientActionLayer] {
         &[
             ClientActionLayer::Canvas,
@@ -203,36 +186,92 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
         Ok(())
     }
 
+    fn action_layers() -> &'static [Self::Layer] {
+        Self::layers()
+    }
+
+    fn handle_action_layer(
+        &mut self,
+        layer: Self::Layer,
+        _action: &ResolvedAction,
+        _ctx: &ActionContext<ClientTuiApplication>,
+        state: &mut ClientTuiState<'a>,
+        runtime: RuntimeContext<'_, ClientTuiApplication>,
+    ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
+        let resolution = state.prepared_resolution.clone()
+            .expect("tui-pages prepares an action before dispatching it");
+        Ok(state.dispatch_layer(layer, &resolution, runtime))
+    }
+
     fn handle_action(
         &mut self,
         _action: ResolvedAction,
         _ctx: ActionContext<ClientTuiApplication>,
-        state: &mut ClientTuiState<'a>,
-        runtime: RuntimeContext<'_, ClientTuiApplication>,
+        _state: &mut ClientTuiState<'a>,
+        _runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-        let resolution = state.prepared_resolution.take()
-            .expect("tui-pages prepares an action before dispatching it");
-        Ok(self.defer(resolution, runtime.action_ticket))
+        Ok(ActionOutcome::continue_routing())
     }
 
     fn handle_text(
         &mut self,
         chord: KeyChord,
         _ctx: ActionContext<ClientTuiApplication>,
-        _state: &mut ClientTuiState<'a>,
+        state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-        Ok(self.defer(ActionResolution::Type(chord), runtime.action_ticket))
+        Ok(state.dispatch_layer(ClientActionLayer::Canvas, &ActionResolution::Type(chord), runtime))
+    }
+
+    fn handle_paste(
+        &mut self,
+        text: &str,
+        _ctx: ActionContext<ClientTuiApplication>,
+        state: &mut ClientTuiState<'a>,
+        runtime: RuntimeContext<'_, ClientTuiApplication>,
+    ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
+        let handled = crate::executor::overlay_input::handle_paste(
+            text, state.app_state, runtime.focus, runtime.commands,
+            state.navigation_state, state.grpc,
+        );
+        state.current_focus = runtime.focus.current_target();
+        Ok(if handled { ActionOutcome::effect(tui_pages::TuiEffect::RefreshPage) }
+            else { ActionOutcome::continue_routing() })
+    }
+
+}
+
+impl ClientTuiState<'_> {
+    fn dispatch_layer(
+        &mut self,
+        layer: ClientActionLayer,
+        resolution: &ActionResolution,
+        runtime: RuntimeContext<'_, ClientTuiApplication>,
+    ) -> ActionOutcome<ClientTuiApplication> {
+        let (routing, execution) = self.execute_layer(
+            layer, resolution, runtime.buffer, runtime.focus, runtime.commands,
+            runtime.action_ticket,
+        );
+        self.app_state.set_active_editor_instance(self.pane_editors.active(runtime.buffer).cloned());
+        self.current_focus = runtime.focus.current_target();
+        let mut effects = Vec::new();
+        if routing == ActionRouting::Handled {
+            effects.push(tui_pages::TuiEffect::RefreshPage);
+        }
+        if self.app_state.interaction.should_exit {
+            effects.push(tui_pages::TuiEffect::Quit);
+        }
+        ActionOutcome { routing, effects, execution }
     }
 }
 
 fn client_page_spec(
     view: &AppView,
     state: &dyn ClientTuiRuntimeState,
-    focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+    focus: Option<&tui_pages::FocusTarget<Control>>,
 ) -> PageSpec<ClientTuiApplication> {
     let targets = page_focus_targets(state.router(), state.app_state());
-    let focus = focus.cloned().map(FocusTarget::from_tui);
+    let focus = focus.cloned();
     debug_assert!(state.router().matches_view(view));
     PageSpec::new()
         .focus(tui_focus_builder(
@@ -256,7 +295,7 @@ fn tui_focus_builder(
     targets: Vec<FocusTarget>,
     router: &Router,
     app_state: &AppState,
-) -> tui_pages::PageFocusBuilder<OverlayKind> {
+) -> tui_pages::PageFocusBuilder<Control> {
     let mut builder = tui_pages::PageFocusBuilder::new();
     for target in targets {
         match target {
@@ -268,7 +307,7 @@ fn tui_focus_builder(
                     builder.section(section)
                 };
             }
-            other => builder = builder.target(other.to_tui()),
+            other => builder = builder.target(other),
         }
     }
     builder
@@ -411,7 +450,7 @@ mod workspace_tests {
             &self,
             _view: &AppView,
             _state: &NavigationProbe,
-            _focus: Option<&tui_pages::FocusTarget<OverlayKind>>,
+            _focus: Option<&tui_pages::FocusTarget<Control>>,
         ) -> PageSpec<ClientTuiApplication> {
             PageSpec::new()
         }

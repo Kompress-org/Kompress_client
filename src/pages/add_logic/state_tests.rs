@@ -61,8 +61,8 @@ mod tests {
                 FocusTarget::CanvasField(1),
                 FocusTarget::InternalCanvasField(SCRIPT_PREVIEW_FIELD_INDEX),
                 FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
-                FocusTarget::Button(AddLogicButton::Save.index()),
-                FocusTarget::Button(AddLogicButton::Cancel.index()),
+                FocusTarget::Button(crate::focus_manager::Control::Button((AddLogicButton::Save).into())),
+                FocusTarget::Button(crate::focus_manager::Control::Button((AddLogicButton::Cancel).into())),
             ]
         );
     }

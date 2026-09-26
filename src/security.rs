@@ -138,7 +138,7 @@ impl Fields {
             two_factor::proof(self.recovery.clone(), true)
         })
     }
-    fn slot(&self, index: usize) -> usize {
+    fn slot(&self, button: crate::focus_manager::PageButton) -> usize {
         if self.mode == Mode::Verify {
             index + 1
         } else {
@@ -150,7 +150,7 @@ impl DataProvider for Fields {
     fn field_count(&self) -> usize {
         if self.mode == Mode::Verify { 2 } else { 11 }
     }
-    fn field_name(&self, index: usize) -> &str {
+    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
         match self.slot(index) {
             0 => "Current password",
             1 => "Authenticator code",
@@ -166,7 +166,7 @@ impl DataProvider for Fields {
             _ => "",
         }
     }
-    fn field_value(&self, index: usize) -> &str {
+    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
         match self.slot(index) {
             0 => &self.password,
             1 => &self.code,
@@ -201,7 +201,7 @@ impl DataProvider for Fields {
             _ => {}
         }
     }
-    fn display_value(&self, index: usize) -> Option<&str> {
+    fn display_value(&self, button: crate::focus_manager::PageButton) -> Option<&str> {
         (self.slot(index) == 0).then_some(self.password_display.as_str())
     }
 }
@@ -401,7 +401,7 @@ impl Focusable for SecurityPage {
         let mut builder =
             PageFocusBuilder::new().canvas_fields(self.editor.data_provider().field_count());
         for (button, _) in self.buttons() {
-            builder = builder.button(button.index());
+            builder = builder.button(button.into());
         }
         builder.build()
     }
@@ -416,19 +416,19 @@ impl ActionHandler for SecurityPage {
         use crate::interaction::action::{KeybindAction, ResolvedAction};
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) if self.mode == Mode::Verify => {
-                self.handle_button(SecurityButton::Verify.index())
+                self.handle_button(SecurityButton::Verify.into())
             }
             ResolvedAction::Keybind(KeybindAction::Revert) if self.codes.is_empty() => {
-                self.handle_button(SecurityButton::Return.index())
+                self.handle_button(SecurityButton::Return.into())
             }
             _ => Ok(PageActionResult::unhandled()),
         }
     }
-    fn handle_button(&mut self, index: usize) -> Result<PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> Result<PageActionResult> {
         if self.pending.is_some() {
             return Ok(PageActionResult::none());
         }
-        let Some((button, _)) = self.buttons().into_iter().find(|(b, _)| b.index() == index) else {
+        let Some((button, _)) = self.buttons().into_iter().find(|(b, _)| b == index) else {
             return Ok(PageActionResult::unhandled());
         };
         let operation = match button {
@@ -667,7 +667,7 @@ pub fn render(
                 f,
                 columns[column],
                 label,
-                focus.is_focused(&FocusTarget::Button(button.index())),
+                focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((button).into()))),
                 theme,
             );
         }

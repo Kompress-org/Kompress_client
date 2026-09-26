@@ -45,14 +45,14 @@ impl DataProvider for Fields {
     fn field_count(&self) -> usize {
         2
     }
-    fn field_name(&self, index: usize) -> &str {
+    fn field_name(&self, button: crate::focus_manager::PageButton) -> &str {
         if index == 0 {
             "Server address"
         } else {
             "Name (optional)"
         }
     }
-    fn field_value(&self, index: usize) -> &str {
+    fn field_value(&self, button: crate::focus_manager::PageButton) -> &str {
         if index == 0 {
             &self.endpoint
         } else {
@@ -253,7 +253,7 @@ impl ConnectionPage {
             }
         }
         for (control, _, _) in buttons(self.view, &self.state) {
-            builder = builder.button(control.index());
+            builder = builder.button(control.into());
         }
         builder.build()
     }
@@ -406,7 +406,7 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
         Ok(crate::executor::handler::PageActionResult::unhandled())
     }
 
-    fn handle_button(&mut self, index: usize) -> Result<crate::executor::handler::PageActionResult> {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> Result<crate::executor::handler::PageActionResult> {
         let Some((_, action, _)) = buttons(self.view, &self.state).into_iter()
             .find(|(control, _, _)| control.index() == index) else {
             return Ok(crate::executor::handler::PageActionResult::unhandled());
@@ -505,7 +505,7 @@ impl ConnectionPage {
             for ((control, _, label), area) in actions.iter().zip(areas.iter()) {
                 let label = if *control == Control::Quit && !self.startup { "Return" } else { label };
                 render_button(frame, *area, label,
-                    focus.is_focused(&FocusTarget::Button(control.index())), theme);
+                    focus.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button((control).into()))), theme);
             }
         }
     }
@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn framework_focus_remembers_the_server_when_moving_to_open() {
-        use crate::focus_manager::{FocusTarget, OverlayKind, OverlayPayload};
+        use crate::focus_manager::{FocusTarget, Control, OverlayPayload};
         let (_fixture, mut state) = fixture();
         let office = Connection::new("Office".into(), "https://office").unwrap();
         let local = Connection::new("Local".into(), "http://localhost:50051").unwrap();
@@ -567,12 +567,12 @@ mod tests {
             remember: false, device_label: "Terminal".into(), pending_open: None,
             server_list: ListState::default(),
         };
-        let mut focus = tui_pages::FocusManager::<OverlayKind, OverlayPayload>::new();
+        let mut focus = tui_pages::FocusManager::<Control, OverlayPayload>::new();
         focus.register_page(page.focus_targets().iter().map(FocusTarget::to_tui).collect());
         focus.next();
-        page.remember_selection(focus.current().map(FocusTarget::from_tui).as_ref());
+        page.remember_selection(focus.current().as_ref());
         focus.next();
-        assert_eq!(focus.current(), Some(FocusTarget::Button(Control::Open.index()).to_tui()));
+        assert_eq!(focus.current(), Some(FocusTarget::Button(crate::focus_manager::Control::Button((Control::Open.index()).into()))));
         assert_eq!(page.state.selected, Some(selected));
     }
 

@@ -59,8 +59,8 @@ impl ActionHandler for AddValidationRulePickerPageState {
         }
     }
 
-    fn handle_button(&mut self, index: usize) -> anyhow::Result<PageActionResult> {
-        let Some(button) = AddValidationRulePickerButton::from_index(index) else {
+    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageActionResult> {
+        let crate::focus_manager::PageButton::AddValidationRulePicker(button) = button else {
             return Ok(PageActionResult::unhandled());
         };
 
@@ -78,7 +78,7 @@ impl Focusable for AddValidationRulePickerPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(RULE_MENU_SECTION)
-            .button(AddValidationRulePickerButton::Back.index())
+            .button(AddValidationRulePickerButton::Back.into())
             .build()
     }
 }

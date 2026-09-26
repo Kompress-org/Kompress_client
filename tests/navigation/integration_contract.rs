@@ -45,7 +45,7 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
     let mut router = Router::new();
     let (mut buffer, mut pane_editors) = buffer_state(client::buffer::AppView::Intro);
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator.register_client_page(vec![FocusTarget::Button(0)]);
+    orchestrator.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(0))]);
 
     let (result, intent) = NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(AppView::Form("profile/table".to_string())),
@@ -68,7 +68,7 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
     assert!(matches!(router.current, Page::Form(ref path) if path == "profile/table"));
     assert!(matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::Button(0))
+        Some(FocusTarget::Button(client::focus_manager::Control::Button(0)))
     ));
 }
 

@@ -28,7 +28,6 @@ use crate::ui::handlers::async_results::{
 use crate::ui::handlers::autocomplete::{
     process_autocomplete_results, schedule_form_reference_suggestions,
 };
-use crate::ui::handlers::overlay_paste::handle_manual_overlay_paste;
 use crate::ui::handlers::page_loaders::process_page_loaders;
 use crate::ui::handlers::render::render_ui;
 use anyhow::{Context, Result};
@@ -383,22 +382,7 @@ pub async fn run_ui() -> Result<()> {
                 crate::connection_management::activity();
             }
 
-            // Manual overlays (CommandBar, FindFilePalette, Picker) are
-            // checked first. Canvas paste is handled automatically by the
-            // tui-pages KeyHook system via handle_paste below.
-            let handled_by_manual = {
-                handle_manual_overlay_paste(
-                    event.clone(),
-                    &mut app_state,
-                    &mut event_handler.tui.focus,
-                    &mut event_handler.tui.commands,
-                    &mut event_handler.navigation_state,
-                    &grpc_client,
-                )
-            };
-            if handled_by_manual {
-                needs_redraw = true;
-            } else if let crossterm_event::Event::Paste(text) = event {
+            if let crossterm_event::Event::Paste(text) = event {
                 let output = {
                     let mut tui_state = ClientTuiState::new(
                         &mut app_state,
@@ -407,6 +391,7 @@ pub async fn run_ui() -> Result<()> {
                         &mut grpc_client,
                         &mut event_handler.navigation_state,
                         &config,
+                            &mut event_handler.pane_editors,
                         event_handler.tui.focus.current_target(),
                     );
                     event_handler
@@ -416,7 +401,6 @@ pub async fn run_ui() -> Result<()> {
                             error.context("Failed to handle pasted input")
                         })?
                 };
-                event_handler.finish_actions(&mut app_state, &mut router, &mut terminal, &mut grpc_client, &config)?;
                 if let Page::Form(path) = &router.current {
                     app_state.sync_form_grid_input(path);
                 }
@@ -454,6 +438,7 @@ pub async fn run_ui() -> Result<()> {
                         &mut grpc_client,
                         &mut event_handler.navigation_state,
                         &config,
+                            &mut event_handler.pane_editors,
                         event_handler.tui.focus.current_target(),
                     );
                     event_handler
@@ -463,7 +448,6 @@ pub async fn run_ui() -> Result<()> {
                             error.context("Failed to handle key input")
                         })?
                 };
-                event_handler.finish_actions(&mut app_state, &mut router, &mut terminal, &mut grpc_client, &config)?;
                 if let Page::Form(path) = &router.current {
                     app_state.sync_form_grid_input(path);
                 }
@@ -587,6 +571,7 @@ pub async fn run_ui() -> Result<()> {
                             &mut grpc_client,
                             &mut event_handler.navigation_state,
                             &config,
+                            &mut event_handler.pane_editors,
                             current_focus,
                         );
                         event_handler
@@ -596,7 +581,6 @@ pub async fn run_ui() -> Result<()> {
                                 error.context("Failed to resume action macro")
                             })?
                     };
-                    event_handler.finish_actions(&mut app_state, &mut router, &mut terminal, &mut grpc_client, &config)?;
                     if matches!(
                         resume,
                         tui_pages::ActionMacroResume::Completed {
@@ -693,7 +677,7 @@ pub async fn run_ui() -> Result<()> {
             {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
-                let command_bar_focused = matches!(current_focus, Some(FocusTarget::CommandBar));
+                let command_bar_focused = matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)));
                 let widgets = ActivePageWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
                 if picker_visible || event_handler.navigation_state.active || command_bar_focused {
@@ -730,7 +714,7 @@ pub async fn run_ui() -> Result<()> {
             {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
-                let command_bar_focused = matches!(current_focus, Some(FocusTarget::CommandBar));
+                let command_bar_focused = matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)));
                 let widgets = ActivePageWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
                 // Picker, find-file, and command bar render app-owned text cursors.

@@ -256,7 +256,7 @@ mod tests {
         page.sync_editor_from_state();
 
         let result = page
-            .handle_button(AddValidationSetButton::Cancel.index())
+            .handle_button(AddValidationSetButton::Cancel.into())
             .expect("cancel should succeed");
 
         assert!(result.app_action.is_none());
@@ -890,7 +890,7 @@ mod tests {
         page.selected_draft_rule_index = Some(0);
 
         let result = page
-            .handle_button(AddValidationSetButton::AddGlobalRule.index())
+            .handle_button(AddValidationSetButton::AddGlobalRule.into())
             .expect("hidden remove rule button should be ignored");
 
         assert_eq!(page.state.rule_items.len(), 2);
@@ -919,7 +919,7 @@ mod tests {
         });
 
         let result = page
-            .handle_button(AddValidationSetButton::Remove.index())
+            .handle_button(AddValidationSetButton::Remove.into())
             .expect("remove should succeed");
 
         assert_eq!(page.state.validation_sets.len(), 1);
@@ -949,7 +949,7 @@ mod tests {
         page.apply_library_entry_by_position(0);
 
         let result = page
-            .handle_button(AddValidationSetButton::Remove.index())
+            .handle_button(AddValidationSetButton::Remove.into())
             .expect("remove should succeed");
 
         assert_eq!(page.state.validation_sets.len(), 1);
@@ -985,7 +985,7 @@ mod tests {
         });
 
         let result = page
-            .handle_button(AddValidationSetButton::Remove.index())
+            .handle_button(AddValidationSetButton::Remove.into())
             .expect("remove should succeed");
 
         assert_eq!(page.state.validation_sets.len(), 1);
@@ -1023,7 +1023,7 @@ mod tests {
         });
 
         let result = page
-            .handle_button(AddValidationSetButton::Remove.index())
+            .handle_button(AddValidationSetButton::Remove.into())
             .expect("remove should succeed");
 
         assert_eq!(page.state.reusable_rules.len(), 1);
