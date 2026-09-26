@@ -74,6 +74,12 @@ impl ActionDecider {
         focus: &FocusTarget,
         page_id: &PageIdentifier,
     ) -> ActionResolution {
+        if matches!(page_id, PageIdentifier::Connections) && !focus.is_overlay()
+            && matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
+                | ResolvedAction::Keybind(KeybindAction::Navigation(crate::interaction::action::KeybindDefaults::Escape)))
+        {
+            return ActionResolution::PageLogic { page_id: page_id.clone(), action: action.clone() };
+        }
         if !matches!(focus, FocusTarget::CommandBar | FocusTarget::Picker | FocusTarget::FindFilePalette | FocusTarget::SearchPalette | FocusTarget::DialogButton(_))
             && ((matches!(page_id, PageIdentifier::Preview) && matches!(focus, FocusTarget::Section(0)) && matches!(action,
                 ResolvedAction::Keybind(KeybindAction::GoToDefinition | KeybindAction::Navigation(_))
@@ -232,6 +238,19 @@ mod tests {
     };
     use tui_pages::canvas::CanvasAction;
     use tui_pages::InteractionIntent;
+
+    #[test]
+    fn connections_owns_exit_without_stealing_dialog_exit() {
+        for action in [ResolvedAction::Intent(InteractionIntent::Exit),
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))] {
+            for focus in [FocusTarget::SectionItem { section: 0, item: 0 }, FocusTarget::Button(0)] {
+                assert!(matches!(ActionDecider::resolve(&action, &focus, &PageIdentifier::Connections),
+                    ActionResolution::PageLogic { .. }));
+            }
+            assert!(!matches!(ActionDecider::resolve(&action, &FocusTarget::DialogButton(0), &PageIdentifier::Connections),
+                ActionResolution::PageLogic { .. }));
+        }
+    }
 
     #[test]
     fn accounting_navigation_preserves_canvas_and_preview_does_not_steal_sidebar_keys() {

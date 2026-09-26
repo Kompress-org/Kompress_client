@@ -1,11 +1,14 @@
 use anyhow::{Context, Result, ensure};
+use crate::components::{Pane, render_button};
 use komp_app::connection_management::{
     Connection, Registry, Startup, Store, runtime::VerifiedConnection,
 };
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap},
+    style::Modifier,
+    text::Line,
+    widgets::{List, ListItem, ListState, Paragraph, Wrap},
 };
 use tui_pages::canvas::{self, CanvasFormEditorHost, DataProvider, FormEditor};
 use uuid::Uuid;
@@ -13,29 +16,18 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum View {
     Servers,
-    Details,
+    Options,
     Editor,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Control {
-    Add,
-    Retry,
-    Open,
-    Edit,
-    Remove,
-    Default,
-    Automatic,
-    Ask,
-    Save,
-    SaveOpen,
-    Back,
-    Quit,
-}
+tui_pages::define_buttons!(Control {
+    Add, Retry, Open, Options, Edit, Remove, Default, Automatic, Ask, Save, SaveOpen, Back, Quit,
+});
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Action {
     Add,
     Retry,
     Open,
+    Options,
     Edit,
     Remove,
     Default,
@@ -104,19 +96,23 @@ impl std::fmt::Debug for State {
 impl State {
     pub(crate) fn for_management(store: Store) -> Result<Self> {
         let registry = store.load()?;
+        let selected = registry.connections.first().map(|connection| connection.id);
         Ok(Self {
             store,
             registry,
-            selected: None,
+            selected,
             editing: None,
             editor: FormEditor::new(Fields::default()),
             pending: None,
             busy: false,
-            message: "Choose a server to manage.".into(),
+            message: String::new(),
         })
     }
     fn reload(&mut self) -> Result<()> {
         self.registry = self.store.load()?;
+        if !self.registry.connections.iter().any(|connection| Some(connection.id) == self.selected) {
+            self.selected = self.registry.connections.first().map(|connection| connection.id);
+        }
         Ok(())
     }
     fn selected(&self) -> Result<&Connection> {
@@ -211,24 +207,35 @@ fn buttons(view: View, state: &State) -> Vec<(Control, Action, &'static str)> {
     if state.busy {
         return vec![(Control::Quit, Action::Quit, "Cancel and quit")];
     }
-    let mut buttons = match view {
-        View::Servers => vec![
-            (Control::Add, Action::Add, "Add server"),
-            (Control::Retry, Action::Retry, "Retry / detect local server"),
-            (Control::Automatic, Action::Automatic, "Reopen last server"),
-            (Control::Ask, Action::Ask, "Ask at startup"),
-        ],
-        View::Details => {
-            let mut buttons = vec![
-                (Control::Open, Action::Open, "Open"),
-                (Control::Default, Action::Default, "Always open at startup"),
-            ];
+    match view {
+        View::Servers => {
+            let mut buttons = Vec::new();
+            if state.selected().is_ok() {
+                buttons.push((Control::Open, Action::Open, "Open"));
+            }
+            buttons.extend([
+                (Control::Add, Action::Add, "Add server"),
+                (Control::Options, Action::Options, "Options"),
+                (Control::Quit, Action::Quit, "Quit"),
+            ]);
+            buttons
+        }
+        View::Options => {
+            let mut buttons = Vec::new();
             if state.selected().is_ok_and(|c| !c.managed) {
                 buttons.extend([
                     (Control::Edit, Action::Edit, "Edit"),
                     (Control::Remove, Action::Remove, "Remove"),
                 ]);
             }
+            if state.selected().is_ok() {
+                buttons.push((Control::Default, Action::Default, "Open this server at startup"));
+            }
+            buttons.extend([
+                (Control::Automatic, Action::Automatic, "Reopen the last used server"),
+                (Control::Ask, Action::Ask, "Ask me each time"),
+                (Control::Retry, Action::Retry, "Retry / detect local server"),
+            ]);
             buttons.push((Control::Back, Action::Back, "Back"));
             buttons
         }
@@ -237,9 +244,7 @@ fn buttons(view: View, state: &State) -> Vec<(Control, Action, &'static str)> {
             (Control::Save, Action::Save(false), "Save for later"),
             (Control::Back, Action::Back, "Cancel"),
         ],
-    };
-    buttons.push((Control::Quit, Action::Quit, "Quit"));
-    buttons
+    }
 }
 struct RunningTask(Option<tokio::task::JoinHandle<Result<VerifiedConnection>>>);
 impl Drop for RunningTask {
@@ -259,6 +264,7 @@ pub(crate) struct ConnectionPage {
     device_label: String,
     pending_remove: Option<Uuid>,
     pending_open: Option<Uuid>,
+    server_list: ListState,
 }
 
 impl std::fmt::Debug for ConnectionPage {
@@ -284,7 +290,6 @@ impl ConnectionPage {
             busy: false,
             message: format!("Could not load saved servers: {error:#}"),
         });
-        let mut view = View::Servers;
         if let Some(request) = &startup_request {
             let selection = match request.selected_id {
                 Some(id) => state.registry.get(id).map(|connection| Some(connection.id)),
@@ -296,21 +301,24 @@ impl ConnectionPage {
                     if !request.manual {
                         state.pending = selected.map(Operation::Open).or_else(||
                             state.registry.connections.is_empty().then_some(Operation::Discover));
-                        if selected.is_some() { view = View::Details; }
                     }
                 }
                 Err(error) => state.message = format!("{error:#}"),
             }
         }
+        if state.selected.is_none() {
+            state.selected = state.registry.connections.first().map(|connection| connection.id);
+        }
         Self {
             state,
-            view,
+            view: View::Servers,
             task: RunningTask(None),
             startup: startup_request.is_some(),
             remember: startup_request.as_ref().is_some_and(|request| request.remember),
             device_label: startup_request.map(|request| request.device_label).unwrap_or_else(|| "Terminal".into()),
             pending_remove: None,
             pending_open: None,
+            server_list: ListState::default(),
         }
     }
 
@@ -318,19 +326,31 @@ impl ConnectionPage {
         (self.remember, self.device_label.clone())
     }
 
+    pub(crate) fn remember_selection(&mut self, focus: Option<&crate::focus_manager::FocusTarget>) {
+        if self.view == View::Servers && !self.state.busy {
+            if let Some(crate::focus_manager::FocusTarget::SectionItem { section: 0, item }) = focus {
+                if let Some(connection) = self.state.registry.connections.get(*item) {
+                    self.state.selected = Some(connection.id);
+                }
+            }
+        }
+    }
+
     pub(crate) fn focus_targets(&self) -> Vec<crate::focus_manager::FocusTarget> {
         use crate::focus_manager::{FocusTarget as ClientFocusTarget, PageFocusBuilder};
         let mut builder = PageFocusBuilder::new();
         if !self.state.busy {
             if self.view == View::Servers && !self.state.registry.connections.is_empty() {
-                builder = builder.section(0);
+                for item in 0..self.state.registry.connections.len() {
+                    builder = builder.target(ClientFocusTarget::SectionItem { section: 0, item });
+                }
             }
             if self.view == View::Editor {
-                builder = builder.canvas_fields(2);
+                builder = builder.canvas_fields(1);
             }
         }
         for (control, _, _) in buttons(self.view, &self.state) {
-            builder = builder.target(ClientFocusTarget::Button(control as usize));
+            builder = builder.button(control.index());
         }
         builder.build()
     }
@@ -340,11 +360,11 @@ impl ConnectionPage {
     }
 
     pub(crate) fn editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
-        (self.view == View::Editor && id == 0).then_some(&self.state.editor as &dyn CanvasFormEditorHost)
+        (self.view == View::Editor && !self.state.busy && id == 0).then_some(&self.state.editor as &dyn CanvasFormEditorHost)
     }
 
     pub(crate) fn editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
-        (self.view == View::Editor && id == 0).then_some(&mut self.state.editor as &mut dyn CanvasFormEditorHost)
+        (self.view == View::Editor && !self.state.busy && id == 0).then_some(&mut self.state.editor as &mut dyn CanvasFormEditorHost)
     }
 
     pub(crate) async fn poll(&mut self) -> Result<Option<VerifiedConnection>> {
@@ -388,6 +408,7 @@ impl ConnectionPage {
 
     pub(crate) fn confirm_remove(&mut self) -> Result<()> {
         if let Some(id) = self.pending_remove.take() { self.state.remove(id)?; }
+        self.view = View::Servers;
         Ok(())
     }
 
@@ -400,16 +421,27 @@ impl ConnectionPage {
         self.state.editing = None;
     }
 
+    fn perform_action(&mut self, action: Action) -> crate::executor::handler::PageActionResult {
+        match self.handle_client_action(action) {
+            Ok(result) => result,
+            Err(error) => {
+                self.state.message = format!("{error:#}");
+                crate::executor::handler::PageActionResult::none()
+            }
+        }
+    }
+
     fn handle_client_action(&mut self, action: Action) -> Result<crate::executor::handler::PageActionResult> {
-        use crate::buffer::AppView;
         use crate::executor::action::AppAction;
         use crate::executor::handler::PageActionResult;
         use crate::ui::DialogPurpose;
         if self.state.busy && action != Action::Quit { return Ok(PageActionResult::none()); }
         match action {
             Action::Add => { self.state.edit(None); self.view = View::Editor; }
+            Action::Options => { self.state.message.clear(); self.view = View::Options; }
             Action::Edit => {
                 let connection = self.state.selected()?.clone();
+                ensure!(!connection.managed, "This server is managed by your administrator");
                 self.state.edit(Some(connection));
                 self.view = View::Editor;
             }
@@ -433,15 +465,17 @@ impl ConnectionPage {
             }
             Action::Retry => {
                 self.state.reload()?;
+                if self.state.selected.is_some() {
+                    return self.handle_client_action(Action::Open);
+                }
                 self.state.pending = match self.state.selected {
-                    Some(id) => Some(Operation::Open(id)),
                     None if self.state.registry.connections.is_empty() => Some(Operation::Discover),
-                    None => self.state.registry.select_startup()?.map(|c| Operation::Open(c.id)),
+                    _ => self.state.registry.select_startup()?.map(|c| Operation::Open(c.id)),
                 };
             }
             Action::Save(open) => {
                 self.state.save()?;
-                self.view = View::Details;
+                self.view = View::Servers;
                 if open { return self.handle_client_action(Action::Open); }
             }
             Action::Back if self.view == View::Editor && self.state.dirty() => {
@@ -452,7 +486,7 @@ impl ConnectionPage {
                     purpose: DialogPurpose::DiscardConnectionEdits,
                 }));
             }
-            Action::Back => self.view = View::Servers,
+            Action::Back => { self.view = View::Servers; self.state.message.clear(); }
             Action::Remove => {
                 let connection = self.state.selected()?;
                 let id = connection.id;
@@ -498,13 +532,22 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
         focus: &crate::focus_manager::FocusTarget,
         action: &crate::interaction::action::ResolvedAction,
     ) -> Result<crate::executor::handler::PageActionResult> {
+        use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+        if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
+            | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))) {
+            return Ok(self.perform_action(if self.view == View::Servers || self.state.busy {
+                Action::Quit
+            } else {
+                Action::Back
+            }));
+        }
+        if self.state.busy { return Ok(crate::executor::handler::PageActionResult::none()); }
         if matches!(action, crate::interaction::action::ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
-            if let crate::focus_manager::FocusTarget::SectionItem { section: 0, item } = focus {
+            if self.view == View::Servers
+                && let crate::focus_manager::FocusTarget::SectionItem { section: 0, item } = focus {
                 self.state.selected = Some(self.state.registry.connections.get(*item)
                     .context("Server list changed; retry")?.id);
-                self.view = View::Details;
-                return Ok(crate::executor::handler::PageActionResult::focus(
-                    crate::focus_manager::register_page(self.focus_targets())));
+                return Ok(self.perform_action(Action::Open));
             }
         }
         Ok(crate::executor::handler::PageActionResult::unhandled())
@@ -512,10 +555,10 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
 
     fn handle_button(&mut self, index: usize) -> Result<crate::executor::handler::PageActionResult> {
         let Some((_, action, _)) = buttons(self.view, &self.state).into_iter()
-            .find(|(control, _, _)| *control as usize == index) else {
+            .find(|(control, _, _)| control.index() == index) else {
             return Ok(crate::executor::handler::PageActionResult::unhandled());
         };
-        self.handle_client_action(action)
+        Ok(self.perform_action(action))
     }
 }
 
@@ -541,70 +584,92 @@ impl crate::pages::widgets::PageCanvasWidgets for ConnectionPage {
 
 impl ConnectionPage {
     pub(crate) fn render_client(
-        &self,
+        &mut self,
         frame: &mut Frame,
         area: Rect,
         theme: &crate::config::colors::themes::Theme,
         focus: &crate::focus_manager::FocusQuery,
     ) {
-        use crate::focus_manager::FocusTarget as ClientFocusTarget;
-        let block = Block::default().title(" Connections ").borders(Borders::ALL)
-            .border_style(theme.border).style(theme.app_bg);
+        use crate::focus_manager::FocusTarget;
+        let title = match self.view {
+            View::Servers => "Choose a server",
+            View::Options => "Server options",
+            View::Editor if self.state.editing.is_some() => "Edit server",
+            View::Editor => "Add server",
+        };
+        let block = Pane::new(title).block(theme);
         let inner = block.inner(area);
         frame.render_widget(block, area);
-        let rows = Layout::vertical([Constraint::Min(5), Constraint::Length(4), Constraint::Length(1)]).split(inner);
-        let columns = Layout::horizontal([Constraint::Percentage(65), Constraint::Percentage(35)]).split(rows[0]);
+
+        let actions = buttons(self.view, &self.state);
+        let columns = if self.view == View::Options { 2 } else { actions.len().max(1) };
+        let button_rows = actions.len().div_ceil(columns);
+        let message = if self.state.busy { "Checking server…" } else { &self.state.message };
+        let rows = Layout::vertical([
+            Constraint::Min(0),
+            Constraint::Length(if message.is_empty() { 0 } else { 3 }),
+            Constraint::Length(button_rows as u16 * 3),
+        ]).split(inner);
+
         match self.view {
             View::Servers => {
-                let items: Vec<_> = self.state.registry.connections.iter().map(|connection| {
-                    ListItem::new(format!("{}{}\n  {}", connection.name,
-                        if self.state.registry.default_connection == Some(connection.id) { " [startup default]" } else { "" },
-                        connection.endpoint))
-                }).collect();
-                let mut selected = ListState::default();
-                if let Some(crate::focus_manager::FocusTarget::SectionItem { section: 0, item }) = focus.current.as_ref() {
-                    selected.select(Some(*item));
-                }
-                if items.is_empty() {
-                    frame.render_widget(Paragraph::new("No saved servers. Start a local server and retry, or add its address.")
-                        .wrap(Wrap { trim: true }).block(Block::default().title("Saved servers").borders(Borders::ALL))
-                        .style(theme.text), columns[0]);
+                let focused_item = match focus.current.as_ref() {
+                    Some(FocusTarget::SectionItem { section: 0, item }) => Some(*item),
+                    _ => None,
+                };
+                let selected = focused_item.or_else(|| self.state.registry.connections.iter()
+                    .position(|connection| Some(connection.id) == self.state.selected));
+                self.server_list.select(selected);
+                let text_style = theme.app_bg.patch(theme.text);
+                if self.state.registry.connections.is_empty() {
+                    frame.render_widget(Paragraph::new("No saved servers. Add a server to get started.")
+                        .wrap(Wrap { trim: true }).style(text_style), rows[0]);
                 } else {
-                    frame.render_stateful_widget(List::new(items).block(Block::default().title("Saved servers").borders(Borders::ALL))
-                        .highlight_symbol("> ").highlight_style(theme.active_item), columns[0], &mut selected);
+                    let items = self.state.registry.connections.iter().map(|connection| {
+                        ListItem::new(vec![Line::from(connection.name.as_str()),
+                            Line::from(connection.endpoint.as_str())])
+                    });
+                    let list = List::new(items).style(text_style)
+                        .highlight_style(if focused_item.is_some() {
+                            text_style.patch(theme.focused_item)
+                        } else {
+                            text_style.add_modifier(Modifier::BOLD)
+                        })
+                        .highlight_symbol("> ");
+                    frame.render_stateful_widget(list, rows[0], &mut self.server_list);
                 }
             }
-            View::Details => {
-                let details = self.state.selected().map(|connection|
-                    format!("{}\n{}\n\nOpen starts a fresh client session.", connection.name, connection.endpoint))
-                    .unwrap_or_else(|error| error.to_string());
-                frame.render_widget(Paragraph::new(details).wrap(Wrap { trim: true })
-                    .block(Block::default().title("Server").borders(Borders::ALL)).style(theme.text), columns[0]);
+            View::Options => {
+                let selected = self.state.selected().map(|connection| format!("{}  {}", connection.name, connection.endpoint))
+                    .unwrap_or_else(|_| "No server selected".into());
+                let startup = match self.state.registry.startup {
+                    Startup::Ask => "Ask me each time".to_string(),
+                    Startup::DefaultConnection => self.state.registry.default_connection
+                        .and_then(|id| self.state.registry.get(id).ok())
+                        .map(|connection| format!("Always open {}", connection.name))
+                        .unwrap_or_else(|| "Reopen the last used server".into()),
+                };
+                frame.render_widget(Paragraph::new(format!("{selected}\nStartup: {startup}"))
+                    .wrap(Wrap { trim: true }).style(theme.text), rows[0]);
             }
             View::Editor => {
                 if focus.is_on_canvas() {
-                    canvas::render_canvas(frame, columns[0], &self.state.editor, &theme.styles);
+                    canvas::render_canvas(frame, rows[0], &self.state.editor, &theme.styles);
                 } else {
-                    canvas::render_canvas_without_cursor(frame, columns[0], &self.state.editor, &theme.styles);
+                    canvas::render_canvas_without_cursor(frame, rows[0], &self.state.editor, &theme.styles);
                 }
             }
         }
-        let actions = buttons(self.view, &self.state);
-        let height = if usize::from(columns[1].height) >= actions.len() * 3 { 3 } else { 1 };
-        let visible = actions.len().min((usize::from(columns[1].height) / height).max(1));
-        let focused = actions.iter().position(|(control, _, _)|
-            focus.is_focused(&ClientFocusTarget::Button(*control as usize))).unwrap_or(0);
-        let offset = focused.saturating_sub(visible - 1);
-        let areas = Layout::vertical(vec![Constraint::Length(height as u16); visible]).split(columns[1]);
-        for ((control, _, label), area) in actions.iter().skip(offset).take(visible).zip(areas.iter()) {
-            let label = if *control == Control::Quit && !self.startup { "Return" } else { label };
-            crate::components::render_button(frame, *area, label,
-                focus.is_focused(&ClientFocusTarget::Button(*control as usize)), theme);
+        frame.render_widget(Paragraph::new(message).wrap(Wrap { trim: true }).style(theme.text), rows[1]);
+        let action_rows = Layout::vertical(vec![Constraint::Length(3); button_rows]).split(rows[2]);
+        for (actions, row) in actions.chunks(columns).zip(action_rows.iter()) {
+            let areas = Layout::horizontal(vec![Constraint::Ratio(1, actions.len() as u32); actions.len()]).split(*row);
+            for ((control, _, label), area) in actions.iter().zip(areas.iter()) {
+                let label = if *control == Control::Quit && !self.startup { "Return" } else { label };
+                render_button(frame, *area, label,
+                    focus.is_focused(&FocusTarget::Button(control.index())), theme);
+            }
         }
-        frame.render_widget(Paragraph::new(if self.state.busy { "Checking server…" } else { &self.state.message })
-            .wrap(Wrap { trim: true }).block(Block::default().title("Status").borders(Borders::ALL))
-            .style(theme.text), rows[1]);
-        frame.render_widget(Paragraph::new("Tab/arrows: focus · Enter: select · Esc: back").style(theme.muted), rows[2]);
     }
 }
 
@@ -634,6 +699,57 @@ mod tests {
         };
         (Fixture(path), state)
     }
+    #[test]
+    fn framework_focus_can_leave_server_list_and_open_remembered_server() {
+        use crate::executor::handler::ActionHandler;
+        use crate::focus_manager::{FocusTarget, OverlayKind, OverlayPayload};
+        let (_fixture, mut state) = fixture();
+        let office = Connection::new("Office".into(), "https://office").unwrap();
+        let local = Connection::new("Local".into(), "http://localhost:50051").unwrap();
+        let selected = local.id;
+        state.selected = Some(office.id);
+        state.registry.connections = vec![office, local];
+        let mut page = ConnectionPage {
+            state, view: View::Servers, task: RunningTask(None), startup: true,
+            remember: false, device_label: "Terminal".into(), pending_remove: None,
+            pending_open: None, server_list: ListState::default(),
+        };
+        let mut focus = tui_pages::FocusManager::<OverlayKind, OverlayPayload>::new();
+        focus.register_page(page.focus_targets().iter().map(FocusTarget::to_tui).collect());
+        focus.next();
+        let current = focus.current().map(FocusTarget::from_tui);
+        assert_eq!(current, Some(FocusTarget::SectionItem { section: 0, item: 1 }));
+        page.remember_selection(current.as_ref());
+        focus.next();
+        assert_eq!(focus.current(), Some(FocusTarget::Button(Control::Open.index()).to_tui()));
+        page.handle_button(Control::Open.index()).unwrap();
+        assert_eq!(page.state.pending, Some(Operation::Open(selected)));
+        page.state.pending = None;
+        page.handle_button(Control::Options.index()).unwrap();
+        assert_eq!(page.view, View::Options);
+        assert_eq!(page.state.selected, Some(selected));
+        page.handle_button(Control::Back.index()).unwrap();
+        assert_eq!(page.view, View::Servers);
+        assert!(page.state.pending.is_none());
+        assert!(page.focus_targets().contains(&FocusTarget::Button(Control::Quit.index())));
+        assert!(matches!(page.handle_button(Control::Quit.index()).unwrap().app_action,
+            Some(crate::executor::action::AppAction::ForceQuit)));
+        page.startup = false;
+        assert!(matches!(page.handle_button(Control::Quit.index()).unwrap().app_action,
+            Some(crate::executor::action::AppAction::CloseCurrentBuffer)));
+        page.state.store.update(|registry| {
+            registry.connections = page.state.registry.connections.clone();
+            Ok(())
+        }).unwrap();
+        page.handle_button(Control::Options.index()).unwrap();
+        let retry = page.handle_button(Control::Retry.index()).unwrap();
+        assert!(matches!(retry.app_action, Some(crate::executor::action::AppAction::ShowDialog {
+            purpose: crate::ui::DialogPurpose::ConfirmSwitchConnection, ..
+        })));
+        assert!(page.state.pending.is_none());
+        assert_eq!(page.pending_open, Some(selected));
+    }
+
     #[test]
     fn offline_save_does_not_start_a_connection() {
         let (_fixture, mut state) = fixture();
@@ -673,7 +789,7 @@ mod tests {
         connection.managed = true;
         state.selected = Some(connection.id);
         state.registry.connections.push(connection);
-        let controls = buttons(View::Details, &state);
+        let controls = buttons(View::Options, &state);
         assert!(!controls.iter().any(|(control, _, _)| matches!(control, Control::Edit | Control::Remove)));
     }
 }

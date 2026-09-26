@@ -226,6 +226,10 @@ impl<'a> ClientTuiState<'a> {
         focus_manager: &mut tui_pages::FocusManager<OverlayKind, OverlayPayload>,
         commands: &mut CommandResolver<ResolvedAction>,
     ) -> ActionResolution {
+        if let Page::Connections(page) = &mut self.router.current {
+            let focus = ctx.focus.clone().map(FocusTarget::from_tui);
+            page.remember_selection(focus.as_ref());
+        }
         let action = self.resolve_command_action(action.clone(), ctx, commands);
         let focus = self
             .current_focus()
