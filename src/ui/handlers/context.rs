@@ -3,6 +3,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialogPurpose {
     ConfirmSwitchConnection,
+    TrustServerIdentity,
     DiscardConnectionEdits,
     LoginSuccess,
     LoginFailed,

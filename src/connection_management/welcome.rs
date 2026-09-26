@@ -70,8 +70,8 @@ impl WelcomePage {
         frame.render_widget(
             Paragraph::new(vec![
                 Line::styled("komp_ac", theme.muted),
-                Line::styled("Welcome back", theme.text.add_modifier(Modifier::BOLD)),
-                Line::styled("Connect to your komp_ac workspace.", theme.muted),
+                Line::styled("Server connection", theme.text.add_modifier(Modifier::BOLD)),
+                Line::styled("The app opens once connected.", theme.muted),
             ]),
             rows[0],
         );
@@ -80,21 +80,24 @@ impl WelcomePage {
         frame.render_widget(block, rows[1]);
         let server_rows =
             Layout::vertical([Constraint::Min(0), Constraint::Length(3)]).split(inner);
-        let status = match self.connection.status {
-            Status::Ready => "Server ready",
-            Status::Choose => "Choose a server to connect to.",
-            Status::Unavailable => "Server unavailable",
-            Status::Initial | Status::Checking => "",
+        let (status, style, hint) = match self.connection.status {
+            Status::Ready => ("Connected", theme.success, ""),
+            Status::Choose => ("Not connected", theme.warning, "Choose a server with Change server."),
+            Status::Unavailable => ("Not connected", theme.error, "Retry or choose another server."),
+            Status::IdentityChanged => ("Not connected — server changed", theme.warning, ""),
+            Status::Initial | Status::Checking => ("Connecting…", theme.text, ""),
         };
-        let mut lines = Vec::new();
+        let mut lines = vec![Line::styled(status, style.add_modifier(Modifier::BOLD))];
         if let Some(server) = &self.connection.connection {
             lines.push(Line::styled(
                 server.name.clone(),
                 theme.text.add_modifier(Modifier::BOLD),
             ));
-            lines.push(Line::from(server.endpoint.clone()));
+            lines.push(Line::styled(server.endpoint.clone(), theme.muted));
         }
-        lines.push(Line::from(status));
+        if !hint.is_empty() {
+            lines.push(Line::from(hint));
+        }
         if !self.connection.error.is_empty() {
             lines.push(Line::from(self.connection.error.as_str()));
         }

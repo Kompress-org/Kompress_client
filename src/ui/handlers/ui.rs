@@ -282,6 +282,13 @@ pub async fn run_ui() -> Result<()> {
                 return Ok(());
             }
             needs_redraw |= status != page.connection.status;
+            if let Some(message) = page.connection.take_identity_confirmation() {
+                crate::dialog::show_dialog(
+                    &mut event_handler.tui.focus, "Trust this server and reconnect?", &message,
+                    vec!["Cancel".into(), "Trust server and reconnect".into()], crate::ui::DialogPurpose::TrustServerIdentity,
+                );
+                needs_redraw = true;
+            }
             if page.connection.ready() {
                 let (_, intent) = NavigationCoordinator::navigate(
                     NavigationEvent::NavigateTo(AppView::Intro), &mut router,

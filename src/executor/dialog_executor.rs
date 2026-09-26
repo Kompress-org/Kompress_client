@@ -31,6 +31,11 @@ impl ActionExecutor {
         };
 
         match purpose {
+            Some(DialogPurpose::TrustServerIdentity) => {
+                if let Page::Welcome(page) = &mut router.current {
+                    if index == 1 { page.connection.trust_identity(); }
+                }
+            }
             Some(DialogPurpose::ConfirmSwitchConnection) => {
                 if let Page::Connections(page) = &mut router.current {
                     if index == 0 { page.confirm_open(); }

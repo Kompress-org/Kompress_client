@@ -29,5 +29,10 @@ canvas editor, dialogs, and normal status and command panels. Connection checks
 run in abortable tasks so the pages remain responsive. Leaving Welcome cancels
 an unfinished check. Retry is available on Welcome.
 
+If the server identity changes, Welcome asks before trusting the replacement.
+Accepting rechecks the server, forgets the old saved sign-in, and reconnects using
+the same verification flow as the GUI. Cancel leaves the connection blocked;
+administrator-managed identities cannot be replaced here.
+
 Opening a different server verifies the destination and starts a fresh client
 session before restoring sign-in. Saved sign-in errors appear in a dialog.

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use komp_app::connection_management::{Connection, Registry, runtime::VerifiedConnection};
+use komp_app::connection_management::{Connection, Registry, model::ServerIdentityChanged, runtime::VerifiedConnection};
 use uuid::Uuid;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +10,7 @@ pub(crate) enum Status {
     Ready,
     Choose,
     Unavailable,
+    IdentityChanged,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,6 +24,8 @@ pub(crate) struct LoginConnection {
     pub connection: Option<Connection>,
     pub status: Status,
     pub error: String,
+    identity_change: Option<ServerIdentityChanged>,
+    confirmation_pending: bool,
     task: Option<tokio::task::JoinHandle<Result<Option<VerifiedConnection>>>>,
 }
 
@@ -88,10 +91,53 @@ impl LoginConnection {
     fn fail(&mut self, error: anyhow::Error) {
         self.status = Status::Unavailable;
         self.error = format!("{error:#}");
+        self.identity_change = None;
+        self.confirmation_pending = false;
+        if let Some(changed) = error.downcast_ref::<ServerIdentityChanged>() {
+            self.status = Status::IdentityChanged;
+            if self.connection.as_ref().is_some_and(|connection| !connection.managed) {
+                self.identity_change = Some(ServerIdentityChanged {
+                    expected: changed.expected,
+                    actual: changed.actual,
+                    endpoint: changed.endpoint.clone(),
+                });
+                self.confirmation_pending = true;
+            } else {
+                self.error = "Contact your administrator or choose another server.".into();
+            }
+        }
+    }
+
+    pub fn take_identity_confirmation(&mut self) -> Option<String> {
+        if !std::mem::take(&mut self.confirmation_pending) { return None; }
+        let changed = self.identity_change.as_ref()?;
+        Some(format!(
+            "This server has a different identity from your last connection. Continue only if you expected it to be reset or replaced. Your previous saved sign-in will be forgotten.\n\nServer address: {}\nPrevious server ID: {}\nCurrent server ID: {}",
+            changed.endpoint, changed.expected, changed.actual,
+        ))
+    }
+
+    pub fn trust_identity(&mut self) {
+        if self.status != Status::IdentityChanged { return; }
+        let Some(changed) = self.identity_change.take() else { return; };
+        let Some(id) = self.connection.as_ref().map(|connection| connection.id) else { return; };
+        self.confirmation_pending = false;
+        self.error.clear();
+        self.status = Status::Checking;
+        self.task = Some(tokio::spawn(async move {
+            anyhow::ensure!(super::session().is_err(), "Disconnect before trusting a different server");
+            let store = super::store()?;
+            komp_app::connection_management::runtime::trust_server_identity(
+                &store, id, changed.expected, changed.actual, changed.endpoint,
+            ).await?;
+            VerifiedConnection::open_detected(store, id).await.map(Some)
+        }));
     }
 
     fn start(&mut self, intent: CheckIntent) -> Result<()> {
         self.error.clear();
+        self.identity_change = None;
+        self.confirmation_pending = false;
         let store = super::store()?;
         let registry = store.load()?;
         let active = super::selected_id().ok();
@@ -161,12 +207,7 @@ impl LoginConnection {
                 Ok(Some(verified)) => {
                     self.connection = Some(verified.connection.clone());
                     self.status = Status::Ready;
-                    if super::selected_id().ok() != Some(verified.connection.id)
-                        || super::endpoint().ok().as_deref()
-                            != Some(verified.connection.endpoint.as_str())
-                    {
-                        return Some(verified);
-                    }
+                    return Some(verified);
                 }
                 Ok(None) => self.status = Status::Ready,
                 Err(error) => self.fail(error),
@@ -180,6 +221,47 @@ impl LoginConnection {
 mod tests {
     use super::*;
     use komp_app::connection_management::Startup;
+
+    #[test]
+    fn changed_identity_requests_confirmation_without_trusting_it() {
+        let mut saved = Connection::new("Office".into(), "https://office.example").unwrap();
+        let expected = Uuid::new_v4();
+        let actual = Uuid::new_v4();
+        saved.server_id = Some(expected);
+        let mut connection = LoginConnection::default();
+        connection.connection = Some(saved.clone());
+        connection.fail(anyhow::Error::new(ServerIdentityChanged {
+            expected, actual, endpoint: saved.endpoint.clone(),
+        }).context("Connection check failed"));
+        assert_eq!(connection.status, Status::IdentityChanged);
+        assert!(!connection.ready());
+        let message = connection.take_identity_confirmation().unwrap();
+        assert!(message.contains(&saved.endpoint));
+        assert!(message.contains(&expected.to_string()));
+        assert!(message.contains(&actual.to_string()));
+        assert!(connection.take_identity_confirmation().is_none());
+        assert_eq!(connection.connection.as_ref().unwrap().server_id, Some(expected));
+        assert!(connection.task.is_none());
+        connection.fail(anyhow::anyhow!("Server unreachable"));
+        assert!(connection.identity_change.is_none());
+        assert!(connection.take_identity_confirmation().is_none());
+    }
+
+    #[test]
+    fn managed_identity_changes_cannot_be_accepted_in_the_client() {
+        let mut saved = Connection::new("Office".into(), "https://office.example").unwrap();
+        saved.managed = true;
+        let mut connection = LoginConnection::default();
+        connection.connection = Some(saved.clone());
+        connection.fail(ServerIdentityChanged {
+            expected: Uuid::new_v4(), actual: Uuid::new_v4(), endpoint: saved.endpoint,
+        }.into());
+        assert_eq!(connection.status, Status::IdentityChanged);
+        assert!(connection.take_identity_confirmation().is_none());
+        connection.trust_identity();
+        assert!(connection.task.is_none());
+        assert!(!connection.ready());
+    }
 
     #[test]
     fn startup_asks_on_login_and_retry_can_reopen_the_last_server() {
