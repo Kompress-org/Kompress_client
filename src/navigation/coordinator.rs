@@ -294,7 +294,7 @@ impl From<&AppView> for PageIdentifier {
             AppView::Connections => PageIdentifier::Connections,
             AppView::Intro => PageIdentifier::Intro,
             AppView::Auth => PageIdentifier::Auth,
-            AppView::Login => PageIdentifier::Login,
+            AppView::Welcome | AppView::Login => PageIdentifier::Login,
             AppView::Register => PageIdentifier::Register,
             AppView::ChangePassword => PageIdentifier::ChangePassword,
             AppView::SshLogin | AppView::SshKeys => PageIdentifier::SshAuth,

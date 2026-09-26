@@ -1,5 +1,6 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppView {
+    Welcome,
     Connections,
     Intro,
     Auth,
@@ -96,6 +97,7 @@ impl AppView {
     /// For Form, pass the current table name to get dynamic naming.
     pub fn display_name(&self) -> &str {
         match self {
+            AppView::Welcome => "Welcome",
             AppView::Connections => "Connections",
             AppView::Intro => "Intro",
             AppView::Auth => "Auth",

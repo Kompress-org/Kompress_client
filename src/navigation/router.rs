@@ -83,6 +83,7 @@ impl Router {
         }
 
         match view {
+            AppView::Welcome => self.set_current(Page::Login(LoginFormState::welcome())),
             AppView::Connections => self.go_to_connections(),
             AppView::Intro => self.go_to_intro(),
             AppView::Auth => self.go_to_auth(),
@@ -193,7 +194,7 @@ impl Router {
 
     /// Navigate to Login page
     fn go_to_login(&mut self) {
-        if !matches!(self.current, Page::Login(_)) {
+        if !matches!(&self.current, Page::Login(page) if !page.is_welcome()) {
             self.set_current(Page::Login(LoginFormState::new()));
         }
     }
@@ -359,7 +360,7 @@ impl Router {
             Page::Connections(_) => AppView::Connections,
             Page::Intro(_) => AppView::Intro,
             Page::Auth(_) => AppView::Auth,
-            Page::Login(_) => AppView::Login,
+            Page::Login(page) => if page.is_welcome() { AppView::Welcome } else { AppView::Login },
             Page::Register(_) => AppView::Register,
             Page::ChangePassword(state) => state.app_view(),
             Page::SshAuth(page) => page.app_view(),

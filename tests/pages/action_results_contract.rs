@@ -76,12 +76,12 @@ fn auth_buttons_create_expected_actions() {
 }
 
 #[test]
-fn login_secondary_button_is_resolved_from_auth_state() {
+fn login_registration_requires_a_ready_server() {
     let mut page = LoginFormState::new();
 
     assert!(matches!(
         app_action(page.handle_button(LoginButton::Return.index()).unwrap()),
-        Some(AppAction::LoginSecondary)
+        Some(AppAction::ShowDialog { title, .. }) if title == "Server connection needed"
     ));
 }
 

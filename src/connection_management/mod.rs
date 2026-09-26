@@ -1,4 +1,5 @@
 pub(crate) mod picker;
+pub(crate) mod login;
 
 use std::{sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, io::{self, Write}};
 use anyhow::{Context, Result, bail, ensure};
@@ -10,13 +11,26 @@ struct Selection { id: Uuid, remember: bool, device_label: String, endpoint: Str
 static SELECTION: Mutex<Option<Selection>> = Mutex::new(None);
 static SWITCH_REQUESTED: AtomicBool = AtomicBool::new(false);
 static STARTUP_REQUEST: Mutex<Option<StartupRequest>> = Mutex::new(None);
+#[derive(Clone)]
 pub(crate) struct StartupRequest {
     pub selected_id: Option<Uuid>,
     pub remember: bool,
     pub device_label: String,
     pub manual: bool,
 }
-pub(crate) fn take_startup_request() -> Option<StartupRequest> { STARTUP_REQUEST.lock().unwrap().take() }
+pub(crate) fn startup_request() -> Option<StartupRequest> { STARTUP_REQUEST.lock().unwrap().clone() }
+pub(crate) fn startup_view() -> crate::buffer::AppView {
+    if startup_request().is_some_and(|request| request.manual) {
+        crate::buffer::AppView::Connections
+    } else {
+        crate::buffer::AppView::Welcome
+    }
+}
+pub(crate) fn login_options() -> (bool, String) {
+    if let Some(request) = startup_request() { return (request.remember, request.device_label); }
+    SELECTION.lock().unwrap().as_ref().map(|selection| (selection.remember, selection.device_label.clone()))
+        .unwrap_or_else(|| (false, "Terminal".into()))
+}
 static PREPARED: tokio::sync::Mutex<Option<VerifiedConnection>> = tokio::sync::Mutex::const_new(None);
 static SESSION: Mutex<Option<Arc<ManagedSession>>> = Mutex::new(None);
 static PENDING_LOGIN: tokio::sync::Mutex<Option<komp_app::connection_management::runtime::PendingLogin>> = tokio::sync::Mutex::const_new(None);
@@ -27,7 +41,7 @@ pub fn preserve_account(user: String) { *LOCKED_ACCOUNT.lock().unwrap() = Some(u
 pub fn resumed_account() { *LOCKED_ACCOUNT.lock().unwrap() = None; }
 pub fn session_failure() -> Option<String> { session().ok().and_then(|session| session.failure()) }
 pub fn store() -> Result<Store> { Ok(Store::new(crate::config::storage::ClientPaths::discover()?.config_dir().join("connection_management"))) }
-pub fn default_remember() -> bool { SELECTION.lock().unwrap().as_ref().is_some_and(|s| s.remember) }
+pub fn default_remember() -> bool { login_options().0 }
 pub fn remember_choice(value: &str) -> Result<bool> {
     match value.trim().to_ascii_lowercase().as_str() { "yes" => Ok(true), "no" => Ok(false), _ => bail!("Keep signed in must be yes or no") }
 }
@@ -48,6 +62,7 @@ pub(crate) async fn switch_to(verified: VerifiedConnection, remember: bool, devi
         device_label,
     });
     *PREPARED.lock().await = Some(verified);
+    *STARTUP_REQUEST.lock().unwrap() = None;
     SWITCH_REQUESTED.store(true, Ordering::SeqCst);
 }
 pub(crate) fn session() -> Result<Arc<ManagedSession>> { SESSION.lock().unwrap().clone().context("Sign in first") }

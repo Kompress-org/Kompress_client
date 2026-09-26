@@ -225,13 +225,11 @@ pub async fn run_ui() -> Result<()> {
     }
 
     let initial_view = if needs_connection {
-        AppView::Connections
+        crate::connection_management::startup_view()
     } else if auto_logged_in && requires_setup {
         AppView::Security
-    } else if auto_logged_in {
-        AppView::Intro
     } else {
-        AppView::Login
+        AppView::Intro
     };
     let mut event_handler = EventHandler::with_initial_view(
         &config,
@@ -276,6 +274,23 @@ pub async fn run_ui() -> Result<()> {
     // ═══════════════════════════════════════════════════════════════════════
 
     loop {
+        if let Page::Login(page) = &mut router.current {
+            let status = page.connection.status;
+            if let Some(verified) = page.connection.poll().await {
+                let (remember, device_label) = crate::connection_management::login_options();
+                crate::connection_management::switch_to(verified, remember, device_label).await;
+                return Ok(());
+            }
+            needs_redraw |= status != page.connection.status;
+            if page.is_welcome() && page.connection.ready() {
+                let (_, intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(AppView::Intro), &mut router,
+                    &mut event_handler.tui.buffer, &mut event_handler.pane_editors,
+                );
+                if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
+                needs_redraw = true;
+            }
+        }
         if let Page::Connections(page) = &mut router.current {
             match page.poll().await {
                 Ok(Some(verified)) => {
