@@ -1,6 +1,7 @@
+use crate::interaction::action::{ResolvedAction, KeybindAction};
 use anyhow::{Result, ensure};
 use crate::{buffer::AppView, executor::{action::AppAction, handler::{ActionHandler, PageOutcome}},
-    focus_manager::{Focusable, FocusTarget, PageFocusBuilder}, state::app::state::AppState};
+    focus_manager::{FocusTarget, ClientPageSpec}, state::app::state::AppState};
 use tui_pages::{define_buttons, canvas::{DataProvider, FormEditor, SuggestionItem, SuggestionTrigger}};
 use komp_app::ssh_auth::AgentOptions;
 use tokio::task::JoinHandle;
@@ -104,18 +105,16 @@ impl SshPage {
     }
     pub fn replace_fields(&mut self, mut fields: Fields) { fields.clear_password(); self.editor = FormEditor::new(fields); }
 }
-impl Focusable<crate::focus_manager::Control> for SshPage {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut builder = PageFocusBuilder::new().canvas_fields(self.editor.data_provider().field_count());
-        for (button, _) in self.buttons() { builder = builder.button(button.into()); }
-        builder.build()
+impl SshPage {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        let mut builder = ClientPageSpec::new().canvas_fields(self.editor.data_provider().field_count());
+        for (button, _) in self.buttons() { builder = builder.button(button.into(), ResolvedAction::Activate(button.into())); }
+        builder
     }
 }
 
-impl crate::focus_manager::PageFocus for SshPage {}
 impl ActionHandler for SshPage {
-    fn handle_action(&mut self, _state: &AppState, _focus: &FocusTarget, action: &crate::interaction::action::ResolvedAction) -> Result<PageOutcome> {
-        use crate::interaction::action::{ResolvedAction, KeybindAction};
+    fn handle_action(&mut self, _state: &AppState, _focus: &FocusTarget, action: &ResolvedAction) -> Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Revert) => self.handle_button(SshButton::Return.into()),
             ResolvedAction::Keybind(KeybindAction::Save) if self.mode() == Mode::Login => self.handle_button(SshButton::Login.into()),

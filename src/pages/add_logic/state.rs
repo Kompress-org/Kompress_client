@@ -1,7 +1,7 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
 use crate::picker::{
@@ -208,19 +208,16 @@ impl ActionHandler for AddLogicPageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for AddLogicPageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
+impl AddLogicPageState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
             .canvas_fields(AddLogicState::INPUT_FIELD_COUNT)
             .internal_canvas_field(SCRIPT_PREVIEW_FIELD_INDEX)
-            .section(AddLogicSection::ScriptPreview as usize)
-            .button(AddLogicButton::Save.into())
-            .button(AddLogicButton::Cancel.into())
-            .build()
+            .section(AddLogicSection::ScriptPreview as usize, 0)
+            .button(AddLogicButton::Save.into(), ResolvedAction::Activate(AddLogicButton::Save.into()))
+            .button(AddLogicButton::Cancel.into(), ResolvedAction::Activate(AddLogicButton::Cancel.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for AddLogicPageState {}
 
 #[cfg(test)]
 include!("state_tests.rs");

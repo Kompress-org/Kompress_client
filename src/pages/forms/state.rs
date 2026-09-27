@@ -1,7 +1,6 @@
 // src/pages/forms/state.rs
 
 use crate::config::form_navigation::{FieldBehaviour, UnfilteredNavigationMode};
-use crate::focus_manager::{FocusTarget, Focusable};
 use crate::pages::forms::behaviour::{NewRowField, NewRowSources, resolve_new_row_values};
 use crate::pages::forms::decimal::{self, DecimalField};
 use crate::pages::forms::phone;
@@ -399,13 +398,6 @@ impl DataProvider for FormState {
         self.is_computed_field(field_index)
             .then(|| self.values.get(field_index).cloned())
             .flatten()
-    }
-}
-
-impl Focusable<crate::focus_manager::Control> for FormState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        // Buttons would be added by the page if needed
-        vec![FocusTarget::CanvasField(0)] // Placeholder index
     }
 }
 

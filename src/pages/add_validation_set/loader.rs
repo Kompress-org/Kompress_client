@@ -1,4 +1,3 @@
-use crate::focus_manager::Focusable;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use anyhow::Result;
 use tracing::{error, info};
@@ -26,7 +25,7 @@ pub async fn refresh_active_validation_set_rules(
             page.new_set_draft_active = true;
             page.sync_editor_from_state();
             orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(
-                page.focus_targets(),
+                page.page_spec(),
             ));
             needs_redraw = true;
         } else {

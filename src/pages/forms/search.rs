@@ -1,7 +1,7 @@
 use super::FormState;
 use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::editor_instance::EditorInstanceId;
-use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, Focusable};
+use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Router};
 use crate::picker::{ClientPickerExt, PickerData};
 use crate::state::app::state::AppState;
@@ -71,8 +71,8 @@ fn navigate(state: &mut AppState, buffer: &mut BufferState, pane_editors: &mut P
     let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer, pane_editors, state);
     state.set_active_editor_instance(pane_editors.active(buffer).cloned());
     if let Some(intent) = intent { focus.apply_client_focus_intent(intent); }
-    if let Some(editor) = state.active_editor_instance.as_ref().and_then(|instance| state.form_editor.get(instance)) {
-        focus.apply_client_focus_intent(crate::focus_manager::register_page(editor.data_provider().focus_targets()));
+    if state.active_editor_instance.as_ref().is_some_and(|instance| state.form_editor.contains_key(instance)) {
+        focus.apply_client_focus_intent(crate::focus_manager::register_page(router.current.page_spec(state)));
     }
 }
 

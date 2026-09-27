@@ -1,7 +1,8 @@
+use crate::interaction::action::ResolvedAction;
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusTarget, ClientPageSpec};
 use crate::state::app::state::AppState;
 use tui_pages::define_buttons;
 
@@ -24,7 +25,7 @@ impl ActionHandler for AuthPageState {
         &mut self,
         _app_state: &AppState,
         _focus: &FocusTarget,
-        _action: &crate::interaction::action::ResolvedAction,
+        _action: &ResolvedAction,
     ) -> anyhow::Result<PageOutcome> {
         Ok(PageOutcome::continue_routing())
     }
@@ -57,28 +58,19 @@ impl ActionHandler for AuthPageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for AuthPageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        self.focus_targets_for_auth(true)
-    }
-}
-
-impl crate::focus_manager::PageFocus for AuthPageState {
-    fn page_spec(&self, app: &AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
-        crate::pages::widgets::page_spec(self.focus_targets_for_auth(app.auth_state.auth_token.is_some()), |_| 0)
-    }
-}
-
 impl AuthPageState {
-    pub fn focus_targets_for_auth(&self, is_authenticated: bool) -> Vec<FocusTarget> {
-        let mut builder = PageFocusBuilder::new()
-            .button(AuthButton::Login.into())
-            .button(AuthButton::Register.into())
-            .button(AuthButton::ChangePassword.into())
-            .button(AuthButton::ResetPassword.into());
-        if is_authenticated {
-            builder = builder.button(AuthButton::Security.into()).button(AuthButton::SshKeys.into()).button(AuthButton::Logout.into());
+    pub fn page_spec(&self, app: &AppState) -> crate::focus_manager::ClientPageSpec {
+        let mut builder = ClientPageSpec::new()
+            .button(AuthButton::Login.into(), ResolvedAction::Activate(AuthButton::Login.into()))
+            .button(AuthButton::Register.into(), ResolvedAction::Activate(AuthButton::Register.into()))
+            .button(AuthButton::ChangePassword.into(), ResolvedAction::Activate(AuthButton::ChangePassword.into()))
+            .button(AuthButton::ResetPassword.into(), ResolvedAction::Activate(AuthButton::ResetPassword.into()));
+        if app.auth_state.auth_token.is_some() {
+            builder = builder
+                .button(AuthButton::Security.into(), ResolvedAction::Activate(AuthButton::Security.into()))
+                .button(AuthButton::SshKeys.into(), ResolvedAction::Activate(AuthButton::SshKeys.into()))
+                .button(AuthButton::Logout.into(), ResolvedAction::Activate(AuthButton::Logout.into()));
         }
-        builder.button(AuthButton::Return.into()).build()
+        builder.button(AuthButton::Return.into(), ResolvedAction::Activate(AuthButton::Return.into()))
     }
 }

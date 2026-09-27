@@ -4,7 +4,7 @@ use client::buffer::AppView;
 use client::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use client::executor::action::AppAction;
 use client::executor::handler::ActionHandler;
-use client::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocus};
+use client::focus_manager::{FocusIntent, FocusTarget};
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
@@ -102,7 +102,7 @@ fn documents_archive_opens_latest_document_preview() {
         "Documents"
     );
     assert_eq!(
-        page.focus_targets(),
+        page.page_spec().focus_targets,
         vec![
             FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Edit).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Close).into())),
@@ -179,7 +179,7 @@ fn add_table_selecting_columns_section_defers_to_declared_count() {
 
     assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
     assert!(result.effects.is_empty());
-    assert_eq!(page.section_item_count(&app_state(), AddTableSection::Columns as usize), page.state.columns.len());
+    assert_eq!(page.page_spec().section_item_count(AddTableSection::Columns as usize), Some(page.state.columns.len()));
 }
 
 #[test]
@@ -206,7 +206,7 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
 
     assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
     assert!(result.effects.is_empty());
-    assert_eq!(page.section_item_count(&app_state(), AddTableSection::Preview as usize), page.state.row_display_candidate_count());
+    assert_eq!(page.page_spec().section_item_count(AddTableSection::Preview as usize), Some(page.state.row_display_candidate_count()));
 }
 
 #[test]
@@ -358,7 +358,7 @@ fn add_validation_rule_guide_section_select_defers_to_declared_count() {
 
     assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
     assert!(result.effects.is_empty());
-    assert!(page.section_item_count(&app_state(), ADD_RULE_GUIDE_SECTION) > 0);
+    assert!(page.page_spec().section_item_count(ADD_RULE_GUIDE_SECTION).is_some_and(|count| count > 0));
 }
 
 #[test]
@@ -397,7 +397,7 @@ fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
         .unwrap();
     assert!(matches!(
         new_set.focus_intent(),
-        Some(FocusIntent::RegisterPageAndEnterSection { .. }) | Some(FocusIntent::RegisterPage(_))
+        Some(FocusIntent::RegisterPageSpec { target: None, .. })
     ));
 
     let cancel = page
@@ -405,10 +405,10 @@ fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
         .unwrap();
     assert!(matches!(
         cancel.focus_intent(),
-        Some(FocusIntent::RegisterPageAndEnterSection {
-            section: ADD_VALIDATION_SET_SETS_SECTION,
+        Some(FocusIntent::RegisterPageSpec {
+            target: Some(FocusTarget::SectionItem { section: ADD_VALIDATION_SET_SETS_SECTION, .. }),
             ..
-        }) | Some(FocusIntent::RegisterPage(_))
+        })
     ));
 }
 

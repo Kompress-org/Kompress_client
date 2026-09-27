@@ -198,7 +198,7 @@ mod tests {
 
         assert_eq!(page.selected_preview_rule_item_count(), 0);
         assert!(
-            page.focus_targets()
+            page.page_spec().focus_targets
                 .contains(&FocusTarget::Section(ADD_VALIDATION_PREVIEW_SECTION))
         );
     }

@@ -1,7 +1,7 @@
 use crate::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::ClientFocusManager;
-use crate::focus_manager::{FocusManagerExt, Focusable};
+use crate::focus_manager::{FocusManagerExt};
 use crate::pages::print::state::{PrintState, PrintTemplateKind};
 use crate::picker::{
     ClientPickerExt, DocumentPickerState, PickerData, PickerEntry, PickerField, PickerScope,
@@ -290,7 +290,7 @@ pub fn handle_save_preview_action(
     let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);
     app_state.interaction.command_message = message.clone();
     orchestrator
-        .apply_client_focus_intent(crate::focus_manager::register_page(page.focus_targets()));
+        .apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
         &crate::tr!("dialog-export-success-title"),
         &message,

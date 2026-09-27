@@ -1,5 +1,4 @@
 mod tests {
-    use crate::focus_manager::PageFocus;
     use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     use common::proto::komp_ac::table_validation::{
@@ -162,7 +161,7 @@ mod tests {
         assert!(!page.new_set_draft_active);
         assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
         assert!(result.effects.is_empty());
-        assert_eq!(page.section_item_count(&build_app_state(), ADD_VALIDATION_SET_SETS_SECTION), 1);
+        assert_eq!(page.page_spec().section_item_count(ADD_VALIDATION_SET_SETS_SECTION), Some(1));
     }
 
     #[test]
@@ -200,7 +199,7 @@ mod tests {
         page.start_new_set();
 
         assert_eq!(
-            page.focus_targets()[..3],
+            page.page_spec().focus_targets[..3],
             [
                 FocusTarget::CanvasField(0),
                 FocusTarget::CanvasField(1),
@@ -243,7 +242,7 @@ mod tests {
         });
 
         assert!(
-            page.focus_targets()
+            page.page_spec().focus_targets
                 .contains(&FocusTarget::Section(ADD_VALIDATION_SET_PREVIEW_SECTION))
         );
         assert_eq!(page.preview_rule_list_state.selected(), Some(0));
@@ -264,9 +263,8 @@ mod tests {
         assert_eq!(
             result.focus_intent(),
             Some(crate::focus_manager::register_page_and_enter_section(
-                page.focus_targets(),
+                page.page_spec(),
                 ADD_VALIDATION_SET_SETS_SECTION,
-                page.library_item_count(),
                 0,
             ))
         );
@@ -447,9 +445,8 @@ mod tests {
         assert_eq!(
             result.focus_intent(),
             Some(crate::focus_manager::register_page_and_enter_section(
-                page.focus_targets(),
+                page.page_spec(),
                 ADD_VALIDATION_SET_SETS_SECTION,
-                1,
                 0,
             ))
         );
@@ -672,9 +669,8 @@ mod tests {
         assert_eq!(
             result.focus_intent(),
             Some(crate::focus_manager::register_page_and_enter_section(
-                page.focus_targets(),
+                page.page_spec(),
                 ADD_VALIDATION_SET_SETS_SECTION,
-                2,
                 0,
             ))
         );

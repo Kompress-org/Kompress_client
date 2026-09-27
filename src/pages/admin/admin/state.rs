@@ -1,8 +1,8 @@
 // src/pages/admin/admin/state.rs
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, ResolvedAction,
 };
@@ -309,31 +309,19 @@ impl AdminState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for AdminState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(AdminSection::Profiles as usize)
-            .section(AdminSection::Tables as usize)
-            .section(AdminSection::Columns as usize)
-            .button(AdminButton::AddLogic.into())
-            .button(AdminButton::AddValidation.into())
-            .button(AdminButton::AddRule.into())
-            .button(AdminButton::AddTable.into())
-            .button(AdminButton::Import.into())
-            .button(AdminButton::Export.into())
-            .button(AdminButton::Logout.into())
-            .build()
-    }
-}
-
-impl crate::focus_manager::PageFocus for AdminState {
-    fn section_item_count(&self, app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            0 => self.profiles.len(),
-            1 => self.get_table_count(app_state),
-            2 => self.get_column_count(),
-            _ => 0,
-        }
+impl AdminState {
+    pub fn page_spec(&self, app: &crate::state::app::state::AppState) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
+            .section(AdminSection::Profiles as usize, self.profiles.len())
+            .section(AdminSection::Tables as usize, self.get_table_count(app))
+            .section(AdminSection::Columns as usize, self.get_column_count())
+            .button(AdminButton::AddLogic.into(), ResolvedAction::Activate(AdminButton::AddLogic.into()))
+            .button(AdminButton::AddValidation.into(), ResolvedAction::Activate(AdminButton::AddValidation.into()))
+            .button(AdminButton::AddRule.into(), ResolvedAction::Activate(AdminButton::AddRule.into()))
+            .button(AdminButton::AddTable.into(), ResolvedAction::Activate(AdminButton::AddTable.into()))
+            .button(AdminButton::Import.into(), ResolvedAction::Activate(AdminButton::Import.into()))
+            .button(AdminButton::Export.into(), ResolvedAction::Activate(AdminButton::Export.into()))
+            .button(AdminButton::Logout.into(), ResolvedAction::Activate(AdminButton::Logout.into()))
     }
 }
 

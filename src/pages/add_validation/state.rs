@@ -1,6 +1,6 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, ClientPageSpec};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation::data::{
     AddValidationState, ColumnValidationAssignment, ColumnValidationAssignmentSource,
@@ -236,33 +236,15 @@ impl ActionHandler for AddValidationPageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for AddValidationPageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(ADD_VALIDATION_COLUMNS_SECTION)
-            .section(ADD_VALIDATION_LIBRARY_SECTION)
-            .section(ADD_VALIDATION_PREVIEW_SECTION)
-            .button(AddValidationButton::Save.into())
-            .button(AddValidationButton::Remove.into())
-            .button(AddValidationButton::Cancel.into())
-            .build()
-    }
-}
-
-impl crate::focus_manager::PageFocus for AddValidationPageState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            crate::pages::add_validation::state::ADD_VALIDATION_COLUMNS_SECTION => {
-                self.state.table_columns.len()
-            }
-            crate::pages::add_validation::state::ADD_VALIDATION_LIBRARY_SECTION => {
-                self.library_item_count()
-            }
-            crate::pages::add_validation::state::ADD_VALIDATION_PREVIEW_SECTION => {
-                self.selected_preview_rule_item_count()
-            }
-            _ => 0,
-        }
+impl AddValidationPageState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
+            .section(ADD_VALIDATION_COLUMNS_SECTION, self.state.table_columns.len())
+            .section(ADD_VALIDATION_LIBRARY_SECTION, self.library_item_count())
+            .section(ADD_VALIDATION_PREVIEW_SECTION, self.selected_preview_rule_item_count())
+            .button(AddValidationButton::Save.into(), ResolvedAction::Activate(AddValidationButton::Save.into()))
+            .button(AddValidationButton::Remove.into(), ResolvedAction::Activate(AddValidationButton::Remove.into()))
+            .button(AddValidationButton::Cancel.into(), ResolvedAction::Activate(AddValidationButton::Cancel.into()))
     }
 }
 

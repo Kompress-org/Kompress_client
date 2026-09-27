@@ -3,8 +3,8 @@
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusTarget, Focusable};
+use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::{FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::state::app::state::AppState;
 use crate::ui::DialogPurpose;
@@ -333,17 +333,14 @@ impl ActionHandler for ChangePasswordFormState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for ChangePasswordFormState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
+impl ChangePasswordFormState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
             .canvas_fields(3)
-            .button(ChangePasswordButton::Submit.into())
-            .button(ChangePasswordButton::Return.into())
-            .build()
+            .button(ChangePasswordButton::Submit.into(), ResolvedAction::Activate(ChangePasswordButton::Submit.into()))
+            .button(ChangePasswordButton::Return.into(), ResolvedAction::Activate(ChangePasswordButton::Return.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for ChangePasswordFormState {}
 
 #[cfg(test)]
 mod tests {

@@ -68,9 +68,8 @@ impl AddValidationSetPageState {
 
     fn refresh_draft_rule_focus_targets(&self, item: usize) -> FocusIntent {
         crate::focus_manager::register_page_and_enter_section(
-            self.focus_targets(),
+            self.page_spec(),
             ADD_VALIDATION_SET_SETS_SECTION,
-            self.draft_rule_item_count(),
             item,
         )
     }

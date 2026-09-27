@@ -445,60 +445,134 @@ pub fn canvas_mode_stack(
     modes
 }
 
-
-pub fn page_spec(
-    targets: Vec<FocusTarget>,
-    section_items: impl Fn(usize) -> usize,
-) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
-    use crate::focus_manager::Control;
-    let mut focus = tui_pages::PageFocusBuilder::new();
-    for target in &targets {
-        match target {
-            FocusTarget::Button(_) => {},
-            FocusTarget::Section(section) => {
-                focus = focus.section_with_items(*section, section_items(*section));
-            }
-            other => focus = focus.target(other.clone()),
-        }
-    }
-    let mut spec = tui_pages::PageSpec::new().focus(focus);
-    for target in &targets {
-        if let FocusTarget::Button(Control::Button(button)) = target {
-            spec = spec.button(Control::Button(*button), crate::interaction::action::ResolvedAction::Activate(*button));
-        }
-    }
-    spec.focus_targets = targets;
-    spec
-}
-
 impl Page {
     pub fn page_spec(&self, app: &AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
-        use crate::focus_manager::PageFocus;
         match self {
-            Page::Welcome(page) => page.page_spec(app),
-            Page::Connections(page) => page.page_spec(app),
-            Page::Intro(page) => page.page_spec(app),
-            Page::Login(page) => page.page_spec(app),
-            Page::Register(page) => page.page_spec(app),
-            Page::ChangePassword(page) => page.page_spec(app),
-            Page::SshAuth(page) => page.page_spec(app),
-            Page::Security(page) => page.page_spec(app),
+            Page::Welcome(page) => page.page_spec(),
+            Page::Connections(page) => page.page_spec(),
+            Page::Intro(page) => page.page_spec(),
+            Page::Login(page) => page.page_spec(),
+            Page::Register(page) => page.page_spec(),
+            Page::ChangePassword(page) => page.page_spec(),
+            Page::SshAuth(page) => page.page_spec(),
+            Page::Security(page) => page.page_spec(),
             Page::Admin(page) => page.page_spec(app),
-            Page::NonAdmin(page) => page.page_spec(app),
-            Page::Print(page) => page.page_spec(app),
-            Page::PrintPreview(page) => page.page_spec(app),
-            Page::AddValidation(page) => page.page_spec(app),
-            Page::AddValidationSet(page) => page.page_spec(app),
-            Page::AddValidationRule(page) => page.page_spec(app),
-            Page::AddValidationRulePicker(page) => page.page_spec(app),
-            Page::AddLogic(page) => page.page_spec(app),
-            Page::AddTable(page) => page.page_spec(app),
-            Page::Import(page) => page.page_spec(app),
-            Page::Export(page) => page.page_spec(app),
+            Page::NonAdmin(page) => page.page_spec(),
+            Page::Print(page) => page.page_spec(),
+            Page::PrintPreview(page) => page.page_spec(),
+            Page::AddValidation(page) => page.page_spec(),
+            Page::AddValidationSet(page) => page.page_spec(),
+            Page::AddValidationRule(page) => page.page_spec(),
+            Page::AddValidationRulePicker(page) => page.page_spec(),
+            Page::AddLogic(page) => page.page_spec(),
+            Page::AddTable(page) => page.page_spec(),
+            Page::Import(page) => page.page_spec(),
+            Page::Export(page) => page.page_spec(),
             Page::Auth(page) => page.page_spec(app),
-            Page::Form(path) => page_spec(crate::pages::forms::widgets::focus_targets(app, path), |_| 0),
-            Page::Preview(_) => page_spec(vec![FocusTarget::Section(0)], |_| 0),
-            Page::Accounting(profile) => page_spec(crate::pages::accounting::widgets::focus_targets(app, profile), |_| 0),
+            Page::Form(path) => crate::pages::forms::widgets::page_spec(app, path),
+            Page::Preview(_) => crate::focus_manager::ClientPageSpec::new().section(0, 0),
+            Page::Accounting(profile) => crate::pages::accounting::widgets::page_spec(app, profile),
         }
+    }
+}
+
+#[cfg(test)]
+mod page_declaration_tests {
+    use super::*;
+    use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
+    use crate::interaction::action::ResolvedAction;
+
+    fn app_state() -> AppState {
+        AppState::new(
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+            tokio::sync::mpsc::channel(1).0,
+        ).expect("test AppState should initialize")
+    }
+
+    #[test]
+    fn auth_declaration_tracks_login_and_logout_for_both_focus_and_activation() {
+        use crate::pages::auth::{AuthButton, AuthPageState};
+        let page = Page::Auth(AuthPageState);
+        let mut state = app_state();
+        for authenticated in [false, true, false] {
+            state.auth_state.auth_token = authenticated.then(|| "test-session".into());
+            let spec = page.page_spec(&state);
+            for button in [AuthButton::Security, AuthButton::SshKeys, AuthButton::Logout] {
+                assert_eq!(spec.focus_targets.contains(&FocusTarget::Button(button.into())), authenticated);
+                assert_eq!(spec.button_action(&button.into()),
+                    authenticated.then_some(ResolvedAction::Activate(button.into())).as_ref());
+            }
+        }
+    }
+
+    #[test]
+    fn table_declaration_keeps_interleaved_order_and_only_visible_sections() {
+        use crate::pages::add_table::data::AddTableStep;
+        use crate::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
+        let mut page = AddTablePageState::new("books".into());
+        let spec = page.page_spec();
+        let button = FocusTarget::Button(AddTableButton::AddColumn.into());
+        let position = spec.focus_targets.iter().position(|target| *target == button).unwrap();
+        assert!(position > 0);
+        assert!(matches!(spec.focus_targets[position - 1], FocusTarget::CanvasField(_)));
+        assert_eq!(spec.focus_targets[position + 1], FocusTarget::Section(AddTableSection::Columns as usize));
+        assert_eq!(spec.focus_targets[position + 2], FocusTarget::Button(AddTableButton::Continue.into()));
+        assert_eq!(spec.section_item_count(AddTableSection::Relations as usize), None);
+        page.state.step = AddTableStep::Options;
+        let spec = page.page_spec();
+        assert_eq!(spec.section_item_count(AddTableSection::Relations as usize), Some(page.link_count()));
+        assert!(!spec.focus_targets.iter().any(FocusTarget::is_canvas));
+        assert!(spec.button_action(&AddTableButton::AddColumn.into()).is_none());
+    }
+
+    #[test]
+    fn explicit_registration_carries_counts_and_clamps_selection_from_the_declaration() {
+        use crate::pages::admin::NonAdminState;
+        let mut page = NonAdminState::default();
+        let mut focus = ClientFocusManager::new();
+        for count in [3, 1, 0] {
+            page.profiles = (0..count).map(|index| format!("profile-{index}")).collect();
+            focus.apply_client_focus_intent(crate::focus_manager::register_page_and_enter_section(
+                page.page_spec(), 0, 99,
+            ));
+            assert_eq!(focus.current(), Some(if count == 0 {
+                FocusTarget::Section(0)
+            } else {
+                FocusTarget::SectionItem { section: 0, item: count - 1 }
+            }));
+            focus.leave_section();
+            focus.activate();
+            assert_eq!(focus.current(), Some(if count == 0 {
+                FocusTarget::Section(0)
+            } else {
+                FocusTarget::SectionItem { section: 0, item: 0 }
+            }));
+        }
+    }
+
+    #[test]
+    fn navigating_to_an_unloaded_form_clears_the_previous_page_targets() {
+        use crate::buffer::{AppView, BufferState, PaneEditors};
+        use crate::navigation::{NavigationCoordinator, NavigationEvent};
+        let state = app_state();
+        let mut router = Router::new();
+        let mut buffer = BufferState::new(AppView::Intro);
+        let mut editors = PaneEditors::default();
+        let mut focus = ClientFocusManager::new();
+        focus.apply_client_focus_intent(crate::focus_manager::register_page(router.current.page_spec(&state)));
+        assert!(focus.current().is_some());
+        let (_, intent) = NavigationCoordinator::navigate(
+            NavigationEvent::NavigateTo(AppView::Form("books/missing".into())),
+            &mut router, &mut buffer, &mut editors, &state,
+        );
+        focus.apply_client_focus_intent(intent.expect("navigation must register even an empty declaration"));
+        assert!(focus.targets().is_empty());
+        assert_eq!(focus.current(), None);
     }
 }

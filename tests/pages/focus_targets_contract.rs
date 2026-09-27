@@ -1,7 +1,7 @@
 //! Page focus target contracts for the current client page states.
 
 use client::buffer::PrintPreviewData;
-use client::focus_manager::{FocusTarget, Focusable};
+use client::focus_manager::{FocusTarget};
 use client::pages::add_logic::state::{AddLogicButton, AddLogicPageState, AddLogicSection};
 use client::pages::add_table::data::AddTableStep;
 use client::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
@@ -32,7 +32,7 @@ fn assert_nonempty(targets: &[FocusTarget]) {
 #[test]
 fn intro_default_focus_targets_are_exact() {
     assert_eq!(
-        IntroState::default().focus_targets(),
+        IntroState::default().page_spec().focus_targets,
         vec![
             FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::Continue).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::Admin).into())),
@@ -43,9 +43,11 @@ fn intro_default_focus_targets_are_exact() {
 }
 
 #[test]
-fn auth_default_focus_targets_are_exact() {
+fn auth_session_focus_targets_are_exact() {
+    let mut state = crate::common::app_state();
+    state.auth_state.auth_token = Some("test-session".into());
     assert_eq!(
-        AuthPageState.focus_targets(),
+        AuthPageState.page_spec(&state).focus_targets,
         vec![
             FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Login).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Register).into())),
@@ -59,7 +61,7 @@ fn auth_default_focus_targets_are_exact() {
     );
 
     assert_eq!(
-        AuthPageState.focus_targets_for_auth(false),
+        AuthPageState.page_spec(&crate::common::app_state()).focus_targets,
         vec![
             FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Login).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Register).into())),
@@ -73,7 +75,7 @@ fn auth_default_focus_targets_are_exact() {
 #[test]
 fn login_default_focus_targets_are_exact() {
     assert_eq!(
-        LoginFormState::new().focus_targets(),
+        LoginFormState::new().page_spec().focus_targets,
         vec![
             FocusTarget::CanvasField(0),
             FocusTarget::CanvasField(1),
@@ -93,7 +95,7 @@ fn documents_focus_targets_are_exact() {
     data.rendered_output = "document".to_string();
 
     assert_eq!(
-        PrintPreviewState::new(data).focus_targets(),
+        PrintPreviewState::new(data).page_spec().focus_targets,
         vec![
             FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Edit).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Close).into())),
@@ -104,7 +106,7 @@ fn documents_focus_targets_are_exact() {
 #[test]
 fn register_default_focus_targets_are_exact() {
     assert_eq!(
-        RegisterFormState::new().focus_targets(),
+        RegisterFormState::new().page_spec().focus_targets,
         vec![
             FocusTarget::CanvasField(0),
             FocusTarget::CanvasField(1),
@@ -125,7 +127,7 @@ fn add_table_options_step_removes_canvas_fields() {
     page.state.step = AddTableStep::Options;
 
     assert_eq!(
-        page.focus_targets(),
+        page.page_spec().focus_targets,
         vec![
             FocusTarget::Section(AddTableSection::Columns as usize),
             FocusTarget::Section(AddTableSection::Relations as usize),
@@ -147,7 +149,7 @@ fn add_validation_default_focus_targets_are_exact() {
     );
 
     assert_eq!(
-        page.focus_targets(),
+        page.page_spec().focus_targets,
         vec![
             FocusTarget::Section(ADD_VALIDATION_COLUMNS_SECTION),
             FocusTarget::Section(ADD_VALIDATION_LIBRARY_SECTION),
@@ -164,7 +166,7 @@ fn add_validation_rule_unconfirmed_focuses_guide_then_buttons() {
     let page = AddValidationRulePageState::new("profile".to_string(), true, true);
 
     assert_eq!(
-        page.focus_targets(),
+        page.page_spec().focus_targets,
         vec![
             FocusTarget::Section(ADD_RULE_GUIDE_SECTION),
             FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::SaveInline).into())),
@@ -179,7 +181,7 @@ fn add_validation_rule_global_mode_hides_inline_button() {
     let page = AddValidationRulePageState::new("profile".to_string(), false, false);
 
     assert_eq!(
-        page.focus_targets(),
+        page.page_spec().focus_targets,
         vec![
             FocusTarget::Section(ADD_RULE_GUIDE_SECTION),
             FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::SaveGlobal).into())),
@@ -191,7 +193,7 @@ fn add_validation_rule_global_mode_hides_inline_button() {
 #[test]
 fn add_validation_rule_picker_default_focus_targets_are_exact() {
     assert_eq!(
-        AddValidationRulePickerPageState::new("profile".to_string()).focus_targets(),
+        AddValidationRulePickerPageState::new("profile".to_string()).page_spec().focus_targets,
         vec![
             FocusTarget::Section(RULE_MENU_SECTION),
             FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRulePickerButton::Back).into())),
@@ -202,7 +204,7 @@ fn add_validation_rule_picker_default_focus_targets_are_exact() {
 #[test]
 fn add_validation_set_default_focus_targets_are_exact() {
     assert_eq!(
-        AddValidationSetPageState::new("profile".to_string()).focus_targets(),
+        AddValidationSetPageState::new("profile".to_string()).page_spec().focus_targets,
         vec![
             FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
             FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::NewSet).into())),
@@ -221,7 +223,7 @@ fn add_logic_focus_targets_include_internal_script_editor() {
         "table".to_string(),
         "column".to_string(),
     )
-    .focus_targets();
+    .page_spec().focus_targets;
 
     assert_eq!(
         targets,
@@ -240,29 +242,29 @@ fn add_logic_focus_targets_include_internal_script_editor() {
 #[test]
 fn every_default_page_has_at_least_one_focus_target() {
     let pages = vec![
-        IntroState::default().focus_targets(),
-        LoginFormState::new().focus_targets(),
-        RegisterFormState::new().focus_targets(),
-        AdminState::default().focus_targets(),
-        NonAdminState::default().focus_targets(),
-        AddTablePageState::new("profile".to_string()).focus_targets(),
+        IntroState::default().page_spec().focus_targets,
+        LoginFormState::new().page_spec().focus_targets,
+        RegisterFormState::new().page_spec().focus_targets,
+        AdminState::default().page_spec(&crate::common::app_state()).focus_targets,
+        NonAdminState::default().page_spec().focus_targets,
+        AddTablePageState::new("profile".to_string()).page_spec().focus_targets,
         AddValidationPageState::new(
             "profile".to_string(),
             1,
             "table".to_string(),
             "column".to_string(),
         )
-        .focus_targets(),
-        AddValidationRulePageState::new("profile".to_string(), true, true).focus_targets(),
-        AddValidationRulePickerPageState::new("profile".to_string()).focus_targets(),
-        AddValidationSetPageState::new("profile".to_string()).focus_targets(),
+        .page_spec().focus_targets,
+        AddValidationRulePageState::new("profile".to_string(), true, true).page_spec().focus_targets,
+        AddValidationRulePickerPageState::new("profile".to_string()).page_spec().focus_targets,
+        AddValidationSetPageState::new("profile".to_string()).page_spec().focus_targets,
         AddLogicPageState::new(
             "profile".to_string(),
             1,
             "table".to_string(),
             "column".to_string(),
         )
-        .focus_targets(),
+        .page_spec().focus_targets,
     ];
 
     for targets in pages {

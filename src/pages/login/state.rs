@@ -2,8 +2,8 @@
 
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusTarget, Focusable};
+use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::{FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::state::app::state::AppState;
 use crate::ui::DialogPurpose;
@@ -231,25 +231,22 @@ impl ActionHandler for LoginFormState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for LoginFormState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
+impl LoginFormState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         // vec![
         //     FocusTarget::CanvasField(0), // Canvas as ONE target (placeholder index)
         //     FocusTarget::Button(crate::focus_manager::Control::Button("login".into())),
         //     FocusTarget::Button(crate::focus_manager::Control::Button("return".into())),
         // ]
 
-        PageFocusBuilder::new()
+        ClientPageSpec::new()
             .canvas_fields(3)
-            .button(LoginButton::Login.into())
-            .button(LoginButton::SshKey.into())
-            .button(LoginButton::Connections.into())
-            .button(LoginButton::Return.into())
-            .build()
+            .button(LoginButton::Login.into(), ResolvedAction::Activate(LoginButton::Login.into()))
+            .button(LoginButton::SshKey.into(), ResolvedAction::Activate(LoginButton::SshKey.into()))
+            .button(LoginButton::Connections.into(), ResolvedAction::Activate(LoginButton::Connections.into()))
+            .button(LoginButton::Return.into(), ResolvedAction::Activate(LoginButton::Return.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for LoginFormState {}
 
 impl LoginFormState {
     /// Shared login logic for both Save keybind and Login button

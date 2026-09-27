@@ -1,5 +1,4 @@
 // src/pages/forms/loader.rs
-use crate::focus_manager::Focusable;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::navigation::Router;
 use crate::ui::handlers::context::DialogPurpose;
@@ -26,11 +25,8 @@ pub async fn ensure_form_loaded_and_count(
         if let Some(form_state) = app_state.form_state_for_path(&path) {
             form_state.queue_child_reference_counts();
         }
-        let editor = app_state
-            .editor_for_path_ref(&path)
-            .expect("form editor existence checked above");
-        let focus_targets = editor.data_provider().focus_targets();
-        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
+        let spec = super::widgets::page_spec(app_state, &path);
+        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(spec));
         return Ok(());
     }
 
@@ -109,11 +105,8 @@ pub async fn ensure_form_loaded_and_count(
                 .await
                 .context("Failed to hydrate computed script dependencies")?;
         }
-        let focus_targets = app_state
-            .editor_for_instance_ref(&editor_instance)
-            .map(|editor| editor.data_provider().focus_targets())
-            .unwrap_or_default();
-        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
+        let spec = super::widgets::page_spec(app_state, &path);
+        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(spec));
     }
 
     let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, &profile);
@@ -150,8 +143,8 @@ pub async fn refresh_selected_profile_references(
     if field_count > 0 && editor.current_field() >= field_count {
         editor.transition_to_field(field_count - 1)?;
     }
-    let focus_targets = editor.data_provider().focus_targets();
-    orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(focus_targets));
+    let spec = super::widgets::page_spec(app_state, path);
+    orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(spec));
     Ok(true)
 }
 

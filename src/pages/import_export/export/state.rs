@@ -1,6 +1,6 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusTarget, ClientPageSpec};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::import_export::export::data::ExportData;
 use crate::state::app::state::AppState;
@@ -63,17 +63,14 @@ impl Default for ExportPageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for ExportPageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
+impl ExportPageState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
             .canvas_fields(ExportData::FIELD_COUNT)
-            .button(ExportButton::Export.into())
-            .button(ExportButton::Cancel.into())
-            .build()
+            .button(ExportButton::Export.into(), ResolvedAction::Activate(ExportButton::Export.into()))
+            .button(ExportButton::Cancel.into(), ResolvedAction::Activate(ExportButton::Cancel.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for ExportPageState {}
 
 impl ActionHandler for ExportPageState {
     fn handle_action(

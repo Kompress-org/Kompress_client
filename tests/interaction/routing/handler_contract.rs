@@ -1,10 +1,9 @@
 //! Page declarations supply typed activation to the shared runtime.
 use crate::common::app_state;
 use client::buffer::AppView;
-use client::focus_manager::{Control, FocusTarget, Focusable, PageFocus};
+use client::focus_manager::{Control, FocusTarget};
 use client::interaction::action::ResolvedAction;
 use client::navigation::Router;
-use client::pages::login::{LoginButton, LoginFormState};
 
 #[test]
 fn every_visible_button_has_its_own_activation() {
@@ -25,11 +24,17 @@ fn every_visible_button_has_its_own_activation() {
 
 #[test]
 fn page_declaration_preserves_interleaved_editor_and_button_order() {
-    let page = LoginFormState::new();
-    let spec = page.page_spec(&app_state());
-    assert_eq!(spec.focus_targets, page.focus_targets());
-    assert_eq!(spec.button_action(&LoginButton::Return.into()),
-        Some(&ResolvedAction::Activate(LoginButton::Return.into())));
+    use client::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
+    let page = AddTablePageState::new("books".into());
+    let spec = page.page_spec();
+    let column_button = FocusTarget::Button(AddTableButton::AddColumn.into());
+    let position = spec.focus_targets.iter().position(|target| *target == column_button).unwrap();
+    assert!(position > 0);
+    assert!(matches!(spec.focus_targets[position - 1], FocusTarget::CanvasField(_)));
+    assert_eq!(spec.focus_targets[position + 1], FocusTarget::Section(AddTableSection::Columns as usize));
+    assert_eq!(spec.focus_targets[position + 2], FocusTarget::Button(AddTableButton::Continue.into()));
+    assert_eq!(spec.button_action(&AddTableButton::AddColumn.into()),
+        Some(&ResolvedAction::Activate(AddTableButton::AddColumn.into())));
 }
 
 #[test]

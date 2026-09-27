@@ -45,7 +45,7 @@ impl ActionExecutor {
                 if let Page::Connections(page) = &mut router.current {
                     if index == 0 { page.discard_edits(); }
                     if let Some(orchestrator) = orchestrator {
-                        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(page.focus_targets()));
+                        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
                     }
                 }
             }

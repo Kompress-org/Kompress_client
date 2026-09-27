@@ -1,7 +1,7 @@
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::focus_manager::{
-    ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget, Focusable,
+    ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget,
 };
 use crate::pages::add_validation::logic::{
     build_field_validation, load_state_from_field_validation,
@@ -73,9 +73,8 @@ pub fn select_library_search_result(
             orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
             orchestrator.apply_client_focus_intent(
                 crate::focus_manager::register_page_and_enter_section(
-                    page.focus_targets(),
+                    page.page_spec(),
                     ADD_VALIDATION_SET_SETS_SECTION,
-                    page.draft_rule_item_count(),
                     item,
                 ),
             );
@@ -86,9 +85,8 @@ pub fn select_library_search_result(
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         orchestrator.apply_client_focus_intent(
             crate::focus_manager::register_page_and_enter_section(
-                page.focus_targets(),
+                page.page_spec(),
                 ADD_VALIDATION_SET_SETS_SECTION,
-                page.library_item_count(),
                 item,
             ),
         );

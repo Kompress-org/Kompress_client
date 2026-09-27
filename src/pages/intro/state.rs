@@ -1,9 +1,9 @@
 // src/state/pages/intro.rs
+use crate::interaction::action::ResolvedAction;
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::FocusTarget;
-use crate::focus_manager::Focusable;
 use crate::state::app::state::AppState;
 use tui_pages::define_buttons;
 
@@ -53,7 +53,7 @@ impl ActionHandler for IntroState {
         &mut self,
         _app_state: &AppState,
         _focus: &FocusTarget,
-        _action: &crate::interaction::action::ResolvedAction,
+        _action: &ResolvedAction,
     ) -> anyhow::Result<PageOutcome> {
         // Intro does not process keybinds directly
         Ok(PageOutcome::continue_routing())
@@ -74,15 +74,12 @@ impl ActionHandler for IntroState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for IntroState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        crate::focus_manager::PageFocusBuilder::new()
-            .button(IntroButton::Continue.into())
-            .button(IntroButton::Admin.into())
-            .button(IntroButton::Auth.into())
-            .button(IntroButton::DocumentArchive.into())
-            .build()
+impl IntroState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        crate::focus_manager::ClientPageSpec::new()
+            .button(IntroButton::Continue.into(), ResolvedAction::Activate(IntroButton::Continue.into()))
+            .button(IntroButton::Admin.into(), ResolvedAction::Activate(IntroButton::Admin.into()))
+            .button(IntroButton::Auth.into(), ResolvedAction::Activate(IntroButton::Auth.into()))
+            .button(IntroButton::DocumentArchive.into(), ResolvedAction::Activate(IntroButton::DocumentArchive.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for IntroState {}

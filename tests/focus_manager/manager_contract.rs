@@ -326,14 +326,11 @@ fn enter_section_with_zero_items_does_nothing() {
 #[test]
 fn activate_enters_registered_section() {
     let mut fm = FocusManager::new();
-    fm.apply_client_focus_intent(client::focus_manager::register_page_and_enter_section(
-        vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))],
-        0,
-        3,
-        0,
-    ));
-    fm.leave_section();
-    fm.set_section_items(vec![(0, 3)]);
+    let button = client::pages::login::LoginButton::Login;
+    let spec = client::focus_manager::ClientPageSpec::new()
+        .section(0, 3)
+        .button(button.into(), client::interaction::action::ResolvedAction::Activate(button.into()));
+    fm.apply_client_focus_intent(client::focus_manager::register_page(spec));
 
     fm.apply_client_focus_intent(client::focus_manager::FocusIntent::Activate);
 

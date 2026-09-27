@@ -1,6 +1,6 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusTarget, ClientPageSpec};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::import_export::import::data::ImportData;
 use crate::state::app::state::AppState;
@@ -72,22 +72,19 @@ impl Default for ImportPageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for ImportPageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut builder = PageFocusBuilder::new()
+impl ImportPageState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        let mut builder = ClientPageSpec::new()
             .canvas_fields(ImportData::FIELD_COUNT)
-            .button(ImportButton::Preview.into());
+            .button(ImportButton::Preview.into(), ResolvedAction::Activate(ImportButton::Preview.into()));
         if self.can_export_head() {
-            builder = builder.button(ImportButton::ExportHead.into());
+            builder = builder.button(ImportButton::ExportHead.into(), ResolvedAction::Activate(ImportButton::ExportHead.into()));
         }
         builder
-            .button(ImportButton::Import.into())
-            .button(ImportButton::Cancel.into())
-            .build()
+            .button(ImportButton::Import.into(), ResolvedAction::Activate(ImportButton::Import.into()))
+            .button(ImportButton::Cancel.into(), ResolvedAction::Activate(ImportButton::Cancel.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for ImportPageState {}
 
 impl ActionHandler for ImportPageState {
     fn handle_action(

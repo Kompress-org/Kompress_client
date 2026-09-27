@@ -1,3 +1,4 @@
+use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use anyhow::{Context, Result};
 use crate::components::{Pane, render_button};
 use komp_app::connection_management::{
@@ -239,9 +240,9 @@ impl ConnectionPage {
         }
     }
 
-    pub(crate) fn focus_targets(&self) -> Vec<crate::focus_manager::FocusTarget> {
-        use crate::focus_manager::{FocusTarget as ClientFocusTarget, PageFocusBuilder};
-        let mut builder = PageFocusBuilder::new();
+    pub(crate) fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        use crate::focus_manager::{FocusTarget as ClientFocusTarget, ClientPageSpec};
+        let mut builder = ClientPageSpec::new();
         if !self.state.busy {
             if self.view == View::Servers && !self.state.registry.connections.is_empty() {
                 for item in 0..self.state.registry.connections.len() {
@@ -253,13 +254,9 @@ impl ConnectionPage {
             }
         }
         for (control, _, _) in buttons(self.view, &self.state) {
-            builder = builder.button(control.into());
+            builder = builder.button(control.into(), ResolvedAction::Activate(control.into()));
         }
-        builder.build()
-    }
-
-    pub(crate) fn section_len(&self) -> usize {
-        if self.view == View::Servers { self.state.registry.connections.len() } else { 0 }
+        builder
     }
 
     pub(crate) fn editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
@@ -370,28 +367,18 @@ impl ConnectionPage {
                 AppAction::CloseCurrentBuffer
             })),
         }
-        Ok(crate::executor::handler::focus(crate::focus_manager::register_page(self.focus_targets())))
+        Ok(crate::executor::handler::focus(crate::focus_manager::register_page(self.page_spec())))
     }
 }
 
-impl crate::focus_manager::Focusable<crate::focus_manager::Control> for ConnectionPage {
-    fn focus_targets(&self) -> Vec<crate::focus_manager::FocusTarget> { self.focus_targets() }
-}
-
-impl crate::focus_manager::PageFocus for ConnectionPage {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        if section == 0 { self.section_len() } else { 0 }
-    }
-}
 
 impl crate::executor::handler::ActionHandler for ConnectionPage {
     fn handle_action(
         &mut self,
         _app_state: &crate::state::app::state::AppState,
         focus: &crate::focus_manager::FocusTarget,
-        action: &crate::interaction::action::ResolvedAction,
+        action: &ResolvedAction,
     ) -> Result<crate::executor::handler::PageOutcome> {
-        use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
         if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
             | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))) {
             return Ok(self.perform_action(if self.view == View::Servers || self.state.busy {
@@ -400,7 +387,7 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
                 Action::Back
             }));
         }
-        if matches!(action, crate::interaction::action::ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
+        if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
             if self.state.busy { return Ok(crate::executor::handler::PageOutcome::none()); }
             if self.view == View::Servers
                 && let crate::focus_manager::FocusTarget::SectionItem { section: 0, item } = focus {
@@ -562,7 +549,7 @@ mod tests {
 
     #[test]
     fn framework_focus_remembers_the_server_when_moving_to_open() {
-        use crate::focus_manager::{FocusTarget, Control as FocusControl, OverlayPayload};
+        use crate::focus_manager::{FocusManagerExt, FocusTarget, Control as FocusControl, OverlayPayload};
         let (_fixture, mut state) = fixture();
         let office = Connection::new("Office".into(), "https://office").unwrap();
         let local = Connection::new("Local".into(), "http://localhost:50051").unwrap();
@@ -575,7 +562,7 @@ mod tests {
             server_list: ListState::default(),
         };
         let mut focus = tui_pages::FocusManager::<FocusControl, OverlayPayload>::new();
-        focus.register_page(page.focus_targets());
+        focus.apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
         focus.next();
         page.remember_selection(focus.current().as_ref());
         focus.next();

@@ -109,7 +109,7 @@ pub trait FocusManagerTestExt {
 
 impl FocusManagerTestExt for FocusManager {
     fn register_client_page(&mut self, targets: Vec<FocusTarget>) {
-        self.apply_client_focus_intent(client::focus_manager::register_page(targets));
+        self.register_page(targets);
     }
 
     fn next_client(&mut self) {
@@ -165,12 +165,12 @@ impl FocusManagerTestExt for FocusManager {
     }
 
     fn enter_section_at(&mut self, section_id: usize, item_count: usize, item_index: usize) {
-        self.apply_client_focus_intent(client::focus_manager::register_page_and_enter_section(
-            self.client_targets(),
-            section_id,
+        self.apply_client_focus_intent(FocusIntent::RegisterPageAndEnterSection {
+            targets: self.client_targets(),
+            section: section_id,
             item_count,
-            item_index,
-        ));
+            item: item_index,
+        });
     }
 
     fn leave_section(&mut self) {
@@ -209,7 +209,7 @@ impl FocusManagerTestExt for FocusManager {
         if !targets.contains(&target) {
             targets.push(target);
         }
-        self.apply_client_focus_intent(client::focus_manager::register_page(targets));
+        self.register_page(targets);
     }
 
     fn remove_client_target(&mut self, target: &FocusTarget) {
@@ -218,7 +218,7 @@ impl FocusManagerTestExt for FocusManager {
             .into_iter()
             .filter(|candidate| *candidate != *target)
             .collect();
-        self.apply_client_focus_intent(client::focus_manager::register_page(targets));
+        self.register_page(targets);
     }
 
     fn picker_push_char(&mut self, ch: char) -> bool {

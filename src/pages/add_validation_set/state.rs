@@ -1,7 +1,7 @@
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, ClientPageSpec};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_set::data::{
     AddValidationSetDeleteTarget, AddValidationSetState, private_rule_key,
@@ -313,44 +313,27 @@ impl ActionHandler for AddValidationSetPageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for AddValidationSetPageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut builder = PageFocusBuilder::new();
+impl AddValidationSetPageState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        let mut builder = ClientPageSpec::new();
         if self.new_set_draft_active {
             builder = builder.canvas_fields(self.editor.data_provider().field_count());
         }
 
-        builder = builder.section(ADD_VALIDATION_SET_SETS_SECTION);
+        let set_items = if self.new_set_draft_active {
+            self.draft_rule_item_count()
+        } else {
+            self.library_item_count()
+        };
+        builder = builder.section(ADD_VALIDATION_SET_SETS_SECTION, set_items);
         if !self.new_set_draft_active && self.selected_preview_rule_item_count() > 0 {
-            builder = builder.section(ADD_VALIDATION_SET_PREVIEW_SECTION);
+            builder = builder.section(ADD_VALIDATION_SET_PREVIEW_SECTION, self.selected_preview_rule_item_count());
         }
         for button in self.visible_buttons() {
-            builder = builder.button(button.into());
+            builder = builder.button(button.into(), ResolvedAction::Activate(button.into()));
         }
 
-        builder.build()
-    }
-}
-
-impl crate::focus_manager::PageFocus for AddValidationSetPageState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            crate::pages::add_validation_set::state::ADD_VALIDATION_SET_SETS_SECTION => {
-                if self.new_set_draft_active {
-                    self.draft_rule_item_count()
-                } else {
-                    self.library_item_count()
-                }
-            }
-            crate::pages::add_validation_set::state::ADD_VALIDATION_SET_PREVIEW_SECTION => {
-                if self.new_set_draft_active {
-                    0
-                } else {
-                    self.selected_preview_rule_item_count()
-                }
-            }
-            _ => 0,
-        }
+        builder
     }
 }
 

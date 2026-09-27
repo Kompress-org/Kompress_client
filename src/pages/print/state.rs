@@ -1,7 +1,7 @@
 use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusIntent, FocusTarget, ClientPageSpec};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
@@ -232,49 +232,29 @@ impl PrintPreviewState {
 include!("preview_data.rs");
 
 include!("state/workflow.rs");
-impl Focusable<crate::focus_manager::Control> for PrintState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(PrintSection::Templates as usize)
-            .section(PrintSection::Targets as usize)
-            .section(PrintSection::Sources as usize)
-            .button(PrintButton::Export.into())
-            .button(PrintButton::Cancel.into())
-            .build()
+impl PrintState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
+            .section(PrintSection::Templates as usize, self.templates.len())
+            .section(PrintSection::Targets as usize, self.target_entries.len())
+            .section(PrintSection::Sources as usize, self.source_options.len())
+            .button(PrintButton::Export.into(), ResolvedAction::Activate(PrintButton::Export.into()))
+            .button(PrintButton::Cancel.into(), ResolvedAction::Activate(PrintButton::Cancel.into()))
     }
 }
 
-impl crate::focus_manager::PageFocus for PrintState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            section if section == crate::pages::print::state::PrintSection::Templates as usize => {
-                self.templates.len()
-            }
-            section if section == crate::pages::print::state::PrintSection::Targets as usize => {
-                self.target_entries.len()
-            }
-            section if section == crate::pages::print::state::PrintSection::Sources as usize => {
-                self.source_options.len()
-            }
-            _ => 0,
-        }
-    }
-}
-
-impl Focusable<crate::focus_manager::Control> for PrintPreviewState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut builder = PageFocusBuilder::new();
+impl PrintPreviewState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        let mut builder = ClientPageSpec::new();
         if self.editing {
             builder = builder.canvas_fields(self.editor.data_provider().field_count());
-            builder = builder.button(PrintPreviewButton::Save.into());
+            builder = builder.button(PrintPreviewButton::Save.into(), ResolvedAction::Activate(PrintPreviewButton::Save.into()));
         } else if !self.is_archive_index() {
-            builder = builder.button(PrintPreviewButton::Edit.into());
+            builder = builder.button(PrintPreviewButton::Edit.into(), ResolvedAction::Activate(PrintPreviewButton::Edit.into()));
         }
-        builder.button(PrintPreviewButton::Close.into()).build()
+        builder.button(PrintPreviewButton::Close.into(), ResolvedAction::Activate(PrintPreviewButton::Close.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for PrintPreviewState {}
 
 impl ActionHandler for PrintState {
     fn handle_action(
@@ -402,7 +382,7 @@ impl ActionHandler for PrintPreviewState {
             PrintPreviewButton::Edit if !self.is_archive_index() => {
                 self.editing = true;
                 Ok(crate::executor::handler::focus(
-                    crate::focus_manager::register_page(self.focus_targets()),
+                    crate::focus_manager::register_page(self.page_spec()),
                 ))
             }
             PrintPreviewButton::Save => Ok(crate::executor::handler::app(AppAction::SavePrintPreview)),

@@ -1,5 +1,5 @@
 use crate::focus_manager::{
-    ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget, Focusable,
+    ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget,
 };
 use crate::pages::add_validation::data::{AddValidationState, ColumnValidationAssignmentSource};
 use crate::pages::add_validation::state::{
@@ -84,9 +84,8 @@ pub fn select_library_search_result(
     let item = page.focus_library_entry(entry).unwrap_or(0);
     orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
     orchestrator.apply_client_focus_intent(crate::focus_manager::register_page_and_enter_section(
-        page.focus_targets(),
+        page.page_spec(),
         ADD_VALIDATION_LIBRARY_SECTION,
-        page.library_item_count(),
         item,
     ));
     if !applied {

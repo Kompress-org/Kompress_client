@@ -1,7 +1,7 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusQuery, FocusTarget, Focusable};
+use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::ui::handlers::context::DialogPurpose;
@@ -238,7 +238,7 @@ impl AddTablePageState {
         self.state.step = AddTableStep::Options;
         self.sync_editor_from_state();
         Ok(crate::executor::handler::focus(
-            crate::focus_manager::register_page(self.focus_targets()),
+            crate::focus_manager::register_page(self.page_spec()),
         ))
     }
 
@@ -246,7 +246,7 @@ impl AddTablePageState {
         self.sync_from_editor();
         self.state.step = AddTableStep::Columns;
         self.sync_editor_from_state();
-        crate::executor::handler::focus(crate::focus_manager::register_page(self.focus_targets()))
+        crate::executor::handler::focus(crate::focus_manager::register_page(self.page_spec()))
     }
 
     fn try_save(&mut self) -> anyhow::Result<Option<AppAction>> {
@@ -380,38 +380,25 @@ impl ActionHandler for AddTablePageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for AddTablePageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
+impl AddTablePageState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         match self.state.step {
             // Columns step: the input panel (canvas fields) is on screen.
-            AddTableStep::Columns => self.editor.navigable_fields().into_iter().fold(PageFocusBuilder::new(), |builder, field| builder.canvas_field(field))
-                .button(AddTableButton::AddColumn.into())
-                .section(AddTableSection::Columns as usize)
-                .button(AddTableButton::Continue.into())
-                .button(AddTableButton::DeleteColumn.into())
-                .button(AddTableButton::Cancel.into())
-                .build(),
+            AddTableStep::Columns => self.editor.navigable_fields().into_iter().fold(ClientPageSpec::new(), |builder, field| builder.canvas_field(field))
+                .button(AddTableButton::AddColumn.into(), ResolvedAction::Activate(AddTableButton::AddColumn.into()))
+                .section(AddTableSection::Columns as usize, self.column_count())
+                .button(AddTableButton::Continue.into(), ResolvedAction::Activate(AddTableButton::Continue.into()))
+                .button(AddTableButton::DeleteColumn.into(), ResolvedAction::Activate(AddTableButton::DeleteColumn.into()))
+                .button(AddTableButton::Cancel.into(), ResolvedAction::Activate(AddTableButton::Cancel.into())),
             // Options step: only the columns/relations panes and buttons are
             // rendered — the input panel is gone, so it must not be focusable.
-            AddTableStep::Options => PageFocusBuilder::new()
-                .section(AddTableSection::Columns as usize)
-                .section(AddTableSection::Relations as usize)
-                .section(AddTableSection::Preview as usize)
-                .button(AddTableButton::Back.into())
-                .button(AddTableButton::Save.into())
-                .button(AddTableButton::Cancel.into())
-                .build(),
-        }
-    }
-}
-
-impl crate::focus_manager::PageFocus for AddTablePageState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            0 => self.column_count(),
-            1 => self.link_count(),
-            2 => self.row_display_candidate_count(),
-            _ => 0,
+            AddTableStep::Options => ClientPageSpec::new()
+                .section(AddTableSection::Columns as usize, self.column_count())
+                .section(AddTableSection::Relations as usize, self.link_count())
+                .section(AddTableSection::Preview as usize, self.row_display_candidate_count())
+                .button(AddTableButton::Back.into(), ResolvedAction::Activate(AddTableButton::Back.into()))
+                .button(AddTableButton::Save.into(), ResolvedAction::Activate(AddTableButton::Save.into()))
+                .button(AddTableButton::Cancel.into(), ResolvedAction::Activate(AddTableButton::Cancel.into())),
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Client expectations for canvas/editor behavior used by routing code.
 
 use crate::common::{FocusManager, FocusManagerTestExt};
-use client::focus_manager::{FocusManagerExt, FocusTarget, Focusable};
+use client::focus_manager::{FocusManagerExt, FocusTarget};
 use client::pages::add_logic::state::AddLogicPageState;
 use client::pages::forms::{FieldDefinition, FormState};
 use tui_pages::canvas::{AppMode, CanvasAction, FormEditor};
@@ -132,7 +132,7 @@ fn add_logic_preview_focus_is_section_and_script_editor_is_internal_canvas() {
         "table".to_string(),
         "column".to_string(),
     );
-    let targets = page.focus_targets();
+    let targets = page.page_spec().focus_targets;
 
     assert!(
         targets

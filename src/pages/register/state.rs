@@ -3,8 +3,8 @@
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusTarget, Focusable};
+use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::{FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::register::suggestions::{
     phone_country_suggestions_sync, timezone_suggestions_sync,
@@ -378,7 +378,7 @@ impl ActionHandler for RegisterFormState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for RegisterFormState {
+impl RegisterFormState {
     // fn focus_targets(&self) -> Vec<FocusTarget> {
     //     vec![
     //         FocusTarget::CanvasField(0),  // username
@@ -390,13 +390,10 @@ impl Focusable<crate::focus_manager::Control> for RegisterFormState {
     //         FocusTarget::Button(crate::focus_manager::Control::Button("return".into())),
     //     ]
     // }
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
             .canvas_fields(7)
-            .button(RegisterButton::Register.into())
-            .button(RegisterButton::Return.into())
-            .build()
+            .button(RegisterButton::Register.into(), ResolvedAction::Activate(RegisterButton::Register.into()))
+            .button(RegisterButton::Return.into(), ResolvedAction::Activate(RegisterButton::Return.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for RegisterFormState {}

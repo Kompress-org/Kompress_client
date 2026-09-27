@@ -1,10 +1,11 @@
+use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::{
     buffer::AppView,
     executor::{
         action::AppAction,
         handler::{ActionHandler, PageOutcome},
     },
-    focus_manager::{ClientFocusManager, FocusQuery, FocusTarget, Focusable, PageFocusBuilder},
+    focus_manager::{ClientFocusManager, FocusQuery, FocusTarget, ClientPageSpec},
     navigation::{Page, Router},
     services::grpc_client::GrpcClient,
     state::app::state::AppState,
@@ -396,26 +397,24 @@ impl SecurityPage {
         }));
     }
 }
-impl Focusable<crate::focus_manager::Control> for SecurityPage {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
+impl SecurityPage {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         let mut builder =
-            PageFocusBuilder::new().canvas_fields(self.editor.data_provider().field_count());
+            ClientPageSpec::new().canvas_fields(self.editor.data_provider().field_count());
         for (button, _) in self.buttons() {
-            builder = builder.button(button.into());
+            builder = builder.button(button.into(), ResolvedAction::Activate(button.into()));
         }
-        builder.build()
+        builder
     }
 }
 
-impl crate::focus_manager::PageFocus for SecurityPage {}
 impl ActionHandler for SecurityPage {
     fn handle_action(
         &mut self,
         _: &AppState,
         _: &FocusTarget,
-        action: &crate::interaction::action::ResolvedAction,
+        action: &ResolvedAction,
     ) -> Result<PageOutcome> {
-        use crate::interaction::action::{KeybindAction, ResolvedAction};
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) if self.mode == Mode::Verify => {
                 self.handle_button(SecurityButton::Verify.into())

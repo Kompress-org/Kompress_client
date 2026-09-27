@@ -1,10 +1,11 @@
+use crate::interaction::action::ResolvedAction;
 use super::login::{LoginConnection, Status};
 use crate::buffer::AppView;
 use crate::components::{Pane, render_button};
 use crate::config::colors::themes::Theme;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusQuery, FocusTarget, ClientPageSpec};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -20,23 +21,20 @@ pub struct WelcomePage {
     pub(crate) connection: LoginConnection,
 }
 
-impl Focusable<crate::focus_manager::Control> for WelcomePage {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .button(WelcomeButton::Retry.into())
-            .button(WelcomeButton::Connections.into())
-            .build()
+impl WelcomePage {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
+            .button(WelcomeButton::Retry.into(), ResolvedAction::Activate(WelcomeButton::Retry.into()))
+            .button(WelcomeButton::Connections.into(), ResolvedAction::Activate(WelcomeButton::Connections.into()))
     }
 }
-
-impl crate::focus_manager::PageFocus for WelcomePage {}
 
 impl ActionHandler for WelcomePage {
     fn handle_action(
         &mut self,
         _app_state: &crate::state::app::state::AppState,
         _focus: &FocusTarget,
-        _action: &crate::interaction::action::ResolvedAction,
+        _action: &ResolvedAction,
     ) -> anyhow::Result<PageOutcome> {
         Ok(PageOutcome::continue_routing())
     }
@@ -137,7 +135,7 @@ mod tests {
     fn welcome_has_only_two_connection_controls() {
         let mut page = WelcomePage::default();
         assert_eq!(
-            page.focus_targets(),
+            page.page_spec().focus_targets,
             vec![
                 FocusTarget::Button((WelcomeButton::Retry).into()),
                 FocusTarget::Button((WelcomeButton::Connections).into())

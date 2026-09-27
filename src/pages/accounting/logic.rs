@@ -27,7 +27,7 @@ pub fn handle(action: AccountingAction, state: &mut AppState, grpc: &mut GrpcCli
 
 pub fn focus(state: &AppState, profile: &str, orchestrator: &mut ClientFocusManager) {
     orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(
-        super::widgets::focus_targets(state, profile),
+        super::widgets::page_spec(state, profile),
     ));
 }
 

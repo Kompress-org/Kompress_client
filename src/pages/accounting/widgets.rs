@@ -1,5 +1,5 @@
 use super::state::{AccountingAction, FormMode};
-use crate::{focus_manager::{FocusTarget, PageFocusBuilder}, interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction}, pages::widgets::PageCanvasOutcome, state::app::state::AppState};
+use crate::{focus_manager::ClientPageSpec, interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction}, pages::widgets::PageCanvasOutcome, state::app::state::AppState};
 use tui_pages::canvas::{CanvasAction, CanvasFormEditorHost, DataProvider};
 
 pub fn editor_ref<'a>(state: &'a AppState, profile: &str, id: usize) -> Option<&'a dyn CanvasFormEditorHost> {
@@ -12,9 +12,9 @@ pub fn editor<'a>(state: &'a mut AppState, profile: &str, id: usize) -> Option<&
     state.accounting.pages.get_mut(profile).map(|page| &mut page.editor as &mut dyn CanvasFormEditorHost)
 }
 
-pub fn focus_targets(state: &AppState, profile: &str) -> Vec<FocusTarget> {
+pub fn page_spec(state: &AppState, profile: &str) -> ClientPageSpec {
     let count = state.accounting.pages.get(profile).map(|page| page.editor.data_provider().field_count()).unwrap_or(0);
-    PageFocusBuilder::new().canvas_fields(count.max(1)).build()
+    ClientPageSpec::new().canvas_fields(count.max(1))
 }
 
 pub fn canvas_action(state: &mut AppState, profile: &str, action: &CanvasAction) -> PageCanvasOutcome {

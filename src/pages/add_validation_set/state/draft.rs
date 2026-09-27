@@ -74,9 +74,8 @@ impl AddValidationSetPageState {
         self.set_has_unsaved_changes(false);
         self.sync_editor_from_state();
         crate::focus_manager::register_page_and_enter_section(
-            self.focus_targets(),
+            self.page_spec(),
             ADD_VALIDATION_SET_SETS_SECTION,
-            self.library_item_count(),
             self.library_list_state.selected().unwrap_or(0),
         )
     }
@@ -97,7 +96,7 @@ impl AddValidationSetPageState {
 
     fn confirm_new_set(&mut self) -> FocusIntent {
         let _ = self.editor.execute(CanvasAction::MoveFirstLine);
-        crate::focus_manager::register_page(self.focus_targets())
+        crate::focus_manager::register_page(self.page_spec())
     }
 
     fn open_private_rule(&mut self) -> anyhow::Result<Option<AppAction>> {

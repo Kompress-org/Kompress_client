@@ -1,12 +1,9 @@
 // src/focus_manager/mod.rs
 
-pub mod focusable;
 mod manager;
 pub mod target;
 
-pub type PageFocusBuilder = tui_pages::PageFocusBuilder<Control>;
-pub use focusable::PageFocus;
-pub use tui_pages::Focusable;
+pub type ClientPageSpec = tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication>;
 pub use manager::{FocusManagerExt, OverlayPayload};
 pub use target::{FocusTarget, KeyMode, ModeHint, Control, PageButton};
 
@@ -26,22 +23,16 @@ pub fn focus_close(target: FocusTarget) -> FocusIntent {
     FocusIntent::Close(target)
 }
 
-pub fn register_page(targets: Vec<FocusTarget>) -> FocusIntent {
-    FocusIntent::RegisterPage(targets)
+pub fn register_page(spec: ClientPageSpec) -> FocusIntent {
+    spec.into_focus_intent(None)
 }
 
 pub fn register_page_and_enter_section(
-    targets: Vec<FocusTarget>,
+    spec: ClientPageSpec,
     section: usize,
-    item_count: usize,
     item: usize,
 ) -> FocusIntent {
-    FocusIntent::RegisterPageAndEnterSection {
-        targets: targets,
-        section,
-        item_count,
-        item,
-    }
+    spec.into_focus_intent(Some(FocusTarget::SectionItem { section, item }))
 }
 
 pub fn show_dialog(data: crate::dialog::state::DialogData) -> FocusIntent {

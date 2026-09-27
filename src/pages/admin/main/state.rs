@@ -1,8 +1,8 @@
 // src/pages/admin/main/state.rs
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusTarget, Focusable};
+use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::{FocusTarget};
 use crate::interaction::action::ResolvedAction;
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
@@ -80,22 +80,12 @@ impl NonAdminState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for NonAdminState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(NonAdminSection::Profiles as usize)
-            .button(NonAdminButton::Print.into())
-            .button(NonAdminButton::Return.into())
-            .build()
-    }
-}
-
-impl crate::focus_manager::PageFocus for NonAdminState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            0 => self.profiles.len(),
-            _ => 0,
-        }
+impl NonAdminState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
+            .section(NonAdminSection::Profiles as usize, self.profiles.len())
+            .button(NonAdminButton::Print.into(), ResolvedAction::Activate(NonAdminButton::Print.into()))
+            .button(NonAdminButton::Return.into(), ResolvedAction::Activate(NonAdminButton::Return.into()))
     }
 }
 

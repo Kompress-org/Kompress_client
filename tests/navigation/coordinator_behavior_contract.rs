@@ -89,7 +89,7 @@ mod navigate_to {
         // Should return a RegisterPage intent for page views
         assert!(matches!(
             maybe_intent,
-            Some(FocusIntent::RegisterPage(targets)) if !targets.is_empty()
+            Some(FocusIntent::RegisterPageSpec { targets, .. }) if !targets.is_empty()
         ));
     }
 
@@ -473,7 +473,7 @@ mod focus_intent_returned {
 
         assert!(matches!(
             maybe_intent,
-            Some(FocusIntent::RegisterPage(targets)) if !targets.is_empty()
+            Some(FocusIntent::RegisterPageSpec { targets, .. }) if !targets.is_empty()
         ));
     }
 
@@ -488,7 +488,7 @@ mod focus_intent_returned {
         let (_, maybe_intent) =
             NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
 
-        assert!(matches!(maybe_intent, Some(FocusIntent::RegisterPage(_))));
+        assert!(matches!(maybe_intent, Some(FocusIntent::RegisterPageSpec { .. })));
     }
 
     #[test]
@@ -502,6 +502,6 @@ mod focus_intent_returned {
         let (_, maybe_intent) =
             NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
 
-        assert!(matches!(maybe_intent, Some(FocusIntent::RegisterPage(_))));
+        assert!(matches!(maybe_intent, Some(FocusIntent::RegisterPageSpec { .. })));
     }
 }

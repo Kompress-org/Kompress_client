@@ -1,6 +1,6 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusQuery, FocusTarget, ClientPageSpec};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use tui_pages::define_buttons;
@@ -71,22 +71,10 @@ impl ActionHandler for AddValidationRulePickerPageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for AddValidationRulePickerPageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(RULE_MENU_SECTION)
-            .button(AddValidationRulePickerButton::Back.into())
-            .build()
-    }
-}
-
-impl crate::focus_manager::PageFocus for AddValidationRulePickerPageState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            crate::pages::add_validation_rule_picker::state::RULE_MENU_SECTION => {
-                self.state.rule_count()
-            }
-            _ => 0,
-        }
+impl AddValidationRulePickerPageState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        ClientPageSpec::new()
+            .section(RULE_MENU_SECTION, self.state.rule_count())
+            .button(AddValidationRulePickerButton::Back.into(), ResolvedAction::Activate(AddValidationRulePickerButton::Back.into()))
     }
 }

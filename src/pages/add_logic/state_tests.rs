@@ -56,7 +56,7 @@ mod tests {
         );
 
         assert_eq!(
-            page.focus_targets(),
+            page.page_spec().focus_targets,
             vec![
                 FocusTarget::CanvasField(0),
                 FocusTarget::CanvasField(1),

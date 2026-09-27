@@ -1,7 +1,7 @@
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusIntent, FocusTarget, ClientPageSpec};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::{
@@ -207,9 +207,8 @@ impl AddValidationRulePageState {
         self.reset_selected_rule_draft();
         self.rule_type_confirmed = false;
         crate::focus_manager::register_page_and_enter_section(
-            self.focus_targets(),
+            self.page_spec(),
             ADD_RULE_GUIDE_SECTION,
-            self.guide.rule_count(),
             self.guide.selected_rule_index,
         )
     }
@@ -234,7 +233,7 @@ impl AddValidationRulePageState {
         self.set_has_unsaved_changes(false);
         self.sync_editor_from_state();
         self.rule_type_confirmed = true;
-        crate::focus_manager::register_page(self.focus_targets())
+        crate::focus_manager::register_page(self.page_spec())
     }
 
     fn apply_selected_guide_template(&mut self) {
@@ -326,30 +325,19 @@ impl ActionHandler for AddValidationRulePageState {
     }
 }
 
-impl Focusable<crate::focus_manager::Control> for AddValidationRulePageState {
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut builder = PageFocusBuilder::new();
+impl AddValidationRulePageState {
+    pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
+        let mut builder = ClientPageSpec::new();
         if self.rule_type_confirmed {
             builder = builder.canvas_fields(self.editor.data_provider().field_count());
         } else {
-            builder = builder.section(ADD_RULE_GUIDE_SECTION);
+            builder = builder.section(ADD_RULE_GUIDE_SECTION, self.guide.rule_count());
         }
 
         for button in self.visible_buttons() {
-            builder = builder.button(button.into());
+            builder = builder.button(button.into(), ResolvedAction::Activate(button.into()));
         }
 
-        builder.build()
-    }
-}
-
-impl crate::focus_manager::PageFocus for AddValidationRulePageState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            crate::pages::add_validation_rule::state::ADD_RULE_GUIDE_SECTION => {
-                self.guide.rule_count()
-            }
-            _ => 0,
-        }
+        builder
     }
 }

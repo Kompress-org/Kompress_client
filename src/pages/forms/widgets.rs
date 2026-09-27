@@ -1,4 +1,3 @@
-use crate::focus_manager::{FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::pages::widgets::PageCanvasOutcome;
 use crate::services::grpc_client::GrpcClient;
@@ -107,14 +106,13 @@ pub fn handle_canvas_action(
     ))
 }
 
-pub fn focus_targets(app_state: &AppState, path: &str) -> Vec<FocusTarget> {
-    if app_state.form_grid_for_path_ref(path).is_some() {
-        return vec![FocusTarget::CanvasField(0)];
+pub fn page_spec(app_state: &AppState, path: &str) -> crate::focus_manager::ClientPageSpec {
+    let spec = crate::focus_manager::ClientPageSpec::new();
+    if app_state.form_grid_for_path_ref(path).is_some() || app_state.editor_for_path_ref(path).is_some() {
+        spec.canvas_form_editor()
+    } else {
+        spec
     }
-    app_state
-        .editor_for_path_ref(path)
-        .map(|editor| editor.data_provider().focus_targets())
-        .unwrap_or_default()
 }
 
 pub fn toggle_grid(app_state: &mut AppState, grpc: &mut GrpcClient, path: &str) {
