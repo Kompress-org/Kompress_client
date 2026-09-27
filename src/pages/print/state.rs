@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
@@ -23,6 +24,12 @@ pub enum PrintSection {
     Templates,
     Targets,
     Sources,
+}
+
+impl PrintSection {
+    pub const fn id(self) -> tui_pages::SectionId {
+        tui_pages::SectionId(self as usize)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -160,9 +167,9 @@ impl crate::pages::widgets::PageCanvasWidgets for PrintPreviewState {
         &'a self,
         _app_state: &'a AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0 && self.editing)
+        (id == FORM_EDITOR && self.editing)
             .then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
@@ -170,9 +177,9 @@ impl crate::pages::widgets::PageCanvasWidgets for PrintPreviewState {
         &'a mut self,
         _app_state: &'a mut AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0 && self.editing)
+        (id == FORM_EDITOR && self.editing)
             .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
@@ -235,9 +242,9 @@ include!("state/workflow.rs");
 impl PrintState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
-            .section(PrintSection::Templates as usize, self.templates.len())
-            .section(PrintSection::Targets as usize, self.target_entries.len())
-            .section(PrintSection::Sources as usize, self.source_options.len())
+            .section(PrintSection::Templates.id(), self.templates.len())
+            .section(PrintSection::Targets.id(), self.target_entries.len())
+            .section(PrintSection::Sources.id(), self.source_options.len())
             .button(PrintButton::Export.into(), ResolvedAction::Activate(PrintButton::Export.into()))
             .button(PrintButton::Cancel.into(), ResolvedAction::Activate(PrintButton::Cancel.into()))
     }
@@ -247,7 +254,7 @@ impl PrintPreviewState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         let mut builder = ClientPageSpec::new();
         if self.editing {
-            builder = builder.canvas_fields(self.editor.data_provider().field_count());
+            builder = builder.target(FocusTarget::Component(FORM_EDITOR));
             builder = builder.button(PrintPreviewButton::Save.into(), ResolvedAction::Activate(PrintPreviewButton::Save.into()));
         } else if !self.is_archive_index() {
             builder = builder.button(PrintPreviewButton::Edit.into(), ResolvedAction::Activate(PrintPreviewButton::Edit.into()));
@@ -277,7 +284,7 @@ impl ActionHandler for PrintState {
                                 self.target_list_state.select(Some(target_index));
                                 return Ok(crate::executor::handler::focus(
                                     crate::focus_manager::focus_set(FocusTarget::SectionItem {
-                                        section: PrintSection::Targets as usize,
+                                        section: PrintSection::Targets.id(),
                                         item: target_index,
                                     }),
                                 ));
@@ -298,7 +305,7 @@ impl ActionHandler for PrintState {
                                 self.source_list_state.select(Some(source_index));
                                 return Ok(crate::executor::handler::focus(
                                     crate::focus_manager::focus_set(FocusTarget::SectionItem {
-                                        section: PrintSection::Sources as usize,
+                                        section: PrintSection::Sources.id(),
                                         item: source_index,
                                     }),
                                 ));
@@ -330,7 +337,7 @@ impl ActionHandler for PrintState {
                             self.target_list_state.select(Some(target_index));
                             return Ok(crate::executor::handler::focus(crate::focus_manager::focus_set(
                                 FocusTarget::SectionItem {
-                                    section: PrintSection::Targets as usize,
+                                    section: PrintSection::Targets.id(),
                                     item: target_index,
                                 },
                             )));

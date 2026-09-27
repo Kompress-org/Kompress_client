@@ -73,7 +73,7 @@ pub(crate) fn accepts_text_input(
         | Some(FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette))
         | Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))
         | Some(FocusTarget::Overlay(crate::focus_manager::Control::SearchPalette)) => true,
-        Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_)) => {
+        Some(FocusTarget::Component(_) | FocusTarget::InternalComponent(_)) => {
             tui_pages::canvas::accepts_text_input(current_editor_mode(focus, router, app_state))
         }
         _ => false,

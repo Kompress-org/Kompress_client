@@ -77,9 +77,7 @@ fn login_default_focus_targets_are_exact() {
     assert_eq!(
         LoginFormState::new().page_spec().focus_targets,
         vec![
-            FocusTarget::CanvasField(0),
-            FocusTarget::CanvasField(1),
-            FocusTarget::CanvasField(2),
+            FocusTarget::Component(tui_pages::ComponentId(0)),
             FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Login).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::SshKey).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Connections).into())),
@@ -108,13 +106,7 @@ fn register_default_focus_targets_are_exact() {
     assert_eq!(
         RegisterFormState::new().page_spec().focus_targets,
         vec![
-            FocusTarget::CanvasField(0),
-            FocusTarget::CanvasField(1),
-            FocusTarget::CanvasField(2),
-            FocusTarget::CanvasField(3),
-            FocusTarget::CanvasField(4),
-            FocusTarget::CanvasField(5),
-            FocusTarget::CanvasField(6),
+            FocusTarget::Component(tui_pages::ComponentId(0)),
             FocusTarget::Button(client::focus_manager::Control::Button((RegisterButton::Register).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((RegisterButton::Return).into())),
         ]
@@ -129,9 +121,9 @@ fn add_table_options_step_removes_canvas_fields() {
     assert_eq!(
         page.page_spec().focus_targets,
         vec![
-            FocusTarget::Section(AddTableSection::Columns as usize),
-            FocusTarget::Section(AddTableSection::Relations as usize),
-            FocusTarget::Section(AddTableSection::Preview as usize),
+            FocusTarget::Section(AddTableSection::Columns.id()),
+            FocusTarget::Section(AddTableSection::Relations.id()),
+            FocusTarget::Section(AddTableSection::Preview.id()),
             FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Back).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Save).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Cancel).into())),
@@ -228,15 +220,14 @@ fn add_logic_focus_targets_include_internal_script_editor() {
     assert_eq!(
         targets,
         vec![
-            FocusTarget::CanvasField(0),
-            FocusTarget::CanvasField(1),
-            FocusTarget::InternalCanvasField(2),
-            FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
+            FocusTarget::Component(tui_pages::ComponentId(0)),
+            FocusTarget::InternalComponent(client::focus_manager::SCRIPT_EDITOR),
+            FocusTarget::Section(AddLogicSection::ScriptPreview.id()),
             FocusTarget::Button(client::focus_manager::Control::Button((AddLogicButton::Save).into())),
             FocusTarget::Button(client::focus_manager::Control::Button((AddLogicButton::Cancel).into())),
         ]
     );
-    assert!(!targets[2].is_top_level_navigable());
+    assert!(!targets[1].is_top_level_navigable());
 }
 
 #[test]

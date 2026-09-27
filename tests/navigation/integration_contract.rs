@@ -37,7 +37,7 @@ fn navigate_to_page_updates_buffer_router_and_focus_together() {
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 }
 
@@ -145,7 +145,7 @@ fn switch_buffer_restores_router_and_focus_for_page_views() {
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 }
 
@@ -185,7 +185,7 @@ fn close_buffer_falls_back_to_previous_view_and_registers_focus() {
     assert!(matches!(router.current, Page::Login(_)));
     assert!(matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 }
 

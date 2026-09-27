@@ -1,3 +1,4 @@
+use crate::focus_manager::SCRIPT_EDITOR;
 use crate::components::{Pane, render_button};
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
@@ -14,7 +15,7 @@ use ratatui::{
 };
 use tui_pages::canvas::{TextArea, render_canvas, render_canvas_without_cursor};
 
-const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
+
 
 pub fn render_add_logic(
     f: &mut Frame,
@@ -37,11 +38,11 @@ pub fn render_add_logic(
     let script_preview_selected = matches!(
         focus_query.current,
         Some(FocusTarget::Section(section))
-            if section == AddLogicSection::ScriptPreview as usize
+            if section == AddLogicSection::ScriptPreview.id()
     );
     let script_editor_focused = matches!(
         focus_query.current,
-        Some(FocusTarget::InternalCanvasField(field)) if field == SCRIPT_PREVIEW_FIELD_INDEX
+        Some(FocusTarget::InternalComponent(field)) if field == SCRIPT_EDITOR
     );
 
     if state.script_editor_fullscreen && script_editor_focused {

@@ -1,3 +1,4 @@
+use crate::focus_manager::{FORM_EDITOR, GRID_INPUT};
 use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::pages::widgets::PageCanvasOutcome;
 use crate::services::grpc_client::GrpcClient;
@@ -7,9 +8,9 @@ use tui_pages::canvas::{CanvasAction, CanvasFormEditorHost, CanvasTextInputHost}
 pub fn canvas_form_editor_ref<'a>(
     app_state: &'a AppState,
     path: &str,
-    id: usize,
+    id: tui_pages::ComponentId,
 ) -> Option<&'a dyn CanvasFormEditorHost> {
-    if id != 0 || app_state.form_grid_for_path_ref(path).is_some() {
+    if id != FORM_EDITOR || app_state.form_grid_for_path_ref(path).is_some() {
         return None;
     }
     app_state
@@ -20,9 +21,9 @@ pub fn canvas_form_editor_ref<'a>(
 pub fn canvas_form_editor<'a>(
     app_state: &'a mut AppState,
     path: &str,
-    id: usize,
+    id: tui_pages::ComponentId,
 ) -> Option<&'a mut dyn CanvasFormEditorHost> {
-    if id != 0 || app_state.form_grid_for_path_ref(path).is_some() {
+    if id != FORM_EDITOR || app_state.form_grid_for_path_ref(path).is_some() {
         return None;
     }
     app_state
@@ -33,9 +34,9 @@ pub fn canvas_form_editor<'a>(
 pub fn canvas_textinput_ref<'a>(
     app_state: &'a AppState,
     path: &str,
-    focus_index: usize,
+    focus_index: tui_pages::ComponentId,
 ) -> Option<&'a dyn CanvasTextInputHost> {
-    if focus_index != 0 {
+    if focus_index != GRID_INPUT {
         return None;
     }
     app_state
@@ -46,9 +47,9 @@ pub fn canvas_textinput_ref<'a>(
 pub fn canvas_textinput<'a>(
     app_state: &'a mut AppState,
     path: &str,
-    focus_index: usize,
+    focus_index: tui_pages::ComponentId,
 ) -> Option<&'a mut dyn CanvasTextInputHost> {
-    if focus_index != 0 {
+    if focus_index != GRID_INPUT {
         return None;
     }
     app_state
@@ -59,9 +60,9 @@ pub fn canvas_textinput<'a>(
 pub fn canvas_textinput_entered_ref<'a>(
     app_state: &'a AppState,
     path: &str,
-    focus_index: usize,
+    focus_index: tui_pages::ComponentId,
 ) -> Option<&'a bool> {
-    if focus_index != 0 {
+    if focus_index != GRID_INPUT {
         return None;
     }
     app_state
@@ -72,9 +73,9 @@ pub fn canvas_textinput_entered_ref<'a>(
 pub fn canvas_textinput_entered<'a>(
     app_state: &'a mut AppState,
     path: &str,
-    focus_index: usize,
+    focus_index: tui_pages::ComponentId,
 ) -> Option<&'a mut bool> {
-    if focus_index != 0 {
+    if focus_index != GRID_INPUT {
         return None;
     }
     app_state
@@ -108,8 +109,10 @@ pub fn handle_canvas_action(
 
 pub fn page_spec(app_state: &AppState, path: &str) -> crate::focus_manager::ClientPageSpec {
     let spec = crate::focus_manager::ClientPageSpec::new();
-    if app_state.form_grid_for_path_ref(path).is_some() || app_state.editor_for_path_ref(path).is_some() {
-        spec.canvas_form_editor()
+    if app_state.form_grid_for_path_ref(path).is_some() {
+        spec.target(crate::focus_manager::FocusTarget::Component(GRID_INPUT))
+    } else if app_state.editor_for_path_ref(path).is_some() {
+        spec.target(crate::focus_manager::FocusTarget::Component(FORM_EDITOR))
     } else {
         spec
     }

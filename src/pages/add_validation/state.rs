@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, ClientPageSpec};
@@ -21,9 +22,9 @@ define_buttons!(AddValidationButton {
     Cancel
 });
 
-pub const ADD_VALIDATION_COLUMNS_SECTION: usize = 0;
-pub const ADD_VALIDATION_LIBRARY_SECTION: usize = 1;
-pub const ADD_VALIDATION_PREVIEW_SECTION: usize = 2;
+pub const ADD_VALIDATION_COLUMNS_SECTION: tui_pages::SectionId = tui_pages::SectionId(0);
+pub const ADD_VALIDATION_LIBRARY_SECTION: tui_pages::SectionId = tui_pages::SectionId(1);
+pub const ADD_VALIDATION_PREVIEW_SECTION: tui_pages::SectionId = tui_pages::SectionId(2);
 pub const ADD_VALIDATION_LIBRARY_PICKER_TITLE: &str = "validation assignment library";
 const ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD: &str = "library_kind";
 const ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD: &str = "library_index";
@@ -98,18 +99,18 @@ impl crate::pages::widgets::PageCanvasWidgets for AddValidationPageState {
         &'a self,
         _app_state: &'a crate::state::app::state::AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
     fn canvas_form_editor<'a>(
         &'a mut self,
         _app_state: &'a mut crate::state::app::state::AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 

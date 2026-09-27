@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::{
     buffer::AppView,
@@ -400,7 +401,7 @@ impl SecurityPage {
 impl SecurityPage {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         let mut builder =
-            ClientPageSpec::new().canvas_fields(self.editor.data_provider().field_count());
+            ClientPageSpec::new().target(FocusTarget::Component(FORM_EDITOR));
         for (button, _) in self.buttons() {
             builder = builder.button(button.into(), ResolvedAction::Activate(button.into()));
         }
@@ -470,17 +471,17 @@ impl crate::pages::widgets::PageCanvasWidgets for SecurityPage {
         &'a self,
         _: &'a AppState,
         _: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
     fn canvas_form_editor<'a>(
         &'a mut self,
         _: &'a mut AppState,
         _: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        if id != 0 || self.pending.is_some() {
+        if id != FORM_EDITOR || self.pending.is_some() {
             None
         } else {
             Some(&mut self.editor)

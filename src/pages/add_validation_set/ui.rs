@@ -534,7 +534,7 @@ fn render_set_details_form(
     state: &mut AddValidationSetPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
+    let editor_focused = matches!(focus_query.current, Some(FocusTarget::Component(_)));
     let active_field_rect = if editor_focused {
         render_canvas(f, area, &state.editor, &theme.styles)
     } else {
@@ -723,7 +723,7 @@ fn render_buttons(
     }
 }
 
-fn section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {
+fn section_has_focus(focus_query: &FocusQuery, section_id: tui_pages::SectionId) -> bool {
     focus_query.is_focused(&FocusTarget::Section(section_id))
         || matches!(
             focus_query.current,
@@ -731,7 +731,7 @@ fn section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {
         )
 }
 
-fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usize> {
+fn section_item_focus(focus_query: &FocusQuery, section_id: tui_pages::SectionId) -> Option<usize> {
     match focus_query.current {
         Some(FocusTarget::SectionItem { section, item }) if section == section_id => Some(item),
         _ => None,

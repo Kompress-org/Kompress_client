@@ -1,3 +1,5 @@
+use crate::focus_manager::SCRIPT_EDITOR;
+use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
@@ -19,7 +21,7 @@ use tui_pages::define_buttons;
 
 define_buttons!(AddLogicButton { Save, Cancel });
 
-pub(crate) const SCRIPT_PREVIEW_FIELD_INDEX: usize = AddLogicState::INPUT_FIELD_COUNT;
+
 pub const ADD_LOGIC_PICKER_KIND: &str = "add_logic_reference";
 pub const ADD_LOGIC_PICKER_TABLE_KIND: &str = "add_logic_table";
 pub const ADD_LOGIC_PICKER_REFERENCE_FIELD: &str = "reference";
@@ -27,6 +29,12 @@ pub const ADD_LOGIC_PICKER_REFERENCE_FIELD: &str = "reference";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddLogicSection {
     ScriptPreview,
+}
+
+impl AddLogicSection {
+    pub const fn id(self) -> tui_pages::SectionId {
+        tui_pages::SectionId(self as usize)
+    }
 }
 
 pub struct AddLogicPageState {
@@ -41,9 +49,9 @@ impl crate::pages::widgets::PageCanvasWidgets for AddLogicPageState {
         &'a self,
         _app_state: &'a crate::state::app::state::AppState,
         focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0 && !self.is_script_editor_focus(focus))
+        (id == FORM_EDITOR && !self.is_script_editor_focus(focus))
             .then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
@@ -51,45 +59,45 @@ impl crate::pages::widgets::PageCanvasWidgets for AddLogicPageState {
         &'a mut self,
         _app_state: &'a mut crate::state::app::state::AppState,
         focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0 && !self.is_script_editor_focus(focus))
+        (id == FORM_EDITOR && !self.is_script_editor_focus(focus))
             .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
     fn canvas_textarea_ref(
         &self,
         focus: Option<&FocusTarget>,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&dyn tui_pages::canvas::CanvasTextAreaHost> {
-        (focus_index == SCRIPT_PREVIEW_FIELD_INDEX && self.is_script_editor_focus(focus))
+        (focus_index == SCRIPT_EDITOR && self.is_script_editor_focus(focus))
             .then_some(&self.script_editor as &dyn tui_pages::canvas::CanvasTextAreaHost)
     }
 
     fn canvas_textarea(
         &mut self,
         focus: Option<&FocusTarget>,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&mut dyn tui_pages::canvas::CanvasTextAreaHost> {
-        (focus_index == SCRIPT_PREVIEW_FIELD_INDEX && self.is_script_editor_focus(focus))
+        (focus_index == SCRIPT_EDITOR && self.is_script_editor_focus(focus))
             .then_some(&mut self.script_editor as &mut dyn tui_pages::canvas::CanvasTextAreaHost)
     }
 
     fn canvas_textarea_entered_ref(
         &self,
         focus: Option<&FocusTarget>,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&bool> {
-        (focus_index == SCRIPT_PREVIEW_FIELD_INDEX && self.is_script_editor_focus(focus))
+        (focus_index == SCRIPT_EDITOR && self.is_script_editor_focus(focus))
             .then_some(&self.script_editor_fullscreen)
     }
 
     fn canvas_textarea_entered(
         &mut self,
         focus: Option<&FocusTarget>,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&mut bool> {
-        (focus_index == SCRIPT_PREVIEW_FIELD_INDEX && self.is_script_editor_focus(focus))
+        (focus_index == SCRIPT_EDITOR && self.is_script_editor_focus(focus))
             .then_some(&mut self.script_editor_fullscreen)
     }
 
@@ -100,7 +108,7 @@ impl crate::pages::widgets::PageCanvasWidgets for AddLogicPageState {
         focus: Option<&FocusTarget>,
         action: &tui_pages::canvas::CanvasAction,
     ) -> crate::pages::widgets::PageCanvasOutcome {
-        let Some(editor) = self.canvas_form_editor(app_state, focus, 0) else {
+        let Some(editor) = self.canvas_form_editor(app_state, focus, FORM_EDITOR) else {
             return crate::pages::widgets::PageCanvasOutcome::Unhandled;
         };
         let outcome = editor.dispatch_canvas_action(action.clone());
@@ -211,9 +219,9 @@ impl ActionHandler for AddLogicPageState {
 impl AddLogicPageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
-            .canvas_fields(AddLogicState::INPUT_FIELD_COUNT)
-            .internal_canvas_field(SCRIPT_PREVIEW_FIELD_INDEX)
-            .section(AddLogicSection::ScriptPreview as usize, 0)
+            .target(FocusTarget::Component(FORM_EDITOR))
+            .target(FocusTarget::InternalComponent(SCRIPT_EDITOR))
+            .section(AddLogicSection::ScriptPreview.id(), 0)
             .button(AddLogicButton::Save.into(), ResolvedAction::Activate(AddLogicButton::Save.into()))
             .button(AddLogicButton::Cancel.into(), ResolvedAction::Activate(AddLogicButton::Cancel.into()))
     }

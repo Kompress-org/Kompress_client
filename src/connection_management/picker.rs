@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
 use anyhow::{Context, Result};
 use crate::components::{Pane, render_button};
@@ -232,7 +233,7 @@ impl ConnectionPage {
 
     pub(crate) fn remember_selection(&mut self, focus: Option<&crate::focus_manager::FocusTarget>) {
         if self.view == View::Servers && !self.state.busy {
-            if let Some(crate::focus_manager::FocusTarget::SectionItem { section: 0, item }) = focus {
+            if let Some(crate::focus_manager::FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) = focus {
                 if let Some(connection) = self.state.registry.connections.get(*item) {
                     self.state.selected = Some(connection.id);
                 }
@@ -246,11 +247,11 @@ impl ConnectionPage {
         if !self.state.busy {
             if self.view == View::Servers && !self.state.registry.connections.is_empty() {
                 for item in 0..self.state.registry.connections.len() {
-                    builder = builder.target(ClientFocusTarget::SectionItem { section: 0, item });
+                    builder = builder.target(ClientFocusTarget::SectionItem { section: tui_pages::SectionId(0), item });
                 }
             }
             if self.view == View::Editor {
-                builder = builder.canvas_fields(1);
+                builder = builder.target(ClientFocusTarget::Component(FORM_EDITOR));
             }
         }
         for (control, _, _) in buttons(self.view, &self.state) {
@@ -259,12 +260,12 @@ impl ConnectionPage {
         builder
     }
 
-    pub(crate) fn editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
-        (self.view == View::Editor && !self.state.busy && id == 0).then_some(&self.state.editor as &dyn CanvasFormEditorHost)
+    pub(crate) fn editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn CanvasFormEditorHost> {
+        (self.view == View::Editor && !self.state.busy && id == FORM_EDITOR).then_some(&self.state.editor as &dyn CanvasFormEditorHost)
     }
 
-    pub(crate) fn editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
-        (self.view == View::Editor && !self.state.busy && id == 0).then_some(&mut self.state.editor as &mut dyn CanvasFormEditorHost)
+    pub(crate) fn editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn CanvasFormEditorHost> {
+        (self.view == View::Editor && !self.state.busy && id == FORM_EDITOR).then_some(&mut self.state.editor as &mut dyn CanvasFormEditorHost)
     }
 
     pub(crate) async fn poll(&mut self) -> Result<Option<VerifiedConnection>> {
@@ -390,7 +391,7 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
         if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
             if self.state.busy { return Ok(crate::executor::handler::PageOutcome::none()); }
             if self.view == View::Servers
-                && let crate::focus_manager::FocusTarget::SectionItem { section: 0, item } = focus {
+                && let crate::focus_manager::FocusTarget::SectionItem { section: tui_pages::SectionId(0), item } = focus {
                 self.state.selected = Some(self.state.registry.connections.get(*item)
                     .context("Server list changed; retry")?.id);
                 return Ok(self.perform_action(Action::Open));
@@ -413,7 +414,7 @@ impl crate::pages::widgets::PageCanvasWidgets for ConnectionPage {
         &'a self,
         _app_state: &'a crate::state::app::state::AppState,
         _focus: Option<&crate::focus_manager::FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn CanvasFormEditorHost> {
         self.editor_ref(id)
     }
@@ -422,7 +423,7 @@ impl crate::pages::widgets::PageCanvasWidgets for ConnectionPage {
         &'a mut self,
         _app_state: &'a mut crate::state::app::state::AppState,
         _focus: Option<&crate::focus_manager::FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn CanvasFormEditorHost> {
         self.editor(id)
     }
@@ -458,7 +459,7 @@ impl ConnectionPage {
         match self.view {
             View::Servers => {
                 let focused_item = match focus.current.as_ref() {
-                    Some(FocusTarget::SectionItem { section: 0, item }) => Some(*item),
+                    Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) => Some(*item),
                     _ => None,
                 };
                 let selected = focused_item.or_else(|| self.state.registry.connections.iter()

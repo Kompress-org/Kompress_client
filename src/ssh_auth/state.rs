@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::interaction::action::{ResolvedAction, KeybindAction};
 use anyhow::{Result, ensure};
 use crate::{buffer::AppView, executor::{action::AppAction, handler::{ActionHandler, PageOutcome}},
@@ -107,7 +108,7 @@ impl SshPage {
 }
 impl SshPage {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
-        let mut builder = ClientPageSpec::new().canvas_fields(self.editor.data_provider().field_count());
+        let mut builder = ClientPageSpec::new().target(FocusTarget::Component(FORM_EDITOR));
         for (button, _) in self.buttons() { builder = builder.button(button.into(), ResolvedAction::Activate(button.into())); }
         builder
     }
@@ -134,10 +135,10 @@ impl ActionHandler for SshPage {
     }
 }
 impl crate::pages::widgets::PageCanvasWidgets for SshPage {
-    fn canvas_form_editor_ref<'a>(&'a self, _: &'a AppState, _: Option<&FocusTarget>, id: usize) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+    fn canvas_form_editor_ref<'a>(&'a self, _: &'a AppState, _: Option<&FocusTarget>, id: tui_pages::ComponentId) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
+        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
-    fn canvas_form_editor<'a>(&'a mut self, _: &'a mut AppState, _: Option<&FocusTarget>, id: usize) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        if id != 0 || self.pending.is_some() { None } else { Some(&mut self.editor) }
+    fn canvas_form_editor<'a>(&'a mut self, _: &'a mut AppState, _: Option<&FocusTarget>, id: tui_pages::ComponentId) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
+        if id != FORM_EDITOR || self.pending.is_some() { None } else { Some(&mut self.editor) }
     }
 }

@@ -84,67 +84,67 @@ mod tests {
 }
 
 impl CanvasWidgetState for ClientTuiState<'_> {
-    fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn CanvasFormEditorHost> {
         let focus = self.current_focus();
         self.router
             .current
             .canvas_form_editor_ref(self.app_state, focus.as_ref(), id)
     }
 
-    fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
+    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn CanvasFormEditorHost> {
         let focus = self.current_focus();
         self.router
             .current
             .canvas_form_editor(self.app_state, focus.as_ref(), id)
     }
 
-    fn canvas_textarea_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextAreaHost> {
+    fn canvas_textarea_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
         self.router
             .current
             .canvas_textarea_ref(focus.as_ref(), focus_index)
     }
 
-    fn canvas_textarea(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {
+    fn canvas_textarea(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut dyn CanvasTextAreaHost> {
         let focus = self.current_focus();
         self.router
             .current
             .canvas_textarea(focus.as_ref(), focus_index)
     }
 
-    fn canvas_textarea_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+    fn canvas_textarea_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
         let focus = self.current_focus();
         self.router
             .current
             .canvas_textarea_entered_ref(focus.as_ref(), focus_index)
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
         let focus = self.current_focus();
         self.router
             .current
             .canvas_textarea_entered(focus.as_ref(), focus_index)
     }
 
-    fn canvas_textinput_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextInputHost> {
+    fn canvas_textinput_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn CanvasTextInputHost> {
         self.router
             .current
             .canvas_textinput_ref(self.app_state, focus_index)
     }
 
-    fn canvas_textinput(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextInputHost> {
+    fn canvas_textinput(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut dyn CanvasTextInputHost> {
         self.router
             .current
             .canvas_textinput(self.app_state, focus_index)
     }
 
-    fn canvas_textinput_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+    fn canvas_textinput_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
         self.router
             .current
             .canvas_textinput_entered_ref(self.app_state, focus_index)
     }
 
-    fn canvas_textinput_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textinput_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
         self.router
             .current
             .canvas_textinput_entered(self.app_state, focus_index)

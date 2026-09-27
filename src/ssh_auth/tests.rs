@@ -49,7 +49,7 @@ fn login_requires_explicit_key_choice_and_uses_framework_actions() {
     page.editor.data_provider_mut().set_field_value(2, "second".into());
     assert!(matches!(page.handle_button(SshButton::Login.into()).unwrap().app_action(), Some(AppAction::SshAuth(Operation::Login))));
     assert!(page.handle_button(SshButton::Remove.into()).unwrap().app_action().is_none());
-    assert!(page.page_spec().focus_targets.contains(&FocusTarget::CanvasField(2)));
+    assert!(page.page_spec().focus_targets.contains(&FocusTarget::Component(crate::focus_manager::FORM_EDITOR)));
     assert!(page.page_spec().focus_targets.contains(&FocusTarget::Button((SshButton::Login).into())));
 }
 #[test]

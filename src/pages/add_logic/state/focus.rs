@@ -1,12 +1,12 @@
 impl AddLogicPageState {
     pub fn input_mode(&self, focus: Option<&FocusTarget>) -> AppMode {
         match focus {
-            Some(FocusTarget::InternalCanvasField(field))
-                if *field == SCRIPT_PREVIEW_FIELD_INDEX && self.script_editor_fullscreen =>
+            Some(FocusTarget::InternalComponent(field))
+                if *field == SCRIPT_EDITOR && self.script_editor_fullscreen =>
             {
                 self.script_editor.mode()
             }
-            Some(FocusTarget::CanvasField(_)) => self.editor.mode(),
+            Some(FocusTarget::Component(_)) => self.editor.mode(),
             _ => AppMode::Nor,
         }
     }
@@ -19,28 +19,28 @@ impl AddLogicPageState {
         matches!(
             focus,
             Some(FocusTarget::Section(section))
-                if *section == AddLogicSection::ScriptPreview as usize
+                if *section == AddLogicSection::ScriptPreview.id()
         )
     }
 
     pub fn is_script_editor_focus(&self, focus: Option<&FocusTarget>) -> bool {
         matches!(
             focus,
-            Some(FocusTarget::InternalCanvasField(field))
-                if *field == SCRIPT_PREVIEW_FIELD_INDEX
+            Some(FocusTarget::InternalComponent(field))
+                if *field == SCRIPT_EDITOR
         )
     }
 
     pub fn preview_focus_target(&self) -> FocusTarget {
-        FocusTarget::Section(AddLogicSection::ScriptPreview as usize)
+        FocusTarget::Section(AddLogicSection::ScriptPreview.id())
     }
 
     pub fn script_editor_focus_target(&self) -> FocusTarget {
-        FocusTarget::InternalCanvasField(SCRIPT_PREVIEW_FIELD_INDEX)
+        FocusTarget::InternalComponent(SCRIPT_EDITOR)
     }
 
     pub fn previous_canvas_focus_before_preview(&self) -> FocusTarget {
-        FocusTarget::CanvasField(SCRIPT_PREVIEW_FIELD_INDEX.saturating_sub(1))
+        FocusTarget::Component(crate::focus_manager::FORM_EDITOR)
     }
 
     pub fn handle_editor_boundary(&self, boundary: BoundaryExit) -> FocusIntent {

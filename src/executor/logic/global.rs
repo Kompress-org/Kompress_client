@@ -91,7 +91,7 @@ impl ActionExecutor {
 
         if matches!(
             current_focus,
-            Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
+            Some(FocusTarget::Component(_) | FocusTarget::InternalComponent(_))
         ) {
             return None;
         }

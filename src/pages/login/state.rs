@@ -1,5 +1,6 @@
 // src/pages/login/state.rs
 
+use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
@@ -118,18 +119,18 @@ impl crate::pages::widgets::PageCanvasWidgets for LoginFormState {
         &'a self,
         _app_state: &'a AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
     fn canvas_form_editor<'a>(
         &'a mut self,
         _app_state: &'a mut AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -240,7 +241,7 @@ impl LoginFormState {
         // ]
 
         ClientPageSpec::new()
-            .canvas_fields(3)
+            .target(FocusTarget::Component(FORM_EDITOR))
             .button(LoginButton::Login.into(), ResolvedAction::Activate(LoginButton::Login.into()))
             .button(LoginButton::SshKey.into(), ResolvedAction::Activate(LoginButton::SshKey.into()))
             .button(LoginButton::Connections.into(), ResolvedAction::Activate(LoginButton::Connections.into()))

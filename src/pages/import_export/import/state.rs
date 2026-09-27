@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{FocusTarget, ClientPageSpec};
@@ -25,18 +26,18 @@ impl crate::pages::widgets::PageCanvasWidgets for ImportPageState {
         &'a self,
         _app_state: &'a AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
     fn canvas_form_editor<'a>(
         &'a mut self,
         _app_state: &'a mut AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -75,7 +76,7 @@ impl Default for ImportPageState {
 impl ImportPageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         let mut builder = ClientPageSpec::new()
-            .canvas_fields(ImportData::FIELD_COUNT)
+            .target(FocusTarget::Component(FORM_EDITOR))
             .button(ImportButton::Preview.into(), ResolvedAction::Activate(ImportButton::Preview.into()));
         if self.can_export_head() {
             builder = builder.button(ImportButton::ExportHead.into(), ResolvedAction::Activate(ImportButton::ExportHead.into()));

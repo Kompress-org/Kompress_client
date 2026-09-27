@@ -165,7 +165,7 @@ fn non_admin_selects_profile_from_shared_app_state() {
         .handle_action(
             &state,
             &FocusTarget::SectionItem {
-                section: 0,
+                section: tui_pages::SectionId(0),
                 item: 1,
             },
             &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
@@ -191,7 +191,7 @@ fn non_admin_deselects_profile_from_shared_app_state() {
         .handle_action(
             &state,
             &FocusTarget::SectionItem {
-                section: 0,
+                section: tui_pages::SectionId(0),
                 item: 1,
             },
             &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),

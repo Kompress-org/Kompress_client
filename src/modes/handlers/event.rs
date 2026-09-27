@@ -73,9 +73,9 @@ impl EventHandler {
             ClientTuiActionHandler::default(),
         )
             .canvas_defaults()
-            .canvas_form_editor(0)
-            .canvas_textinput_widget(0)
-            .canvas_textarea_widget(crate::pages::add_logic::state::SCRIPT_PREVIEW_FIELD_INDEX)
+            .canvas_form_editor(crate::focus_manager::FORM_EDITOR)
+            .canvas_textinput_widget(crate::focus_manager::GRID_INPUT)
+            .canvas_textarea_widget(crate::focus_manager::SCRIPT_EDITOR)
             // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
             .input_registry(actions::builtin_defaults())
             .action_registry(actions::action_registry())

@@ -5,7 +5,7 @@ use client::pages::login::LoginButton;
 
 #[test]
 fn focus_modes_preserve_canvas_and_overlay_input_scopes() {
-    for target in [FocusTarget::CanvasField(0), FocusTarget::InternalCanvasField(0)] {
+    for target in [FocusTarget::Component(tui_pages::ComponentId(0)), FocusTarget::InternalComponent(tui_pages::ComponentId(0))] {
         assert_eq!(mode_hint(&target), ModeHint::Canvas(&[KeyMode::Common, KeyMode::Global]));
     }
     for (control, modes) in [
@@ -19,8 +19,8 @@ fn focus_modes_preserve_canvas_and_overlay_input_scopes() {
         assert_eq!(actual, modes.as_slice());
     }
     for target in [
-        FocusTarget::Button(LoginButton::Login.into()), FocusTarget::Section(0),
-        FocusTarget::SectionItem { section: 0, item: 1 }, FocusTarget::ModalItem(0),
+        FocusTarget::Button(LoginButton::Login.into()), FocusTarget::Section(tui_pages::SectionId(0)),
+        FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: 1 }, FocusTarget::ModalItem(0),
     ] {
         assert_eq!(mode_hint(&target), ModeHint::Stack(&[KeyMode::General, KeyMode::Global]));
     }

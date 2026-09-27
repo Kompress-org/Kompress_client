@@ -50,7 +50,7 @@ fn active_semantic_data_menu(
     }
     if !matches!(
         focus,
-        Some(FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_))
+        Some(FocusTarget::Component(_) | FocusTarget::InternalComponent(_))
     ) {
         return None;
     }
@@ -751,7 +751,7 @@ fn handle_canvas_mutation(
     grpc_client: &mut GrpcClient,
 ) {
     let Some(CanvasMutation::FormEditor {
-        id: 0,
+        id: crate::focus_manager::FORM_EDITOR,
         field_index,
         content_changed,
         field_changed,

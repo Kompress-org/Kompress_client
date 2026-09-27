@@ -194,15 +194,14 @@ mod tests {
     }
 
     #[test]
-    fn new_set_focus_targets_start_with_canvas_fields() {
+    fn new_set_focus_targets_start_with_one_editor_component() {
         let mut page = AddValidationSetPageState::default();
         page.start_new_set();
 
         assert_eq!(
-            page.page_spec().focus_targets[..3],
+            page.page_spec().focus_targets[..2],
             [
-                FocusTarget::CanvasField(0),
-                FocusTarget::CanvasField(1),
+                FocusTarget::Component(crate::focus_manager::FORM_EDITOR),
                 FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
             ]
         );
@@ -487,7 +486,7 @@ mod tests {
         let result = page
             .handle_action(
                 &build_app_state(),
-                &FocusTarget::CanvasField(0),
+                &FocusTarget::Component(crate::focus_manager::FORM_EDITOR),
                 &ResolvedAction::Keybind(KeybindAction::CommandLine(
                     crate::interaction::action::KeybindActionCommand::PickerToggle,
                 )),

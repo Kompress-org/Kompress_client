@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
@@ -18,7 +19,7 @@ define_buttons!(AddValidationRuleButton {
     Cancel
 });
 
-pub const ADD_RULE_GUIDE_SECTION: usize = 0;
+pub const ADD_RULE_GUIDE_SECTION: tui_pages::SectionId = tui_pages::SectionId(0);
 
 #[derive(Debug)]
 pub struct AddValidationRulePageState {
@@ -33,18 +34,18 @@ impl crate::pages::widgets::PageCanvasWidgets for AddValidationRulePageState {
         &'a self,
         _app_state: &'a crate::state::app::state::AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
     fn canvas_form_editor<'a>(
         &'a mut self,
         _app_state: &'a mut crate::state::app::state::AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -329,7 +330,7 @@ impl AddValidationRulePageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         let mut builder = ClientPageSpec::new();
         if self.rule_type_confirmed {
-            builder = builder.canvas_fields(self.editor.data_provider().field_count());
+            builder = builder.target(FocusTarget::Component(FORM_EDITOR));
         } else {
             builder = builder.section(ADD_RULE_GUIDE_SECTION, self.guide.rule_count());
         }

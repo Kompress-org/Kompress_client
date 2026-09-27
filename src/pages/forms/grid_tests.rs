@@ -3,25 +3,25 @@ mod tests {
     use common::proto::komp_ac::search2::search2_response::Hit;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use tui_pages::{
-        ActionContext, ActionOutcome, FocusTarget, PageFocusBuilder, PageSpec, RuntimeContext,
+        ActionContext, ActionOutcome, FocusTarget, PageSpec, RuntimeContext,
         CanvasHooks, PageFn, TuiActionHandler, TuiApplication, TuiPages,
     };
 
     impl tui_pages::canvas::CanvasWidgetState for FormGridState {
-        fn canvas_textinput_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextInputHost> {
-            (focus_index == 0).then_some(&self.cell_input as &dyn CanvasTextInputHost)
+        fn canvas_textinput_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn CanvasTextInputHost> {
+            (focus_index == crate::focus_manager::GRID_INPUT).then_some(&self.cell_input as &dyn CanvasTextInputHost)
         }
 
-        fn canvas_textinput(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextInputHost> {
-            (focus_index == 0).then_some(&mut self.cell_input as &mut dyn CanvasTextInputHost)
+        fn canvas_textinput(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut dyn CanvasTextInputHost> {
+            (focus_index == crate::focus_manager::GRID_INPUT).then_some(&mut self.cell_input as &mut dyn CanvasTextInputHost)
         }
 
-        fn canvas_textinput_entered_ref(&self, focus_index: usize) -> Option<&bool> {
-            (focus_index == 0).then_some(&self.editing)
+        fn canvas_textinput_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
+            (focus_index == crate::focus_manager::GRID_INPUT).then_some(&self.editing)
         }
 
-        fn canvas_textinput_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
-            (focus_index == 0).then_some(&mut self.editing)
+        fn canvas_textinput_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
+            (focus_index == crate::focus_manager::GRID_INPUT).then_some(&mut self.editing)
         }
     }
 
@@ -55,7 +55,7 @@ mod tests {
     }
 
     fn grid_page(_view: &(), _grid: &FormGridState, _focus: Option<&FocusTarget>) -> PageSpec<GridApplication> {
-        PageSpec::new().focus(PageFocusBuilder::new().canvas_field(0))
+        PageSpec::new().target(FocusTarget::Component(crate::focus_manager::GRID_INPUT))
     }
 
     fn field(key: &str, label: &str) -> FieldDefinition {
@@ -240,7 +240,7 @@ mod tests {
         let mut grid =
             FormGridState::from_response(&form(vec![field("customer", "Customer")]), response);
         let mut tui = TuiPages::<GridApplication>::builder((), grid_page, GridHandler)
-            .canvas_textinput_widget(0)
+            .canvas_textinput_widget(crate::focus_manager::GRID_INPUT)
             .build();
         tui.refresh_page(&grid);
 

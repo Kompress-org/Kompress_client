@@ -5,7 +5,7 @@ use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use tui_pages::define_buttons;
 
-pub const RULE_MENU_SECTION: usize = 0;
+pub const RULE_MENU_SECTION: tui_pages::SectionId = tui_pages::SectionId(0);
 
 define_buttons!(AddValidationRulePickerButton { Back });
 

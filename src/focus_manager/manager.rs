@@ -31,7 +31,6 @@ pub trait FocusManagerExt {
     );
     fn is_inside_section(&self) -> bool;
     fn query_target(&self) -> FocusQuery;
-    fn current_with_canvas(&self, canvas_field: Option<usize>) -> Option<FocusTarget>;
     fn client_targets(&self) -> Vec<FocusTarget>;
     fn client_index(&self) -> usize;
 }
@@ -171,18 +170,6 @@ impl FocusManagerExt for tui_pages::FocusManager<Control, OverlayPayload> {
         FocusQuery {
             current: self.current_target(),
         }
-    }
-
-    fn current_with_canvas(&self, canvas_field: Option<usize>) -> Option<FocusTarget> {
-        let target = self.current_target()?;
-
-        if matches!(target, FocusTarget::CanvasField(_)) {
-            if let Some(field) = canvas_field {
-                return Some(FocusTarget::CanvasField(field));
-            }
-        }
-
-        Some(target)
     }
 
     fn client_targets(&self) -> Vec<FocusTarget> {

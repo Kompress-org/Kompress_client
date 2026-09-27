@@ -16,6 +16,12 @@ pub enum NonAdminSection {
     Profiles,
 }
 
+impl NonAdminSection {
+    pub const fn id(self) -> tui_pages::SectionId {
+        tui_pages::SectionId(self as usize)
+    }
+}
+
 /// State for non-admin users (simple profile browser)
 #[derive(Default, Clone, Debug)]
 pub struct NonAdminState {
@@ -83,7 +89,7 @@ impl NonAdminState {
 impl NonAdminState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
-            .section(NonAdminSection::Profiles as usize, self.profiles.len())
+            .section(NonAdminSection::Profiles.id(), self.profiles.len())
             .button(NonAdminButton::Print.into(), ResolvedAction::Activate(NonAdminButton::Print.into()))
             .button(NonAdminButton::Return.into(), ResolvedAction::Activate(NonAdminButton::Return.into()))
     }
@@ -98,7 +104,7 @@ impl ActionHandler for NonAdminState {
     ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
-                    FocusTarget::SectionItem { section: 0, .. } => {
+                    FocusTarget::SectionItem { section: tui_pages::SectionId(0), .. } => {
                         let item_to_select = self.profile_list_state.selected();
                         let profile_name = item_to_select
                             .and_then(|idx| self.profiles.get(idx))

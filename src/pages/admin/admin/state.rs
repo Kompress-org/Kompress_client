@@ -28,6 +28,12 @@ pub enum AdminSection {
     Columns,
 }
 
+impl AdminSection {
+    pub const fn id(self) -> tui_pages::SectionId {
+        tui_pages::SectionId(self as usize)
+    }
+}
+
 /// Focus states for the admin panel
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AdminFocus {
@@ -169,7 +175,7 @@ impl AdminState {
         use crate::focus_manager::FocusTarget;
 
         match &focus_query.current {
-            Some(FocusTarget::SectionItem { section: 0, item }) => {
+            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) => {
                 // Inside Profiles section
                 self.current_focus = AdminFocus::InsideProfilesList;
                 if *item < self.profiles.len() {
@@ -178,7 +184,7 @@ impl AdminState {
                     self.profile_list_state.select(None);
                 }
             }
-            Some(FocusTarget::SectionItem { section: 1, item }) => {
+            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(1), item }) => {
                 // Inside Tables section
                 self.current_focus = AdminFocus::InsideTablesList;
                 let table_count = self.get_table_count(app);
@@ -191,7 +197,7 @@ impl AdminState {
                     self.table_list_state.select(None);
                 }
             }
-            Some(FocusTarget::SectionItem { section: 2, item }) => {
+            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(2), item }) => {
                 self.current_focus = AdminFocus::InsideColumnsList;
                 if *item < self.current_columns.len() {
                     self.column_list_state.select(Some(*item));
@@ -199,17 +205,17 @@ impl AdminState {
                     self.column_list_state.select(None);
                 }
             }
-            Some(FocusTarget::Section(0)) => {
+            Some(FocusTarget::Section(tui_pages::SectionId(0))) => {
                 // FocusManager is on Profiles section (pane focused, not inside list)
                 self.current_focus = AdminFocus::ProfilesPane;
                 // Don't change list selection - pane focus doesn't select an item
             }
-            Some(FocusTarget::Section(1)) => {
+            Some(FocusTarget::Section(tui_pages::SectionId(1))) => {
                 // FocusManager is on Tables section (pane focused, not inside list)
                 self.current_focus = AdminFocus::Tables;
                 // Don't change list selection - pane focus doesn't select an item
             }
-            Some(FocusTarget::Section(2)) => {
+            Some(FocusTarget::Section(tui_pages::SectionId(2))) => {
                 self.current_focus = AdminFocus::ColumnsPane;
             }
             Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Admin(AdminButton::AddLogic)))) => {
@@ -312,9 +318,9 @@ impl AdminState {
 impl AdminState {
     pub fn page_spec(&self, app: &crate::state::app::state::AppState) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
-            .section(AdminSection::Profiles as usize, self.profiles.len())
-            .section(AdminSection::Tables as usize, self.get_table_count(app))
-            .section(AdminSection::Columns as usize, self.get_column_count())
+            .section(AdminSection::Profiles.id(), self.profiles.len())
+            .section(AdminSection::Tables.id(), self.get_table_count(app))
+            .section(AdminSection::Columns.id(), self.get_column_count())
             .button(AdminButton::AddLogic.into(), ResolvedAction::Activate(AdminButton::AddLogic.into()))
             .button(AdminButton::AddValidation.into(), ResolvedAction::Activate(AdminButton::AddValidation.into()))
             .button(AdminButton::AddRule.into(), ResolvedAction::Activate(AdminButton::AddRule.into()))
@@ -348,7 +354,7 @@ impl ActionHandler for AdminState {
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
                     FocusTarget::Section(section) => {
-                        if *section == AdminSection::Columns as usize
+                        if *section == AdminSection::Columns.id()
                             && self.selected_table_index.is_none()
                         {
                             return Ok(crate::executor::handler::app(AppAction::ShowDialog {
@@ -360,7 +366,7 @@ impl ActionHandler for AdminState {
                         }
                         Ok(PageOutcome::continue_routing())
                     }
-                    FocusTarget::SectionItem { section: 0, .. } => {
+                    FocusTarget::SectionItem { section: tui_pages::SectionId(0), .. } => {
                         let item_to_select = self.profile_list_state.selected();
                         let Some(idx) = item_to_select else {
                             return Ok(PageOutcome::continue_routing());
@@ -380,7 +386,7 @@ impl ActionHandler for AdminState {
                             profile_name,
                         }))
                     }
-                    FocusTarget::SectionItem { section: 1, .. } => {
+                    FocusTarget::SectionItem { section: tui_pages::SectionId(1), .. } => {
                         if self.selected_profile_index.is_none() {
                             self.selected_table_index = None;
                             return Ok(crate::executor::handler::app(AppAction::ShowDialog {
@@ -413,7 +419,7 @@ impl ActionHandler for AdminState {
                         }
                         Ok(PageOutcome::none())
                     }
-                    FocusTarget::SectionItem { section: 2, .. } => {
+                    FocusTarget::SectionItem { section: tui_pages::SectionId(2), .. } => {
                         if self.selected_table_index.is_none() {
                             self.selected_column_index = None;
                             return Ok(crate::executor::handler::app(AppAction::ShowDialog {

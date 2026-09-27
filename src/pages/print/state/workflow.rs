@@ -451,7 +451,7 @@ impl PrintState {
             FocusTarget::SectionItem {
                 section: focused,
                 item,
-            } if *focused == section as usize => Some(*item),
+            } if *focused == section.id() => Some(*item),
             _ => None,
         }
     }

@@ -3,6 +3,12 @@
 mod manager;
 pub mod target;
 
+pub use tui_pages::{ComponentId, SectionId};
+
+pub const FORM_EDITOR: ComponentId = ComponentId(0);
+pub const SCRIPT_EDITOR: ComponentId = ComponentId(1);
+pub const GRID_INPUT: ComponentId = ComponentId(2);
+
 pub type ClientPageSpec = tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication>;
 pub use manager::{FocusManagerExt, OverlayPayload};
 pub use target::{FocusTarget, KeyMode, ModeHint, Control, PageButton};
@@ -29,7 +35,7 @@ pub fn register_page(spec: ClientPageSpec) -> FocusIntent {
 
 pub fn register_page_and_enter_section(
     spec: ClientPageSpec,
-    section: usize,
+    section: SectionId,
     item: usize,
 ) -> FocusIntent {
     spec.into_focus_intent(Some(FocusTarget::SectionItem { section, item }))

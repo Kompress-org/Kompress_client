@@ -172,14 +172,14 @@ fn add_table_selecting_columns_section_defers_to_declared_count() {
     let result = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Section(AddTableSection::Columns as usize),
+            &FocusTarget::Section(AddTableSection::Columns.id()),
             &select_action(),
         )
         .unwrap();
 
     assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
     assert!(result.effects.is_empty());
-    assert_eq!(page.page_spec().section_item_count(AddTableSection::Columns as usize), Some(page.state.columns.len()));
+    assert_eq!(page.page_spec().section_item_count(AddTableSection::Columns.id()), Some(page.state.columns.len()));
 }
 
 #[test]
@@ -199,14 +199,14 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
     let result = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Section(AddTableSection::Preview as usize),
+            &FocusTarget::Section(AddTableSection::Preview.id()),
             &select_action(),
         )
         .unwrap();
 
     assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
     assert!(result.effects.is_empty());
-    assert_eq!(page.page_spec().section_item_count(AddTableSection::Preview as usize), Some(page.state.row_display_candidate_count()));
+    assert_eq!(page.page_spec().section_item_count(AddTableSection::Preview.id()), Some(page.state.row_display_candidate_count()));
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn add_table_selecting_preview_item_changes_display_columns() {
     page.handle_action(
         &app_state(),
         &FocusTarget::SectionItem {
-            section: AddTableSection::Preview as usize,
+            section: AddTableSection::Preview.id(),
             item: 1,
         },
         &select_action(),
@@ -424,7 +424,7 @@ fn add_logic_selecting_script_preview_enters_internal_script_editor() {
     let result = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
+            &FocusTarget::Section(AddLogicSection::ScriptPreview.id()),
             &select_action(),
         )
         .unwrap();
@@ -432,7 +432,7 @@ fn add_logic_selecting_script_preview_enters_internal_script_editor() {
     assert!(matches!(
         result.focus_intent(),
         Some(FocusIntent::Set(
-            tui_pages::FocusTarget::InternalCanvasField(_)
+            tui_pages::FocusTarget::InternalComponent(_)
         ))
     ));
 }

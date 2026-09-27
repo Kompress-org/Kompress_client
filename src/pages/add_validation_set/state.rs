@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
@@ -27,8 +28,8 @@ define_buttons!(AddValidationSetButton {
     Cancel
 });
 
-pub const ADD_VALIDATION_SET_SETS_SECTION: usize = 0;
-pub const ADD_VALIDATION_SET_PREVIEW_SECTION: usize = 1;
+pub const ADD_VALIDATION_SET_SETS_SECTION: tui_pages::SectionId = tui_pages::SectionId(0);
+pub const ADD_VALIDATION_SET_PREVIEW_SECTION: tui_pages::SectionId = tui_pages::SectionId(1);
 pub const ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE: &str = "validation set library";
 const ADD_VALIDATION_SET_LIBRARY_PICKER_KIND_FIELD: &str = "library_kind";
 const ADD_VALIDATION_SET_LIBRARY_PICKER_INDEX_FIELD: &str = "library_index";
@@ -141,18 +142,18 @@ impl crate::pages::widgets::PageCanvasWidgets for AddValidationSetPageState {
         &'a self,
         _app_state: &'a crate::state::app::state::AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
     fn canvas_form_editor<'a>(
         &'a mut self,
         _app_state: &'a mut crate::state::app::state::AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -317,7 +318,7 @@ impl AddValidationSetPageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         let mut builder = ClientPageSpec::new();
         if self.new_set_draft_active {
-            builder = builder.canvas_fields(self.editor.data_provider().field_count());
+            builder = builder.target(FocusTarget::Component(FORM_EDITOR));
         }
 
         let set_items = if self.new_set_draft_active {

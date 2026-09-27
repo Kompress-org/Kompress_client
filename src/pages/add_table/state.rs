@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
@@ -25,6 +26,12 @@ pub enum AddTableSection {
     Preview,
 }
 
+impl AddTableSection {
+    pub const fn id(self) -> tui_pages::SectionId {
+        tui_pages::SectionId(self as usize)
+    }
+}
+
 #[derive(Debug)]
 pub struct AddTablePageState {
     pub state: AddTableState,
@@ -36,18 +43,18 @@ impl crate::pages::widgets::PageCanvasWidgets for AddTablePageState {
         &'a self,
         _app_state: &'a crate::state::app::state::AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 
     fn canvas_form_editor<'a>(
         &'a mut self,
         _app_state: &'a mut crate::state::app::state::AppState,
         _focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == 0).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -116,7 +123,7 @@ impl AddTablePageState {
         self.state.link_table_state.select(None);
 
         match &focus_query.current {
-            Some(FocusTarget::SectionItem { section: 0, item })
+            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item })
                 if *item < self.state.columns.len() =>
             {
                 let table_selection = if self.state.step == AddTableStep::Columns {
@@ -131,7 +138,7 @@ impl AddTablePageState {
                 }
                 self.state.focused_column_index = Some(*item);
             }
-            Some(FocusTarget::SectionItem { section: 2, item })
+            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(2), item })
                 if self.state.step == AddTableStep::Options
                     && *item < self.state.row_display_candidate_count() =>
             {
@@ -166,23 +173,23 @@ impl AddTablePageState {
         }
     }
 
-    fn toggle_section_item(&mut self, section: usize, item: usize) {
+    fn toggle_section_item(&mut self, section: tui_pages::SectionId, item: usize) {
         self.sync_from_editor();
 
         match self.state.step {
             AddTableStep::Columns => {
-                if section == 0 {
+                if section == AddTableSection::Columns.id() {
                     self.state.toggle_column_selected(item);
                 }
             }
             AddTableStep::Options => match section {
-                0 => {
+                section if section == AddTableSection::Columns.id() => {
                     if let Some(column) = self.state.columns.get_mut(item) {
                         column.indexed = !column.indexed;
                         self.state.has_unsaved_changes = true;
                     }
                 }
-                2 => self.state.toggle_row_display_candidate(item),
+                section if section == AddTableSection::Preview.id() => self.state.toggle_row_display_candidate(item),
                 _ => {}
             },
         }
@@ -384,18 +391,18 @@ impl AddTablePageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         match self.state.step {
             // Columns step: the input panel (canvas fields) is on screen.
-            AddTableStep::Columns => self.editor.navigable_fields().into_iter().fold(ClientPageSpec::new(), |builder, field| builder.canvas_field(field))
+            AddTableStep::Columns => ClientPageSpec::new().target(FocusTarget::Component(FORM_EDITOR))
                 .button(AddTableButton::AddColumn.into(), ResolvedAction::Activate(AddTableButton::AddColumn.into()))
-                .section(AddTableSection::Columns as usize, self.column_count())
+                .section(AddTableSection::Columns.id(), self.column_count())
                 .button(AddTableButton::Continue.into(), ResolvedAction::Activate(AddTableButton::Continue.into()))
                 .button(AddTableButton::DeleteColumn.into(), ResolvedAction::Activate(AddTableButton::DeleteColumn.into()))
                 .button(AddTableButton::Cancel.into(), ResolvedAction::Activate(AddTableButton::Cancel.into())),
             // Options step: only the columns/relations panes and buttons are
             // rendered — the input panel is gone, so it must not be focusable.
             AddTableStep::Options => ClientPageSpec::new()
-                .section(AddTableSection::Columns as usize, self.column_count())
-                .section(AddTableSection::Relations as usize, self.link_count())
-                .section(AddTableSection::Preview as usize, self.row_display_candidate_count())
+                .section(AddTableSection::Columns.id(), self.column_count())
+                .section(AddTableSection::Relations.id(), self.link_count())
+                .section(AddTableSection::Preview.id(), self.row_display_candidate_count())
                 .button(AddTableButton::Back.into(), ResolvedAction::Activate(AddTableButton::Back.into()))
                 .button(AddTableButton::Save.into(), ResolvedAction::Activate(AddTableButton::Save.into()))
                 .button(AddTableButton::Cancel.into(), ResolvedAction::Activate(AddTableButton::Cancel.into())),

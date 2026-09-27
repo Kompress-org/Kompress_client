@@ -182,7 +182,7 @@ fn render_rule_menu(
     );
 }
 
-fn section_item_focus(focus_query: &FocusQuery, section_id: usize) -> Option<usize> {
+fn section_item_focus(focus_query: &FocusQuery, section_id: tui_pages::SectionId) -> Option<usize> {
     match focus_query.current {
         Some(FocusTarget::SectionItem { section, item }) if section == section_id => Some(item),
         _ => None,
@@ -207,7 +207,7 @@ fn render_rule_editor(
     state: &mut AddValidationRulePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let editor_focused = matches!(focus_query.current, Some(FocusTarget::CanvasField(_)));
+    let editor_focused = matches!(focus_query.current, Some(FocusTarget::Component(_)));
     let active_field_rect = if editor_focused {
         render_canvas(f, area, &state.editor, &theme.styles)
     } else {

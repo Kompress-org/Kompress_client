@@ -53,7 +53,7 @@ fn register_page_resets_index() {
 #[test]
 fn register_page_clears_entered_section() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
     fm.enter_section(3); // Enter section with 3 items
 
     // Register new page
@@ -145,11 +145,11 @@ fn next_skips_internal_canvas_field() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
-        FocusTarget::InternalCanvasField(0),
+        FocusTarget::InternalComponent(tui_pages::ComponentId(0)),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Return))),
     ]);
 
-    fm.next_client(); // Should skip InternalCanvasField and go to Button(1)
+    fm.next_client(); // Should skip InternalComponent and go to Button(1)
     assert_eq!(fm.client_index(), 2);
 }
 
@@ -158,13 +158,13 @@ fn prev_skips_internal_canvas_field() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
-        FocusTarget::InternalCanvasField(0),
+        FocusTarget::InternalComponent(tui_pages::ComponentId(0)),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Return))),
     ]);
     fm.next_client();
     fm.next_client(); // At index 2
 
-    fm.prev_client(); // Should skip InternalCanvasField and go to Button(0)
+    fm.prev_client(); // Should skip InternalComponent and go to Button(0)
     assert_eq!(fm.client_index(), 0);
 }
 
@@ -176,7 +176,7 @@ fn prev_skips_internal_canvas_field() {
 fn next_does_not_move_when_on_canvas() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
-        FocusTarget::CanvasField(0),
+        FocusTarget::Component(tui_pages::ComponentId(0)),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Return))),
     ]);
@@ -188,7 +188,7 @@ fn next_does_not_move_when_on_canvas() {
     assert_eq!(fm.client_index(), 0);
     assert!(matches!(
         fm.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 }
 
@@ -197,11 +197,11 @@ fn prev_does_not_move_when_on_canvas() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
-        FocusTarget::CanvasField(0),
+        FocusTarget::Component(tui_pages::ComponentId(0)),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Return))),
     ]);
     // Manually set to canvas
-    fm.set_client_focus(FocusTarget::CanvasField(0));
+    fm.set_client_focus(FocusTarget::Component(tui_pages::ComponentId(0)));
 
     fm.prev_client();
 
@@ -209,7 +209,7 @@ fn prev_does_not_move_when_on_canvas() {
     assert_eq!(fm.client_index(), 1);
     assert!(matches!(
         fm.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 }
 
@@ -222,8 +222,8 @@ fn focus_canvas_skips_internal_fields() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
-        FocusTarget::InternalCanvasField(0),
-        FocusTarget::CanvasField(1),
+        FocusTarget::InternalComponent(tui_pages::ComponentId(0)),
+        FocusTarget::Component(tui_pages::ComponentId(1)),
     ]);
 
     fm.focus_canvas();
@@ -231,7 +231,7 @@ fn focus_canvas_skips_internal_fields() {
     // Should go to CanvasField(1), not InternalCanvasField(0)
     assert!(matches!(
         fm.current_target(),
-        Some(FocusTarget::CanvasField(1))
+        Some(FocusTarget::Component(tui_pages::ComponentId(1)))
     ));
 }
 
@@ -251,8 +251,8 @@ fn focus_canvas_finds_only_top_level_canvas() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
-        FocusTarget::InternalCanvasField(0),
-        FocusTarget::CanvasField(0),
+        FocusTarget::InternalComponent(tui_pages::ComponentId(0)),
+        FocusTarget::Component(tui_pages::ComponentId(0)),
     ]);
 
     fm.focus_canvas();
@@ -260,7 +260,7 @@ fn focus_canvas_finds_only_top_level_canvas() {
     // Should skip InternalCanvasField and go to CanvasField(0)
     assert!(matches!(
         fm.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 }
 
@@ -272,7 +272,7 @@ fn focus_canvas_finds_only_top_level_canvas() {
 fn focus_buttons_finds_first_button() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
-        FocusTarget::CanvasField(0),
+        FocusTarget::Component(tui_pages::ComponentId(0)),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Return))),
     ]);
@@ -285,14 +285,14 @@ fn focus_buttons_finds_first_button() {
 #[test]
 fn focus_buttons_does_nothing_without_buttons() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::CanvasField(0), FocusTarget::Overlay(client::focus_manager::Control::Sidebar)]);
+    fm.register_client_page(vec![FocusTarget::Component(tui_pages::ComponentId(0)), FocusTarget::Overlay(client::focus_manager::Control::Sidebar)]);
 
     fm.focus_buttons();
 
     // Should stay where it was
     assert!(matches!(
         fm.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 }
 
@@ -303,20 +303,20 @@ fn focus_buttons_does_nothing_without_buttons() {
 #[test]
 fn enter_section_creates_section_context() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
 
     fm.enter_section(3); // Section has 3 items
 
     assert!(fm.is_inside_section());
     let (section_id, item_index) = fm.current_section().unwrap();
-    assert_eq!(section_id, 0);
+    assert_eq!(section_id, tui_pages::SectionId(0));
     assert_eq!(item_index, 0);
 }
 
 #[test]
 fn enter_section_with_zero_items_does_nothing() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
 
     fm.enter_section(0);
 
@@ -328,7 +328,7 @@ fn activate_enters_registered_section() {
     let mut fm = FocusManager::new();
     let button = client::pages::login::LoginButton::Login;
     let spec = client::focus_manager::ClientPageSpec::new()
-        .section(0, 3)
+        .section(tui_pages::SectionId(0), 3)
         .button(button.into(), client::interaction::action::ResolvedAction::Activate(button.into()));
     fm.apply_client_focus_intent(client::focus_manager::register_page(spec));
 
@@ -336,14 +336,14 @@ fn activate_enters_registered_section() {
 
     assert!(fm.is_inside_section());
     let (section_id, item_index) = fm.current_section().unwrap();
-    assert_eq!(section_id, 0);
+    assert_eq!(section_id, tui_pages::SectionId(0));
     assert_eq!(item_index, 0);
 }
 
 #[test]
 fn section_next_clamps_at_last_item() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
     fm.enter_section(3); // 3 items: 0, 1, 2
 
     fm.next_client(); // Should go from 0 to 1
@@ -360,8 +360,8 @@ fn section_next_clamps_at_last_item() {
 #[test]
 fn section_prev_clamps_at_first_item() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
-    fm.enter_section_at(0, 3, 2); // Start at item 2
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.enter_section_at(tui_pages::SectionId(0), 3, 2); // Start at item 2
 
     fm.prev_client(); // Should go from 2 to 1
     assert_eq!(fm.current_section().unwrap().1, 1);
@@ -377,7 +377,7 @@ fn section_prev_clamps_at_first_item() {
 #[test]
 fn leave_section_clears_section_context() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
     fm.enter_section(3);
 
     fm.leave_section();
@@ -394,20 +394,20 @@ fn set_section_item_creates_section_context() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
-        FocusTarget::Section(0),
+        FocusTarget::Section(tui_pages::SectionId(0)),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Return))),
     ]);
 
-    fm.set_section_items(vec![(0, 2)]);
+    fm.set_section_items(vec![(tui_pages::SectionId(0), 2)]);
     fm.set_client_focus(FocusTarget::SectionItem {
-        section: 0,
+        section: tui_pages::SectionId(0),
         item: 1,
     });
 
     // Should be inside section with the specified item
     assert!(fm.is_inside_section());
     let (section_id, item_index) = fm.current_section().unwrap();
-    assert_eq!(section_id, 0);
+    assert_eq!(section_id, tui_pages::SectionId(0));
     assert_eq!(item_index, 1);
 }
 
@@ -604,7 +604,7 @@ fn set_focus_page_target_clears_dialog() {
 #[test]
 fn set_focus_section_clears_dialog() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
@@ -612,16 +612,16 @@ fn set_focus_section_clears_dialog() {
         DialogPurpose::ConfirmDeleteColumns,
     ));
 
-    fm.set_client_focus(FocusTarget::Section(0));
+    fm.set_client_focus(FocusTarget::Section(tui_pages::SectionId(0)));
 
-    assert_eq!(fm.current_target(), Some(FocusTarget::Section(0)));
+    assert_eq!(fm.current_target(), Some(FocusTarget::Section(tui_pages::SectionId(0))));
     assert!(!fm.is_dialog_visible());
 }
 
 #[test]
 fn set_focus_section_item_clears_dialog() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
     fm.show_dialog(DialogData::new(
         "Confirm",
         "Continue?",
@@ -629,16 +629,16 @@ fn set_focus_section_item_clears_dialog() {
         DialogPurpose::ConfirmDeleteColumns,
     ));
 
-    fm.set_section_items(vec![(0, 1)]);
+    fm.set_section_items(vec![(tui_pages::SectionId(0), 1)]);
     fm.set_client_focus(FocusTarget::SectionItem {
-        section: 0,
+        section: tui_pages::SectionId(0),
         item: 0,
     });
 
     assert_eq!(
         fm.current_target(),
         Some(FocusTarget::SectionItem {
-            section: 0,
+            section: tui_pages::SectionId(0),
             item: 0,
         })
     );
@@ -725,7 +725,7 @@ fn picker_prev_moves_picker_selection() {
 fn exit_canvas_forward_moves_to_next_button() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
-        FocusTarget::CanvasField(0),
+        FocusTarget::Component(tui_pages::ComponentId(0)),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Return))),
     ]);
@@ -738,7 +738,7 @@ fn exit_canvas_forward_moves_to_next_button() {
 #[test]
 fn exit_canvas_forward_stays_when_no_button_after() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::CanvasField(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::Component(tui_pages::ComponentId(0))]);
 
     fm.exit_canvas_forward();
 
@@ -752,14 +752,14 @@ fn exit_canvas_backward_moves_to_previous_button() {
     fm.register_client_page(vec![
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Return))),
-        FocusTarget::CanvasField(0),
+        FocusTarget::Component(tui_pages::ComponentId(0)),
     ]);
 
     // First focus on canvas
-    fm.set_client_focus(FocusTarget::CanvasField(0));
+    fm.set_client_focus(FocusTarget::Component(tui_pages::ComponentId(0)));
     assert!(matches!(
         fm.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 
     fm.exit_canvas_backward();
@@ -771,14 +771,14 @@ fn exit_canvas_backward_moves_to_previous_button() {
 #[test]
 fn exit_canvas_backward_stays_when_no_button_before() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Component(tui_pages::ComponentId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
 
     fm.exit_canvas_backward();
 
     // Should not move (no navigable target before canvas)
     assert!(matches!(
         fm.current_target(),
-        Some(FocusTarget::CanvasField(0))
+        Some(FocusTarget::Component(tui_pages::ComponentId(0)))
     ));
 }
 
@@ -809,25 +809,25 @@ fn set_focus_ignores_nonexistent_target() {
 fn enter_section_at_sets_correct_state() {
     let mut fm = FocusManager::new();
     fm.register_client_page(vec![
-        FocusTarget::Section(0),
-        FocusTarget::Section(1),
+        FocusTarget::Section(tui_pages::SectionId(0)),
+        FocusTarget::Section(tui_pages::SectionId(1)),
         FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
     ]);
 
-    fm.enter_section_at(1, 5, 3); // Enter section 1 at item 3
+    fm.enter_section_at(tui_pages::SectionId(1), 5, 3); // Enter section 1 at item 3
 
     assert!(fm.is_inside_section());
     let (section_id, item_index) = fm.current_section().unwrap();
-    assert_eq!(section_id, 1);
+    assert_eq!(section_id, tui_pages::SectionId(1));
     assert_eq!(item_index, 3);
 }
 
 #[test]
 fn enter_section_at_clamps_index_to_valid_range() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Section(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    fm.register_client_page(vec![FocusTarget::Section(tui_pages::SectionId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
 
-    fm.enter_section_at(0, 3, 99); // Try to start at item 99, but max is 2
+    fm.enter_section_at(tui_pages::SectionId(0), 3, 99); // Try to start at item 99, but max is 2
 
     let (_, item_index) = fm.current_section().unwrap();
     assert_eq!(item_index, 2); // Should clamp to last valid item
@@ -879,7 +879,7 @@ fn mode_hint_returns_backup_for_empty_state() {
 #[test]
 fn is_on_canvas_checks_current_target() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::CanvasField(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::Component(tui_pages::ComponentId(0))]);
 
     assert!(!fm.is_on_canvas_target());
 
@@ -891,7 +891,7 @@ fn is_on_canvas_checks_current_target() {
 #[test]
 fn is_on_button_checks_current_target() {
     let mut fm = FocusManager::new();
-    fm.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::CanvasField(0)]);
+    fm.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::Component(tui_pages::ComponentId(0))]);
 
     assert!(fm.is_on_button_target());
 

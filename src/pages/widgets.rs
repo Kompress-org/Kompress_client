@@ -1,3 +1,4 @@
+use crate::focus_manager::FORM_EDITOR;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
@@ -34,7 +35,7 @@ pub trait PageCanvasWidgets {
         &'a self,
         _app_state: &'a AppState,
         _focus: Option<&FocusTarget>,
-        _id: usize,
+        _id: tui_pages::ComponentId,
     ) -> Option<&'a dyn CanvasFormEditorHost> {
         None
     }
@@ -43,7 +44,7 @@ pub trait PageCanvasWidgets {
         &'a mut self,
         _app_state: &'a mut AppState,
         _focus: Option<&FocusTarget>,
-        _id: usize,
+        _id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn CanvasFormEditorHost> {
         None
     }
@@ -51,7 +52,7 @@ pub trait PageCanvasWidgets {
     fn canvas_textarea_ref(
         &self,
         _focus: Option<&FocusTarget>,
-        _focus_index: usize,
+        _focus_index: tui_pages::ComponentId,
     ) -> Option<&dyn CanvasTextAreaHost> {
         None
     }
@@ -59,7 +60,7 @@ pub trait PageCanvasWidgets {
     fn canvas_textarea(
         &mut self,
         _focus: Option<&FocusTarget>,
-        _focus_index: usize,
+        _focus_index: tui_pages::ComponentId,
     ) -> Option<&mut dyn CanvasTextAreaHost> {
         None
     }
@@ -67,7 +68,7 @@ pub trait PageCanvasWidgets {
     fn canvas_textarea_entered_ref(
         &self,
         _focus: Option<&FocusTarget>,
-        _focus_index: usize,
+        _focus_index: tui_pages::ComponentId,
     ) -> Option<&bool> {
         None
     }
@@ -75,7 +76,7 @@ pub trait PageCanvasWidgets {
     fn canvas_textarea_entered(
         &mut self,
         _focus: Option<&FocusTarget>,
-        _focus_index: usize,
+        _focus_index: tui_pages::ComponentId,
     ) -> Option<&mut bool> {
         None
     }
@@ -83,7 +84,7 @@ pub trait PageCanvasWidgets {
     fn canvas_textinput_ref<'a>(
         &'a self,
         _app_state: &'a AppState,
-        _focus_index: usize,
+        _focus_index: tui_pages::ComponentId,
     ) -> Option<&'a dyn CanvasTextInputHost> {
         None
     }
@@ -91,7 +92,7 @@ pub trait PageCanvasWidgets {
     fn canvas_textinput<'a>(
         &'a mut self,
         _app_state: &'a mut AppState,
-        _focus_index: usize,
+        _focus_index: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn CanvasTextInputHost> {
         None
     }
@@ -99,7 +100,7 @@ pub trait PageCanvasWidgets {
     fn canvas_textinput_entered_ref<'a>(
         &'a self,
         _app_state: &'a AppState,
-        _focus_index: usize,
+        _focus_index: tui_pages::ComponentId,
     ) -> Option<&'a bool> {
         None
     }
@@ -107,7 +108,7 @@ pub trait PageCanvasWidgets {
     fn canvas_textinput_entered<'a>(
         &'a mut self,
         _app_state: &'a mut AppState,
-        _focus_index: usize,
+        _focus_index: tui_pages::ComponentId,
     ) -> Option<&'a mut bool> {
         None
     }
@@ -119,7 +120,7 @@ pub trait PageCanvasWidgets {
         focus: Option<&FocusTarget>,
         action: &CanvasAction,
     ) -> PageCanvasOutcome {
-        let Some(editor) = self.canvas_form_editor(app_state, focus, 0) else {
+        let Some(editor) = self.canvas_form_editor(app_state, focus, FORM_EDITOR) else {
             return PageCanvasOutcome::Unhandled;
         };
         let outcome = editor.dispatch_canvas_action(action.clone());
@@ -132,7 +133,7 @@ impl PageCanvasWidgets for Page {
         &'a self,
         app_state: &'a AppState,
         focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a dyn CanvasFormEditorHost> {
         match self {
             Self::Connections(page) => page.canvas_form_editor_ref(app_state, focus, id),
@@ -161,7 +162,7 @@ impl PageCanvasWidgets for Page {
         &'a mut self,
         app_state: &'a mut AppState,
         focus: Option<&FocusTarget>,
-        id: usize,
+        id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn CanvasFormEditorHost> {
         match self {
             Self::Connections(page) => page.canvas_form_editor(app_state, focus, id),
@@ -189,7 +190,7 @@ impl PageCanvasWidgets for Page {
     fn canvas_textarea_ref(
         &self,
         focus: Option<&FocusTarget>,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&dyn CanvasTextAreaHost> {
         match self {
             Self::AddLogic(page) => page.canvas_textarea_ref(focus, focus_index),
@@ -200,7 +201,7 @@ impl PageCanvasWidgets for Page {
     fn canvas_textarea(
         &mut self,
         focus: Option<&FocusTarget>,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&mut dyn CanvasTextAreaHost> {
         match self {
             Self::AddLogic(page) => page.canvas_textarea(focus, focus_index),
@@ -211,7 +212,7 @@ impl PageCanvasWidgets for Page {
     fn canvas_textarea_entered_ref(
         &self,
         focus: Option<&FocusTarget>,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&bool> {
         match self {
             Self::AddLogic(page) => page.canvas_textarea_entered_ref(focus, focus_index),
@@ -222,7 +223,7 @@ impl PageCanvasWidgets for Page {
     fn canvas_textarea_entered(
         &mut self,
         focus: Option<&FocusTarget>,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&mut bool> {
         match self {
             Self::AddLogic(page) => page.canvas_textarea_entered(focus, focus_index),
@@ -233,7 +234,7 @@ impl PageCanvasWidgets for Page {
     fn canvas_textinput_ref<'a>(
         &'a self,
         app_state: &'a AppState,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&'a dyn CanvasTextInputHost> {
         match self {
             Self::Form(path) => {
@@ -246,7 +247,7 @@ impl PageCanvasWidgets for Page {
     fn canvas_textinput<'a>(
         &'a mut self,
         app_state: &'a mut AppState,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn CanvasTextInputHost> {
         match self {
             Self::Form(path) => {
@@ -259,7 +260,7 @@ impl PageCanvasWidgets for Page {
     fn canvas_textinput_entered_ref<'a>(
         &'a self,
         app_state: &'a AppState,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&'a bool> {
         match self {
             Self::Form(path) => crate::pages::forms::widgets::canvas_textinput_entered_ref(
@@ -274,7 +275,7 @@ impl PageCanvasWidgets for Page {
     fn canvas_textinput_entered<'a>(
         &'a mut self,
         app_state: &'a mut AppState,
-        focus_index: usize,
+        focus_index: tui_pages::ComponentId,
     ) -> Option<&'a mut bool> {
         match self {
             Self::Form(path) => crate::pages::forms::widgets::canvas_textinput_entered(
@@ -347,54 +348,54 @@ impl<'a> ActivePageWidgets<'a> {
 }
 
 impl CanvasWidgetState for ActivePageWidgets<'_> {
-    fn canvas_form_editor_ref(&self, id: usize) -> Option<&dyn CanvasFormEditorHost> {
+    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn CanvasFormEditorHost> {
         self.router.current
             .canvas_form_editor_ref(self.app_state, self.focus.as_ref(), id)
     }
 
-    fn canvas_form_editor(&mut self, id: usize) -> Option<&mut dyn CanvasFormEditorHost> {
+    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn CanvasFormEditorHost> {
         self.router.current
             .canvas_form_editor(self.app_state, self.focus.as_ref(), id)
     }
 
-    fn canvas_textarea_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextAreaHost> {
+    fn canvas_textarea_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn CanvasTextAreaHost> {
         self.router.current
             .canvas_textarea_ref(self.focus.as_ref(), focus_index)
     }
 
-    fn canvas_textarea(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextAreaHost> {
+    fn canvas_textarea(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut dyn CanvasTextAreaHost> {
         self.router
             .current
             .canvas_textarea(self.focus.as_ref(), focus_index)
     }
 
-    fn canvas_textarea_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+    fn canvas_textarea_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
         self.router.current
             .canvas_textarea_entered_ref(self.focus.as_ref(), focus_index)
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
         self.router.current
             .canvas_textarea_entered(self.focus.as_ref(), focus_index)
     }
 
-    fn canvas_textinput_ref(&self, focus_index: usize) -> Option<&dyn CanvasTextInputHost> {
+    fn canvas_textinput_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn CanvasTextInputHost> {
         self.router.current
             .canvas_textinput_ref(self.app_state, focus_index)
     }
 
-    fn canvas_textinput(&mut self, focus_index: usize) -> Option<&mut dyn CanvasTextInputHost> {
+    fn canvas_textinput(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut dyn CanvasTextInputHost> {
         self.router
             .current
             .canvas_textinput(self.app_state, focus_index)
     }
 
-    fn canvas_textinput_entered_ref(&self, focus_index: usize) -> Option<&bool> {
+    fn canvas_textinput_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
         self.router.current
             .canvas_textinput_entered_ref(self.app_state, focus_index)
     }
 
-    fn canvas_textinput_entered(&mut self, focus_index: usize) -> Option<&mut bool> {
+    fn canvas_textinput_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
         self.router.current
             .canvas_textinput_entered(self.app_state, focus_index)
     }
@@ -406,7 +407,7 @@ pub fn active_canvas_editor_mode(
     focus: Option<&FocusTarget>,
 ) -> AppMode {
     match focus {
-        Some(FocusTarget::CanvasField(id)) => {
+        Some(FocusTarget::Component(id)) => {
             if let Some(input) = page.canvas_textinput_ref(app_state, *id) {
                 if page
                     .canvas_textinput_entered_ref(app_state, *id)
@@ -422,7 +423,7 @@ pub fn active_canvas_editor_mode(
                     .unwrap_or(AppMode::Nor)
             }
         }
-        Some(FocusTarget::InternalCanvasField(id)) => page
+        Some(FocusTarget::InternalComponent(id)) => page
             .canvas_textarea_ref(focus, *id)
             .map(CanvasTextAreaHost::mode)
             .unwrap_or(AppMode::Nor),
@@ -470,7 +471,7 @@ impl Page {
             Page::Export(page) => page.page_spec(),
             Page::Auth(page) => page.page_spec(app),
             Page::Form(path) => crate::pages::forms::widgets::page_spec(app, path),
-            Page::Preview(_) => crate::focus_manager::ClientPageSpec::new().section(0, 0),
+            Page::Preview(_) => crate::focus_manager::ClientPageSpec::new().section(tui_pages::SectionId(0), 0),
             Page::Accounting(profile) => crate::pages::accounting::widgets::page_spec(app, profile),
         }
     }
@@ -520,13 +521,13 @@ mod page_declaration_tests {
         let button = FocusTarget::Button(AddTableButton::AddColumn.into());
         let position = spec.focus_targets.iter().position(|target| *target == button).unwrap();
         assert!(position > 0);
-        assert!(matches!(spec.focus_targets[position - 1], FocusTarget::CanvasField(_)));
-        assert_eq!(spec.focus_targets[position + 1], FocusTarget::Section(AddTableSection::Columns as usize));
+        assert!(matches!(spec.focus_targets[position - 1], FocusTarget::Component(_)));
+        assert_eq!(spec.focus_targets[position + 1], FocusTarget::Section(AddTableSection::Columns.id()));
         assert_eq!(spec.focus_targets[position + 2], FocusTarget::Button(AddTableButton::Continue.into()));
-        assert_eq!(spec.section_item_count(AddTableSection::Relations as usize), None);
+        assert_eq!(spec.section_item_count(AddTableSection::Relations.id()), None);
         page.state.step = AddTableStep::Options;
         let spec = page.page_spec();
-        assert_eq!(spec.section_item_count(AddTableSection::Relations as usize), Some(page.link_count()));
+        assert_eq!(spec.section_item_count(AddTableSection::Relations.id()), Some(page.link_count()));
         assert!(!spec.focus_targets.iter().any(FocusTarget::is_canvas));
         assert!(spec.button_action(&AddTableButton::AddColumn.into()).is_none());
     }
@@ -539,19 +540,19 @@ mod page_declaration_tests {
         for count in [3, 1, 0] {
             page.profiles = (0..count).map(|index| format!("profile-{index}")).collect();
             focus.apply_client_focus_intent(crate::focus_manager::register_page_and_enter_section(
-                page.page_spec(), 0, 99,
+                page.page_spec(), tui_pages::SectionId(0), 99,
             ));
             assert_eq!(focus.current(), Some(if count == 0 {
-                FocusTarget::Section(0)
+                FocusTarget::Section(tui_pages::SectionId(0))
             } else {
-                FocusTarget::SectionItem { section: 0, item: count - 1 }
+                FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: count - 1 }
             }));
             focus.leave_section();
             focus.activate();
             assert_eq!(focus.current(), Some(if count == 0 {
-                FocusTarget::Section(0)
+                FocusTarget::Section(tui_pages::SectionId(0))
             } else {
-                FocusTarget::SectionItem { section: 0, item: 0 }
+                FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: 0 }
             }));
         }
     }

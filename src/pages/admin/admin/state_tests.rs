@@ -94,7 +94,7 @@ mod tests {
             .handle_action(
                 &app_state,
                 &FocusTarget::SectionItem {
-                    section: AdminSection::Profiles as usize,
+                    section: AdminSection::Profiles.id(),
                     item: 0,
                 },
                 &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
@@ -120,7 +120,7 @@ mod tests {
             .handle_action(
                 &app_state,
                 &FocusTarget::SectionItem {
-                    section: AdminSection::Profiles as usize,
+                    section: AdminSection::Profiles.id(),
                     item: 0,
                 },
                 &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
@@ -144,7 +144,7 @@ mod tests {
             .handle_action(
                 &app_state,
                 &FocusTarget::SectionItem {
-                    section: AdminSection::Tables as usize,
+                    section: AdminSection::Tables.id(),
                     item: 0,
                 },
                 &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
@@ -155,7 +155,7 @@ mod tests {
             .handle_action(
                 &app_state,
                 &FocusTarget::SectionItem {
-                    section: AdminSection::Tables as usize,
+                    section: AdminSection::Tables.id(),
                     item: 1,
                 },
                 &ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
@@ -299,7 +299,7 @@ mod tests {
         let result = state
             .handle_action(
                 &app_state,
-                &FocusTarget::Section(AdminSection::Profiles as usize),
+                &FocusTarget::Section(AdminSection::Profiles.id()),
                 &ResolvedAction::Keybind(KeybindAction::CommandLine(
                     KeybindActionCommand::PickerToggle,
                 )),

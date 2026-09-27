@@ -106,7 +106,7 @@ fn boundary_exit_top_maps_to_host_outcome() {
 #[test]
 fn focus_manager_exits_canvas_forward_to_next_button() {
     let mut focus = FocusManager::new();
-    focus.register_client_page(vec![FocusTarget::CanvasField(0), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    focus.register_client_page(vec![FocusTarget::Component(tui_pages::ComponentId(0)), FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
 
     focus.exit_canvas_forward();
 
@@ -116,8 +116,8 @@ fn focus_manager_exits_canvas_forward_to_next_button() {
 #[test]
 fn focus_manager_exits_canvas_backward_to_previous_button() {
     let mut focus = FocusManager::new();
-    focus.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::CanvasField(0)]);
-    focus.set_client_focus(FocusTarget::CanvasField(0));
+    focus.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))), FocusTarget::Component(tui_pages::ComponentId(0))]);
+    focus.set_client_focus(FocusTarget::Component(tui_pages::ComponentId(0)));
 
     focus.exit_canvas_backward();
 
@@ -141,7 +141,7 @@ fn add_logic_preview_focus_is_section_and_script_editor_is_internal_canvas() {
     );
     let script_editor = targets
         .iter()
-        .find(|target| matches!(target, FocusTarget::InternalCanvasField(_)))
+        .find(|target| matches!(target, FocusTarget::InternalComponent(_)))
         .expect("script editor should be an internal canvas field");
     assert!(!script_editor.is_top_level_navigable());
 }

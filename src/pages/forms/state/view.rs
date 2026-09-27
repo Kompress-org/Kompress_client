@@ -81,15 +81,4 @@ impl FormState {
         None
     }
 
-    // This is the MAPPING.
-    // It figures out what the focus index means for this specific page.
-    pub fn map_focus(&self, focus_index: usize) -> FocusTarget {
-        if focus_index < self.fields.len() {
-            FocusTarget::CanvasField(focus_index)
-        } else {
-            // TODO form have no buttons this never happens, fix later i dont have metal focus rn
-            tracing::debug!("something is wrong bro");
-            FocusTarget::CanvasField(focus_index)
-        }
-    }
 }

@@ -58,10 +58,9 @@ mod tests {
         assert_eq!(
             page.page_spec().focus_targets,
             vec![
-                FocusTarget::CanvasField(0),
-                FocusTarget::CanvasField(1),
-                FocusTarget::InternalCanvasField(SCRIPT_PREVIEW_FIELD_INDEX),
-                FocusTarget::Section(AddLogicSection::ScriptPreview as usize),
+                FocusTarget::Component(crate::focus_manager::FORM_EDITOR),
+                FocusTarget::InternalComponent(SCRIPT_EDITOR),
+                FocusTarget::Section(AddLogicSection::ScriptPreview.id()),
                 FocusTarget::Button((AddLogicButton::Save).into()),
                 FocusTarget::Button((AddLogicButton::Cancel).into()),
             ]

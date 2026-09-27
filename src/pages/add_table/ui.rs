@@ -185,7 +185,7 @@ fn render_options_step(
     pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let active = if section_has_focus(focus_query, AddTableSection::Relations as usize) {
+    let active = if section_has_focus(focus_query, AddTableSection::Relations.id()) {
         "options.relations"
     } else {
         "options.columns"
@@ -234,7 +234,7 @@ fn render_user_columns(
     focus_query: &FocusQuery,
     indexing_enabled: bool,
 ) {
-    let has_focus = section_has_focus(focus_query, AddTableSection::Columns as usize);
+    let has_focus = section_has_focus(focus_query, AddTableSection::Columns.id());
     let block = Pane::new("User columns").focused(has_focus).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -301,7 +301,7 @@ fn render_relations(
     state: &mut AddTablePageState,
     focus_query: &FocusQuery,
 ) {
-    let has_focus = section_has_focus(focus_query, AddTableSection::Relations as usize);
+    let has_focus = section_has_focus(focus_query, AddTableSection::Relations.id());
     let block = Pane::new("Relations").focused(has_focus).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -349,9 +349,9 @@ fn render_definition_preview(
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let has_focus = (state.state.step == AddTableStep::Columns
-        && section_has_focus(focus_query, AddTableSection::Columns as usize))
+        && section_has_focus(focus_query, AddTableSection::Columns.id()))
         || (state.state.step == AddTableStep::Options
-            && section_has_focus(focus_query, AddTableSection::Preview as usize));
+            && section_has_focus(focus_query, AddTableSection::Preview.id()));
     let block = Pane::new("Table definition preview")
         .focused(has_focus)
         .block(theme);
@@ -545,7 +545,7 @@ fn row_highlight_style(theme: &Theme) -> Style {
     theme.selection
 }
 
-fn section_has_focus(focus_query: &FocusQuery, section_id: usize) -> bool {
+fn section_has_focus(focus_query: &FocusQuery, section_id: tui_pages::SectionId) -> bool {
     matches!(
         focus_query.current,
         Some(FocusTarget::Section(section)) if section == section_id

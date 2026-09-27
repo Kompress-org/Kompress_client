@@ -198,9 +198,16 @@ impl ActionExecutor {
             Some(DialogPurpose::MissingAccount) => {
                 let pending = state.pending_missing_account.take()?;
                 if index == 0 {
+                    if let Page::Form(path) = &router.current {
+                        if let Some(editor) = state.editor_for_path(path) {
+                            if let Err(error) = editor.transition_to_field(pending.field_index) {
+                                tracing::warn!("Unable to focus the account field: {error}");
+                            }
+                        }
+                    }
                     if let Some(orchestrator) = orchestrator {
                         orchestrator.apply_client_focus_intent(crate::focus_manager::focus_set(
-                            crate::focus_manager::FocusTarget::CanvasField(pending.field_index),
+                            crate::focus_manager::FocusTarget::Component(crate::focus_manager::FORM_EDITOR),
                         ));
                     }
                     state.interaction.command_message =

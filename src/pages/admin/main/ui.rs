@@ -50,11 +50,11 @@ pub fn render_non_admin_panel(
 
     let profiles_section_focused = matches!(
         focus_query.current,
-        Some(crate::focus_manager::FocusTarget::Section(0))
-            | Some(crate::focus_manager::FocusTarget::SectionItem { section: 0, .. })
+        Some(crate::focus_manager::FocusTarget::Section(tui_pages::SectionId(0)))
+            | Some(crate::focus_manager::FocusTarget::SectionItem { section: tui_pages::SectionId(0), .. })
     );
     let profiles_section_item = match &focus_query.current {
-        Some(crate::focus_manager::FocusTarget::SectionItem { section: 0, item }) => Some(*item),
+        Some(crate::focus_manager::FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) => Some(*item),
         _ => None,
     };
 
@@ -235,7 +235,7 @@ fn sync_from_focus_query(
     use crate::focus_manager::FocusTarget;
 
     match &focus_query.current {
-        Some(FocusTarget::SectionItem { section: 0, item }) => {
+        Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) => {
             // Inside Profiles section
             if *item < state.profiles.len() {
                 state.profile_list_state.select(Some(*item));
@@ -243,7 +243,7 @@ fn sync_from_focus_query(
                 state.profile_list_state.select(None);
             }
         }
-        Some(FocusTarget::Section(0)) => {
+        Some(FocusTarget::Section(tui_pages::SectionId(0))) => {
             // FocusManager is on Profiles section (pane focused, not inside list)
             // Don't change list selection - pane focus doesn't select an item
         }

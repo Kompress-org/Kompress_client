@@ -46,9 +46,9 @@ pub fn render_print_page(
         .split(inner_area);
 
     let active_pane = match focus_query.current {
-        Some(FocusTarget::Section(0) | FocusTarget::SectionItem { section: 0, .. }) => "templates",
-        Some(FocusTarget::Section(1) | FocusTarget::SectionItem { section: 1, .. }) => "targets",
-        Some(FocusTarget::Section(2) | FocusTarget::SectionItem { section: 2, .. }) => "sources",
+        Some(FocusTarget::Section(tui_pages::SectionId(0)) | FocusTarget::SectionItem { section: tui_pages::SectionId(0), .. }) => "templates",
+        Some(FocusTarget::Section(tui_pages::SectionId(1)) | FocusTarget::SectionItem { section: tui_pages::SectionId(1), .. }) => "targets",
+        Some(FocusTarget::Section(tui_pages::SectionId(2)) | FocusTarget::SectionItem { section: tui_pages::SectionId(2), .. }) => "sources",
         _ => "templates",
     };
     pane_layout.activate("main", active_pane);
@@ -406,7 +406,7 @@ fn focused_preview_path<'a>(
     }
 
     match focus_query.current.as_ref() {
-        Some(FocusTarget::CanvasField(index)) => state.field_path(*index),
+        Some(FocusTarget::Component(_)) => state.field_path(state.editor.current_field()),
         _ => None,
     }
     .filter(|path| !path.is_empty())
@@ -536,11 +536,11 @@ fn render_print_preview_buttons(
 }
 
 fn section_has_focus(focus_query: &FocusQuery, section: PrintSection) -> bool {
-    let section = section as usize;
+    let section = section.id();
     section_index_has_focus(focus_query, section)
 }
 
-fn section_index_has_focus(focus_query: &FocusQuery, section: usize) -> bool {
+fn section_index_has_focus(focus_query: &FocusQuery, section: tui_pages::SectionId) -> bool {
     focus_query.is_focused(&FocusTarget::Section(section))
         || matches!(
             focus_query.current,
@@ -551,18 +551,18 @@ fn section_index_has_focus(focus_query: &FocusQuery, section: usize) -> bool {
 fn sync_from_focus_query(state: &mut PrintState, focus_query: &FocusQuery) {
     match focus_query.current {
         Some(FocusTarget::SectionItem { section, item })
-            if section == PrintSection::Templates as usize =>
+            if section == PrintSection::Templates.id() =>
         {
             state.template_list_state.select(Some(item));
         }
         Some(FocusTarget::SectionItem { section, item })
-            if section == PrintSection::Targets as usize =>
+            if section == PrintSection::Targets.id() =>
         {
             state.target_list_state.select(Some(item));
             state.selected_target_index = Some(item);
         }
         Some(FocusTarget::SectionItem { section, item })
-            if section == PrintSection::Sources as usize =>
+            if section == PrintSection::Sources.id() =>
         {
             state.source_list_state.select(Some(item));
         }

@@ -96,9 +96,9 @@ pub trait FocusManagerTestExt {
     fn exit_canvas_forward(&mut self);
     fn exit_canvas_backward(&mut self);
     fn enter_section(&mut self, item_count: usize);
-    fn enter_section_at(&mut self, section_id: usize, item_count: usize, item_index: usize);
+    fn enter_section_at(&mut self, section_id: tui_pages::SectionId, item_count: usize, item_index: usize);
     fn leave_section(&mut self);
-    fn current_section(&self) -> Option<(usize, usize)>;
+    fn current_section(&self) -> Option<(tui_pages::SectionId, usize)>;
     fn focus_canvas(&mut self);
     fn focus_buttons(&mut self);
     fn add_client_target(&mut self, target: FocusTarget);
@@ -164,7 +164,7 @@ impl FocusManagerTestExt for FocusManager {
         self.apply_client_focus_intent(FocusIntent::EnterSection { item_count });
     }
 
-    fn enter_section_at(&mut self, section_id: usize, item_count: usize, item_index: usize) {
+    fn enter_section_at(&mut self, section_id: tui_pages::SectionId, item_count: usize, item_index: usize) {
         self.apply_client_focus_intent(FocusIntent::RegisterPageAndEnterSection {
             targets: self.client_targets(),
             section: section_id,
@@ -177,7 +177,7 @@ impl FocusManagerTestExt for FocusManager {
         self.apply_client_focus_intent(FocusIntent::LeaveSection);
     }
 
-    fn current_section(&self) -> Option<(usize, usize)> {
+    fn current_section(&self) -> Option<(tui_pages::SectionId, usize)> {
         match self.current_target()? {
             FocusTarget::SectionItem { section, item } => Some((section, item)),
             _ => None,

@@ -55,7 +55,7 @@ pub enum ModeHint {
 pub fn mode_hint(target: &FocusTarget) -> ModeHint {
     use KeyMode::*;
     match target {
-        FocusTarget::CanvasField(_) | FocusTarget::InternalCanvasField(_) => {
+        FocusTarget::Component(_) | FocusTarget::InternalComponent(_) => {
             ModeHint::Canvas(&[Common, Global])
         }
         FocusTarget::Overlay(Control::CommandBar) => ModeHint::Stack(&[Command]),
