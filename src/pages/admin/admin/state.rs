@@ -334,7 +334,7 @@ impl AdminState {
 impl ActionHandler for AdminState {
     fn handle_action(
         &mut self,
-        app_state: &AppState,
+        _app_state: &AppState,
         focus: &FocusTarget,
         action: &ResolvedAction,
     ) -> anyhow::Result<PageOutcome> {

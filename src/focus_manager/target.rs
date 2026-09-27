@@ -91,7 +91,7 @@ page_buttons! {
     Intro(crate::pages::intro::state::IntroButton),
     AddLogic(crate::pages::add_logic::state::AddLogicButton),
     AddTable(crate::pages::add_table::state::AddTableButton),
-    Auth(crate::pages::auth::state::AuthButton),
+    Auth(crate::pages::auth::AuthButton),
     Login(crate::pages::login::state::LoginButton),
     Print(crate::pages::print::state::PrintButton),
     PrintPreview(crate::pages::print::state::PrintPreviewButton),

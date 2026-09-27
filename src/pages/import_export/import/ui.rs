@@ -228,7 +228,7 @@ fn render_buttons(
         .split(area);
 
     for (index, (button, label)) in buttons.iter().enumerate() {
-        let focused = focus_query.is_focused(&FocusTarget::Button((button).into()));
+        let focused = focus_query.is_focused(&FocusTarget::Button((*button).into()));
         render_button(f, chunks[index], label, focused, theme);
     }
 }

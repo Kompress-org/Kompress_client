@@ -80,7 +80,7 @@ pub fn render_auth(
 fn render_button_row(
     f: &mut Frame,
     area: Rect,
-    buttons: &[(usize, String)],
+    buttons: &[(AuthButton, String)],
     theme: &Theme,
     focus_query: &FocusQuery,
 ) {

@@ -2,7 +2,7 @@ use crate::focus_manager::FORM_EDITOR;
 use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusIntent, FocusTarget, ClientPageSpec};
+use crate::focus_manager::{FocusTarget, ClientPageSpec};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;

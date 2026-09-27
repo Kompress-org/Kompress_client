@@ -526,7 +526,7 @@ fn render_buttons(
             f,
             chunks[index],
             label,
-            focus_query.is_focused(&FocusTarget::Button((button).into())),
+            focus_query.is_focused(&FocusTarget::Button((*button).into())),
             theme,
         );
     }

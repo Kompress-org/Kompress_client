@@ -4,7 +4,7 @@ use crate::bottom_panel::commands::{
 };
 use crate::config::binds::Config;
 use crate::executor::logic::{ActionExecutor, ClientActionLayer};
-use crate::focus_manager::{FocusTarget, KeyMode, Control, OverlayPayload};
+use crate::focus_manager::{FocusManagerExt, FocusTarget, KeyMode, Control, OverlayPayload};
 use crate::interaction::action::{
     KeybindAction, KeybindActionCommand, ResolvedAction,
 };

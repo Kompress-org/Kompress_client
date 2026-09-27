@@ -15,7 +15,7 @@ use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope, client_fi
 use crate::ui::handlers::context::DialogPurpose;
 use ratatui::widgets::ListState;
 use std::collections::BTreeSet;
-use tui_pages::canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
+use tui_pages::canvas::{AppMode, CanvasAction, FormEditor};
 use tui_pages::define_buttons;
 
 define_buttons!(AddValidationSetButton {

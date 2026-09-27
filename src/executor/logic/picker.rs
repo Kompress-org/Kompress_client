@@ -211,6 +211,8 @@ impl ActionExecutor {
                 state,
                 orchestrator,
                 router,
+                buffer,
+                pane_editors,
                 terminal,
                 grpc,
                 command_resolver,

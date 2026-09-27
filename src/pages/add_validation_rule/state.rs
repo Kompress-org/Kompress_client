@@ -10,7 +10,7 @@ use crate::pages::add_validation_rule::logic::{
 };
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use crate::ui::handlers::context::DialogPurpose;
-use tui_pages::canvas::{AppMode, CanvasAction, DataProvider, FormEditor};
+use tui_pages::canvas::{AppMode, CanvasAction, FormEditor};
 use tui_pages::define_buttons;
 
 define_buttons!(AddValidationRuleButton {

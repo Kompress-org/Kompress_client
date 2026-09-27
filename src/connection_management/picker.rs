@@ -499,7 +499,7 @@ impl ConnectionPage {
             for ((control, _, label), area) in actions.iter().zip(areas.iter()) {
                 let label = if *control == Control::Quit && !self.startup { "Return" } else { label };
                 render_button(frame, *area, label,
-                    focus.is_focused(&FocusTarget::Button((control).into())), theme);
+                    focus.is_focused(&FocusTarget::Button((*control).into())), theme);
             }
         }
     }

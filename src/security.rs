@@ -669,7 +669,7 @@ pub fn render(
                 f,
                 columns[column],
                 label,
-                focus.is_focused(&FocusTarget::Button((button).into())),
+                focus.is_focused(&FocusTarget::Button((*button).into())),
                 theme,
             );
         }

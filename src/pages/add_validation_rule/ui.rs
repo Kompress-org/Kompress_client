@@ -252,7 +252,7 @@ fn render_buttons(
             f,
             button_chunks[index],
             &AddValidationRulePageState::button_label(*button),
-            focus_query.is_focused(&FocusTarget::Button((button).into())),
+            focus_query.is_focused(&FocusTarget::Button((*button).into())),
             theme,
         );
     }

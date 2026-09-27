@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use common::company_registry::{RegistryClient, merge_suggestions};
 use common::proto::komp_ac::companies::*;
-use tui_pages::canvas::{DataProvider, SuggestionItem};
+use tui_pages::canvas::SuggestionItem;
 
 use crate::editor_instance::EditorInstanceId;
 use crate::services::grpc_client::GrpcClient;

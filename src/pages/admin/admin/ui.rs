@@ -290,7 +290,7 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Buttons ---
-    let buttons: [(usize, String); 7] = [
+    let buttons: [(AdminButton, String); 7] = [
         (AdminButton::AddLogic, crate::tr!("admin-btn-add-logic")),
         (
             AdminButton::AddValidation,
