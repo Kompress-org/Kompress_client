@@ -335,8 +335,7 @@ impl ActionExecutor {
                     }
                 }
 
-                orchestrator.apply_client_focus_intent(FocusIntent::Activate);
-                RoutingOutcome::none()
+                crate::executor::handler::focus(FocusIntent::Activate)
             }
             KeybindDefaults::Escape => {
                 if orchestrator.is_inside_section() {

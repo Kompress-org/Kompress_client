@@ -358,12 +358,6 @@ impl ActionHandler for AdminState {
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
                     FocusTarget::Section(section) => {
-                        let item_count = match section {
-                            0 => self.profiles.len(),
-                            1 => self.get_table_count(app_state),
-                            2 => self.get_column_count(),
-                            _ => 0,
-                        };
                         if *section == AdminSection::Columns as usize
                             && self.selected_table_index.is_none()
                         {
@@ -374,12 +368,7 @@ impl ActionHandler for AdminState {
                                 purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
                             }));
                         }
-                        if item_count == 0 {
-                            return Ok(PageOutcome::continue_routing());
-                        }
-                        Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
-                            item_count,
-                        }))
+                        Ok(PageOutcome::continue_routing())
                     }
                     FocusTarget::SectionItem { section: 0, .. } => {
                         let item_to_select = self.profile_list_state.selected();

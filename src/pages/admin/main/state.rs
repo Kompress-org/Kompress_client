@@ -2,7 +2,7 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use crate::focus_manager::{FocusTarget, Focusable};
 use crate::interaction::action::ResolvedAction;
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
@@ -106,15 +106,6 @@ impl ActionHandler for NonAdminState {
     ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
-                    FocusTarget::Section(0) => {
-                        let item_count = self.profiles.len();
-                        if item_count == 0 {
-                            return Ok(PageOutcome::continue_routing());
-                        }
-                        Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
-                            item_count,
-                        }))
-                    }
                     FocusTarget::SectionItem { section: 0, .. } => {
                         let item_to_select = self.profile_list_state.selected();
                         let profile_name = item_to_select

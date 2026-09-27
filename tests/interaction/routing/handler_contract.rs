@@ -34,6 +34,7 @@ fn page_declaration_preserves_interleaved_editor_and_button_order() {
 
 #[test]
 fn runtime_section_counts_follow_page_data_and_clamp_selection() {
+    use client::executor::handler::ActionHandler;
     use client::modes::handlers::event::EventHandler;
     use client::navigation::Page;
     use client::pages::widgets::ActivePageWidgets;
@@ -44,6 +45,9 @@ fn runtime_section_counts_follow_page_data_and_clamp_selection() {
     let mut state = app_state();
     let Page::NonAdmin(page) = &mut router.current else { panic!("non-admin page") };
     page.profiles = vec!["first".into(), "second".into()];
+    let selection = page.handle_action(&state, &FocusTarget::Section(0),
+        &ResolvedAction::Intent(tui_pages::InteractionIntent::Select)).unwrap();
+    assert_eq!(selection.routing, tui_pages::ActionRouting::Continue);
     handler.tui.refresh_page(&ActivePageWidgets::new(&mut state, &mut router, None));
     handler.tui.focus.set_focus(FocusTarget::Section(0));
     handler.tui.focus.activate();
@@ -53,6 +57,24 @@ fn runtime_section_counts_follow_page_data_and_clamp_selection() {
     page.profiles.truncate(1);
     handler.tui.refresh_page(&ActivePageWidgets::new(&mut state, &mut router, None));
     assert_eq!(handler.tui.focus.current(), Some(FocusTarget::SectionItem { section: 0, item: 0 }));
+    let Page::NonAdmin(page) = &mut router.current else { panic!("non-admin page") };
+    page.profiles.clear();
+    handler.tui.refresh_page(&ActivePageWidgets::new(&mut state, &mut router, None));
+    handler.tui.focus.activate();
+    assert_eq!(handler.tui.focus.current(), Some(FocusTarget::Section(0)));
+}
+
+#[test]
+fn admin_section_entry_keeps_the_missing_table_guard() {
+    use client::executor::action::AppAction;
+    use client::executor::handler::ActionHandler;
+    use client::pages::admin::admin::state::{AdminSection, AdminState};
+    let mut page = AdminState::default();
+    let result = page.handle_action(&app_state(),
+        &FocusTarget::Section(AdminSection::Columns as usize),
+        &ResolvedAction::Intent(tui_pages::InteractionIntent::Select)).unwrap();
+    assert_eq!(result.routing, tui_pages::ActionRouting::Handled);
+    assert!(matches!(result.effects.as_slice(), [AppAction::ShowDialog { .. }]));
 }
 
 #[test]

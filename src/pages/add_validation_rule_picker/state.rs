@@ -1,6 +1,6 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
+use crate::focus_manager::{FocusQuery, FocusTarget, Focusable, PageFocusBuilder};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use tui_pages::define_buttons;
@@ -47,11 +47,8 @@ impl ActionHandler for AddValidationRulePickerPageState {
             )),
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if matches!(focus, FocusTarget::Section(section) if *section == RULE_MENU_SECTION)
-                    && self.state.rule_count() > 0
                 {
-                    return Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
-                        item_count: self.state.rule_count(),
-                    }));
+                    return Ok(PageOutcome::continue_routing());
                 }
                 Ok(PageOutcome::none())
             }

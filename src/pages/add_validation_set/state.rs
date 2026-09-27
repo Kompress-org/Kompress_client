@@ -212,34 +212,8 @@ impl ActionHandler for AddValidationSetPageState {
                     return Ok(crate::executor::handler::app(
                         AppAction::SelectAddValidationSetLibrarySearchResult,
                     ));
-                } else if let FocusTarget::Section(section) = focus {
-                    match *section {
-                        ADD_VALIDATION_SET_SETS_SECTION => {
-                            let item_count = if self.new_set_draft_active {
-                                self.draft_rule_item_count()
-                            } else {
-                                self.library_item_count()
-                            };
-                            if item_count > 0 {
-                                return Ok(crate::executor::handler::focus(
-                                    crate::focus_manager::FocusIntent::EnterSection { item_count },
-                                ));
-                            }
-                        }
-                        ADD_VALIDATION_SET_PREVIEW_SECTION => {
-                            if !self.new_set_draft_active {
-                                let item_count = self.selected_preview_rule_item_count();
-                                if item_count > 0 {
-                                    return Ok(crate::executor::handler::focus(
-                                        crate::focus_manager::FocusIntent::EnterSection {
-                                            item_count,
-                                        },
-                                    ));
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
+                } else if matches!(focus, FocusTarget::Section(_)) {
+                    return Ok(PageOutcome::continue_routing());
                 } else if let FocusTarget::SectionItem { section, item } = focus {
                     match *section {
                         ADD_VALIDATION_SET_SETS_SECTION => {

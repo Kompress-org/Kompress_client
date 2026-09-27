@@ -98,6 +98,8 @@ impl EventHandler {
         for navigation in tui_pages::NavigationAction::WORKSPACE {
             builder = builder.on_navigation(navigation, navigation.into());
         }
+        builder = builder.on_navigation(tui_pages::NavigationAction::Activate,
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select));
         let mut tui = builder.build();
         tui.commands = command_registry::build_resolver(config, 400);
 
@@ -211,14 +213,8 @@ impl<'a> ClientTuiState<'a> {
             page.remember_selection(focus.as_ref());
         }
         self.current_focus = focus_manager.current_target();
-        let mut action = self.resolve_command_action(action.clone(), ctx, commands);
+        let action = self.resolve_command_action(action.clone(), ctx, commands);
         let focus = focus_manager.current_target();
-        if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
-            && let Some(FocusTarget::Button(control)) = focus.as_ref()
-            && let Some(activation) = self.router.current.page_spec(self.app_state).button_action(control)
-        {
-            action = activation.clone();
-        }
 
         if matches!(focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))) {
             let should_close = matches!(&action, ResolvedAction::Keybind(kb)

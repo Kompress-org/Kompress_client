@@ -175,6 +175,10 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
     type Error = anyhow::Error;
     type Layer = ClientActionLayer;
 
+    fn is_activation_action(action: &ResolvedAction) -> bool {
+        matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
+    }
+
     fn begin_action(
         &mut self,
         action: &ResolvedAction,

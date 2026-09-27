@@ -159,10 +159,9 @@ mod tests {
             .expect("selecting library section should succeed");
 
         assert!(!page.new_set_draft_active);
-        assert_eq!(
-            result.focus_intent(),
-            Some(FocusIntent::EnterSection { item_count: 1 })
-        );
+        assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
+        assert!(result.effects.is_empty());
+        assert_eq!(page.section_item_count(&build_app_state(), ADD_VALIDATION_SET_SETS_SECTION), 1);
     }
 
     #[test]

@@ -304,13 +304,8 @@ impl ActionHandler for AddValidationRulePageState {
                     self.guide.select_rule(*item);
                     return Ok(crate::executor::handler::focus(self.confirm_rule_type()));
                 } else if matches!(focus, FocusTarget::Section(section) if section == &ADD_RULE_GUIDE_SECTION)
-                    && self.guide.rule_count() > 0
                 {
-                    return Ok(crate::executor::handler::focus(
-                        crate::focus_manager::FocusIntent::EnterSection {
-                            item_count: self.guide.rule_count(),
-                        },
-                    ));
+                    return Ok(PageOutcome::continue_routing());
                 }
                 Ok(PageOutcome::none())
             }

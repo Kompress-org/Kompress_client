@@ -1,7 +1,7 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::PageFocusBuilder;
-use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, Focusable};
+use crate::focus_manager::{FocusQuery, FocusTarget, Focusable};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_table::data::{AddTableState, AddTableStep};
 use crate::ui::handlers::context::DialogPurpose;
@@ -348,21 +348,8 @@ impl ActionHandler for AddTablePageState {
                     let _ = self.editor.apply_suggestion();
                     return Ok(PageOutcome::none());
                 }
-                if let FocusTarget::Section(section) = focus {
-                    let item_count = match section {
-                        0 => self.column_count(),
-                        1 => self.link_count(),
-                        2 if self.state.step == AddTableStep::Options => {
-                            self.row_display_candidate_count()
-                        }
-                        _ => 0,
-                    };
-                    if item_count == 0 {
-                        return Ok(PageOutcome::continue_routing());
-                    }
-                    return Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
-                        item_count,
-                    }));
+                if matches!(focus, FocusTarget::Section(_)) {
+                    return Ok(PageOutcome::continue_routing());
                 }
                 if let FocusTarget::SectionItem { section, item } = focus {
                     self.toggle_section_item(*section, *item);

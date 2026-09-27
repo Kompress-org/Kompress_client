@@ -181,27 +181,15 @@ impl ActionHandler for AddValidationPageState {
                         AppAction::SelectAddValidationLibrarySearchResult,
                     ));
                 } else if let FocusTarget::Section(section) = focus {
-                    let item_count = match *section {
-                        ADD_VALIDATION_COLUMNS_SECTION => self.state.table_columns.len(),
-                        ADD_VALIDATION_LIBRARY_SECTION => self.library_item_count(),
-                        ADD_VALIDATION_PREVIEW_SECTION => self.selected_preview_rule_item_count(),
-                        _ => 0,
-                    };
-                    if item_count > 0 {
-                        if *section == ADD_VALIDATION_COLUMNS_SECTION {
-                            return Ok(crate::executor::handler::focus(
-                                crate::focus_manager::register_page_and_enter_section(
-                                    self.focus_targets(),
-                                    *section,
-                                    item_count,
-                                    self.selected_column_index().unwrap_or(0),
-                                ),
-                            ));
-                        }
-                        return Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
-                            item_count,
-                        }));
+                    if *section == ADD_VALIDATION_COLUMNS_SECTION {
+                        return Ok(crate::executor::handler::focus(FocusIntent::Set(
+                            FocusTarget::SectionItem {
+                                section: *section,
+                                item: self.selected_column_index().unwrap_or(0),
+                            },
+                        )));
                     }
+                    return Ok(PageOutcome::continue_routing());
                 } else if let FocusTarget::SectionItem { section, item } = focus {
                     match *section {
                         ADD_VALIDATION_COLUMNS_SECTION => {

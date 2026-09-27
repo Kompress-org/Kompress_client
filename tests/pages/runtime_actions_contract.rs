@@ -158,7 +158,7 @@ fn form_close_buffer_without_unsaved_changes_closes_current_buffer() {
 }
 
 #[test]
-fn add_table_selecting_columns_section_enters_section_with_column_count() {
+fn add_table_selecting_columns_section_defers_to_declared_count() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state.columns.push(ColumnDefinition {
         quantity_ledger: false,
@@ -177,14 +177,13 @@ fn add_table_selecting_columns_section_enters_section_with_column_count() {
         )
         .unwrap();
 
-    assert!(matches!(
-        result.focus_intent(),
-        Some(FocusIntent::EnterSection { item_count }) if item_count == page.state.columns.len()
-    ));
+    assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
+    assert!(result.effects.is_empty());
+    assert_eq!(page.section_item_count(&app_state(), AddTableSection::Columns as usize), page.state.columns.len());
 }
 
 #[test]
-fn add_table_selecting_preview_enters_display_candidates() {
+fn add_table_selecting_preview_defers_to_declared_display_candidates() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state.step = AddTableStep::Options;
     page.state.columns.push(ColumnDefinition {
@@ -205,11 +204,9 @@ fn add_table_selecting_preview_enters_display_candidates() {
         )
         .unwrap();
 
-    assert!(matches!(
-        result.focus_intent(),
-        Some(FocusIntent::EnterSection { item_count })
-            if item_count == page.state.row_display_candidate_count()
-    ));
+    assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
+    assert!(result.effects.is_empty());
+    assert_eq!(page.section_item_count(&app_state(), AddTableSection::Preview as usize), page.state.row_display_candidate_count());
 }
 
 #[test]
@@ -291,7 +288,7 @@ fn add_validation_picker_toggle_and_picker_select_emit_library_actions() {
 }
 
 #[test]
-fn add_validation_column_section_select_registers_and_enters_selected_column() {
+fn add_validation_column_section_select_focuses_selected_column() {
     let mut page = AddValidationPageState::new(
         "profile".to_string(),
         1,
@@ -303,6 +300,7 @@ fn add_validation_column_section_select_registers_and_enters_selected_column() {
         "second".to_string(),
         "third".to_string(),
     ];
+    page.select_column(2);
 
     let result = page
         .handle_action(
@@ -314,12 +312,10 @@ fn add_validation_column_section_select_registers_and_enters_selected_column() {
 
     assert!(matches!(
         result.focus_intent(),
-        Some(FocusIntent::RegisterPageAndEnterSection {
+        Some(FocusIntent::Set(FocusTarget::SectionItem {
             section,
-            item_count: 3,
-            item: 0,
-            ..
-        }) if section == ADD_VALIDATION_COLUMNS_SECTION
+            item: 2,
+        })) if section == ADD_VALIDATION_COLUMNS_SECTION
     ));
 }
 
@@ -350,7 +346,7 @@ fn add_validation_escape_from_column_item_leaves_section() {
 }
 
 #[test]
-fn add_validation_rule_guide_section_select_enters_rule_guide() {
+fn add_validation_rule_guide_section_select_defers_to_declared_count() {
     let mut page = AddValidationRulePageState::new("profile".to_string(), false, false);
     let result = page
         .handle_action(
@@ -360,10 +356,9 @@ fn add_validation_rule_guide_section_select_enters_rule_guide() {
         )
         .unwrap();
 
-    assert!(matches!(
-        result.focus_intent(),
-        Some(FocusIntent::EnterSection { item_count }) if item_count > 0
-    ));
+    assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
+    assert!(result.effects.is_empty());
+    assert!(page.section_item_count(&app_state(), ADD_RULE_GUIDE_SECTION) > 0);
 }
 
 #[test]

@@ -282,26 +282,7 @@ impl ActionHandler for PrintState {
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 match focus {
-                    FocusTarget::Section(section) => {
-                        let item_count = match *section {
-                            section if section == PrintSection::Templates as usize => {
-                                self.templates.len()
-                            }
-                            section if section == PrintSection::Targets as usize => {
-                                self.target_count()
-                            }
-                            section if section == PrintSection::Sources as usize => {
-                                self.source_count()
-                            }
-                            _ => 0,
-                        };
-                        if item_count == 0 {
-                            return Ok(PageOutcome::continue_routing());
-                        }
-                        Ok(crate::executor::handler::focus(FocusIntent::EnterSection {
-                            item_count,
-                        }))
-                    }
+                    FocusTarget::Section(_) => Ok(PageOutcome::continue_routing()),
                     _ if Self::selected_focus_item(focus, PrintSection::Templates).is_some() => {
                         if let Some(index) =
                             Self::selected_focus_item(focus, PrintSection::Templates)
