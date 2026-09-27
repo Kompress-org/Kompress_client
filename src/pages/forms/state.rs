@@ -402,7 +402,7 @@ impl DataProvider for FormState {
     }
 }
 
-impl Focusable for FormState {
+impl Focusable<crate::focus_manager::Control> for FormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         // Buttons would be added by the page if needed
         vec![FocusTarget::CanvasField(0)] // Placeholder index

@@ -57,13 +57,15 @@ impl ActionHandler for AuthPageState {
     }
 }
 
-impl Focusable for AuthPageState {
-    fn page_spec(&self, app: &AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
-        crate::pages::widgets::page_spec(self.focus_targets_for_auth(app.auth_state.auth_token.is_some()), |_| 0)
-    }
-
+impl Focusable<crate::focus_manager::Control> for AuthPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         self.focus_targets_for_auth(true)
+    }
+}
+
+impl crate::focus_manager::PageFocus for AuthPageState {
+    fn page_spec(&self, app: &AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
+        crate::pages::widgets::page_spec(self.focus_targets_for_auth(app.auth_state.auth_token.is_some()), |_| 0)
     }
 }
 

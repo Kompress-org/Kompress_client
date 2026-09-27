@@ -74,7 +74,7 @@ impl ActionHandler for IntroState {
     }
 }
 
-impl Focusable for IntroState {
+impl Focusable<crate::focus_manager::Control> for IntroState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         crate::focus_manager::PageFocusBuilder::new()
             .button(IntroButton::Continue.into())
@@ -84,3 +84,5 @@ impl Focusable for IntroState {
             .build()
     }
 }
+
+impl crate::focus_manager::PageFocus for IntroState {}

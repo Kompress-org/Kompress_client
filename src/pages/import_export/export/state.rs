@@ -63,7 +63,7 @@ impl Default for ExportPageState {
     }
 }
 
-impl Focusable for ExportPageState {
+impl Focusable<crate::focus_manager::Control> for ExportPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(ExportData::FIELD_COUNT)
@@ -72,6 +72,8 @@ impl Focusable for ExportPageState {
             .build()
     }
 }
+
+impl crate::focus_manager::PageFocus for ExportPageState {}
 
 impl ActionHandler for ExportPageState {
     fn handle_action(

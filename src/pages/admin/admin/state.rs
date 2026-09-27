@@ -309,16 +309,7 @@ impl AdminState {
     }
 }
 
-impl Focusable for AdminState {
-    fn section_item_count(&self, app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            0 => self.profiles.len(),
-            1 => self.get_table_count(app_state),
-            2 => self.get_column_count(),
-            _ => 0,
-        }
-    }
-
+impl Focusable<crate::focus_manager::Control> for AdminState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .section(AdminSection::Profiles as usize)
@@ -332,6 +323,17 @@ impl Focusable for AdminState {
             .button(AdminButton::Export.into())
             .button(AdminButton::Logout.into())
             .build()
+    }
+}
+
+impl crate::focus_manager::PageFocus for AdminState {
+    fn section_item_count(&self, app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            0 => self.profiles.len(),
+            1 => self.get_table_count(app_state),
+            2 => self.get_column_count(),
+            _ => 0,
+        }
     }
 }
 

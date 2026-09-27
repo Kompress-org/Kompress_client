@@ -380,16 +380,7 @@ impl ActionHandler for AddTablePageState {
     }
 }
 
-impl Focusable for AddTablePageState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            0 => self.column_count(),
-            1 => self.link_count(),
-            2 => self.row_display_candidate_count(),
-            _ => 0,
-        }
-    }
-
+impl Focusable<crate::focus_manager::Control> for AddTablePageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         match self.state.step {
             // Columns step: the input panel (canvas fields) is on screen.
@@ -410,6 +401,17 @@ impl Focusable for AddTablePageState {
                 .button(AddTableButton::Save.into())
                 .button(AddTableButton::Cancel.into())
                 .build(),
+        }
+    }
+}
+
+impl crate::focus_manager::PageFocus for AddTablePageState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            0 => self.column_count(),
+            1 => self.link_count(),
+            2 => self.row_display_candidate_count(),
+            _ => 0,
         }
     }
 }

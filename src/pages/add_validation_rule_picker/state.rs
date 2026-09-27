@@ -71,7 +71,16 @@ impl ActionHandler for AddValidationRulePickerPageState {
     }
 }
 
-impl Focusable for AddValidationRulePickerPageState {
+impl Focusable<crate::focus_manager::Control> for AddValidationRulePickerPageState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        PageFocusBuilder::new()
+            .section(RULE_MENU_SECTION)
+            .button(AddValidationRulePickerButton::Back.into())
+            .build()
+    }
+}
+
+impl crate::focus_manager::PageFocus for AddValidationRulePickerPageState {
     fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
         match section {
             crate::pages::add_validation_rule_picker::state::RULE_MENU_SECTION => {
@@ -79,12 +88,5 @@ impl Focusable for AddValidationRulePickerPageState {
             }
             _ => 0,
         }
-    }
-
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(RULE_MENU_SECTION)
-            .button(AddValidationRulePickerButton::Back.into())
-            .build()
     }
 }

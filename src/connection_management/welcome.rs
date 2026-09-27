@@ -20,7 +20,7 @@ pub struct WelcomePage {
     pub(crate) connection: LoginConnection,
 }
 
-impl Focusable for WelcomePage {
+impl Focusable<crate::focus_manager::Control> for WelcomePage {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .button(WelcomeButton::Retry.into())
@@ -28,6 +28,8 @@ impl Focusable for WelcomePage {
             .build()
     }
 }
+
+impl crate::focus_manager::PageFocus for WelcomePage {}
 
 impl ActionHandler for WelcomePage {
     fn handle_action(

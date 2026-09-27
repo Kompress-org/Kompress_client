@@ -1,7 +1,7 @@
 //! Page declarations supply typed activation to the shared runtime.
 use crate::common::app_state;
 use client::buffer::AppView;
-use client::focus_manager::{Control, FocusTarget, Focusable};
+use client::focus_manager::{Control, FocusTarget, Focusable, PageFocus};
 use client::interaction::action::ResolvedAction;
 use client::navigation::Router;
 use client::pages::login::{LoginButton, LoginFormState};

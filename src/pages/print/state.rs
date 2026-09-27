@@ -232,7 +232,19 @@ impl PrintPreviewState {
 include!("preview_data.rs");
 
 include!("state/workflow.rs");
-impl Focusable for PrintState {
+impl Focusable<crate::focus_manager::Control> for PrintState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        PageFocusBuilder::new()
+            .section(PrintSection::Templates as usize)
+            .section(PrintSection::Targets as usize)
+            .section(PrintSection::Sources as usize)
+            .button(PrintButton::Export.into())
+            .button(PrintButton::Cancel.into())
+            .build()
+    }
+}
+
+impl crate::focus_manager::PageFocus for PrintState {
     fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
         match section {
             section if section == crate::pages::print::state::PrintSection::Templates as usize => {
@@ -247,19 +259,9 @@ impl Focusable for PrintState {
             _ => 0,
         }
     }
-
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(PrintSection::Templates as usize)
-            .section(PrintSection::Targets as usize)
-            .section(PrintSection::Sources as usize)
-            .button(PrintButton::Export.into())
-            .button(PrintButton::Cancel.into())
-            .build()
-    }
 }
 
-impl Focusable for PrintPreviewState {
+impl Focusable<crate::focus_manager::Control> for PrintPreviewState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new();
         if self.editing {
@@ -271,6 +273,8 @@ impl Focusable for PrintPreviewState {
         builder.button(PrintPreviewButton::Close.into()).build()
     }
 }
+
+impl crate::focus_manager::PageFocus for PrintPreviewState {}
 
 impl ActionHandler for PrintState {
     fn handle_action(

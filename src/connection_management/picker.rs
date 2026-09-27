@@ -374,12 +374,14 @@ impl ConnectionPage {
     }
 }
 
-impl crate::focus_manager::Focusable for ConnectionPage {
+impl crate::focus_manager::Focusable<crate::focus_manager::Control> for ConnectionPage {
+    fn focus_targets(&self) -> Vec<crate::focus_manager::FocusTarget> { self.focus_targets() }
+}
+
+impl crate::focus_manager::PageFocus for ConnectionPage {
     fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
         if section == 0 { self.section_len() } else { 0 }
     }
-
-    fn focus_targets(&self) -> Vec<crate::focus_manager::FocusTarget> { self.focus_targets() }
 }
 
 impl crate::executor::handler::ActionHandler for ConnectionPage {

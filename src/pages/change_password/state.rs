@@ -333,7 +333,7 @@ impl ActionHandler for ChangePasswordFormState {
     }
 }
 
-impl Focusable for ChangePasswordFormState {
+impl Focusable<crate::focus_manager::Control> for ChangePasswordFormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(3)
@@ -342,6 +342,8 @@ impl Focusable for ChangePasswordFormState {
             .build()
     }
 }
+
+impl crate::focus_manager::PageFocus for ChangePasswordFormState {}
 
 #[cfg(test)]
 mod tests {

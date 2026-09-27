@@ -1,4 +1,5 @@
 mod tests {
+    use crate::focus_manager::PageFocus;
     use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     use common::proto::komp_ac::table_validation::{

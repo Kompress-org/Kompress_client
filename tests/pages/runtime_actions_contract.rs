@@ -4,7 +4,7 @@ use client::buffer::AppView;
 use client::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use client::executor::action::AppAction;
 use client::executor::handler::ActionHandler;
-use client::focus_manager::{FocusIntent, FocusTarget, Focusable};
+use client::focus_manager::{FocusIntent, FocusTarget, Focusable, PageFocus};
 use client::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };

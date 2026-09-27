@@ -396,7 +396,7 @@ impl SecurityPage {
         }));
     }
 }
-impl Focusable for SecurityPage {
+impl Focusable<crate::focus_manager::Control> for SecurityPage {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder =
             PageFocusBuilder::new().canvas_fields(self.editor.data_provider().field_count());
@@ -406,6 +406,8 @@ impl Focusable for SecurityPage {
         builder.build()
     }
 }
+
+impl crate::focus_manager::PageFocus for SecurityPage {}
 impl ActionHandler for SecurityPage {
     fn handle_action(
         &mut self,

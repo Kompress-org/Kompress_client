@@ -236,7 +236,20 @@ impl ActionHandler for AddValidationPageState {
     }
 }
 
-impl Focusable for AddValidationPageState {
+impl Focusable<crate::focus_manager::Control> for AddValidationPageState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        PageFocusBuilder::new()
+            .section(ADD_VALIDATION_COLUMNS_SECTION)
+            .section(ADD_VALIDATION_LIBRARY_SECTION)
+            .section(ADD_VALIDATION_PREVIEW_SECTION)
+            .button(AddValidationButton::Save.into())
+            .button(AddValidationButton::Remove.into())
+            .button(AddValidationButton::Cancel.into())
+            .build()
+    }
+}
+
+impl crate::focus_manager::PageFocus for AddValidationPageState {
     fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
         match section {
             crate::pages::add_validation::state::ADD_VALIDATION_COLUMNS_SECTION => {
@@ -250,17 +263,6 @@ impl Focusable for AddValidationPageState {
             }
             _ => 0,
         }
-    }
-
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        PageFocusBuilder::new()
-            .section(ADD_VALIDATION_COLUMNS_SECTION)
-            .section(ADD_VALIDATION_LIBRARY_SECTION)
-            .section(ADD_VALIDATION_PREVIEW_SECTION)
-            .button(AddValidationButton::Save.into())
-            .button(AddValidationButton::Remove.into())
-            .button(AddValidationButton::Cancel.into())
-            .build()
     }
 }
 

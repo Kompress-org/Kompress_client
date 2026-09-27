@@ -473,7 +473,7 @@ pub fn page_spec(
 
 impl Page {
     pub fn page_spec(&self, app: &AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
-        use crate::focus_manager::Focusable;
+        use crate::focus_manager::PageFocus;
         match self {
             Page::Welcome(page) => page.page_spec(app),
             Page::Connections(page) => page.page_spec(app),

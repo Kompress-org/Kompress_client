@@ -2,17 +2,17 @@
 
 pub mod focusable;
 mod manager;
-mod query;
 pub mod target;
 
 pub type PageFocusBuilder = tui_pages::PageFocusBuilder<Control>;
-pub use focusable::Focusable;
+pub use focusable::PageFocus;
+pub use tui_pages::Focusable;
 pub use manager::{FocusManagerExt, OverlayPayload};
-pub use query::*;
 pub use target::{FocusTarget, KeyMode, ModeHint, Control, PageButton};
 
 pub type ClientFocusManager = tui_pages::FocusManager<Control, OverlayPayload>;
 pub type FocusIntent = tui_pages::FocusIntent<Control, OverlayPayload>;
+pub type FocusQuery = tui_pages::FocusQuery<Control>;
 
 pub fn focus_set(target: FocusTarget) -> FocusIntent {
     FocusIntent::Set(target)

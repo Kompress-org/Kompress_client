@@ -208,7 +208,7 @@ impl ActionHandler for AddLogicPageState {
     }
 }
 
-impl Focusable for AddLogicPageState {
+impl Focusable<crate::focus_manager::Control> for AddLogicPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         PageFocusBuilder::new()
             .canvas_fields(AddLogicState::INPUT_FIELD_COUNT)
@@ -219,6 +219,8 @@ impl Focusable for AddLogicPageState {
             .build()
     }
 }
+
+impl crate::focus_manager::PageFocus for AddLogicPageState {}
 
 #[cfg(test)]
 include!("state_tests.rs");

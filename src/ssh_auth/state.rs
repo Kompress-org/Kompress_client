@@ -104,13 +104,15 @@ impl SshPage {
     }
     pub fn replace_fields(&mut self, mut fields: Fields) { fields.clear_password(); self.editor = FormEditor::new(fields); }
 }
-impl Focusable for SshPage {
+impl Focusable<crate::focus_manager::Control> for SshPage {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new().canvas_fields(self.editor.data_provider().field_count());
         for (button, _) in self.buttons() { builder = builder.button(button.into()); }
         builder.build()
     }
 }
+
+impl crate::focus_manager::PageFocus for SshPage {}
 impl ActionHandler for SshPage {
     fn handle_action(&mut self, _state: &AppState, _focus: &FocusTarget, action: &crate::interaction::action::ResolvedAction) -> Result<PageOutcome> {
         use crate::interaction::action::{ResolvedAction, KeybindAction};

@@ -313,7 +313,26 @@ impl ActionHandler for AddValidationSetPageState {
     }
 }
 
-impl Focusable for AddValidationSetPageState {
+impl Focusable<crate::focus_manager::Control> for AddValidationSetPageState {
+    fn focus_targets(&self) -> Vec<FocusTarget> {
+        let mut builder = PageFocusBuilder::new();
+        if self.new_set_draft_active {
+            builder = builder.canvas_fields(self.editor.data_provider().field_count());
+        }
+
+        builder = builder.section(ADD_VALIDATION_SET_SETS_SECTION);
+        if !self.new_set_draft_active && self.selected_preview_rule_item_count() > 0 {
+            builder = builder.section(ADD_VALIDATION_SET_PREVIEW_SECTION);
+        }
+        for button in self.visible_buttons() {
+            builder = builder.button(button.into());
+        }
+
+        builder.build()
+    }
+}
+
+impl crate::focus_manager::PageFocus for AddValidationSetPageState {
     fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
         match section {
             crate::pages::add_validation_set::state::ADD_VALIDATION_SET_SETS_SECTION => {
@@ -332,23 +351,6 @@ impl Focusable for AddValidationSetPageState {
             }
             _ => 0,
         }
-    }
-
-    fn focus_targets(&self) -> Vec<FocusTarget> {
-        let mut builder = PageFocusBuilder::new();
-        if self.new_set_draft_active {
-            builder = builder.canvas_fields(self.editor.data_provider().field_count());
-        }
-
-        builder = builder.section(ADD_VALIDATION_SET_SETS_SECTION);
-        if !self.new_set_draft_active && self.selected_preview_rule_item_count() > 0 {
-            builder = builder.section(ADD_VALIDATION_SET_PREVIEW_SECTION);
-        }
-        for button in self.visible_buttons() {
-            builder = builder.button(button.into());
-        }
-
-        builder.build()
     }
 }
 

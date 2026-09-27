@@ -326,16 +326,7 @@ impl ActionHandler for AddValidationRulePageState {
     }
 }
 
-impl Focusable for AddValidationRulePageState {
-    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
-        match section {
-            crate::pages::add_validation_rule::state::ADD_RULE_GUIDE_SECTION => {
-                self.guide.rule_count()
-            }
-            _ => 0,
-        }
-    }
-
+impl Focusable<crate::focus_manager::Control> for AddValidationRulePageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new();
         if self.rule_type_confirmed {
@@ -349,5 +340,16 @@ impl Focusable for AddValidationRulePageState {
         }
 
         builder.build()
+    }
+}
+
+impl crate::focus_manager::PageFocus for AddValidationRulePageState {
+    fn section_item_count(&self, _app_state: &crate::state::app::state::AppState, section: usize) -> usize {
+        match section {
+            crate::pages::add_validation_rule::state::ADD_RULE_GUIDE_SECTION => {
+                self.guide.rule_count()
+            }
+            _ => 0,
+        }
     }
 }

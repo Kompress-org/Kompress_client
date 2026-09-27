@@ -231,7 +231,7 @@ impl ActionHandler for LoginFormState {
     }
 }
 
-impl Focusable for LoginFormState {
+impl Focusable<crate::focus_manager::Control> for LoginFormState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         // vec![
         //     FocusTarget::CanvasField(0), // Canvas as ONE target (placeholder index)
@@ -248,6 +248,8 @@ impl Focusable for LoginFormState {
             .build()
     }
 }
+
+impl crate::focus_manager::PageFocus for LoginFormState {}
 
 impl LoginFormState {
     /// Shared login logic for both Save keybind and Login button

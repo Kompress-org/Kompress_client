@@ -72,7 +72,7 @@ impl Default for ImportPageState {
     }
 }
 
-impl Focusable for ImportPageState {
+impl Focusable<crate::focus_manager::Control> for ImportPageState {
     fn focus_targets(&self) -> Vec<FocusTarget> {
         let mut builder = PageFocusBuilder::new()
             .canvas_fields(ImportData::FIELD_COUNT)
@@ -86,6 +86,8 @@ impl Focusable for ImportPageState {
             .build()
     }
 }
+
+impl crate::focus_manager::PageFocus for ImportPageState {}
 
 impl ActionHandler for ImportPageState {
     fn handle_action(

@@ -378,7 +378,7 @@ impl ActionHandler for RegisterFormState {
     }
 }
 
-impl Focusable for RegisterFormState {
+impl Focusable<crate::focus_manager::Control> for RegisterFormState {
     // fn focus_targets(&self) -> Vec<FocusTarget> {
     //     vec![
     //         FocusTarget::CanvasField(0),  // username
@@ -398,3 +398,5 @@ impl Focusable for RegisterFormState {
             .build()
     }
 }
+
+impl crate::focus_manager::PageFocus for RegisterFormState {}
