@@ -174,7 +174,7 @@ impl Drop for RunningTask {
     }
 }
 
-pub(crate) struct ConnectionPage {
+pub struct ConnectionPage {
     state: State,
     view: View,
     task: RunningTask,
