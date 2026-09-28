@@ -272,6 +272,10 @@ pub async fn import_csv(
             return Err(error);
         }
     };
+    if !committed.success {
+        let _ = grpc.abort_table_data_import(import_id).await;
+        bail!("This import changes inventory and requires review in the desktop application. No rows were saved.");
+    }
     progress.inserted_ids_count = usize::try_from(committed.inserted_rows).unwrap_or_default();
     progress.last_error.clear();
     state.progress = progress.clone();
