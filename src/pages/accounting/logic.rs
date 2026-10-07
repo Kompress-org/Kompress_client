@@ -129,24 +129,24 @@ async fn run(action: AccountingAction, state: &mut AppState, grpc: &mut GrpcClie
         }
         AccountingAction::Mappings | AccountingAction::RemoveMapping => {
             let period = selected(state, &profile)?;
-            let opening = grpc.list_opening_balance_accounts(period.id).await?;
+            let opening = grpc.list_carry_forward(period.id).await?;
             picker::show(orchestrator, picker::mappings(&profile, opening, action == AccountingAction::RemoveMapping)?);
         }
         AccountingAction::NewMapping => {
             clean(&state.accounting.pages[&profile])?;
             require_manage(grpc).await?;
             let period = selected(state, &profile)?;
-            ensure!(period.is_open() && period.previous_id.is_some(), "Mappings require an open period with a predecessor");
+            ensure!(period.is_open() && period.previous_id.is_some(), "Carry-forward rules require an open year with a predecessor");
             let previous = loader::predecessor(grpc, state, &period).await?;
             let page = state.accounting.pages.get_mut(&profile).unwrap();
             page.predecessor = previous;
-            page.set_form(FormMode::Mapping, vec![
+            let mut fields = vec![
                 Field::new(FieldKey::SourcePeriod, "Source period", page.predecessor.as_ref().map(Period::label).unwrap_or_default(), false),
                 Field::new(FieldKey::TargetPeriod, "Target period", period.label(), false),
-                Field::new(FieldKey::SourceAccount, "Source account", "", true),
-                Field::new(FieldKey::TargetAccount, "Target account", "", true),
-            ]);
-            state.interaction.command_message = "Use the picker to select accounts; save creates the mapping.".into();
+            ];
+            fields.extend(rule_fields(RuleDraft { kind: "balance", source: String::new(), amount: String::new(), quantity: String::new(), target: String::new() }));
+            page.set_form(FormMode::Mapping, fields);
+            state.interaction.command_message = "Value is balance (source account) or manual (amount, quantity for foreign targets); save creates the rule.".into();
             focus(state, &profile, orchestrator);
         }
         AccountingAction::Transfer => {
@@ -268,14 +268,25 @@ async fn save(grpc: &mut GrpcClient, state: &mut AppState, profile: &str, orches
         FormMode::Mapping => {
             require_manage(grpc).await?;
             let period = selected(state, profile)?;
-            ensure!(period.is_open() && period.previous_id.is_some(), "Mappings require an open period with a predecessor");
-            let source = form.value(FieldKey::SourceAccount).trim();
+            ensure!(period.is_open() && period.previous_id.is_some(), "Carry-forward rules require an open year with a predecessor");
+            let kind = match form.value(FieldKey::ValueKind).trim().to_lowercase().as_str() {
+                "balance" => CarryForwardValueKind::Balance, "manual" => CarryForwardValueKind::Manual,
+                _ => bail!("Value must be balance or manual"),
+            };
+            let balance = kind == CarryForwardValueKind::Balance;
+            let source = if balance { form.value(FieldKey::SourceAccount).trim() } else { "" };
+            let amount = if balance { "" } else { form.value(FieldKey::ManualAmount).trim() };
+            let quantity = if balance { "" } else { form.value(FieldKey::ManualQuantity).trim() };
             let target = form.value(FieldKey::TargetAccount).trim();
-            ensure!(!source.is_empty() && !target.is_empty(), "Choose both source and target accounts");
-            grpc.map_opening_balance_account(MapOpeningBalanceAccountRequest { target_period_id: period.id, source_account: source.into(), target_account: target.into() }).await?;
+            ensure!(!target.is_empty(), "Choose a target account");
+            ensure!(if balance { !source.is_empty() } else { !amount.is_empty() }, "A balance value needs a source account; a manual value needs an amount");
+            let line = grpc.save_carry_forward_rule(SaveCarryForwardRuleRequest {
+                target_period_id: period.id, kind: kind.into(), source_account: source.into(),
+                manual_amount: amount.into(), manual_quantity: quantity.into(), target_account: target.into(),
+            }).await?;
             state.accounting.pages.get_mut(profile).unwrap().show_period();
             invalidate(state, profile);
-            state.interaction.command_message = format!("Mapped {source} → {target}");
+            state.interaction.command_message = format!("Carried {} {} → {target}", line.amount, line.currency);
         }
         FormMode::Transfer => {
             let target = selected(state, profile)?;
@@ -307,12 +318,23 @@ async fn save(grpc: &mut GrpcClient, state: &mut AppState, profile: &str, orches
     Ok(None)
 }
 
+/// Editable fields of a carry-forward rule form.
+pub fn rule_fields(draft: RuleDraft) -> Vec<Field> {
+    vec![
+        Field::new(FieldKey::ValueKind, "Value (balance/manual)", draft.kind, true),
+        Field::new(FieldKey::SourceAccount, "Source account", draft.source, true),
+        Field::new(FieldKey::ManualAmount, "Manual amount", draft.amount, true),
+        Field::new(FieldKey::ManualQuantity, "Manual quantity", draft.quantity, true),
+        Field::new(FieldKey::TargetAccount, "Target account", draft.target, true),
+    ]
+}
+
 pub fn confirm(state: &mut AppState, mutation: Mutation) -> AppAction {
     let (title, message, button) = match &mutation {
         Mutation::Close { period, .. } => ("Close period", format!("{}\nPost the reviewed currency adjustments and freeze balances?", period.label()), "Close period"),
         Mutation::Reopen { period, .. } => ("Reopen period", format!("{}\nFrozen balances will be invalidated and generated currency adjustments reversed.", period.label()), "Reopen period"),
         Mutation::Approve { profile } => ("Approve profile permanently", format!("{profile}\nEvery period becomes final and cannot be reopened. This approval cannot be undone."), "Approve profile"),
-        Mutation::Unmap { profile, target, .. } => ("Remove opening mapping", format!("{profile} / {target}\nRemove this account's opening mapping?"), "Remove mapping"),
+        Mutation::Unmap { profile, target, .. } => ("Remove carry-forward rule", format!("{profile} / {target}\nRemove this carry-forward rule?"), "Remove rule"),
         Mutation::Transfer { table, source, target, .. } => ("Generate accounting transfer", format!("From: {}\nTo: {}\nTable: {table}\nGenerate transfer records?", source.label(), target.label()), "Generate"),
     };
     state.accounting.pending = Some(mutation);
@@ -344,10 +366,10 @@ pub fn mutate(mutation: Mutation, state: &mut AppState, grpc: &mut GrpcClient, o
                 if let Some(page) = state.accounting.pages.get_mut(&profile) { page.approval = approval; }
                 format!("Approved {profile}")
             }
-            Mutation::Unmap { period_id, target, .. } => {
+            Mutation::Unmap { period_id, rule_id, target, .. } => {
                 require_manage(grpc).await?;
-                grpc.unmap_opening_balance_account(UnmapOpeningBalanceAccountRequest { target_period_id: *period_id, target_account: target.clone() }).await?;
-                format!("Removed mapping for {target}")
+                grpc.delete_carry_forward_rule(DeleteCarryForwardRuleRequest { target_period_id: *period_id, rule_id: *rule_id }).await?;
+                format!("Removed carry-forward rule into {target}")
             }
             Mutation::Transfer { table, source, target, .. } => {
                 let result = grpc.generate_accounting_transfer(GenerateAccountingTransferRequest {

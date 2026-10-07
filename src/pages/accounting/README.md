@@ -5,11 +5,11 @@ The default `space+a` binding opens accounting and then its action picker.
 
 The period page uses the regular canvas form. Existing periods are read-only.
 Use the normal previous/next entry bindings or the picker to change periods.
-Creation, opening mappings and transfers use small forms with the usual save
+Creation, carry-forward rules and transfers use small forms with the usual save
 and revert actions. On a type, predecessor, account or table field, open the
 picker to choose its value. Dates use `YYYY-MM-DD`.
 
-`:accounting actions` exposes period creation, journals, reports, mappings,
+`:accounting actions` exposes period creation, journals, reports, carry-forward rules,
 transfers, close review, reopening, approval and refresh. These also have
 command completions after `:accounting `.
 

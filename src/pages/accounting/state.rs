@@ -49,7 +49,7 @@ pub enum AccountingAction {
 pub enum FormMode { Period, Create, Mapping, Transfer, CloseReview }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FieldKey { Kind, Start, End, Status, Previous, ClosedAt, ClosedBy, SourceAccount, TargetAccount, Table, SourcePeriod, TargetPeriod }
+pub enum FieldKey { Kind, Start, End, Status, Previous, ClosedAt, ClosedBy, ValueKind, SourceAccount, ManualAmount, ManualQuantity, TargetAccount, Table, SourcePeriod, TargetPeriod }
 
 #[derive(Debug, Clone)]
 pub struct Field {
@@ -198,7 +198,7 @@ impl AccountingPage {
         let name = match self.mode {
             FormMode::Period => "periods",
             FormMode::Create => "new period",
-            FormMode::Mapping => "opening mapping",
+            FormMode::Mapping => "carry-forward rule",
             FormMode::Transfer => "accounting transfer",
             FormMode::CloseReview => "close review",
         };
@@ -211,8 +211,18 @@ pub enum Mutation {
     Close { profile: String, period: Period, preview: String },
     Reopen { profile: String, period: Period },
     Approve { profile: String },
-    Unmap { profile: String, period_id: i64, target: String },
+    Unmap { profile: String, period_id: i64, rule_id: i64, target: String },
     Transfer { profile: String, table: String, source: Period, target: Period },
+}
+
+/// Values of an existing carry-forward rule, used to start a similar one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleDraft {
+    pub kind: &'static str,
+    pub source: String,
+    pub amount: String,
+    pub quantity: String,
+    pub target: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,8 +232,8 @@ pub enum PickerChoice {
     Journal(i64),
     Predecessor(Option<i64>),
     Field(FieldKey, String),
-    Mapping(String, String),
-    Unmap(String),
+    Rule(RuleDraft),
+    Unmap(i64, String),
     SourceRecord(String, String, i64),
 }
 

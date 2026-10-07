@@ -4,7 +4,7 @@ use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction}
 use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result, ensure};
-use common::proto::komp_ac::accounting::{ListPeriodBalancesResponse, OpeningBalanceStatus};
+use common::proto::komp_ac::accounting::{CarryForwardLine, CarryForwardValueKind, ListPeriodBalancesResponse, OpeningBalanceStatus};
 use ratatui::{Frame, layout::{Alignment, Constraint, Layout, Rect}, widgets::{Cell, Paragraph, Row, Table, Wrap}};
 use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 use tui_pages::canvas::CanvasAction;
@@ -169,22 +169,26 @@ async fn load_document(grpc: &mut GrpcClient, target: &PreviewTarget, kind: Repo
         return Ok(document);
     }
     if kind == ReportKind::Opening {
-        let opening = grpc.list_opening_balance_accounts(id).await?;
+        let opening = grpc.list_carry_forward(id).await?;
+        let status = opening_status(opening.status)?;
         let mut rows = Vec::new();
-        for row in opening.mappings {
-            rows.push(vec![format!("{}/{}", row.source_profile_name, row.source_account), row.target_account, row.currency, row.opening_balance, row.current_balance, opening_status(row.status)?]);
-            if !row.denomination_currency.is_empty() {
-                rows.push(vec![format!("{}/{}", row.source_profile_name, row.source_account), "quantity".into(), row.denomination_currency, row.denomination_opening_quantity, row.denomination_current_quantity, opening_status(row.status)?]);
+        for line in &opening.lines {
+            rows.push(vec![carry_value(line, &opening.source_profile_name)?, line.target_account.clone(), line.currency.clone(), line.amount.clone(), status.clone()]);
+            if !line.quantity.is_empty() {
+                rows.push(vec![carry_value(line, &opening.source_profile_name)?, line.target_account.clone(), line.denomination_currency.clone(), line.quantity.clone(), status.clone()]);
             }
         }
-        for row in opening.unmapped_source_balances {
-            rows.push(vec![format!("{}/{}", row.source_profile_name, row.source_account), "Unmapped".into(), row.currency, row.unmapped_balance, String::new(), opening_status(row.status)?]);
+        for row in opening.left_behind_balances {
+            rows.push(vec![format!("{}/{}", opening.source_profile_name, row.source_account), "Not carried".into(), row.currency, row.balance, status.clone()]);
         }
-        for row in opening.unmapped_source_denomination_balances {
-            rows.push(vec![format!("{}/{}", row.source_profile_name, row.source_account), "Unmapped quantity".into(), row.denomination_currency, row.unmapped_quantity, String::new(), opening_status(row.status)?]);
+        for row in opening.left_behind_quantities {
+            rows.push(vec![format!("{}/{}", opening.source_profile_name, row.source_account), "Not carried".into(), row.denomination_currency, row.quantity, status.clone()]);
         }
-        return Ok(ReportDocument::new(title, "Unmapped values are dropped at close unless mapped or deliberately closed out.",
-            &["Source", "Target", "Currency", "Opening", "Current", "Status"], rows, vec![3, 4]));
+        let mut checks = vec![format!("Opening total {} {}", opening.opening_total, opening.currency)];
+        if !opening.accounts_used_twice.is_empty() { checks.push(format!("carried more than once: {}", opening.accounts_used_twice.join(", "))); }
+        if !opening.missing_target_accounts.is_empty() { checks.push(format!("missing target accounts: {}", opening.missing_target_accounts.join(", "))); }
+        return Ok(ReportDocument::new(title, format!("{}. Accounts without a rule open at zero.", checks.join("; ")),
+            &["Value", "Target", "Currency", "Amount", "Status"], rows, vec![3]));
     }
     let balances = grpc.list_period_balances(id, false).await?;
     let rows = match kind {
@@ -194,6 +198,15 @@ async fn load_document(grpc: &mut GrpcClient, target: &PreviewTarget, kind: Repo
     };
     Ok(ReportDocument::new(title, format!("{summary} Signed nets are debit-positive."),
         &["Account", "Currency", "Opening", "Debit", "Credit", "Closing"], rows, (2..6).collect()))
+}
+
+/// What a carry-forward line carries, as one readable label.
+pub fn carry_value(line: &CarryForwardLine, source_profile: &str) -> Result<String> {
+    Ok(match CarryForwardValueKind::try_from(line.kind)? {
+        CarryForwardValueKind::Balance => format!("balance {source_profile}/{}", line.source_account),
+        CarryForwardValueKind::Manual => format!("manual {} {}", line.manual_amount, line.currency),
+        CarryForwardValueKind::Unspecified => anyhow::bail!("Missing carry-forward value kind"),
+    })
 }
 
 pub fn opening_status(value: i32) -> Result<String> {

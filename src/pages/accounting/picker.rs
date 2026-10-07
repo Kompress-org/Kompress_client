@@ -3,7 +3,7 @@ use crate::{buffer::AppView, executor::action::AppAction, focus_manager::{Client
     pages::preview::PreviewTarget, picker::{ClientPickerMode, PickerData, PickerEntry},
     services::grpc_client::GrpcClient, state::app::state::AppState};
 use anyhow::{Context, Result, bail, ensure};
-use common::proto::komp_ac::accounting::{JournalSummary, ListOpeningBalanceAccountsResponse};
+use common::proto::komp_ac::accounting::{CarryForwardValueKind, JournalSummary, ListCarryForwardResponse};
 use tui_pages::canvas::DataProvider;
 
 pub fn show(focus: &mut ClientFocusManager, picker: PickerData) {
@@ -43,14 +43,14 @@ pub fn actions(page: &AccountingPage) -> PickerData {
         ("Book balances", AccountingAction::Report(ReportKind::Book)),
         ("Denomination balances", AccountingAction::Report(ReportKind::Denomination)),
         ("Opening balances", AccountingAction::Report(ReportKind::Opening)),
-        ("Opening mappings", AccountingAction::Mappings),
+        ("Carry-forward rules", AccountingAction::Mappings),
         ("Refresh", AccountingAction::Refresh),
     ];
     if page.permissions.permits(Access::Manage, &page.profile, "") && !page.approval.approved {
         rows.extend([
             ("New period", AccountingAction::NewPeriod),
-            ("New opening mapping", AccountingAction::NewMapping),
-            ("Remove opening mapping", AccountingAction::RemoveMapping),
+            ("New carry-forward rule", AccountingAction::NewMapping),
+            ("Remove carry-forward rule", AccountingAction::RemoveMapping),
             ("Review close", AccountingAction::Close),
             ("Reopen period", AccountingAction::Reopen),
             ("Approve profile permanently", AccountingAction::Approve),
@@ -81,16 +81,21 @@ pub fn journals(profile: &str, rows: Vec<JournalSummary>, filter: JournalFilter)
     build(profile, title, rows, vec![], true)
 }
 
-pub fn mappings(profile: &str, opening: ListOpeningBalanceAccountsResponse, remove: bool) -> Result<PickerData> {
+pub fn mappings(profile: &str, opening: ListCarryForwardResponse, remove: bool) -> Result<PickerData> {
+    let status = report::opening_status(opening.status)?;
     let mut rows = Vec::new();
-    for row in opening.mappings {
-        let status = report::opening_status(row.status)?;
-        rows.push((format!("{} → {} · {status}", row.source_account, row.target_account),
-            vec![format!("Source: {}/{}", row.source_profile_name, row.source_account), format!("Target: {}/{}", row.target_profile_name, row.target_account),
-                format!("Opening: {} {}", row.opening_balance, row.currency), format!("Current: {} {}", row.current_balance, row.currency)],
-            if remove { PickerChoice::Unmap(row.target_account) } else { PickerChoice::Mapping(row.source_account, row.target_account) }));
+    for line in opening.lines {
+        let value = report::carry_value(&line, &opening.source_profile_name)?;
+        let mut details = vec![format!("Value: {value}"), format!("Target: {profile}/{}", line.target_account), format!("Amount: {} {}", line.amount, line.currency)];
+        if !line.quantity.is_empty() { details.push(format!("Quantity: {} {}", line.quantity, line.denomination_currency)); }
+        details.extend(line.inputs.iter().map(|input| format!("From {}: {} {}", input.account, input.balance, line.currency)));
+        let choice = if remove { PickerChoice::Unmap(line.rule_id, line.target_account.clone()) } else {
+            let kind = if CarryForwardValueKind::try_from(line.kind)? == CarryForwardValueKind::Manual { "manual" } else { "balance" };
+            PickerChoice::Rule(RuleDraft { kind, source: line.source_account, amount: line.manual_amount, quantity: line.manual_quantity, target: line.target_account.clone() })
+        };
+        rows.push((format!("{value} → {} · {} {} · {status}", line.target_account, line.amount, line.currency), details, choice));
     }
-    Ok(build(profile, if remove { "remove mapping" } else { "opening mappings" }, rows, vec![], true))
+    Ok(build(profile, if remove { "remove carry-forward rule" } else { "carry-forward rules" }, rows, vec![], true))
 }
 
 pub async fn field(grpc: &mut GrpcClient, state: &AppState, profile: &str) -> Result<PickerData> {
@@ -105,6 +110,7 @@ pub async fn field(grpc: &mut GrpcClient, state: &AppState, profile: &str) -> Re
             rows.extend(predecessors.iter().map(|period| (period.label(), vec![], PickerChoice::Predecessor(Some(period.id)))));
             return Ok(build(profile, "predecessor", rows, predecessors, false));
         }
+        FieldKey::ValueKind if page.mode == FormMode::Mapping => vec!["balance".into(), "manual".into()],
         FieldKey::SourceAccount if page.mode == FormMode::Mapping => {
             let previous = page.predecessor.as_ref().context("Predecessor is unavailable")?;
             loader::accounts(grpc, &previous.profile).await?
@@ -158,27 +164,24 @@ pub fn activate(state: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientF
                 let index = page.editor.data_provider().fields.iter().position(|field| field.key == key && field.editable).context("Field is no longer editable")?;
                 page.editor.data_provider_mut().set_field_value(index, value);
             }
-            PickerChoice::Mapping(source, target) => {
+            PickerChoice::Rule(draft) => {
                 let page = &state.accounting.pages[&context.profile];
                 ensure!(!page.dirty(), "Save or revert the draft first");
                 ensure!(page.permissions.permits(Access::Manage, &context.profile, ""), "Accounting management permission is required");
                 let period = page.selected().cloned().context("Select a period")?;
-                ensure!(period.is_open(), "Mappings can only change in open periods");
+                ensure!(period.is_open(), "Carry-forward rules can only change in open periods");
                 let previous = loader::predecessor(grpc, state, &period).await?;
                 let page = state.accounting.pages.get_mut(&context.profile).unwrap();
                 page.predecessor = previous;
-                page.set_form(FormMode::Mapping, vec![
-                    Field::new(FieldKey::SourceAccount, "Source account", source, true),
-                    Field::new(FieldKey::TargetAccount, "Target account", target, false),
-                ]);
+                page.set_form(FormMode::Mapping, logic::rule_fields(draft));
             }
-            PickerChoice::Unmap(target) => {
+            PickerChoice::Unmap(rule_id, target) => {
                 let page = &state.accounting.pages[&context.profile];
                 ensure!(!page.dirty(), "Save or revert the draft first");
                 let period = page.selected().context("Select a period")?;
-                ensure!(period.is_open(), "Mappings can only change in open periods");
+                ensure!(period.is_open(), "Carry-forward rules can only change in open periods");
                 let period_id = period.id;
-                return Ok(Some(logic::confirm(state, Mutation::Unmap { profile: context.profile.clone(), period_id, target })));
+                return Ok(Some(logic::confirm(state, Mutation::Unmap { profile: context.profile.clone(), period_id, rule_id, target })));
             }
         }
         logic::focus(state, &context.profile, focus);
