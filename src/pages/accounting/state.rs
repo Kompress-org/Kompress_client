@@ -32,7 +32,6 @@ pub enum AccountingAction {
     Mappings,
     NewMapping,
     RemoveMapping,
-    Transfer,
     Close,
     Reopen,
     Approve,
@@ -46,10 +45,10 @@ pub enum AccountingAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FormMode { Period, Create, Mapping, Transfer, CloseReview }
+pub enum FormMode { Period, Create, Mapping, CloseReview }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FieldKey { Kind, Start, End, Status, Previous, ClosedAt, ClosedBy, ValueKind, SourceAccount, ManualAmount, ManualQuantity, TargetAccount, Table, SourcePeriod, TargetPeriod }
+pub enum FieldKey { Kind, Start, End, Status, Previous, ClosedAt, ClosedBy, ValueKind, SourceAccount, ResultClasses, ResultAccounts, ManualAmount, ManualQuantity, TargetAccount, SourcePeriod, TargetPeriod }
 
 #[derive(Debug, Clone)]
 pub struct Field {
@@ -90,18 +89,16 @@ impl ComputedProvider for AccountingForm {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub enum Access { ReadJournal, Manage, ReadTable, InsertTable }
+pub enum Access { ReadJournal, Manage }
 
 #[derive(Debug, Clone, Default)]
 pub struct Permissions { pub snapshot: AuthorizationSnapshot }
 
 impl Permissions {
-    pub fn permits(&self, access: Access, profile: &str, table: &str) -> bool {
+    pub fn permits(&self, access: Access, profile: &str) -> bool {
         let (object, action) = match access {
             Access::ReadJournal => (format!("journal:{profile}"), "read"),
             Access::Manage => ("struct:accounting".to_string(), "manage"),
-            Access::ReadTable => (format!("data:{profile}/{table}"), "read"),
-            Access::InsertTable => (format!("data:{profile}/{table}"), "insert"),
         };
         self.snapshot.permissions.iter().any(|permission| {
             permission.action == action && match permission.object.strip_suffix('*') {
@@ -131,7 +128,6 @@ pub struct AccountingPage {
     pub editor: FormEditor<AccountingForm>,
     pub baseline: Vec<String>,
     pub predecessor: Option<Period>,
-    pub transfer_tables: Vec<String>,
     pub review: Option<CloseReview>,
 }
 
@@ -141,7 +137,7 @@ impl AccountingPage {
         let mut page = Self {
             profile, periods, selected_id, approval, permissions,
             mode: FormMode::Period, editor: FormEditor::new(AccountingForm::default()),
-            baseline: Vec::new(), predecessor: None, transfer_tables: Vec::new(), review: None,
+            baseline: Vec::new(), predecessor: None, review: None,
         };
         page.show_period();
         page
@@ -152,7 +148,7 @@ impl AccountingPage {
     }
 
     pub fn dirty(&self) -> bool {
-        matches!(self.mode, FormMode::Create | FormMode::Mapping | FormMode::Transfer)
+        matches!(self.mode, FormMode::Create | FormMode::Mapping)
             && self.editor.data_provider().capture_content() != self.baseline
     }
 
@@ -199,7 +195,6 @@ impl AccountingPage {
             FormMode::Period => "periods",
             FormMode::Create => "new period",
             FormMode::Mapping => "carry-forward rule",
-            FormMode::Transfer => "accounting transfer",
             FormMode::CloseReview => "close review",
         };
         format!("{} / {name}", self.profile)
@@ -212,7 +207,6 @@ pub enum Mutation {
     Reopen { profile: String, period: Period },
     Approve { profile: String },
     Unmap { profile: String, period_id: i64, rule_id: i64, target: String },
-    Transfer { profile: String, table: String, source: Period, target: Period },
 }
 
 /// Values of an existing carry-forward rule, used to start a similar one.
@@ -220,6 +214,8 @@ pub enum Mutation {
 pub struct RuleDraft {
     pub kind: &'static str,
     pub source: String,
+    pub classes: String,
+    pub accounts: String,
     pub amount: String,
     pub quantity: String,
     pub target: String,
@@ -271,8 +267,8 @@ mod tests {
             role: "custom-accountant".into(),
             permissions: vec![Permission { object: "journal:company*".into(), action: "read".into() }],
         } };
-        assert!(permissions.permits(Access::ReadJournal, "company-a", ""));
-        assert!(!permissions.permits(Access::ReadJournal, "other", ""));
-        assert!(!permissions.permits(Access::Manage, "company-a", ""));
+        assert!(permissions.permits(Access::ReadJournal, "company-a"));
+        assert!(!permissions.permits(Access::ReadJournal, "other"));
+        assert!(!permissions.permits(Access::Manage, "company-a"));
     }
 }

@@ -204,6 +204,11 @@ async fn load_document(grpc: &mut GrpcClient, target: &PreviewTarget, kind: Repo
 pub fn carry_value(line: &CarryForwardLine, source_profile: &str) -> Result<String> {
     Ok(match CarryForwardValueKind::try_from(line.kind)? {
         CarryForwardValueKind::Balance => format!("balance {source_profile}/{}", line.source_account),
+        CarryForwardValueKind::Result => {
+            let classes = line.result_classes.iter().map(|class| super::model::statement_class_code(*class)).collect::<Result<Vec<_>>>()?;
+            let selection = classes.into_iter().map(str::to_string).chain(line.result_accounts.iter().cloned()).collect::<Vec<_>>();
+            format!("result {source_profile} ({})", selection.join(", "))
+        }
         CarryForwardValueKind::Manual => format!("manual {} {}", line.manual_amount, line.currency),
         CarryForwardValueKind::Unspecified => anyhow::bail!("Missing carry-forward value kind"),
     })

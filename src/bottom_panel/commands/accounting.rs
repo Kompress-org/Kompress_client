@@ -20,7 +20,6 @@ pub fn actions() -> Vec<(&'static str, &'static str, A)> {
         ("mappings", "Browse carry-forward rules", A::Mappings),
         ("new-mapping", "Create a carry-forward rule", A::NewMapping),
         ("remove-mapping", "Remove a carry-forward rule", A::RemoveMapping),
-        ("transfer", "Generate accounting transfer records", A::Transfer),
         ("close", "Review period closing", A::Close),
         ("reopen", "Reopen a closed period", A::Reopen),
         ("approve", "Approve the profile permanently", A::Approve),

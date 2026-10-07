@@ -23,7 +23,7 @@ pub async fn periods(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<Period>
 
 pub async fn refresh(grpc: &mut GrpcClient, state: &mut AppState, profile: &str) -> Result<()> {
     let permissions = permissions(grpc).await?;
-    ensure!(permissions.permits(Access::ReadJournal, profile, ""), "No journal read permission for {profile}");
+    ensure!(permissions.permits(Access::ReadJournal, profile), "No journal read permission for {profile}");
     let periods = periods(grpc, profile).await?;
     let approval = grpc.get_profile_approval(profile.to_string()).await?;
     if let Some(page) = state.accounting.pages.get_mut(profile) {
@@ -48,7 +48,7 @@ pub async fn predecessor(grpc: &mut GrpcClient, state: &AppState, period: &Perio
     }
     let permissions = permissions(grpc).await?;
     for profile in &state.profile_tree.profiles {
-        if profile.name == period.profile || !permissions.permits(Access::ReadJournal, &profile.name, "") { continue; }
+        if profile.name == period.profile || !permissions.permits(Access::ReadJournal, &profile.name) { continue; }
         if let Some(found) = periods(grpc, &profile.name).await?.into_iter().find(|candidate| candidate.id == id) {
             return Ok(Some(found));
         }
@@ -60,7 +60,7 @@ pub async fn predecessor_candidates(grpc: &mut GrpcClient, state: &AppState, pro
     let access = permissions(grpc).await?;
     let mut candidates = Vec::new();
     for other in &state.profile_tree.profiles {
-        if other.name == profile || !access.permits(Access::ReadJournal, &other.name, "") { continue; }
+        if other.name == profile || !access.permits(Access::ReadJournal, &other.name) { continue; }
         candidates.extend(periods(grpc, &other.name).await?);
     }
     let referenced: HashSet<_> = candidates.iter().filter_map(|period| period.previous_id).collect();
@@ -119,18 +119,6 @@ pub async fn accounts(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<String
         offset += count as u32;
     }
     Ok(accounts.into_iter().collect())
-}
-
-pub async fn transfer_tables(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<String>> {
-    let details = grpc.get_profile_details(profile.to_string()).await?;
-    let mut tables: Vec<_> = details.tables.into_iter().filter(|table| {
-        table.profile_name == profile && table.columns.iter().any(|column| {
-            let kind = column.field_type.to_lowercase();
-            kind == "accounting_transfer" || kind.starts_with("accounting_transfer_")
-        })
-    }).map(|table| table.name).collect();
-    tables.sort();
-    Ok(tables)
 }
 
 #[cfg(test)]

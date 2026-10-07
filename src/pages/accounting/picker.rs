@@ -1,4 +1,4 @@
-use super::{loader, logic, model::Period, report, state::*};
+use super::{loader, logic, model::{self, Period}, report, state::*};
 use crate::{buffer::AppView, executor::action::AppAction, focus_manager::{ClientFocusManager, FocusManagerExt},
     pages::preview::PreviewTarget, picker::{ClientPickerMode, PickerData, PickerEntry},
     services::grpc_client::GrpcClient, state::app::state::AppState};
@@ -46,7 +46,7 @@ pub fn actions(page: &AccountingPage) -> PickerData {
         ("Carry-forward rules", AccountingAction::Mappings),
         ("Refresh", AccountingAction::Refresh),
     ];
-    if page.permissions.permits(Access::Manage, &page.profile, "") && !page.approval.approved {
+    if page.permissions.permits(Access::Manage, &page.profile) && !page.approval.approved {
         rows.extend([
             ("New period", AccountingAction::NewPeriod),
             ("New carry-forward rule", AccountingAction::NewMapping),
@@ -56,7 +56,6 @@ pub fn actions(page: &AccountingPage) -> PickerData {
             ("Approve profile permanently", AccountingAction::Approve),
         ]);
     }
-    if !page.approval.approved { rows.push(("Generate accounting transfer", AccountingAction::Transfer)); }
     if page.mode != FormMode::Period {
         rows.push(("Save / confirm", AccountingAction::Save));
         rows.push(("Revert / return to period", AccountingAction::Revert));
@@ -90,8 +89,12 @@ pub fn mappings(profile: &str, opening: ListCarryForwardResponse, remove: bool) 
         if !line.quantity.is_empty() { details.push(format!("Quantity: {} {}", line.quantity, line.denomination_currency)); }
         details.extend(line.inputs.iter().map(|input| format!("From {}: {} {}", input.account, input.balance, line.currency)));
         let choice = if remove { PickerChoice::Unmap(line.rule_id, line.target_account.clone()) } else {
-            let kind = if CarryForwardValueKind::try_from(line.kind)? == CarryForwardValueKind::Manual { "manual" } else { "balance" };
-            PickerChoice::Rule(RuleDraft { kind, source: line.source_account, amount: line.manual_amount, quantity: line.manual_quantity, target: line.target_account.clone() })
+            let kind = match CarryForwardValueKind::try_from(line.kind)? {
+                CarryForwardValueKind::Manual => "manual", CarryForwardValueKind::Result => "result", _ => "balance",
+            };
+            let classes = line.result_classes.iter().map(|class| model::statement_class_code(*class)).collect::<Result<Vec<_>>>()?.join(",");
+            PickerChoice::Rule(RuleDraft { kind, source: line.source_account, classes, accounts: line.result_accounts.join(","),
+                amount: line.manual_amount, quantity: line.manual_quantity, target: line.target_account.clone() })
         };
         rows.push((format!("{value} → {} · {} {} · {status}", line.target_account, line.amount, line.currency), details, choice));
     }
@@ -110,13 +113,12 @@ pub async fn field(grpc: &mut GrpcClient, state: &AppState, profile: &str) -> Re
             rows.extend(predecessors.iter().map(|period| (period.label(), vec![], PickerChoice::Predecessor(Some(period.id)))));
             return Ok(build(profile, "predecessor", rows, predecessors, false));
         }
-        FieldKey::ValueKind if page.mode == FormMode::Mapping => vec!["balance".into(), "manual".into()],
+        FieldKey::ValueKind if page.mode == FormMode::Mapping => vec!["balance".into(), "result".into(), "manual".into()],
         FieldKey::SourceAccount if page.mode == FormMode::Mapping => {
             let previous = page.predecessor.as_ref().context("Predecessor is unavailable")?;
             loader::accounts(grpc, &previous.profile).await?
         }
         FieldKey::TargetAccount if page.mode == FormMode::Mapping => loader::accounts(grpc, profile).await?,
-        FieldKey::Table if page.mode == FormMode::Transfer => page.transfer_tables.clone(),
         _ => bail!("This field has no picker; enter dates as YYYY-MM-DD"),
     };
     Ok(build(profile, "select value", values.into_iter().map(|value| (value.clone(), vec![], PickerChoice::Field(key, value))).collect(), vec![], false))
@@ -167,7 +169,7 @@ pub fn activate(state: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientF
             PickerChoice::Rule(draft) => {
                 let page = &state.accounting.pages[&context.profile];
                 ensure!(!page.dirty(), "Save or revert the draft first");
-                ensure!(page.permissions.permits(Access::Manage, &context.profile, ""), "Accounting management permission is required");
+                ensure!(page.permissions.permits(Access::Manage, &context.profile), "Accounting management permission is required");
                 let period = page.selected().cloned().context("Select a period")?;
                 ensure!(period.is_open(), "Carry-forward rules can only change in open periods");
                 let previous = loader::predecessor(grpc, state, &period).await?;

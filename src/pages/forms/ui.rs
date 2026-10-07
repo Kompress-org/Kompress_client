@@ -126,7 +126,6 @@ fn column_label_color(data_type: &str, theme: &Theme) -> Option<ratatui::style::
         "account_revaluation_mode" | "account_revaluation_policy" | "account_revaluation_period" => "type.enum.variant",
         "account_statement_class" => "type.enum.variant",
         "accounting" => "function",
-        "accounting_transfer" => "function.method",
         "phone" => "string.special",
         "phone_extension" => "constant.numeric.integer",
         "phone_type" => "type.enum.variant",

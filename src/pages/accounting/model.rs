@@ -1,6 +1,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use common::proto::komp_ac::accounting::{
     AccountingPeriod, AccountingPeriodStatus, AccountingPeriodType, ConfigureAccountingPeriodRequest,
+    ReportStatementClass,
 };
 use jiff::{Span, civil::Date};
 use rust_decimal::Decimal;
@@ -164,9 +165,38 @@ pub fn parse_revaluation(raw: &str) -> Result<Vec<Revaluation>> {
     Ok(rows)
 }
 
+/// Statement classes typed as comma-separated letters (A, P, N, V).
+pub fn statement_classes(raw: &str) -> Result<Vec<i32>> {
+    raw.split(',').map(str::trim).filter(|code| !code.is_empty()).map(|code| Ok(match code.to_uppercase().as_str() {
+        "A" => ReportStatementClass::Assets, "P" => ReportStatementClass::EquityAndLiabilities,
+        "N" => ReportStatementClass::Expenses, "V" => ReportStatementClass::Revenue,
+        _ => bail!("Statement class {code} must be A, P, N or V"),
+    }.into())).collect()
+}
+
+pub fn statement_class_code(value: i32) -> Result<&'static str> {
+    Ok(match ReportStatementClass::try_from(value)? {
+        ReportStatementClass::Assets => "A", ReportStatementClass::EquityAndLiabilities => "P",
+        ReportStatementClass::Expenses => "N", ReportStatementClass::Revenue => "V",
+        ReportStatementClass::Unspecified => bail!("Missing statement class"),
+    })
+}
+
+pub fn account_list(raw: &str) -> Vec<String> {
+    raw.split(',').map(str::trim).filter(|account| !account.is_empty()).map(str::to_string).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn result_selections_are_typed_letters_and_account_lists() {
+        assert_eq!(statement_classes(" n, V ").unwrap(), vec![i32::from(ReportStatementClass::Expenses), i32::from(ReportStatementClass::Revenue)]);
+        assert!(statement_classes("X").is_err());
+        assert_eq!(statement_class_code(i32::from(ReportStatementClass::Revenue)).unwrap(), "V");
+        assert_eq!(account_list("548, 549/01,"), vec!["548".to_string(), "549/01".to_string()]);
+    }
 
     fn period(id: i64, month: i8, status: AccountingPeriodStatus) -> Period {
         Period { id, profile: "a".into(), start: Date::new(2026, month, 1).unwrap(), end: Date::new(2026, month, 28).unwrap(),
