@@ -357,7 +357,7 @@ async fn persist_form_state(
             form_state.has_unsaved_changes = false;
             (
                 SaveOutcome::CreatedNew(response.inserted_id),
-                response.journal_id,
+                super::state::journal_id_from_module_records(&response.module_records),
             )
         } else {
             return Err(anyhow!(
@@ -404,7 +404,10 @@ async fn persist_form_state(
             form_state.confirmed_affected_profiles.clear();
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
-            (SaveOutcome::UpdatedExisting, response.journal_id)
+            (
+                SaveOutcome::UpdatedExisting,
+                super::state::journal_id_from_module_records(&response.module_records),
+            )
         } else {
             return Err(anyhow!(
                 "Server failed to update data: {}",

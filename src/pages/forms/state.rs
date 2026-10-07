@@ -152,6 +152,16 @@ pub struct LoadedFormRecord {
     journal_id: Option<i64>,
 }
 
+pub(super) fn journal_id_from_module_records(
+    records: &[common::proto::komp_ac::common::ModuleRecordReference],
+) -> Option<i64> {
+    records
+        .iter()
+        .find(|record| record.module_id == "accounting" && record.table_name == "general_ledger")
+        .map(|record| record.record_id)
+        .filter(|id| *id > 0)
+}
+
 impl LoadedFormRecord {
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
         Self {
@@ -170,7 +180,7 @@ impl LoadedFormRecord {
             data: response.data,
             resolved_links: response.resolved_links,
             position,
-            journal_id: response.journal_id,
+            journal_id: journal_id_from_module_records(&response.module_records),
         }
     }
 }
