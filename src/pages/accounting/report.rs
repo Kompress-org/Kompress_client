@@ -4,7 +4,7 @@ use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction}
 use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result, ensure};
-use common::proto::komp_ac::accounting::{CarryForwardLine, CarryForwardValueKind, ListPeriodBalancesResponse, OpeningBalanceStatus};
+use common::proto::komp_ac::accounting::{CarryForwardLine, CarryForwardShare, CarryForwardValueKind, ListPeriodBalancesResponse, OpeningBalanceStatus};
 use ratatui::{Frame, layout::{Alignment, Constraint, Layout, Rect}, widgets::{Cell, Paragraph, Row, Table, Wrap}};
 use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 use tui_pages::canvas::CanvasAction;
@@ -170,24 +170,31 @@ async fn load_document(grpc: &mut GrpcClient, target: &PreviewTarget, kind: Repo
     }
     if kind == ReportKind::Opening {
         let opening = grpc.list_carry_forward(id).await?;
-        let status = opening_status(opening.status)?;
         let mut rows = Vec::new();
-        for line in &opening.lines {
-            rows.push(vec![carry_value(line, &opening.source_profile_name)?, line.target_account.clone(), line.currency.clone(), line.amount.clone(), status.clone()]);
-            if !line.quantity.is_empty() {
-                rows.push(vec![carry_value(line, &opening.source_profile_name)?, line.target_account.clone(), line.denomination_currency.clone(), line.quantity.clone(), status.clone()]);
+        for source in &opening.sources {
+            let status = opening_status(source.status)?;
+            let from = if source.source_profile_name.is_empty() { "first year".to_string() } else { source.source_profile_name.clone() };
+            for line in opening.lines.iter().filter(|line| line.transfer_id == source.transfer_id) {
+                let value = format!("{from}: {}", carry_value(line)?);
+                rows.push(vec![value.clone(), line.target_account.clone(), line.currency.clone(), line.amount.clone(), status.clone()]);
+                if !line.quantity.is_empty() {
+                    rows.push(vec![value, line.target_account.clone(), line.denomination_currency.clone(), line.quantity.clone(), status.clone()]);
+                }
+            }
+            for row in &source.left_behind_balances {
+                rows.push(vec![format!("{from}/{}", row.source_account), "Not carried".into(), row.currency.clone(), row.balance.clone(), status.clone()]);
+            }
+            for row in &source.left_behind_quantities {
+                rows.push(vec![format!("{from}/{}", row.source_account), "Not carried".into(), row.denomination_currency.clone(), row.quantity.clone(), status.clone()]);
             }
         }
-        for row in opening.left_behind_balances {
-            rows.push(vec![format!("{}/{}", opening.source_profile_name, row.source_account), "Not carried".into(), row.currency, row.balance, status.clone()]);
-        }
-        for row in opening.left_behind_quantities {
-            rows.push(vec![format!("{}/{}", opening.source_profile_name, row.source_account), "Not carried".into(), row.denomination_currency, row.quantity, status.clone()]);
-        }
         let mut checks = vec![format!("Opening total {} {}", opening.opening_total, opening.currency)];
-        if !opening.accounts_used_twice.is_empty() { checks.push(format!("carried more than once: {}", opening.accounts_used_twice.join(", "))); }
-        if !opening.missing_target_accounts.is_empty() { checks.push(format!("missing target accounts: {}", opening.missing_target_accounts.join(", "))); }
-        return Ok(ReportDocument::new(title, format!("{}. Accounts without a rule open at zero.", checks.join("; ")),
+        let used_twice = opening.sources.iter().flat_map(|source| source.accounts_used_twice.iter().cloned()).collect::<Vec<_>>();
+        if !used_twice.is_empty() { checks.push(format!("carried more than once: {}", used_twice.join(", "))); }
+        for issue in &opening.split_issues {
+            checks.push(format!("value {} of {} leaves {} unassigned", issue.value_id, issue.value, issue.unassigned));
+        }
+        return Ok(ReportDocument::new(title, format!("{}. Accounts without a destination open at zero; edit the carry-forward tables in forms.", checks.join("; ")),
             &["Value", "Target", "Currency", "Amount", "Status"], rows, vec![3]));
     }
     let balances = grpc.list_period_balances(id, false).await?;
@@ -201,17 +208,24 @@ async fn load_document(grpc: &mut GrpcClient, target: &PreviewTarget, kind: Repo
 }
 
 /// What a carry-forward line carries, as one readable label.
-pub fn carry_value(line: &CarryForwardLine, source_profile: &str) -> Result<String> {
-    Ok(match CarryForwardValueKind::try_from(line.kind)? {
-        CarryForwardValueKind::Balance => format!("balance {source_profile}/{}", line.source_account),
+pub fn carry_value(line: &CarryForwardLine) -> Result<String> {
+    let value = match CarryForwardValueKind::try_from(line.kind)? {
+        CarryForwardValueKind::Balance => format!("balance {}", line.source_account),
         CarryForwardValueKind::Result => {
             let classes = line.result_classes.iter().map(|class| super::model::statement_class_code(*class)).collect::<Result<Vec<_>>>()?;
-            let selection = classes.into_iter().map(str::to_string).chain(line.result_accounts.iter().cloned()).collect::<Vec<_>>();
-            format!("result {source_profile} ({})", selection.join(", "))
+            format!("result {}", classes.join("+"))
         }
         CarryForwardValueKind::Manual => format!("manual {} {}", line.manual_amount, line.currency),
         CarryForwardValueKind::Unspecified => anyhow::bail!("Missing carry-forward value kind"),
-    })
+    };
+    let share = match CarryForwardShare::try_from(line.share)? {
+        CarryForwardShare::Whole => String::new(),
+        CarryForwardShare::Fixed => format!(", part {}", line.share_amount),
+        CarryForwardShare::Percent => format!(", {} %", line.share_amount),
+        CarryForwardShare::Rest => ", rest".to_string(),
+        CarryForwardShare::Unspecified => anyhow::bail!("Missing carry-forward share"),
+    };
+    Ok(format!("{value}{share}"))
 }
 
 pub fn opening_status(value: i32) -> Result<String> {

@@ -2,10 +2,10 @@ use super::{model::Period, state::*};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, ensure};
-use common::proto::komp_ac::{accounting::JournalSummary, search::{SearchOrder, SearchOrderDirection}};
+use common::proto::komp_ac::accounting::JournalSummary;
 use jiff::civil::Date;
 use rust_decimal::Decimal;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 pub async fn permissions(grpc: &GrpcClient) -> Result<Permissions> {
     let token = grpc.auth_token.as_deref().context("Sign in to open accounting")?;
@@ -97,28 +97,6 @@ pub fn matches_journal(row: &JournalSummary, period: &Period, filter: JournalFil
         JournalFilter::Period => end >= period.start && start <= period.end,
         JournalFilter::Unbalanced => end >= period.start && start <= period.end && !row.balance.parse::<Decimal>()?.is_zero(),
     })
-}
-
-pub async fn accounts(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<String>> {
-    let mut accounts = BTreeSet::new();
-    let mut offset = 0;
-    loop {
-        let result = grpc.search(
-            profile.to_string(), Some("ledger_accounts".to_string()), String::new(), Vec::new(), Some(250), Some(offset),
-            Some(SearchOrder { column: "id".to_string(), direction: SearchOrderDirection::Asc as i32 }),
-        ).await?;
-        let count = result.hits.len();
-        if count == 0 { break; }
-        let before = accounts.len();
-        for hit in result.hits {
-            let content: serde_json::Value = serde_json::from_str(&hit.content_json)?;
-            let path = content.get("full_path").and_then(serde_json::Value::as_str).context("Account row is missing its full path")?;
-            accounts.insert(path.to_string());
-        }
-        ensure!(accounts.len() > before, "Server repeated an account page");
-        offset += count as u32;
-    }
-    Ok(accounts.into_iter().collect())
 }
 
 #[cfg(test)]

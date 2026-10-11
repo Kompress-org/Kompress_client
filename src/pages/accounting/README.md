@@ -5,12 +5,12 @@ The default `space+a` binding opens accounting and then its action picker.
 
 The period page uses the regular canvas form. Existing periods are read-only.
 Use the normal previous/next entry bindings or the picker to change periods.
-Creation and carry-forward rules use small forms with the usual save and revert
-actions. On a type, predecessor, value or account field, open the picker to
-choose its value. Dates use `YYYY-MM-DD`.
+Period creation uses a small form with the usual save and revert actions. On a
+type or predecessor field, open the picker to choose its value. Dates use
+`YYYY-MM-DD`.
 
-`:accounting actions` exposes period creation, journals, reports, carry-forward
-rules, close review, reopening, approval and refresh. These also have
+`:accounting actions` exposes period creation, journals, reports, close review,
+reopening, approval and refresh. These also have
 command completions after `:accounting `.
 
 Trial, book, denomination and opening balances open separate preview buffers.
@@ -26,10 +26,11 @@ adjustments, then save to confirm. The close request preserves the server's
 exact revaluation payload. Reopening and permanent profile approval also use
 explicit confirmation dialogs.
 
-A new year opens only from its carry-forward rules: a balance of a predecessor
-account, a result summing statement classes (A, P, N, V) and accounts, or a
-manual amount. A first year takes manual values only. Drafts survive buffer
-switching; closing a changed accounting form asks whether to discard it.
+A new year opens only from its carry-forward tables
+(`accounting_carry_forward_transfers`, `_values` and `_destinations`), edited as
+ordinary records in forms. The opening balances report shows what each
+destination carries and what is left behind. Drafts survive buffer switching;
+closing a changed accounting form asks whether to discard it.
 
 ## Verification
 

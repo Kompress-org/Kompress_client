@@ -29,9 +29,6 @@ pub enum AccountingAction {
     NewPeriod,
     Journals(JournalFilter),
     Report(ReportKind),
-    Mappings,
-    NewMapping,
-    RemoveMapping,
     Close,
     Reopen,
     Approve,
@@ -45,10 +42,10 @@ pub enum AccountingAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FormMode { Period, Create, Mapping, CloseReview }
+pub enum FormMode { Period, Create, CloseReview }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FieldKey { Kind, Start, End, Status, Previous, ClosedAt, ClosedBy, ValueKind, SourceAccount, ResultClasses, ResultAccounts, ManualAmount, ManualQuantity, TargetAccount, SourcePeriod, TargetPeriod }
+pub enum FieldKey { Kind, Start, End, Status, Previous, ClosedAt, ClosedBy }
 
 #[derive(Debug, Clone)]
 pub struct Field {
@@ -148,7 +145,7 @@ impl AccountingPage {
     }
 
     pub fn dirty(&self) -> bool {
-        matches!(self.mode, FormMode::Create | FormMode::Mapping)
+        self.mode == FormMode::Create
             && self.editor.data_provider().capture_content() != self.baseline
     }
 
@@ -194,7 +191,6 @@ impl AccountingPage {
         let name = match self.mode {
             FormMode::Period => "periods",
             FormMode::Create => "new period",
-            FormMode::Mapping => "carry-forward rule",
             FormMode::CloseReview => "close review",
         };
         format!("{} / {name}", self.profile)
@@ -206,19 +202,6 @@ pub enum Mutation {
     Close { profile: String, period: Period, preview: String },
     Reopen { profile: String, period: Period },
     Approve { profile: String },
-    Unmap { profile: String, period_id: i64, rule_id: i64, target: String },
-}
-
-/// Values of an existing carry-forward rule, used to start a similar one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RuleDraft {
-    pub kind: &'static str,
-    pub source: String,
-    pub classes: String,
-    pub accounts: String,
-    pub amount: String,
-    pub quantity: String,
-    pub target: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,8 +211,6 @@ pub enum PickerChoice {
     Journal(i64),
     Predecessor(Option<i64>),
     Field(FieldKey, String),
-    Rule(RuleDraft),
-    Unmap(i64, String),
     SourceRecord(String, String, i64),
 }
 
