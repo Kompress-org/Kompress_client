@@ -121,7 +121,9 @@ mod system_defaults {
         let enter_seq = vec![key_chord(KeyCode::Enter, KeyModifiers::empty())];
         assert_eq!(
             command.bindings.get(&enter_seq),
-            Some(&ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
+            Some(&ResolvedAction::Intent(
+                tui_pages::InteractionIntent::Select
+            ))
         );
 
         let esc_seq = vec![key_chord(KeyCode::Esc, KeyModifiers::empty())];

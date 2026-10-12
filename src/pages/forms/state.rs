@@ -251,7 +251,9 @@ impl DataProvider for FormState {
 
     fn set_field_value(&mut self, index: usize, value: String) {
         if self.is_search {
-            if let Some(field) = self.values.get_mut(index) { *field = value; }
+            if let Some(field) = self.values.get_mut(index) {
+                *field = value;
+            }
             self.link_display_map.remove(&index);
             return;
         }
@@ -322,7 +324,9 @@ impl DataProvider for FormState {
             return Vec::new();
         }
         if super::companies::is_company_field(self, field_index) {
-            return self.company_autocomplete.suggestion_items(field_index, query);
+            return self
+                .company_autocomplete
+                .suggestion_items(field_index, query);
         }
 
         if let Some(field) = self.fields.get(field_index)
@@ -333,11 +337,20 @@ impl DataProvider for FormState {
         self.suggestion_items_for_hits(&self.autocomplete_suggestions, query)
     }
 
-    fn suggestion_completion(&self, field_index: usize, typed: &str, suggestion: &SuggestionItem) -> Option<String> {
+    fn suggestion_completion(
+        &self,
+        field_index: usize,
+        typed: &str,
+        suggestion: &SuggestionItem,
+    ) -> Option<String> {
         if super::companies::is_company_field(self, field_index) {
             return super::companies::completion_suffix(typed, &suggestion.display_text);
         }
-        suggestion.value_to_store.strip_prefix(typed).filter(|rest| !rest.is_empty()).map(str::to_string)
+        suggestion
+            .value_to_store
+            .strip_prefix(typed)
+            .filter(|rest| !rest.is_empty())
+            .map(str::to_string)
     }
 
     fn accept_suggestion(
@@ -351,7 +364,11 @@ impl DataProvider for FormState {
             return self.values[field_index].chars().count();
         }
         let value = suggestion.value_to_store.clone();
-        if self.fields.get(field_index).is_some_and(|field| !field.is_link) {
+        if self
+            .fields
+            .get(field_index)
+            .is_some_and(|field| !field.is_link)
+        {
             self.set_field_value(field_index, value.clone());
             return value.chars().count();
         }

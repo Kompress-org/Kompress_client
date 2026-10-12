@@ -1,7 +1,7 @@
-use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::FORM_EDITOR;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_table::data::{AddTableState, AddTableStep};
@@ -54,7 +54,8 @@ impl crate::pages::widgets::PageCanvasWidgets for AddTablePageState {
         _focus: Option<&FocusTarget>,
         id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -70,7 +71,12 @@ impl AddTablePageState {
     pub fn new(profile_name: String) -> Self {
         let creating_new_profile = profile_name.is_empty();
         let state = AddTableState {
-            scope_input: if profile_name == "global" { "global" } else { "profile" }.to_string(),
+            scope_input: if profile_name == "global" {
+                "global"
+            } else {
+                "profile"
+            }
+            .to_string(),
             profile_name,
             creating_new_profile,
             ..AddTableState::default()
@@ -123,9 +129,10 @@ impl AddTablePageState {
         self.state.link_table_state.select(None);
 
         match &focus_query.current {
-            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item })
-                if *item < self.state.columns.len() =>
-            {
+            Some(FocusTarget::SectionItem {
+                section: tui_pages::SectionId(0),
+                item,
+            }) if *item < self.state.columns.len() => {
                 let table_selection = if self.state.step == AddTableStep::Columns {
                     self.state.preview_user_column_offset() + *item
                 } else {
@@ -138,9 +145,11 @@ impl AddTablePageState {
                 }
                 self.state.focused_column_index = Some(*item);
             }
-            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(2), item })
-                if self.state.step == AddTableStep::Options
-                    && *item < self.state.row_display_candidate_count() =>
+            Some(FocusTarget::SectionItem {
+                section: tui_pages::SectionId(2),
+                item,
+            }) if self.state.step == AddTableStep::Options
+                && *item < self.state.row_display_candidate_count() =>
             {
                 let preview_row = if *item == 0 {
                     0
@@ -189,7 +198,9 @@ impl AddTablePageState {
                         self.state.has_unsaved_changes = true;
                     }
                 }
-                section if section == AddTableSection::Preview.id() => self.state.toggle_row_display_candidate(item),
+                section if section == AddTableSection::Preview.id() => {
+                    self.state.toggle_row_display_candidate(item)
+                }
                 _ => {}
             },
         }
@@ -201,8 +212,9 @@ impl AddTablePageState {
         self.state.table_name = self.state.table_name.trim().to_string();
 
         let profile_name = self.state.effective_profile_name();
-        if !self.state.is_global() && let Some(error) =
-            validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
+        if !self.state.is_global()
+            && let Some(error) =
+                validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
         {
             return Ok(crate::executor::handler::app(save_error(error)));
         }
@@ -272,8 +284,9 @@ impl AddTablePageState {
         self.state.table_name = self.state.table_name.trim().to_string();
         self.sync_editor_from_state();
 
-        if !self.state.is_global() && let Some(error) =
-            validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
+        if !self.state.is_global()
+            && let Some(error) =
+                validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
         {
             return Ok(Some(save_error(error)));
         }
@@ -367,7 +380,10 @@ impl ActionHandler for AddTablePageState {
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddTable(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
@@ -377,7 +393,9 @@ impl ActionHandler for AddTablePageState {
             AddTableButton::Continue => self.continue_to_options(),
             AddTableButton::Back => Ok(self.back_to_columns()),
             AddTableButton::DeleteColumn => Ok(self.delete_selected_columns()),
-            AddTableButton::Cancel => Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer)),
+            AddTableButton::Cancel => {
+                Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
+            }
             AddTableButton::AddColumn => {
                 self.add_column();
                 Ok(PageOutcome::none())
@@ -391,21 +409,46 @@ impl AddTablePageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         match self.state.step {
             // Columns step: the input panel (canvas fields) is on screen.
-            AddTableStep::Columns => ClientPageSpec::new().target(FocusTarget::Component(FORM_EDITOR))
-                .button(AddTableButton::AddColumn.into(), ResolvedAction::Activate(AddTableButton::AddColumn.into()))
+            AddTableStep::Columns => ClientPageSpec::new()
+                .target(FocusTarget::Component(FORM_EDITOR))
+                .button(
+                    AddTableButton::AddColumn.into(),
+                    ResolvedAction::Activate(AddTableButton::AddColumn.into()),
+                )
                 .section(AddTableSection::Columns.id(), self.column_count())
-                .button(AddTableButton::Continue.into(), ResolvedAction::Activate(AddTableButton::Continue.into()))
-                .button(AddTableButton::DeleteColumn.into(), ResolvedAction::Activate(AddTableButton::DeleteColumn.into()))
-                .button(AddTableButton::Cancel.into(), ResolvedAction::Activate(AddTableButton::Cancel.into())),
+                .button(
+                    AddTableButton::Continue.into(),
+                    ResolvedAction::Activate(AddTableButton::Continue.into()),
+                )
+                .button(
+                    AddTableButton::DeleteColumn.into(),
+                    ResolvedAction::Activate(AddTableButton::DeleteColumn.into()),
+                )
+                .button(
+                    AddTableButton::Cancel.into(),
+                    ResolvedAction::Activate(AddTableButton::Cancel.into()),
+                ),
             // Options step: only the columns/relations panes and buttons are
             // rendered — the input panel is gone, so it must not be focusable.
             AddTableStep::Options => ClientPageSpec::new()
                 .section(AddTableSection::Columns.id(), self.column_count())
                 .section(AddTableSection::Relations.id(), self.link_count())
-                .section(AddTableSection::Preview.id(), self.row_display_candidate_count())
-                .button(AddTableButton::Back.into(), ResolvedAction::Activate(AddTableButton::Back.into()))
-                .button(AddTableButton::Save.into(), ResolvedAction::Activate(AddTableButton::Save.into()))
-                .button(AddTableButton::Cancel.into(), ResolvedAction::Activate(AddTableButton::Cancel.into())),
+                .section(
+                    AddTableSection::Preview.id(),
+                    self.row_display_candidate_count(),
+                )
+                .button(
+                    AddTableButton::Back.into(),
+                    ResolvedAction::Activate(AddTableButton::Back.into()),
+                )
+                .button(
+                    AddTableButton::Save.into(),
+                    ResolvedAction::Activate(AddTableButton::Save.into()),
+                )
+                .button(
+                    AddTableButton::Cancel.into(),
+                    ResolvedAction::Activate(AddTableButton::Cancel.into()),
+                ),
         }
     }
 }
@@ -454,15 +497,15 @@ fn validate_identifier(value: &str, label: &str, reject_table_reserved: bool) ->
         return Some(crate::tr!("error-identifier-charset", "label" => label.to_string()));
     }
     if reject_table_reserved
-        && (value == "id"
-            || value == "deleted"
-            || value == "created_at"
-            || value == "row_revision")
+        && (value == "id" || value == "deleted" || value == "created_at" || value == "row_revision")
     {
         return Some(crate::tr!("error-identifier-reserved-table", "label" => label.to_string()));
     }
     if !reject_table_reserved
-        && (value == "global" || value == "public" || value == "information_schema" || value.starts_with("pg_"))
+        && (value == "global"
+            || value == "public"
+            || value == "information_schema"
+            || value.starts_with("pg_"))
     {
         return Some(crate::tr!("error-profile-name-reserved"));
     }

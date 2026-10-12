@@ -1,5 +1,7 @@
 use anyhow::{Context, Result};
-use komp_app::connection_management::{Connection, Registry, model::ServerIdentityChanged, runtime::VerifiedConnection};
+use komp_app::connection_management::{
+    Connection, Registry, model::ServerIdentityChanged, runtime::VerifiedConnection,
+};
 use uuid::Uuid;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -95,7 +97,11 @@ impl LoginConnection {
         self.confirmation_pending = false;
         if let Some(changed) = error.downcast_ref::<ServerIdentityChanged>() {
             self.status = Status::IdentityChanged;
-            if self.connection.as_ref().is_some_and(|connection| !connection.managed) {
+            if self
+                .connection
+                .as_ref()
+                .is_some_and(|connection| !connection.managed)
+            {
                 self.identity_change = Some(ServerIdentityChanged {
                     expected: changed.expected,
                     actual: changed.actual,
@@ -109,7 +115,9 @@ impl LoginConnection {
     }
 
     pub fn take_identity_confirmation(&mut self) -> Option<String> {
-        if !std::mem::take(&mut self.confirmation_pending) { return None; }
+        if !std::mem::take(&mut self.confirmation_pending) {
+            return None;
+        }
         let changed = self.identity_change.as_ref()?;
         Some(format!(
             "This server has a different identity from your last connection. Continue only if you expected it to be reset or replaced. Your previous saved sign-in will be forgotten.\n\nServer address: {}\nPrevious server ID: {}\nCurrent server ID: {}",
@@ -118,18 +126,32 @@ impl LoginConnection {
     }
 
     pub fn trust_identity(&mut self) {
-        if self.status != Status::IdentityChanged { return; }
-        let Some(changed) = self.identity_change.take() else { return; };
-        let Some(id) = self.connection.as_ref().map(|connection| connection.id) else { return; };
+        if self.status != Status::IdentityChanged {
+            return;
+        }
+        let Some(changed) = self.identity_change.take() else {
+            return;
+        };
+        let Some(id) = self.connection.as_ref().map(|connection| connection.id) else {
+            return;
+        };
         self.confirmation_pending = false;
         self.error.clear();
         self.status = Status::Checking;
         self.task = Some(tokio::spawn(async move {
-            anyhow::ensure!(super::session().is_err(), "Disconnect before trusting a different server");
+            anyhow::ensure!(
+                super::session().is_err(),
+                "Disconnect before trusting a different server"
+            );
             let store = super::store()?;
             komp_app::connection_management::runtime::trust_server_identity(
-                &store, id, changed.expected, changed.actual, changed.endpoint,
-            ).await?;
+                &store,
+                id,
+                changed.expected,
+                changed.actual,
+                changed.endpoint,
+            )
+            .await?;
             VerifiedConnection::open_detected(store, id).await.map(Some)
         }));
     }
@@ -230,9 +252,14 @@ mod tests {
         saved.server_id = Some(expected);
         let mut connection = LoginConnection::default();
         connection.connection = Some(saved.clone());
-        connection.fail(anyhow::Error::new(ServerIdentityChanged {
-            expected, actual, endpoint: saved.endpoint.clone(),
-        }).context("Connection check failed"));
+        connection.fail(
+            anyhow::Error::new(ServerIdentityChanged {
+                expected,
+                actual,
+                endpoint: saved.endpoint.clone(),
+            })
+            .context("Connection check failed"),
+        );
         assert_eq!(connection.status, Status::IdentityChanged);
         assert!(!connection.ready());
         let message = connection.take_identity_confirmation().unwrap();
@@ -240,7 +267,10 @@ mod tests {
         assert!(message.contains(&expected.to_string()));
         assert!(message.contains(&actual.to_string()));
         assert!(connection.take_identity_confirmation().is_none());
-        assert_eq!(connection.connection.as_ref().unwrap().server_id, Some(expected));
+        assert_eq!(
+            connection.connection.as_ref().unwrap().server_id,
+            Some(expected)
+        );
         assert!(connection.task.is_none());
         connection.fail(anyhow::anyhow!("Server unreachable"));
         assert!(connection.identity_change.is_none());
@@ -253,9 +283,14 @@ mod tests {
         saved.managed = true;
         let mut connection = LoginConnection::default();
         connection.connection = Some(saved.clone());
-        connection.fail(ServerIdentityChanged {
-            expected: Uuid::new_v4(), actual: Uuid::new_v4(), endpoint: saved.endpoint,
-        }.into());
+        connection.fail(
+            ServerIdentityChanged {
+                expected: Uuid::new_v4(),
+                actual: Uuid::new_v4(),
+                endpoint: saved.endpoint,
+            }
+            .into(),
+        );
         assert_eq!(connection.status, Status::IdentityChanged);
         assert!(connection.take_identity_confirmation().is_none());
         connection.trust_identity();

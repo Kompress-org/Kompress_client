@@ -34,24 +34,36 @@ pub async fn process_login_result(
             page.editor = tui_pages::canvas::FormEditor::new(page.state.clone());
             hide_dialog(orchestrator);
             let (_, intent) = crate::navigation::NavigationCoordinator::navigate(
-                crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin), router, buffers, pane_editors, app_state);
-            if let Some(intent) = intent { use crate::focus_manager::FocusManagerExt; orchestrator.apply_client_focus_intent(intent); }
+                crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin),
+                router,
+                buffers,
+                pane_editors,
+                app_state,
+            );
+            if let Some(intent) = intent {
+                use crate::focus_manager::FocusManagerExt;
+                orchestrator.apply_client_focus_intent(intent);
+            }
             true
         }
         Ok(LoginResult::Success(response)) => {
             grpc_client.set_auth_token(Some(response.access_token.clone()));
-            let result = if response.requires_security_setup { LoginResult::Success(response) } else { match crate::table_scope::load_profile_tree(grpc_client).await {
-                Ok(profile_tree) => {
-                    app_state.profile_tree = profile_tree;
-                    LoginResult::Success(response)
+            let result = if response.requires_security_setup {
+                LoginResult::Success(response)
+            } else {
+                match crate::table_scope::load_profile_tree(grpc_client).await {
+                    Ok(profile_tree) => {
+                        app_state.profile_tree = profile_tree;
+                        LoginResult::Success(response)
+                    }
+                    Err(error) => {
+                        grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
+                        LoginResult::ConnectionError(format!(
+                            "Login succeeded, but the authorized profile tree could not be loaded: {error:#}"
+                        ))
+                    }
                 }
-                Err(error) => {
-                    grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
-                    LoginResult::ConnectionError(format!(
-                        "Login succeeded, but the authorized profile tree could not be loaded: {error:#}"
-                    ))
-                }
-            }};
+            };
             let needs_redraw = login::handle_login_result(result, app_state, page, orchestrator);
             grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
             needs_redraw
@@ -280,10 +292,9 @@ pub fn process_form_save_result(
             let action_ticket = completion.action_ticket;
             let succeeded = completion.outcome.is_ok();
             match completion.outcome {
-                Ok(save_result) => crate::pages::forms::apply_async_save_result(
-                    app_state,
-                    save_result,
-                ),
+                Ok(save_result) => {
+                    crate::pages::forms::apply_async_save_result(app_state, save_result)
+                }
                 Err(failure) => {
                     if let Some(details) =
                         crate::pages::forms::missing_account_details(&failure.error)
@@ -328,8 +339,8 @@ pub fn process_form_save_result(
                             } else {
                                 "Create account"
                             };
-                            app_state.pending_missing_account = Some(
-                                crate::state::app::state::PendingMissingAccount {
+                            app_state.pending_missing_account =
+                                Some(crate::state::app::state::PendingMissingAccount {
                                     field_index,
                                     profile_name: app_state
                                         .form_state_for_instance_ref(&failure.editor_instance)
@@ -338,8 +349,7 @@ pub fn process_form_save_result(
                                     account: details.account,
                                     existing_prefix: details.existing_prefix,
                                     currency: details.currency,
-                                },
-                            );
+                                });
                             app_state.interaction.command_message =
                                 "Account must be created before this row can be saved.".to_string();
                             show_dialog(
@@ -377,13 +387,14 @@ pub fn process_form_save_result(
                             vec![crate::tr!("common-ok")],
                             DialogPurpose::ComputedValuesChanged,
                         );
-                    } else if crate::pages::forms::is_versioned_update_confirmation(&failure.error) {
+                    } else if crate::pages::forms::is_versioned_update_confirmation(&failure.error)
+                    {
                         let affected_profiles =
                             crate::pages::forms::versioned_update_affected_profiles(&failure.error);
                         app_state.pending_versioned_update_path =
                             Some(failure.editor_instance.path().to_string());
-                        if let Some(form) = app_state
-                            .form_state_for_path(failure.editor_instance.path())
+                        if let Some(form) =
+                            app_state.form_state_for_path(failure.editor_instance.path())
                         {
                             form.confirmed_affected_profiles = affected_profiles;
                         }

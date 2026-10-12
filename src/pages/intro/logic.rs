@@ -37,8 +37,7 @@ pub fn handle_continue_selected_profile(
     orchestrator: &mut ClientFocusManager,
 ) -> Option<AppAction> {
     let scope = state.browsing_scope();
-    let catalog_profile =
-        scope.catalog_profile_name(&state.profile_tree.shared_profile_name);
+    let catalog_profile = scope.catalog_profile_name(&state.profile_tree.shared_profile_name);
     let catalog = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current()
             .block_on(grpc.get_table_catalog(catalog_profile))

@@ -208,8 +208,13 @@ mod buffer_switching {
         let mut router = make_router();
         let (mut buffer, mut pane_editors) = buffer_state(client::buffer::AppView::Intro);
 
-        let (result, _) =
-            NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (result, _) = NavigationCoordinator::navigate(
+            NavigationEvent::NextBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
         assert!(matches!(result, NavigationResult::NoChange));
     }
@@ -240,8 +245,13 @@ mod buffer_switching {
         pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Login);
         pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Admin);
 
-        let (result, _) =
-            NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (result, _) = NavigationCoordinator::navigate(
+            NavigationEvent::NextBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
         // Should switch to the next buffer
         assert!(matches!(result, NavigationResult::Switched { .. }));
@@ -284,11 +294,19 @@ mod buffer_switching {
         // Add non-workspace and workspace views
         pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Intro);
         pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Admin);
-        pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Form("path1".to_string()));
+        pane_editors.navigate_to(
+            &mut buffer,
+            client::buffer::AppView::Form("path1".to_string()),
+        );
 
         // Switch forward - should stay in non-workspace group
-        let (result, _) =
-            NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (result, _) = NavigationCoordinator::navigate(
+            NavigationEvent::NextBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
         // The switch should not land on a Form
         if let NavigationResult::Switched { to, .. } = result {
@@ -317,8 +335,13 @@ mod close_buffer {
         buffer.history.clear();
         buffer.active_index = 0;
 
-        let (result, _) =
-            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (result, _) = NavigationCoordinator::navigate(
+            NavigationEvent::CloseBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
         // Empty history should return NoChange
         assert!(matches!(result, NavigationResult::NoChange));
@@ -333,8 +356,13 @@ mod close_buffer {
         let active_view = buffer.get_active_view();
         assert!(matches!(active_view, Some(client::buffer::AppView::Intro)));
 
-        let (result, _) =
-            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (result, _) = NavigationCoordinator::navigate(
+            NavigationEvent::CloseBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
         // With only Intro, closing should keep Intro
         if let NavigationResult::Closed { now_on, .. } = result {
@@ -357,12 +385,17 @@ mod close_buffer {
             &mut router,
             &mut buffer,
             &mut pane_editors,
-        &crate::common::app_state(),
+            &crate::common::app_state(),
         )
         .0;
 
-        let (result, _) =
-            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (result, _) = NavigationCoordinator::navigate(
+            NavigationEvent::CloseBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
         // Should fall back to previous or last view
         assert!(matches!(result, NavigationResult::Closed { .. }));
@@ -381,8 +414,13 @@ mod close_buffer {
         };
         pane_editors.navigate_to(&mut buffer, rule_view);
 
-        let (result, _) =
-            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (result, _) = NavigationCoordinator::navigate(
+            NavigationEvent::CloseBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
         // Should navigate to AddValidationSet
         if let NavigationResult::Closed { now_on, .. } = result {
@@ -406,8 +444,13 @@ mod close_buffer {
         };
         pane_editors.navigate_to(&mut buffer, rule_view);
 
-        let (result, _) =
-            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (result, _) = NavigationCoordinator::navigate(
+            NavigationEvent::CloseBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
         // Should navigate to Admin
         if let NavigationResult::Closed { now_on, .. } = result {
@@ -428,7 +471,10 @@ mod replace_workspace_view {
         let (mut buffer, mut pane_editors) = buffer_state(client::buffer::AppView::Intro);
 
         // Update history to have a Form view
-        pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Form("test/form".to_string()));
+        pane_editors.navigate_to(
+            &mut buffer,
+            client::buffer::AppView::Form("test/form".to_string()),
+        );
 
         // Replace the workspace pane view with Admin
         pane_editors.replace_client_view(
@@ -485,10 +531,18 @@ mod focus_intent_returned {
         pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Intro);
         pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Admin);
 
-        let (_, maybe_intent) =
-            NavigationCoordinator::navigate(NavigationEvent::NextBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (_, maybe_intent) = NavigationCoordinator::navigate(
+            NavigationEvent::NextBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
-        assert!(matches!(maybe_intent, Some(FocusIntent::RegisterPageSpec { .. })));
+        assert!(matches!(
+            maybe_intent,
+            Some(FocusIntent::RegisterPageSpec { .. })
+        ));
     }
 
     #[test]
@@ -499,9 +553,17 @@ mod focus_intent_returned {
         pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Intro);
         pane_editors.navigate_to(&mut buffer, client::buffer::AppView::Admin);
 
-        let (_, maybe_intent) =
-            NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+        let (_, maybe_intent) = NavigationCoordinator::navigate(
+            NavigationEvent::CloseBuffer,
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &crate::common::app_state(),
+        );
 
-        assert!(matches!(maybe_intent, Some(FocusIntent::RegisterPageSpec { .. })));
+        assert!(matches!(
+            maybe_intent,
+            Some(FocusIntent::RegisterPageSpec { .. })
+        ));
     }
 }

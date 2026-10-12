@@ -1,12 +1,6 @@
 use crate::config::storage::ClientPaths;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::{CsvRecordReader, write_csv_record};
-use komp_app::import_export::{
-    CSV_IMPORT_PREVIEW_ROW_LIMIT, ImportHeader, ImportTable, ResolvedImportTarget,
-    column_header_row, load_import_tables_for_profile, profile_has_tables,
-    profile_header_row, resolve_import_target_from_reader as resolve_shared_import_target,
-    row_to_table_data, table_header_row,
-};
 use crate::pages::import_export::import::data::{CsvPreview, ImportData, ImportProgress};
 use crate::pages::import_export::import::state::ImportPageState;
 use crate::services::grpc_client::GrpcClient;
@@ -14,6 +8,12 @@ use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow, bail};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::tables_data::{StageTableDataImportRequest, TableDataImportRow};
+use komp_app::import_export::{
+    CSV_IMPORT_PREVIEW_ROW_LIMIT, ImportHeader, ImportTable, ResolvedImportTarget,
+    column_header_row, load_import_tables_for_profile, profile_has_tables, profile_header_row,
+    resolve_import_target_from_reader as resolve_shared_import_target, row_to_table_data,
+    table_header_row,
+};
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
@@ -274,7 +274,9 @@ pub async fn import_csv(
     };
     if !committed.success {
         let _ = grpc.abort_table_data_import(import_id).await;
-        bail!("This import changes inventory and requires review in the desktop application. No rows were saved.");
+        bail!(
+            "This import changes inventory and requires review in the desktop application. No rows were saved."
+        );
     }
     progress.inserted_ids_count = usize::try_from(committed.inserted_rows).unwrap_or_default();
     progress.last_error.clear();

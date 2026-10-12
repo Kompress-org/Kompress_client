@@ -23,9 +23,13 @@ pub fn render_buffer_list(
     app_state: &AppState,
 ) {
     // --- Style Definitions ---
-    let active_style = theme.bufferline_active.remove_modifier(Modifier::UNDERLINED);
+    let active_style = theme
+        .bufferline_active
+        .remove_modifier(Modifier::UNDERLINED);
     let inactive_style = theme.bufferline.remove_modifier(Modifier::UNDERLINED);
-    let background_style = theme.bufferline_background.remove_modifier(Modifier::UNDERLINED);
+    let background_style = theme
+        .bufferline_background
+        .remove_modifier(Modifier::UNDERLINED);
     let dirty_style = inactive_style
         .patch(theme.warning)
         .remove_modifier(Modifier::UNDERLINED)
@@ -50,10 +54,22 @@ pub fn render_buffer_list(
         }
 
         let is_active = original_index == buffer_state.active_index;
-        let is_search = app_state.form_search.as_ref().is_some_and(|session| &session.view == view);
+        let is_search = app_state
+            .form_search
+            .as_ref()
+            .is_some_and(|session| &session.view == view);
         let buffer_name = if is_search {
-            format!("{}:search", view.form_path().unwrap_or_default().rsplit('/').next().unwrap_or_default())
-        } else { view.display_name_with_context(current_table_name) };
+            format!(
+                "{}:search",
+                view.form_path()
+                    .unwrap_or_default()
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or_default()
+            )
+        } else {
+            view.display_name_with_context(current_table_name)
+        };
         let form_position = match view {
             AppView::Form(path) => app_state
                 .form_state_for_instance_ref(&EditorInstanceId::canonical(path.clone()))

@@ -36,8 +36,11 @@ pub fn handle_login_result(
     apply_login_result(result, app_state, orchestrator)
 }
 
-pub fn apply_login_result(result: LoginResult, app_state: &mut AppState,
-    orchestrator: &mut crate::focus_manager::ClientFocusManager) -> bool {
+pub fn apply_login_result(
+    result: LoginResult,
+    app_state: &mut AppState,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
+) -> bool {
     match result {
         LoginResult::Success(response) => {
             if crate::connection_management::locked_account().is_none() {

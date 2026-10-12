@@ -7,7 +7,7 @@ use crate::components::{PaneLayoutOwner, render_background};
 use crate::config::colors::themes::Theme;
 use crate::dialog::render_dialog;
 use crate::editor_instance::EditorInstanceId;
-use crate::focus_manager::{FocusManagerExt, Control, OverlayPayload};
+use crate::focus_manager::{Control, FocusManagerExt, OverlayPayload};
 use crate::modes::general::command_navigation::{NavigationState, TableDependencyGraph};
 use crate::navigation::{Page, Router};
 use crate::pages::add_logic::ui::render_add_logic;
@@ -22,10 +22,10 @@ use crate::pages::add_validation_set::state::is_add_validation_set_library_picke
 use crate::pages::add_validation_set::ui::{
     render_add_validation_set, render_add_validation_set_picker_preview,
 };
-use crate::pages::change_password::render_change_password;
 use crate::pages::auth::render_auth;
-use crate::pages::forms::render_form_page;
+use crate::pages::change_password::render_change_password;
 use crate::pages::forms::grid::render_form_grid;
+use crate::pages::forms::render_form_page;
 use crate::pages::intro::render_intro;
 use crate::pages::login::render_login;
 use crate::pages::register::render_register;
@@ -148,8 +148,12 @@ pub fn render_ui(
             render_auth(f, state, main_content_area, theme, app_state, &focus_query);
             None
         }
-        Page::SshAuth(page) => crate::ssh_auth::ui::render(f, main_content_area, theme, page, &focus_query),
-        Page::Security(page) => crate::security::render(f, main_content_area, theme, page, &focus_query),
+        Page::SshAuth(page) => {
+            crate::ssh_auth::ui::render(f, main_content_area, theme, page, &focus_query)
+        }
+        Page::Security(page) => {
+            crate::security::render(f, main_content_area, theme, page, &focus_query)
+        }
         Page::Login(page) => {
             render_login(f, main_content_area, theme, page, app_state, &focus_query)
         }
@@ -295,7 +299,8 @@ pub fn render_ui(
                 let current_table = crate::buffer::active_pane_view(buffer_state)
                     .and_then(AppView::form_path)
                     .and_then(|path| {
-                        pane_editors.active(buffer_state)
+                        pane_editors
+                            .active(buffer_state)
                             .and_then(|instance| app_state.form_state_for_instance_ref(instance))
                             .or_else(|| app_state.form_state_for_path_ref(path))
                     })
@@ -409,15 +414,31 @@ pub fn render_ui(
                 if let Some(picker) = app_state.carry_picker.as_mut() {
                     crate::pages::forms::carry_picker::render(f, theme, picker, picker_data);
                 }
-            } else if let Some(target) = crate::pages::accounting::picker::journal_target(picker_data) {
-                render_picker_with_custom_preview(f, centered_picker_area(f.area()), theme, picker_data, true, |f, area, _| {
-                    match app_state.accounting.journal_previews.get(&target) {
-                        Some(Ok(journal)) => crate::pages::ledger::render_journal(f, area, theme, journal),
-                        Some(Err(error)) => f.render_widget(Paragraph::new(error.as_str()).style(theme.error), area),
-                        None => f.render_widget(Paragraph::new("Loading journal…").style(theme.muted), area),
-                    }
-                });
-            } else if let Some(editor) = crate::pages::forms::picker::form_picker_preview(app_state, picker_data) {
+            } else if let Some(target) =
+                crate::pages::accounting::picker::journal_target(picker_data)
+            {
+                render_picker_with_custom_preview(
+                    f,
+                    centered_picker_area(f.area()),
+                    theme,
+                    picker_data,
+                    true,
+                    |f, area, _| match app_state.accounting.journal_previews.get(&target) {
+                        Some(Ok(journal)) => {
+                            crate::pages::ledger::render_journal(f, area, theme, journal)
+                        }
+                        Some(Err(error)) => {
+                            f.render_widget(Paragraph::new(error.as_str()).style(theme.error), area)
+                        }
+                        None => f.render_widget(
+                            Paragraph::new("Loading journal…").style(theme.muted),
+                            area,
+                        ),
+                    },
+                );
+            } else if let Some(editor) =
+                crate::pages::forms::picker::form_picker_preview(app_state, picker_data)
+            {
                 render_picker_with_custom_preview(
                     f,
                     centered_picker_area(f.area()),
@@ -425,12 +446,22 @@ pub fn render_ui(
                     picker_data,
                     true,
                     |f, area, _| {
-                        let block = Block::default().borders(Borders::ALL).border_style(theme.border);
+                        let block = Block::default()
+                            .borders(Borders::ALL)
+                            .border_style(theme.border);
                         let inner = block.inner(area);
                         f.render_widget(block, area);
                         let form = editor.data_provider();
-                        render_form_page(f, inner, &editor, &form.table_name,
-                            theme, form.total_count, form.current_position, false);
+                        render_form_page(
+                            f,
+                            inner,
+                            &editor,
+                            &form.table_name,
+                            theme,
+                            form.total_count,
+                            form.current_position,
+                            false,
+                        );
                     },
                 );
             } else if let Page::AddValidation(page) = &router.current {
@@ -470,7 +501,9 @@ pub fn render_ui(
         .is_some();
     if !picker_rendered {
         if let Some(dialog_data) = focus_manager.get_dialog_data() {
-            if dialog_data.purpose == Some(crate::ui::handlers::context::DialogPurpose::DiscardCarryRules) {
+            if dialog_data.purpose
+                == Some(crate::ui::handlers::context::DialogPurpose::DiscardCarryRules)
+            {
                 if let Some(picker) = app_state.carry_picker.as_mut() {
                     crate::pages::forms::carry_picker::render_behind_confirmation(f, theme, picker);
                 }
@@ -508,13 +541,21 @@ pub fn render_ui(
     }
     if crate::pages::forms::search::active(app_state) {
         use ratatui::style::Color;
-        let background = theme.styles.background.bg.or(theme.app_bg.bg).unwrap_or(Color::Reset);
+        let background = theme
+            .styles
+            .background
+            .bg
+            .or(theme.app_bg.bg)
+            .unwrap_or(Color::Reset);
         let (r, g, b) = search_background_rgb(background);
         let dark = u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 < 128_000;
         let shift = |channel: u8| {
             let channel = u16::from(channel);
-            let channel = if dark { channel + (255 - channel) * 12 / 100 }
-                else { channel * 88 / 100 };
+            let channel = if dark {
+                channel + (255 - channel) * 12 / 100
+            } else {
+                channel * 88 / 100
+            };
             channel as u8
         };
         let shifted = Color::Rgb(shift(r), shift(g), shift(b));
@@ -531,7 +572,6 @@ pub fn render_ui(
             }
         }
     }
-
 }
 
 fn search_background_rgb(color: ratatui::style::Color) -> (u8, u8, u8) {
@@ -539,26 +579,55 @@ fn search_background_rgb(color: ratatui::style::Color) -> (u8, u8, u8) {
     let index = match color {
         Color::Rgb(r, g, b) => return (r, g, b),
         Color::Reset | Color::Black => 0,
-        Color::Red => 1, Color::Green => 2, Color::Yellow => 3,
-        Color::Blue => 4, Color::Magenta => 5, Color::Cyan => 6, Color::Gray => 7,
-        Color::DarkGray => 8, Color::LightRed => 9, Color::LightGreen => 10,
-        Color::LightYellow => 11, Color::LightBlue => 12, Color::LightMagenta => 13,
-        Color::LightCyan => 14, Color::White => 15,
+        Color::Red => 1,
+        Color::Green => 2,
+        Color::Yellow => 3,
+        Color::Blue => 4,
+        Color::Magenta => 5,
+        Color::Cyan => 6,
+        Color::Gray => 7,
+        Color::DarkGray => 8,
+        Color::LightRed => 9,
+        Color::LightGreen => 10,
+        Color::LightYellow => 11,
+        Color::LightBlue => 12,
+        Color::LightMagenta => 13,
+        Color::LightCyan => 14,
+        Color::White => 15,
         Color::Indexed(index) => index,
     };
     match index {
         0..=15 => [
-            (0, 0, 0), (128, 0, 0), (0, 128, 0), (128, 128, 0),
-            (0, 0, 128), (128, 0, 128), (0, 128, 128), (192, 192, 192),
-            (128, 128, 128), (255, 0, 0), (0, 255, 0), (255, 255, 0),
-            (0, 0, 255), (255, 0, 255), (0, 255, 255), (255, 255, 255),
+            (0, 0, 0),
+            (128, 0, 0),
+            (0, 128, 0),
+            (128, 128, 0),
+            (0, 0, 128),
+            (128, 0, 128),
+            (0, 128, 128),
+            (192, 192, 192),
+            (128, 128, 128),
+            (255, 0, 0),
+            (0, 255, 0),
+            (255, 255, 0),
+            (0, 0, 255),
+            (255, 0, 255),
+            (0, 255, 255),
+            (255, 255, 255),
         ][usize::from(index)],
         16..=231 => {
             let index = index - 16;
             let levels = [0, 95, 135, 175, 215, 255];
-            (levels[usize::from(index / 36)], levels[usize::from(index / 6 % 6)], levels[usize::from(index % 6)])
+            (
+                levels[usize::from(index / 36)],
+                levels[usize::from(index / 6 % 6)],
+                levels[usize::from(index % 6)],
+            )
         }
-        _ => { let gray = 8 + (index - 232) * 10; (gray, gray, gray) }
+        _ => {
+            let gray = 8 + (index - 232) * 10;
+            (gray, gray, gray)
+        }
     }
 }
 
@@ -572,19 +641,29 @@ fn search_text_color(
         let (r, g, b) = search_background_rgb(color);
         let linear = |channel: u8| {
             let value = f64::from(channel) / 255.0;
-            if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
         };
         linear(r) * 0.2126 + linear(g) * 0.7152 + linear(b) * 0.0722
     };
     let background = luminance(background);
     for color in [Some(foreground), theme_foreground].into_iter().flatten() {
-        if color == Color::Reset { continue; }
+        if color == Color::Reset {
+            continue;
+        }
         let text = luminance(color);
         if (text.max(background) + 0.05) / (text.min(background) + 0.05) >= 4.5 {
             return color;
         }
     }
-    if background > 0.179 { Color::Rgb(0, 0, 0) } else { Color::Rgb(255, 255, 255) }
+    if background > 0.179 {
+        Color::Rgb(0, 0, 0)
+    } else {
+        Color::Rgb(255, 255, 255)
+    }
 }
 
 #[cfg(test)]
@@ -598,8 +677,14 @@ mod search_color_tests {
         let light = Color::Rgb(220, 220, 220);
         assert_eq!(search_text_color(Color::Reset, light, Some(text)), text);
         assert_eq!(search_text_color(light, light, Some(text)), text);
-        assert_eq!(search_text_color(Color::Reset, light, None), Color::Rgb(0, 0, 0));
-        assert_eq!(search_text_color(Color::Rgb(30, 30, 30), Color::Rgb(30, 30, 30), None), Color::Rgb(255, 255, 255));
+        assert_eq!(
+            search_text_color(Color::Reset, light, None),
+            Color::Rgb(0, 0, 0)
+        );
+        assert_eq!(
+            search_text_color(Color::Rgb(30, 30, 30), Color::Rgb(30, 30, 30), None),
+            Color::Rgb(255, 255, 255)
+        );
     }
 }
 
@@ -780,7 +865,13 @@ fn render_canvas_suggestions_overlay(
 
     match &router.current {
         Page::SshAuth(page) => {
-            render_suggestions_dropdown(f, anchor.frame_area, anchor.input_rect, &theme.styles, &page.editor);
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &theme.styles,
+                &page.editor,
+            );
         }
         Page::Login(page) => {
             render_suggestions_dropdown(

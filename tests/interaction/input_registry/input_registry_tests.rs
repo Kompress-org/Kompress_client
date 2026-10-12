@@ -128,9 +128,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(
-            tui_pages::InteractionIntent::Select
-        ))
+        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
     ));
 
     // Test contextual exit (Esc)
@@ -142,9 +140,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(
-            tui_pages::InteractionIntent::Exit
-        ))
+        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))
     ));
 }
 
@@ -161,9 +157,9 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(
-            tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
-        ))
+        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
+            tui_pages::InteractionMovement::Next
+        )))
     ));
 
     // Test contextual move previous.
@@ -175,9 +171,9 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(
-            tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous)
-        ))
+        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
+            tui_pages::InteractionMovement::Previous
+        )))
     ));
 }
 
@@ -489,10 +485,7 @@ fn test_sel_mode_navigation(test_config: Config, mut test_pipeline: InputPipelin
 // =============================================================================
 
 #[rstest]
-fn test_command_mode_execute(
-    test_config: Config,
-    mut test_pipeline: InputPipeline,
-) {
+fn test_command_mode_execute(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["command".to_string()];
 
     let response = TestProcess::process(
@@ -503,9 +496,7 @@ fn test_command_mode_execute(
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(
-            tui_pages::InteractionIntent::Select
-        ))
+        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Select))
     ));
 }
 
@@ -521,9 +512,7 @@ fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline)
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(
-            tui_pages::InteractionIntent::Exit
-        ))
+        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))
     ));
 
     let response = TestProcess::process(
@@ -534,9 +523,7 @@ fn test_command_mode_exit(test_config: Config, mut test_pipeline: InputPipeline)
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(
-            tui_pages::InteractionIntent::Exit
-        ))
+        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))
     ));
 }
 

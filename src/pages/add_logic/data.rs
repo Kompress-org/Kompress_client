@@ -192,8 +192,6 @@ impl AddLogicScriptProvider {
             .map(|(idx, _)| idx)
             .unwrap_or(text.len())
     }
-
-
 }
 
 impl DataProvider for AddLogicScriptProvider {
@@ -222,13 +220,21 @@ impl DataProvider for AddLogicScriptProvider {
     }
 
     fn suggestion_query(&self, field_index: usize, cursor_char: usize) -> Option<SuggestionQuery> {
-        let query = self.references.suggestion_query(self.field_value(field_index), cursor_char)?;
-        Some(SuggestionQuery::with_replace_range(query.query, query.replace_range?))
+        let query = self
+            .references
+            .suggestion_query(self.field_value(field_index), cursor_char)?;
+        Some(SuggestionQuery::with_replace_range(
+            query.query,
+            query.replace_range?,
+        ))
     }
 
     fn fetch_suggestions_sync(&self, _field_index: usize, query: &str) -> Vec<SuggestionItem> {
         let suggestions = self.references.suggestions(query);
-        suggestions.into_iter().map(|item| SuggestionItem::new(item.display_text, item.value_to_store)).collect()
+        suggestions
+            .into_iter()
+            .map(|item| SuggestionItem::new(item.display_text, item.value_to_store))
+            .collect()
     }
 
     fn accept_suggestion(

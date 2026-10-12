@@ -37,10 +37,13 @@ pub async fn load_profile_tree(
         }
     }
     let catalog = validate_catalog(grpc.get_table_catalog(None).await?)?;
-    tree.profiles.insert(0, common::proto::komp_ac::table_definition::profile_tree_response::Profile {
-        name: tree.shared_profile_name.clone(),
-        tables: catalog.tables,
-    });
+    tree.profiles.insert(
+        0,
+        common::proto::komp_ac::table_definition::profile_tree_response::Profile {
+            name: tree.shared_profile_name.clone(),
+            tables: catalog.tables,
+        },
+    );
     Ok(tree)
 }
 
@@ -98,28 +101,52 @@ mod tests {
 
     #[test]
     fn metadata_rejects_invalid_table_kinds() {
-        use common::proto::komp_ac::table_definition::{GetProfileDetailsResponse, GetTableCatalogResponse, TableDetail};
+        use common::proto::komp_ac::table_definition::{
+            GetProfileDetailsResponse, GetTableCatalogResponse, TableDetail,
+        };
         for value in [0, -1, 3, 999] {
-            assert!(validate_catalog(GetTableCatalogResponse {
-                tables: vec![Table { table_kind: value, ..Default::default() }],
-            }).is_err());
-            assert!(validate_profile_details(GetProfileDetailsResponse {
-                tables: vec![TableDetail { table_kind: value, ..Default::default() }],
-                ..Default::default()
-            }).is_err());
+            assert!(
+                validate_catalog(GetTableCatalogResponse {
+                    tables: vec![Table {
+                        table_kind: value,
+                        ..Default::default()
+                    }],
+                })
+                .is_err()
+            );
+            assert!(
+                validate_profile_details(GetProfileDetailsResponse {
+                    tables: vec![TableDetail {
+                        table_kind: value,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+                .is_err()
+            );
         }
     }
 
     #[test]
     fn metadata_preserves_valid_table_kinds() {
-        use common::proto::komp_ac::table_definition::{GetProfileDetailsResponse, GetTableCatalogResponse, ManagedTableKind, TableDetail};
+        use common::proto::komp_ac::table_definition::{
+            GetProfileDetailsResponse, GetTableCatalogResponse, ManagedTableKind, TableDetail,
+        };
         for kind in [ManagedTableKind::Dynamic, ManagedTableKind::System] {
             let catalog = GetTableCatalogResponse {
-                tables: vec![Table { name: "invoices".into(), table_kind: kind.into(), ..Default::default() }],
+                tables: vec![Table {
+                    name: "invoices".into(),
+                    table_kind: kind.into(),
+                    ..Default::default()
+                }],
             };
             assert_eq!(validate_catalog(catalog.clone()).unwrap(), catalog);
             let details = GetProfileDetailsResponse {
-                tables: vec![TableDetail { name: "invoices".into(), table_kind: kind.into(), ..Default::default() }],
+                tables: vec![TableDetail {
+                    name: "invoices".into(),
+                    table_kind: kind.into(),
+                    ..Default::default()
+                }],
                 ..Default::default()
             };
             assert_eq!(validate_profile_details(details.clone()).unwrap(), details);

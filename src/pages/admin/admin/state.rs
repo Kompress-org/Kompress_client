@@ -3,9 +3,7 @@ use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
 use crate::focus_manager::{FocusIntent, FocusTarget};
-use crate::interaction::action::{
-    KeybindAction, KeybindActionCommand, ResolvedAction,
-};
+use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
 use tui_pages::define_buttons;
@@ -175,7 +173,10 @@ impl AdminState {
         use crate::focus_manager::FocusTarget;
 
         match &focus_query.current {
-            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) => {
+            Some(FocusTarget::SectionItem {
+                section: tui_pages::SectionId(0),
+                item,
+            }) => {
                 // Inside Profiles section
                 self.current_focus = AdminFocus::InsideProfilesList;
                 if *item < self.profiles.len() {
@@ -184,7 +185,10 @@ impl AdminState {
                     self.profile_list_state.select(None);
                 }
             }
-            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(1), item }) => {
+            Some(FocusTarget::SectionItem {
+                section: tui_pages::SectionId(1),
+                item,
+            }) => {
                 // Inside Tables section
                 self.current_focus = AdminFocus::InsideTablesList;
                 let table_count = self.get_table_count(app);
@@ -197,7 +201,10 @@ impl AdminState {
                     self.table_list_state.select(None);
                 }
             }
-            Some(FocusTarget::SectionItem { section: tui_pages::SectionId(2), item }) => {
+            Some(FocusTarget::SectionItem {
+                section: tui_pages::SectionId(2),
+                item,
+            }) => {
                 self.current_focus = AdminFocus::InsideColumnsList;
                 if *item < self.current_columns.len() {
                     self.column_list_state.select(Some(*item));
@@ -218,25 +225,39 @@ impl AdminState {
             Some(FocusTarget::Section(tui_pages::SectionId(2))) => {
                 self.current_focus = AdminFocus::ColumnsPane;
             }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Admin(AdminButton::AddLogic)))) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
+                crate::focus_manager::PageButton::Admin(AdminButton::AddLogic),
+            ))) => {
                 self.current_focus = AdminFocus::Button1;
             }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Admin(AdminButton::AddValidation)))) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
+                crate::focus_manager::PageButton::Admin(AdminButton::AddValidation),
+            ))) => {
                 self.current_focus = AdminFocus::Button2;
             }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Admin(AdminButton::AddRule)))) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
+                crate::focus_manager::PageButton::Admin(AdminButton::AddRule),
+            ))) => {
                 self.current_focus = AdminFocus::Button3;
             }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Admin(AdminButton::AddTable)))) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
+                crate::focus_manager::PageButton::Admin(AdminButton::AddTable),
+            ))) => {
                 self.current_focus = AdminFocus::Button4;
             }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Admin(AdminButton::Import)))) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
+                crate::focus_manager::PageButton::Admin(AdminButton::Import),
+            ))) => {
                 self.current_focus = AdminFocus::Button5;
             }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Admin(AdminButton::Export)))) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
+                crate::focus_manager::PageButton::Admin(AdminButton::Export),
+            ))) => {
                 self.current_focus = AdminFocus::Button6;
             }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(crate::focus_manager::PageButton::Admin(AdminButton::Logout)))) => {
+            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
+                crate::focus_manager::PageButton::Admin(AdminButton::Logout),
+            ))) => {
                 self.current_focus = AdminFocus::Button7;
             }
             _ => {
@@ -316,18 +337,42 @@ impl AdminState {
 }
 
 impl AdminState {
-    pub fn page_spec(&self, app: &crate::state::app::state::AppState) -> crate::focus_manager::ClientPageSpec {
+    pub fn page_spec(
+        &self,
+        app: &crate::state::app::state::AppState,
+    ) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
             .section(AdminSection::Profiles.id(), self.profiles.len())
             .section(AdminSection::Tables.id(), self.get_table_count(app))
             .section(AdminSection::Columns.id(), self.get_column_count())
-            .button(AdminButton::AddLogic.into(), ResolvedAction::Activate(AdminButton::AddLogic.into()))
-            .button(AdminButton::AddValidation.into(), ResolvedAction::Activate(AdminButton::AddValidation.into()))
-            .button(AdminButton::AddRule.into(), ResolvedAction::Activate(AdminButton::AddRule.into()))
-            .button(AdminButton::AddTable.into(), ResolvedAction::Activate(AdminButton::AddTable.into()))
-            .button(AdminButton::Import.into(), ResolvedAction::Activate(AdminButton::Import.into()))
-            .button(AdminButton::Export.into(), ResolvedAction::Activate(AdminButton::Export.into()))
-            .button(AdminButton::Logout.into(), ResolvedAction::Activate(AdminButton::Logout.into()))
+            .button(
+                AdminButton::AddLogic.into(),
+                ResolvedAction::Activate(AdminButton::AddLogic.into()),
+            )
+            .button(
+                AdminButton::AddValidation.into(),
+                ResolvedAction::Activate(AdminButton::AddValidation.into()),
+            )
+            .button(
+                AdminButton::AddRule.into(),
+                ResolvedAction::Activate(AdminButton::AddRule.into()),
+            )
+            .button(
+                AdminButton::AddTable.into(),
+                ResolvedAction::Activate(AdminButton::AddTable.into()),
+            )
+            .button(
+                AdminButton::Import.into(),
+                ResolvedAction::Activate(AdminButton::Import.into()),
+            )
+            .button(
+                AdminButton::Export.into(),
+                ResolvedAction::Activate(AdminButton::Export.into()),
+            )
+            .button(
+                AdminButton::Logout.into(),
+                ResolvedAction::Activate(AdminButton::Logout.into()),
+            )
     }
 }
 
@@ -344,7 +389,10 @@ impl ActionHandler for AdminState {
                 KeybindActionCommand::PickerToggle
             ))
         ) {
-            if matches!(focus, FocusTarget::Overlay(crate::focus_manager::Control::Picker)) {
+            if matches!(
+                focus,
+                FocusTarget::Overlay(crate::focus_manager::Control::Picker)
+            ) {
                 return Ok(crate::executor::handler::focus(FocusIntent::ClearOverlay));
             }
 
@@ -353,99 +401,110 @@ impl ActionHandler for AdminState {
 
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
-                    FocusTarget::Section(section) => {
-                        if *section == AdminSection::Columns.id()
-                            && self.selected_table_index.is_none()
-                        {
-                            return Ok(crate::executor::handler::app(AppAction::ShowDialog {
-                                title: crate::tr!("dialog-no-table-selected-title"),
-                                message: crate::tr!("admin-select-table-for-column"),
-                                buttons: vec![crate::tr!("common-ok")],
-                                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                            }));
-                        }
-                        Ok(PageOutcome::continue_routing())
+                FocusTarget::Section(section) => {
+                    if *section == AdminSection::Columns.id() && self.selected_table_index.is_none()
+                    {
+                        return Ok(crate::executor::handler::app(AppAction::ShowDialog {
+                            title: crate::tr!("dialog-no-table-selected-title"),
+                            message: crate::tr!("admin-select-table-for-column"),
+                            buttons: vec![crate::tr!("common-ok")],
+                            purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                        }));
                     }
-                    FocusTarget::SectionItem { section: tui_pages::SectionId(0), .. } => {
-                        let item_to_select = self.profile_list_state.selected();
-                        let Some(idx) = item_to_select else {
-                            return Ok(PageOutcome::continue_routing());
-                        };
-                        let profile_name = if self.selected_profile_index == Some(idx) {
-                            self.selected_profile_index = None;
-                            None
-                        } else {
-                            self.selected_profile_index = Some(idx);
-                            self.profiles.get(idx).cloned()
-                        };
+                    Ok(PageOutcome::continue_routing())
+                }
+                FocusTarget::SectionItem {
+                    section: tui_pages::SectionId(0),
+                    ..
+                } => {
+                    let item_to_select = self.profile_list_state.selected();
+                    let Some(idx) = item_to_select else {
+                        return Ok(PageOutcome::continue_routing());
+                    };
+                    let profile_name = if self.selected_profile_index == Some(idx) {
+                        self.selected_profile_index = None;
+                        None
+                    } else {
+                        self.selected_profile_index = Some(idx);
+                        self.profiles.get(idx).cloned()
+                    };
+                    self.selected_table_index = None;
+                    self.selected_table_indices.clear();
+                    self.selected_column_index = None;
+                    self.clear_current_columns();
+                    Ok(crate::executor::handler::app(
+                        AppAction::SetSelectedProfile { profile_name },
+                    ))
+                }
+                FocusTarget::SectionItem {
+                    section: tui_pages::SectionId(1),
+                    ..
+                } => {
+                    if self.selected_profile_index.is_none() {
                         self.selected_table_index = None;
-                        self.selected_table_indices.clear();
-                        self.selected_column_index = None;
-                        self.clear_current_columns();
-                        Ok(crate::executor::handler::app(AppAction::SetSelectedProfile {
-                            profile_name,
-                        }))
-                    }
-                    FocusTarget::SectionItem { section: tui_pages::SectionId(1), .. } => {
-                        if self.selected_profile_index.is_none() {
-                            self.selected_table_index = None;
-                            return Ok(crate::executor::handler::app(AppAction::ShowDialog {
+                        return Ok(crate::executor::handler::app(AppAction::ShowDialog {
                                         title: crate::tr!("dialog-no-profile-selected-title"),
                                         message: crate::tr!("admin-select-profile-for-table"),
                                         buttons: vec![crate::tr!("common-ok")],
                                         purpose: crate::ui::handlers::context::DialogPurpose::AdminAddTableNeedsProfile,
                                     }));
-                        }
-                        let item_to_select = self.table_list_state.selected();
-                        if let Some(idx) = item_to_select {
-                            if let Some(position) = self
-                                .selected_table_indices
-                                .iter()
-                                .position(|index| *index == idx)
-                            {
-                                self.selected_table_indices.remove(position);
-                                if self.selected_table_index == Some(idx) {
-                                    self.selected_table_index =
-                                        self.selected_table_indices.last().copied();
-                                    self.selected_column_index = None;
-                                    self.clear_current_columns();
-                                }
-                            } else {
-                                self.selected_table_indices.push(idx);
-                                self.selected_table_index = Some(idx);
+                    }
+                    let item_to_select = self.table_list_state.selected();
+                    if let Some(idx) = item_to_select {
+                        if let Some(position) = self
+                            .selected_table_indices
+                            .iter()
+                            .position(|index| *index == idx)
+                        {
+                            self.selected_table_indices.remove(position);
+                            if self.selected_table_index == Some(idx) {
+                                self.selected_table_index =
+                                    self.selected_table_indices.last().copied();
                                 self.selected_column_index = None;
                                 self.clear_current_columns();
                             }
-                        }
-                        Ok(PageOutcome::none())
-                    }
-                    FocusTarget::SectionItem { section: tui_pages::SectionId(2), .. } => {
-                        if self.selected_table_index.is_none() {
+                        } else {
+                            self.selected_table_indices.push(idx);
+                            self.selected_table_index = Some(idx);
                             self.selected_column_index = None;
-                            return Ok(crate::executor::handler::app(AppAction::ShowDialog {
-                                title: crate::tr!("dialog-no-table-selected-title"),
-                                message: crate::tr!("admin-select-table-for-column"),
-                                buttons: vec![crate::tr!("common-ok")],
-                                purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
-                            }));
+                            self.clear_current_columns();
                         }
-                        let item_to_select = self.column_list_state.selected();
-                        if let Some(idx) = item_to_select {
-                            if self.selected_column_index == Some(idx) {
-                                self.selected_column_index = None;
-                            } else {
-                                self.selected_column_index = Some(idx);
-                            }
-                        }
-                        Ok(PageOutcome::none())
                     }
+                    Ok(PageOutcome::none())
+                }
+                FocusTarget::SectionItem {
+                    section: tui_pages::SectionId(2),
+                    ..
+                } => {
+                    if self.selected_table_index.is_none() {
+                        self.selected_column_index = None;
+                        return Ok(crate::executor::handler::app(AppAction::ShowDialog {
+                            title: crate::tr!("dialog-no-table-selected-title"),
+                            message: crate::tr!("admin-select-table-for-column"),
+                            buttons: vec![crate::tr!("common-ok")],
+                            purpose: crate::ui::handlers::context::DialogPurpose::LoginFailed,
+                        }));
+                    }
+                    let item_to_select = self.column_list_state.selected();
+                    if let Some(idx) = item_to_select {
+                        if self.selected_column_index == Some(idx) {
+                            self.selected_column_index = None;
+                        } else {
+                            self.selected_column_index = Some(idx);
+                        }
+                    }
+                    Ok(PageOutcome::none())
+                }
                 _ => Ok(PageOutcome::continue_routing()),
             },
             _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::Admin(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
@@ -542,20 +601,24 @@ impl ActionHandler for AdminState {
                     }));
                 };
 
-                Ok(crate::executor::handler::app(AppAction::OpenAddValidation {
-                    profile_name,
-                    table_id: table.id,
-                    table_name: table.name,
-                    target_column: self
-                        .selected_column_index
-                        .and_then(|index| self.current_columns.get(index))
-                        .cloned()
-                        .unwrap_or_default(),
-                }))
+                Ok(crate::executor::handler::app(
+                    AppAction::OpenAddValidation {
+                        profile_name,
+                        table_id: table.id,
+                        table_name: table.name,
+                        target_column: self
+                            .selected_column_index
+                            .and_then(|index| self.current_columns.get(index))
+                            .cloned()
+                            .unwrap_or_default(),
+                    },
+                ))
             }
-            AdminButton::AddRule => Ok(crate::executor::handler::app(AppAction::OpenAddValidationSet {
-                profile_name: String::new(),
-            })),
+            AdminButton::AddRule => Ok(crate::executor::handler::app(
+                AppAction::OpenAddValidationSet {
+                    profile_name: String::new(),
+                },
+            )),
             AdminButton::AddTable => {
                 if let Some(profile_name) = self
                     .selected_profile_index
@@ -597,10 +660,12 @@ impl ActionHandler for AdminState {
                 }))
             }
             AdminButton::Export => Ok(match self.import_export_target() {
-                Ok((profile_name, table_name)) => crate::executor::handler::app(AppAction::OpenExport {
-                    profile_name,
-                    table_name,
-                }),
+                Ok((profile_name, table_name)) => {
+                    crate::executor::handler::app(AppAction::OpenExport {
+                        profile_name,
+                        table_name,
+                    })
+                }
                 Err(dialog) => dialog,
             }),
             AdminButton::Logout => Ok(crate::executor::handler::app(

@@ -78,7 +78,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
                 currency: String::new(),
                 required: false,
                 linked_value: None,
-                }],
+            }],
             indexes: Vec::new(),
             row_display_columns: Vec::new(),
             accounting_currency: "EUR".to_string(),

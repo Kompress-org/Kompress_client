@@ -1,7 +1,7 @@
-use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusIntent, FocusQuery, FocusTarget, ClientPageSpec};
+use crate::focus_manager::FORM_EDITOR;
+use crate::focus_manager::{ClientPageSpec, FocusIntent, FocusQuery, FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation::data::{
     AddValidationState, ColumnValidationAssignment, ColumnValidationAssignmentSource,
@@ -110,7 +110,8 @@ impl crate::pages::widgets::PageCanvasWidgets for AddValidationPageState {
         _focus: Option<&FocusTarget>,
         id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -154,9 +155,9 @@ impl ActionHandler for AddValidationPageState {
                 AppAction::ToggleAddValidationLibrarySearch,
             )),
             ResolvedAction::Keybind(KeybindAction::Save)
-            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.validate_for_save().map(crate::executor::handler::from_action)
-            }
+            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => self
+                .validate_for_save()
+                .map(crate::executor::handler::from_action),
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
             }
@@ -177,7 +178,10 @@ impl ActionHandler for AddValidationPageState {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 if self.editor.is_suggestions_open() {
                     let _ = self.editor.apply_suggestion();
-                } else if matches!(focus, FocusTarget::Overlay(crate::focus_manager::Control::Picker)) {
+                } else if matches!(
+                    focus,
+                    FocusTarget::Overlay(crate::focus_manager::Control::Picker)
+                ) {
                     return Ok(crate::executor::handler::app(
                         AppAction::SelectAddValidationLibrarySearchResult,
                     ));
@@ -201,12 +205,14 @@ impl ActionHandler for AddValidationPageState {
                                 if !self.apply_library_entry_by_position(*item)
                                     && self.selected_column_has_stored_validation()
                                 {
-                                    return Ok(crate::executor::handler::app(AppAction::ShowDialog {
-                                        title: crate::tr!("dialog-stored-validation-title"),
-                                        message: crate::tr!("status-remove-stored-first"),
-                                        buttons: vec![crate::tr!("common-ok")],
-                                        purpose: DialogPurpose::LoginFailed,
-                                    }));
+                                    return Ok(crate::executor::handler::app(
+                                        AppAction::ShowDialog {
+                                            title: crate::tr!("dialog-stored-validation-title"),
+                                            message: crate::tr!("status-remove-stored-first"),
+                                            buttons: vec![crate::tr!("common-ok")],
+                                            purpose: DialogPurpose::LoginFailed,
+                                        },
+                                    ));
                                 }
                             }
                         }
@@ -224,15 +230,24 @@ impl ActionHandler for AddValidationPageState {
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddValidation(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AddValidationButton::Save => self.validate_for_save().map(crate::executor::handler::from_action),
-            AddValidationButton::Remove => self.remove_selected_validation().map(crate::executor::handler::from_action),
-            AddValidationButton::Cancel => Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer)),
+            AddValidationButton::Save => self
+                .validate_for_save()
+                .map(crate::executor::handler::from_action),
+            AddValidationButton::Remove => self
+                .remove_selected_validation()
+                .map(crate::executor::handler::from_action),
+            AddValidationButton::Cancel => {
+                Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
+            }
         }
     }
 }
@@ -240,12 +255,27 @@ impl ActionHandler for AddValidationPageState {
 impl AddValidationPageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
-            .section(ADD_VALIDATION_COLUMNS_SECTION, self.state.table_columns.len())
+            .section(
+                ADD_VALIDATION_COLUMNS_SECTION,
+                self.state.table_columns.len(),
+            )
             .section(ADD_VALIDATION_LIBRARY_SECTION, self.library_item_count())
-            .section(ADD_VALIDATION_PREVIEW_SECTION, self.selected_preview_rule_item_count())
-            .button(AddValidationButton::Save.into(), ResolvedAction::Activate(AddValidationButton::Save.into()))
-            .button(AddValidationButton::Remove.into(), ResolvedAction::Activate(AddValidationButton::Remove.into()))
-            .button(AddValidationButton::Cancel.into(), ResolvedAction::Activate(AddValidationButton::Cancel.into()))
+            .section(
+                ADD_VALIDATION_PREVIEW_SECTION,
+                self.selected_preview_rule_item_count(),
+            )
+            .button(
+                AddValidationButton::Save.into(),
+                ResolvedAction::Activate(AddValidationButton::Save.into()),
+            )
+            .button(
+                AddValidationButton::Remove.into(),
+                ResolvedAction::Activate(AddValidationButton::Remove.into()),
+            )
+            .button(
+                AddValidationButton::Cancel.into(),
+                ResolvedAction::Activate(AddValidationButton::Cancel.into()),
+            )
     }
 }
 

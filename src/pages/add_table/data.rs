@@ -280,7 +280,10 @@ impl AddTableState {
             .eq_ignore_ascii_case("yes");
         let normalized_type = column_type.to_ascii_lowercase();
         if quantity_ledger
-            && !matches!(normalized_type.as_str(), "int" | "bigint" | "numeric" | "money")
+            && !matches!(
+                normalized_type.as_str(),
+                "int" | "bigint" | "numeric" | "money"
+            )
         {
             return Some(
                 "Quantity-ledger columns must use INT, BIGINT, NUMERIC, or MONEY".to_string(),

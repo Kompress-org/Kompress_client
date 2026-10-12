@@ -65,11 +65,18 @@ fn switching_rows_replaces_only_the_automatic_preview() {
     assert!(preview.apply_pending(&mut buffer, &mut pane_editors));
 
     assert_eq!(buffer.panes().len(), 2);
-    assert!(!buffer.panes().iter().any(|pane| pane.pane_id == first_preview_pane));
-    assert!(buffer
-        .panes()
-        .iter()
-        .any(|pane| journal_id(&pane.view) == Some(84)));
+    assert!(
+        !buffer
+            .panes()
+            .iter()
+            .any(|pane| pane.pane_id == first_preview_pane)
+    );
+    assert!(
+        buffer
+            .panes()
+            .iter()
+            .any(|pane| journal_id(&pane.view) == Some(84))
+    );
 }
 
 #[test]
@@ -87,19 +94,23 @@ fn manual_preview_pane_is_preserved_when_automatic_preview_changes() {
     assert!(preview.apply_pending(&mut buffer, &mut pane_editors));
 
     assert_eq!(buffer.panes().len(), 2);
-    assert!(buffer
-        .panes()
-        .iter()
-        .any(|pane| journal_id(&pane.view) == Some(84)));
+    assert!(
+        buffer
+            .panes()
+            .iter()
+            .any(|pane| journal_id(&pane.view) == Some(84))
+    );
 
     preview.suspend();
     assert!(preview.apply_pending(&mut buffer, &mut pane_editors));
 
     assert_eq!(buffer.panes().len(), 2);
-    assert!(buffer
-        .panes()
-        .iter()
-        .any(|pane| journal_id(&pane.view) == Some(7)));
+    assert!(
+        buffer
+            .panes()
+            .iter()
+            .any(|pane| journal_id(&pane.view) == Some(7))
+    );
 }
 
 #[test]
@@ -180,10 +191,12 @@ fn invalidating_background_resource_does_not_switch_active_preview() {
     preview.invalidate(Some(target("profile", 84)));
 
     assert!(!preview.apply_pending(&mut buffer, &mut pane_editors));
-    assert!(buffer
-        .panes()
-        .iter()
-        .any(|pane| journal_id(&pane.view) == Some(42)));
+    assert!(
+        buffer
+            .panes()
+            .iter()
+            .any(|pane| journal_id(&pane.view) == Some(42))
+    );
 }
 
 #[test]

@@ -163,9 +163,7 @@ mod tests {
         let hints = vec![
             InputHint::action(
                 KeyChord::new(KeyCode::Char('p'), KeyModifiers::empty()),
-                ResolvedAction::Keybind(KeybindAction::Buffer(
-                    KeybindActionBuffer::PreviousBuffer,
-                )),
+                ResolvedAction::Keybind(KeybindAction::Buffer(KeybindActionBuffer::PreviousBuffer)),
             ),
             InputHint::action(
                 KeyChord::new(KeyCode::Char('n'), KeyModifiers::empty()),

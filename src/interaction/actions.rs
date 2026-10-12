@@ -77,18 +77,75 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
     let intent = ResolvedAction::Intent;
 
     let mut entries = vec![
-        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Refresh)), "accounting_refresh", "Refresh accounting"),
-        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Reopen)), "accounting_reopen", "Reopen accounting period"),
-        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Close)), "accounting_close", "Review period closing"),
-        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Periods)), "accounting_periods", "Select accounting period"),
-        BindableActionInfo::new(cmd(KeybindActionCommand::Accounting(crate::pages::accounting::AccountingAction::Menu)), "accounting", "Open accounting actions"),
-        BindableActionInfo::new(nav(KeybindDefaults::Next), "focus_next", "Next field").modes(&["carry"]),
-        BindableActionInfo::new(nav(KeybindDefaults::Prev), "focus_prev", "Previous field").modes(&["carry"]),
-        BindableActionInfo::new(cmd(KeybindActionCommand::CarryNextAction), "carry_next_action", "Next carry action").modes(&["carry"]),
-        BindableActionInfo::new(cmd(KeybindActionCommand::CarryPreviousAction), "carry_previous_action", "Previous carry action").modes(&["carry"]),
-        BindableActionInfo::new(cmd(KeybindActionCommand::CarryRule), "carry_rule", "Choose carry rule").modes(&["carry"]),
-        BindableActionInfo::new(cmd(KeybindActionCommand::CarryDeleteRule), "carry_delete_rule", "Delete carry rule").modes(&["carry"]),
-        BindableActionInfo::new(cmd(KeybindActionCommand::CarrySearch), "carry_search", "Find carry field").modes(&["carry"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Accounting(
+                crate::pages::accounting::AccountingAction::Refresh,
+            )),
+            "accounting_refresh",
+            "Refresh accounting",
+        ),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Accounting(
+                crate::pages::accounting::AccountingAction::Reopen,
+            )),
+            "accounting_reopen",
+            "Reopen accounting period",
+        ),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Accounting(
+                crate::pages::accounting::AccountingAction::Close,
+            )),
+            "accounting_close",
+            "Review period closing",
+        ),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Accounting(
+                crate::pages::accounting::AccountingAction::Periods,
+            )),
+            "accounting_periods",
+            "Select accounting period",
+        ),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Accounting(
+                crate::pages::accounting::AccountingAction::Menu,
+            )),
+            "accounting",
+            "Open accounting actions",
+        ),
+        BindableActionInfo::new(nav(KeybindDefaults::Next), "focus_next", "Next field")
+            .modes(&["carry"]),
+        BindableActionInfo::new(nav(KeybindDefaults::Prev), "focus_prev", "Previous field")
+            .modes(&["carry"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CarryNextAction),
+            "carry_next_action",
+            "Next carry action",
+        )
+        .modes(&["carry"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CarryPreviousAction),
+            "carry_previous_action",
+            "Previous carry action",
+        )
+        .modes(&["carry"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CarryRule),
+            "carry_rule",
+            "Choose carry rule",
+        )
+        .modes(&["carry"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CarryDeleteRule),
+            "carry_delete_rule",
+            "Delete carry rule",
+        )
+        .modes(&["carry"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CarrySearch),
+            "carry_search",
+            "Find carry field",
+        )
+        .modes(&["carry"]),
         // --- General-mode navigation ---
         BindableActionInfo::new(nav(KeybindDefaults::Up), "nav_up", "Move up").modes(GENERAL),
         BindableActionInfo::new(nav(KeybindDefaults::Down), "nav_down", "Move down").modes(GENERAL),
@@ -209,12 +266,14 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             cmd(KeybindActionCommand::FormSearch),
             "form_search",
             "Open the current table search form",
-        ).modes(NOR),
+        )
+        .modes(NOR),
         BindableActionInfo::new(
             cmd(KeybindActionCommand::FormFilter),
             "filter",
             "Apply the last current-table picker search as a form filter",
-        ).modes(NOR),
+        )
+        .modes(NOR),
         BindableActionInfo::new(
             cmd(KeybindActionCommand::ToggleGridView),
             "toggle_grid_view",
@@ -321,11 +380,22 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         )
         .modes(INTRO),
     );
-    entries.push(BindableActionInfo::new(cmd(KeybindActionCommand::CancelFormSearch),
-        "cancel_form_search", "Cancel the active form search").modes(&["form_search"]));
-    entries.push(BindableActionInfo::new(cmd(KeybindActionCommand::AcceptCompanyCompletion),
-        "accept_company_completion", "Accept the selected company suggestion")
-        .modes(&["company_completion", "company_completion_end"]));
+    entries.push(
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::CancelFormSearch),
+            "cancel_form_search",
+            "Cancel the active form search",
+        )
+        .modes(&["form_search"]),
+    );
+    entries.push(
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::AcceptCompanyCompletion),
+            "accept_company_completion",
+            "Accept the selected company suggestion",
+        )
+        .modes(&["company_completion", "company_completion_end"]),
+    );
     entries.extend(tui_pages::canvas::canvas_bindable_actions());
     tui_pages::ActionRegistry::from_entries(entries)
 }
@@ -352,9 +422,24 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
     let intent = ResolvedAction::Intent;
     let mut reg = InputRegistry::empty();
-    bind(&mut reg, "company_completion", "tab", cmd(KeybindActionCommand::AcceptCompanyCompletion));
-    bind(&mut reg, "company_completion_end", "right", cmd(KeybindActionCommand::AcceptCompanyCompletion));
-    bind(&mut reg, "form_search", "ctrl+g", cmd(KeybindActionCommand::CancelFormSearch));
+    bind(
+        &mut reg,
+        "company_completion",
+        "tab",
+        cmd(KeybindActionCommand::AcceptCompanyCompletion),
+    );
+    bind(
+        &mut reg,
+        "company_completion_end",
+        "right",
+        cmd(KeybindActionCommand::AcceptCompanyCompletion),
+    );
+    bind(
+        &mut reg,
+        "form_search",
+        "ctrl+g",
+        cmd(KeybindActionCommand::CancelFormSearch),
+    );
 
     for digit in 0..=9 {
         bind(
@@ -371,7 +456,12 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
         ResolvedAction::Keybind(K::IntroTableBackspace),
     );
 
-    bind(&mut reg, "global", "space+d+p", cmd(KeybindActionCommand::FormSearch));
+    bind(
+        &mut reg,
+        "global",
+        "space+d+p",
+        cmd(KeybindActionCommand::FormSearch),
+    );
 
     // General navigation.
     bind(&mut reg, "general", "up", nav(KeybindDefaults::Up));
@@ -384,12 +474,7 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
         "enter",
         intent(InteractionIntent::Select),
     );
-    bind(
-        &mut reg,
-        "general",
-        "esc",
-        intent(InteractionIntent::Exit),
-    );
+    bind(&mut reg, "general", "esc", intent(InteractionIntent::Exit));
     bind(
         &mut reg,
         "general",
@@ -439,11 +524,31 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     );
 
     tui_pages::bind_helix_general_defaults(reg.map_mut("carry"));
-    bind(&mut reg, "carry", "ctrl+n", cmd(KeybindActionCommand::CarryNextAction));
-    bind(&mut reg, "carry", "ctrl+p", cmd(KeybindActionCommand::CarryPreviousAction));
+    bind(
+        &mut reg,
+        "carry",
+        "ctrl+n",
+        cmd(KeybindActionCommand::CarryNextAction),
+    );
+    bind(
+        &mut reg,
+        "carry",
+        "ctrl+p",
+        cmd(KeybindActionCommand::CarryPreviousAction),
+    );
     bind(&mut reg, "carry", "r", cmd(KeybindActionCommand::CarryRule));
-    bind(&mut reg, "carry", "d", cmd(KeybindActionCommand::CarryDeleteRule));
-    bind(&mut reg, "carry", "/", cmd(KeybindActionCommand::CarrySearch));
+    bind(
+        &mut reg,
+        "carry",
+        "d",
+        cmd(KeybindActionCommand::CarryDeleteRule),
+    );
+    bind(
+        &mut reg,
+        "carry",
+        "/",
+        cmd(KeybindActionCommand::CarrySearch),
+    );
 
     // Canvas modal maps exist but stay empty: the canvas engine owns them.
     reg.map_mut("nor");
@@ -457,9 +562,7 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
 mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
-    use tui_pages::{
-        BindingNotice, BindingStore, InputPipeline, PipelineResponse,
-    };
+    use tui_pages::{BindingNotice, BindingStore, InputPipeline, PipelineResponse};
 
     /// Every `[keymap.*]` action name in the shipped `config.toml` must resolve
     /// through [`action_registry`] — otherwise the binding is silently dropped at
@@ -489,20 +592,35 @@ mod tests {
             "[keybindings.form_search]\ncancel_form_search = [\"ctrl+y\"]\n[keybindings.company_completion]\naccept_company_completion = [\"ctrl+t\"]\n",
         ).unwrap();
         let (_, registry, _) = BindingStore::with_user_config(
-            &builtin_defaults(), &config.keybinding_config().unwrap(), &action_registry(),
-        ).unwrap();
+            &builtin_defaults(),
+            &config.keybinding_config().unwrap(),
+            &action_registry(),
+        )
+        .unwrap();
         let mut pipeline = InputPipeline::new(registry);
         for (mode, key, action) in [
             ("form_search", 'y', KeybindActionCommand::CancelFormSearch),
-            ("company_completion", 't', KeybindActionCommand::AcceptCompanyCompletion),
+            (
+                "company_completion",
+                't',
+                KeybindActionCommand::AcceptCompanyCompletion,
+            ),
         ] {
             let event = KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL);
-            assert_eq!(pipeline.process(event, &[mode], false),
-                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(action))));
+            assert_eq!(
+                pipeline.process(event, &[mode], false),
+                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    action
+                )))
+            );
         }
         let event = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
-        assert!(!matches!(pipeline.process(event, &["global"], false),
-            PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CancelFormSearch)))));
+        assert!(!matches!(
+            pipeline.process(event, &["global"], false),
+            PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::CancelFormSearch
+            )))
+        ));
     }
 
     #[test]
@@ -510,19 +628,35 @@ mod tests {
         for source in ["", include_str!("../../default_config.toml")] {
             let config: crate::config::binds::config::Config = toml::from_str(source).unwrap();
             let (_, registry, _) = BindingStore::with_user_config(
-                &builtin_defaults(), &config.keybinding_config().unwrap(), &action_registry(),
-            ).unwrap();
+                &builtin_defaults(),
+                &config.keybinding_config().unwrap(),
+                &action_registry(),
+            )
+            .unwrap();
             let mut pipeline = InputPipeline::new(registry);
             let modes = ["nor", "common", "general", "global"];
             for key in [' ', 'd'] {
-                assert!(matches!(
-                    pipeline.process(KeyEvent::new(KeyCode::Char(key), KeyModifiers::empty()), &modes, false),
-                    PipelineResponse::Wait(_)
-                ), "search must not execute at {key:?}");
+                assert!(
+                    matches!(
+                        pipeline.process(
+                            KeyEvent::new(KeyCode::Char(key), KeyModifiers::empty()),
+                            &modes,
+                            false
+                        ),
+                        PipelineResponse::Wait(_)
+                    ),
+                    "search must not execute at {key:?}"
+                );
             }
             assert_eq!(
-                pipeline.process(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::empty()), &modes, false),
-                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormSearch)))
+                pipeline.process(
+                    KeyEvent::new(KeyCode::Char('p'), KeyModifiers::empty()),
+                    &modes,
+                    false
+                ),
+                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::FormSearch
+                )))
             );
         }
     }
@@ -540,26 +674,82 @@ mod tests {
 
     #[test]
     fn carry_bindings_separate_navigation_and_support_overrides() {
-        let config: crate::config::binds::config::Config = toml::from_str(
-            "[keybindings.carry]\ncarry_rule = [\"x\"]\n",
-        ).unwrap();
+        let config: crate::config::binds::config::Config =
+            toml::from_str("[keybindings.carry]\ncarry_rule = [\"x\"]\n").unwrap();
         let (_, registry, _) = BindingStore::with_user_config(
-            &builtin_defaults(), &config.keybinding_config().unwrap(), &action_registry(),
-        ).unwrap();
+            &builtin_defaults(),
+            &config.keybinding_config().unwrap(),
+            &action_registry(),
+        )
+        .unwrap();
         let mut pipeline = InputPipeline::new(registry);
         for (key, modifiers, expected) in [
-            ('j', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down))),
-            ('l', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right))),
-            ('h', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left))),
-            ('k', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up))),
-            ('n', KeyModifiers::CONTROL, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryNextAction))),
-            ('x', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryRule))),
-            ('d', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarryDeleteRule))),
-            ('/', KeyModifiers::empty(), ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarrySearch))),
+            (
+                'j',
+                KeyModifiers::empty(),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down)),
+            ),
+            (
+                'l',
+                KeyModifiers::empty(),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right)),
+            ),
+            (
+                'h',
+                KeyModifiers::empty(),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left)),
+            ),
+            (
+                'k',
+                KeyModifiers::empty(),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up)),
+            ),
+            (
+                'n',
+                KeyModifiers::CONTROL,
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CarryNextAction,
+                )),
+            ),
+            (
+                'x',
+                KeyModifiers::empty(),
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CarryRule,
+                )),
+            ),
+            (
+                'd',
+                KeyModifiers::empty(),
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CarryDeleteRule,
+                )),
+            ),
+            (
+                '/',
+                KeyModifiers::empty(),
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CarrySearch,
+                )),
+            ),
         ] {
-            assert_eq!(pipeline.process(KeyEvent::new(KeyCode::Char(key), modifiers), &["carry"], false), PipelineResponse::Execute(expected));
+            assert_eq!(
+                pipeline.process(
+                    KeyEvent::new(KeyCode::Char(key), modifiers),
+                    &["carry"],
+                    false
+                ),
+                PipelineResponse::Execute(expected)
+            );
         }
-        assert!(matches!(pipeline.process(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty()), &["picker"], true), PipelineResponse::Type(_)));
+        assert!(matches!(
+            pipeline.process(
+                KeyEvent::new(KeyCode::Char('j'), KeyModifiers::empty()),
+                &["picker"],
+                true
+            ),
+            PipelineResponse::Type(_)
+        ));
     }
 
     #[test]

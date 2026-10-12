@@ -46,9 +46,27 @@ pub fn render_print_page(
         .split(inner_area);
 
     let active_pane = match focus_query.current {
-        Some(FocusTarget::Section(tui_pages::SectionId(0)) | FocusTarget::SectionItem { section: tui_pages::SectionId(0), .. }) => "templates",
-        Some(FocusTarget::Section(tui_pages::SectionId(1)) | FocusTarget::SectionItem { section: tui_pages::SectionId(1), .. }) => "targets",
-        Some(FocusTarget::Section(tui_pages::SectionId(2)) | FocusTarget::SectionItem { section: tui_pages::SectionId(2), .. }) => "sources",
+        Some(
+            FocusTarget::Section(tui_pages::SectionId(0))
+            | FocusTarget::SectionItem {
+                section: tui_pages::SectionId(0),
+                ..
+            },
+        ) => "templates",
+        Some(
+            FocusTarget::Section(tui_pages::SectionId(1))
+            | FocusTarget::SectionItem {
+                section: tui_pages::SectionId(1),
+                ..
+            },
+        ) => "targets",
+        Some(
+            FocusTarget::Section(tui_pages::SectionId(2))
+            | FocusTarget::SectionItem {
+                section: tui_pages::SectionId(2),
+                ..
+            },
+        ) => "sources",
         _ => "templates",
     };
     pane_layout.activate("main", active_pane);

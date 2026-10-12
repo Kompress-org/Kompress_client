@@ -1,8 +1,8 @@
 //! What each form field is filled with when a new row appears.
 
 use super::shared::{
-    field_completions, field_is_editable, form_paths, parse_arguments, set_message,
-    value_completions, FormPaths,
+    FormPaths, field_completions, field_is_editable, form_paths, parse_arguments, set_message,
+    value_completions,
 };
 use super::{
     CommandArguments, CommandCompletionContext, CommandExecutionContext, CommandExecutionResult,
@@ -218,8 +218,14 @@ fn sync_form_rules(context: &mut CommandExecutionContext<'_>, paths: &FormPaths)
         .form_navigation
         .fields_for_table(&paths.config)
         .clone();
-    let mappings = context.state.form_navigation.tables.get(&paths.config)
-        .and_then(|table| table.transfers.get("self")).cloned().unwrap_or_default();
+    let mappings = context
+        .state
+        .form_navigation
+        .tables
+        .get(&paths.config)
+        .and_then(|table| table.transfers.get("self"))
+        .cloned()
+        .unwrap_or_default();
     if let Some(form_state) = context.state.form_state_for_path(&paths.raw) {
         form_state.carry_rules = rules;
         form_state.carry_mappings = mappings;

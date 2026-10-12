@@ -434,7 +434,11 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 column.indexed,
                 column.data_type.eq_ignore_ascii_case("money"),
             ) {
-                (true, true) => format!("indexed, {}, {}", column.currency, column.money_mode.label()),
+                (true, true) => format!(
+                    "indexed, {}, {}",
+                    column.currency,
+                    column.money_mode.label()
+                ),
                 (true, false) => "indexed".to_string(),
                 (false, true) => format!("{}, {}", column.currency, column.money_mode.label()),
                 (false, false) => String::new(),

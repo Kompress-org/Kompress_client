@@ -75,17 +75,28 @@ impl CompanyAutocomplete {
                     CompanySource::Manual => "Manual",
                     CompanySource::Unspecified => return None,
                 };
-                let display = if key.source == CompanySource::Gleif as i32 && key.id.starts_with(&query.trim().to_ascii_uppercase()) {
-                    format!("{} · {} · {} · {} · {source}", key.id, details.name, details.country_code, details.address)
+                let display = if key.source == CompanySource::Gleif as i32
+                    && key.id.starts_with(&query.trim().to_ascii_uppercase())
+                {
+                    format!(
+                        "{} · {} · {} · {} · {source}",
+                        key.id, details.name, details.country_code, details.address
+                    )
                 } else if query.trim().bytes().all(|c| c.is_ascii_digit()) {
                     format!(
                         "{} · {} · {} · {} · {source}",
-                        details.registration_number, details.name, details.country_code, details.address
+                        details.registration_number,
+                        details.name,
+                        details.country_code,
+                        details.address
                     )
                 } else {
                     format!(
                         "{} · {} · {} · {} · {source}",
-                        details.name, details.registration_number, details.country_code, details.address
+                        details.name,
+                        details.registration_number,
+                        details.country_code,
+                        details.address
                     )
                 };
                 Some(SuggestionItem::new(display, token(key)))
@@ -114,7 +125,11 @@ pub fn completion_suffix(typed: &str, display: &str) -> Option<String> {
 }
 
 pub fn field_directory(form: &super::FormState, index: usize) -> Option<CompanyDirectory> {
-    form.fields.get(index)?.link_target_table.as_deref().and_then(CompanyDirectory::from_selections_table)
+    form.fields
+        .get(index)?
+        .link_target_table
+        .as_deref()
+        .and_then(CompanyDirectory::from_selections_table)
 }
 
 pub fn is_company_field(form: &super::FormState, index: usize) -> bool {
@@ -171,13 +186,20 @@ pub async fn lookup(
     query: String,
 ) -> Result<Vec<CompanySuggestion>, String> {
     let direct = async {
-        static REGISTRY: std::sync::OnceLock<Result<RegistryClient, String>> = std::sync::OnceLock::new();
-        REGISTRY.get_or_init(|| RegistryClient::new(Duration::from_millis(1500)))
-            .as_ref().map_err(Clone::clone)?.search(directory, &query).await
+        static REGISTRY: std::sync::OnceLock<Result<RegistryClient, String>> =
+            std::sync::OnceLock::new();
+        REGISTRY
+            .get_or_init(|| RegistryClient::new(Duration::from_millis(1500)))
+            .as_ref()
+            .map_err(Clone::clone)?
+            .search(directory, &query)
+            .await
     };
     let saved = client.search_companies(SearchCompaniesRequest {
-        profile_name: profile.clone(), query: query.clone(),
-        registry_lookup: RegistryLookup::SavedOnly.into(), directory: directory.into(),
+        profile_name: profile.clone(),
+        query: query.clone(),
+        registry_lookup: RegistryLookup::SavedOnly.into(),
+        directory: directory.into(),
     });
     let (direct, saved) = tokio::join!(direct, saved);
     let mut saved = saved.map_err(|error| error.to_string())?;
@@ -189,11 +211,19 @@ pub async fn lookup(
         Err(_) => true,
     };
     if unavailable {
-        match client.search_companies(SearchCompaniesRequest {
-            profile_name: profile, query, registry_lookup: RegistryLookup::Fallback.into(), directory: directory.into(),
-        }).await {
-            Ok(response) => saved.suggestions = merge_suggestions(saved.suggestions, response.suggestions),
-            Err(_) if !saved.suggestions.is_empty() => {},
+        match client
+            .search_companies(SearchCompaniesRequest {
+                profile_name: profile,
+                query,
+                registry_lookup: RegistryLookup::Fallback.into(),
+                directory: directory.into(),
+            })
+            .await
+        {
+            Ok(response) => {
+                saved.suggestions = merge_suggestions(saved.suggestions, response.suggestions)
+            }
+            Err(_) if !saved.suggestions.is_empty() => {}
             Err(error) => return Err(error.to_string()),
         }
     }
@@ -226,7 +256,9 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 .field_versions
                 .get(&field)
                 .unwrap_or(&0);
-            let Some(directory) = field_directory(form, field) else { continue; };
+            let Some(directory) = field_directory(form, field) else {
+                continue;
+            };
             form.company_autocomplete.verifying.insert(field, version);
             jobs.push((
                 directory,
@@ -260,7 +292,11 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 } else {
                     Some(
                         client
-                            .get_table_data(profile, directory.selections_table().into(), selection.id)
+                            .get_table_data(
+                                profile,
+                                directory.selections_table().into(),
+                                selection.id,
+                            )
                             .await?,
                     )
                 };
@@ -332,9 +368,17 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 form.apply_link_hydration(update.field, &row.row_display_values, selection.id);
                 form.apply_link_projection_hydration(update.field, &row.data);
                 refresh.push(update.editor);
-                app.interaction.command_message = update.company.key.as_ref()
+                app.interaction.command_message = update
+                    .company
+                    .key
+                    .as_ref()
                     .and_then(|key| CompanySource::try_from(key.source).ok())
-                    .map(|source| format!("Company selected · {}", common::company_registry::attribution(source)))
+                    .map(|source| {
+                        format!(
+                            "Company selected · {}",
+                            common::company_registry::attribution(source)
+                        )
+                    })
                     .unwrap_or_else(|| "Company selected".into());
             }
             Ok(_) => {

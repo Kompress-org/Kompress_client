@@ -1,11 +1,11 @@
-use crate::interaction::action::ResolvedAction;
 use super::login::{LoginConnection, Status};
 use crate::buffer::AppView;
 use crate::components::{Pane, render_button};
 use crate::config::colors::themes::Theme;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusQuery, FocusTarget, ClientPageSpec};
+use crate::focus_manager::{ClientPageSpec, FocusQuery, FocusTarget};
+use crate::interaction::action::ResolvedAction;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -24,8 +24,14 @@ pub struct WelcomePage {
 impl WelcomePage {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
-            .button(WelcomeButton::Retry.into(), ResolvedAction::Activate(WelcomeButton::Retry.into()))
-            .button(WelcomeButton::Connections.into(), ResolvedAction::Activate(WelcomeButton::Connections.into()))
+            .button(
+                WelcomeButton::Retry.into(),
+                ResolvedAction::Activate(WelcomeButton::Retry.into()),
+            )
+            .button(
+                WelcomeButton::Connections.into(),
+                ResolvedAction::Activate(WelcomeButton::Connections.into()),
+            )
     }
 }
 
@@ -39,15 +45,18 @@ impl ActionHandler for WelcomePage {
         Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         match button {
             crate::focus_manager::PageButton::Welcome(WelcomeButton::Retry) => {
                 self.connection.retry();
                 Ok(PageOutcome::none())
             }
-            crate::focus_manager::PageButton::Welcome(WelcomeButton::Connections) => Ok(crate::executor::handler::app(AppAction::Navigate(
-                AppView::Connections,
-            ))),
+            crate::focus_manager::PageButton::Welcome(WelcomeButton::Connections) => Ok(
+                crate::executor::handler::app(AppAction::Navigate(AppView::Connections)),
+            ),
             _ => Ok(PageOutcome::continue_routing()),
         }
     }
@@ -82,8 +91,16 @@ impl WelcomePage {
             Layout::vertical([Constraint::Min(0), Constraint::Length(3)]).split(inner);
         let (status, style, hint) = match self.connection.status {
             Status::Ready => ("Connected", theme.success, ""),
-            Status::Choose => ("Not connected", theme.warning, "Choose a server with Change server."),
-            Status::Unavailable => ("Not connected", theme.error, "Retry or choose another server."),
+            Status::Choose => (
+                "Not connected",
+                theme.warning,
+                "Choose a server with Change server.",
+            ),
+            Status::Unavailable => (
+                "Not connected",
+                theme.error,
+                "Retry or choose another server.",
+            ),
             Status::IdentityChanged => ("Not connected — server changed", theme.warning, ""),
             Status::Initial | Status::Checking => ("Connecting…", theme.text, ""),
         };
@@ -128,8 +145,8 @@ impl WelcomePage {
 
 #[cfg(test)]
 mod tests {
-    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
+    use crate::executor::handler::tests::PageOutcomeExt as _;
 
     #[test]
     fn welcome_has_only_two_connection_controls() {
@@ -147,7 +164,12 @@ mod tests {
                 .app_action(),
             Some(AppAction::Navigate(AppView::Connections))
         ));
-        assert!(page.handle_button(crate::pages::login::LoginButton::Login.into()).unwrap().app_action().is_none());
+        assert!(
+            page.handle_button(crate::pages::login::LoginButton::Login.into())
+                .unwrap()
+                .app_action()
+                .is_none()
+        );
     }
 
     #[test]

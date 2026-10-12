@@ -6,7 +6,7 @@ use crate::{
         action::AppAction,
         handler::{ActionHandler, PageOutcome},
     },
-    focus_manager::{ClientFocusManager, FocusQuery, FocusTarget, ClientPageSpec},
+    focus_manager::{ClientFocusManager, ClientPageSpec, FocusQuery, FocusTarget},
     navigation::{Page, Router},
     services::grpc_client::GrpcClient,
     state::app::state::AppState,
@@ -26,22 +26,55 @@ use tui_pages::{
 };
 
 fn parse_rule(value: &str) -> Result<Option<common::proto::komp_ac::auth::AuthenticationPolicy>> {
-    use common::proto::komp_ac::auth::{AuthenticationGroup, AuthenticationMethod as M, AuthenticationPolicy};
-    if value.trim().is_empty() { return Ok(None); }
-    let groups = value.split('|').map(|part| {
-        let methods = part.split('+').map(|method| Ok(match method.trim() {
-            "password" => M::Password, "ssh" => M::Ssh, "totp" => M::Totp,
-            _ => anyhow::bail!("Use password, ssh, totp, + for all, and | for alternatives"),
-        } as i32)).collect::<Result<Vec<_>>>()?;
-        Ok(AuthenticationGroup { methods })
-    }).collect::<Result<Vec<_>>>()?;
+    use common::proto::komp_ac::auth::{
+        AuthenticationGroup, AuthenticationMethod as M, AuthenticationPolicy,
+    };
+    if value.trim().is_empty() {
+        return Ok(None);
+    }
+    let groups = value
+        .split('|')
+        .map(|part| {
+            let methods = part
+                .split('+')
+                .map(|method| {
+                    Ok(match method.trim() {
+                        "password" => M::Password,
+                        "ssh" => M::Ssh,
+                        "totp" => M::Totp,
+                        _ => anyhow::bail!(
+                            "Use password, ssh, totp, + for all, and | for alternatives"
+                        ),
+                    } as i32)
+                })
+                .collect::<Result<Vec<_>>>()?;
+            Ok(AuthenticationGroup { methods })
+        })
+        .collect::<Result<Vec<_>>>()?;
     Ok(Some(AuthenticationPolicy { groups }))
 }
 fn show_rule(rule: Option<&common::proto::komp_ac::auth::AuthenticationPolicy>) -> String {
     use common::proto::komp_ac::auth::AuthenticationMethod as M;
-    rule.map(|rule| rule.groups.iter().map(|group| group.methods.iter().map(|method| match M::try_from(*method) {
-        Ok(M::Password) => "password", Ok(M::Ssh) => "ssh", Ok(M::Totp) => "totp", _ => "invalid",
-    }).collect::<Vec<_>>().join("+")).collect::<Vec<_>>().join("|")).unwrap_or_default()
+    rule.map(|rule| {
+        rule.groups
+            .iter()
+            .map(|group| {
+                group
+                    .methods
+                    .iter()
+                    .map(|method| match M::try_from(*method) {
+                        Ok(M::Password) => "password",
+                        Ok(M::Ssh) => "ssh",
+                        Ok(M::Totp) => "totp",
+                        _ => "invalid",
+                    })
+                    .collect::<Vec<_>>()
+                    .join("+")
+            })
+            .collect::<Vec<_>>()
+            .join("|")
+    })
+    .unwrap_or_default()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,8 +246,14 @@ enum Outcome {
     Codes(Vec<String>),
     Login(LoginResponse),
     Saved,
-    Settings(common::proto::komp_ac::auth::SecuritySettings, TwoFactorStatus),
-    Loaded(TwoFactorStatus, common::proto::komp_ac::auth::SecuritySettings),
+    Settings(
+        common::proto::komp_ac::auth::SecuritySettings,
+        TwoFactorStatus,
+    ),
+    Loaded(
+        TwoFactorStatus,
+        common::proto::komp_ac::auth::SecuritySettings,
+    ),
     ActionVerified(TwoFactorStatus),
     SetupCancelled,
     OtherSessionsRevoked,
@@ -298,12 +337,19 @@ impl SecurityPage {
         } else {
             vec![(SecurityButton::Begin, "Set up authenticator")]
         };
-        if self.status.as_ref().is_some_and(|s| s.can_replace_codes_from_recovery_session) {
+        if self
+            .status
+            .as_ref()
+            .is_some_and(|s| s.can_replace_codes_from_recovery_session)
+        {
             buttons.push((SecurityButton::RecoverCodes, "Recover backup codes"));
         }
         buttons.push((SecurityButton::VerifyAction, "Verify password or code"));
         buttons.push((SecurityButton::SaveSettings, "Save security rules"));
-        buttons.push((SecurityButton::RevokeOtherSessions, "Sign out other sessions"));
+        buttons.push((
+            SecurityButton::RevokeOtherSessions,
+            "Sign out other sessions",
+        ));
         buttons.push((SecurityButton::Load, "Refresh status"));
         buttons.push((SecurityButton::SshKeys, "SSH keys and verification"));
         buttons.push((SecurityButton::Password, "Set or change password"));
@@ -346,35 +392,95 @@ impl SecurityPage {
             }
             let session = crate::connection_management::session()?;
             Ok(match operation {
-                Operation::Load => Outcome::Loaded(two_factor::status(&session).await?, two_factor::settings(&session).await?),
+                Operation::Load => Outcome::Loaded(
+                    two_factor::status(&session).await?,
+                    two_factor::settings(&session).await?,
+                ),
                 Operation::SaveSettings => {
                     let number = |value: &str, multiplier: u32| -> Result<u32> {
-                        value.trim().parse::<u32>()?.checked_mul(multiplier).ok_or_else(|| anyhow::anyhow!("Duration is too large"))
+                        value
+                            .trim()
+                            .parse::<u32>()?
+                            .checked_mul(multiplier)
+                            .ok_or_else(|| anyhow::anyhow!("Duration is too large"))
                     };
                     let scope = match fields.scope.trim() {
                         "user" => common::proto::komp_ac::auth::SecurityPolicyScope::User,
-                        "server" if fields.can_edit => common::proto::komp_ac::auth::SecurityPolicyScope::Server,
+                        "server" if fields.can_edit => {
+                            common::proto::komp_ac::auth::SecurityPolicyScope::Server
+                        }
                         _ => anyhow::bail!("Use user scope; only superadmin can use server scope"),
                     };
-                    let optional = |value: &str, multiplier| if value.trim().is_empty() { Ok(None) } else { number(value, multiplier).map(Some) };
-                    let yes_no = |value: &str| -> Result<bool> { match value.trim().to_lowercase().as_str() { "yes" => Ok(true), "no" => Ok(false), _ => anyhow::bail!("Enter yes or no") } };
-                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) };
-                    Outcome::Settings(two_factor::save_settings(&session, common::proto::komp_ac::auth::SetSecuritySettingsRequest {
-                        policy: Some(common::proto::komp_ac::auth::SecuritySettings {
-                            allow_persistent_sign_in: yes_no(&fields.allow_persistent)?,
-                            idle_timeout_seconds: optional(&fields.idle_minutes, 60)?,
-                            reauthenticate_after_seconds: optional(&fields.session_hours, 3600)?,
-                            refresh_unused_seconds: number(&fields.unused_days, 86400)?,
-                            login_policy: parse_rule(&fields.login_rule)?,
-                            sensitive_policy: parse_rule(&fields.sensitive_rule)?,
-                            ..Default::default()
-                        }), current_password: fields.password, proof, scope: scope as i32,
-                    }).await?, two_factor::status(&session).await?)
+                    let optional = |value: &str, multiplier| {
+                        if value.trim().is_empty() {
+                            Ok(None)
+                        } else {
+                            number(value, multiplier).map(Some)
+                        }
+                    };
+                    let yes_no = |value: &str| -> Result<bool> {
+                        match value.trim().to_lowercase().as_str() {
+                            "yes" => Ok(true),
+                            "no" => Ok(false),
+                            _ => anyhow::bail!("Enter yes or no"),
+                        }
+                    };
+                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() {
+                        None
+                    } else {
+                        Some(fields.proof()?)
+                    };
+                    Outcome::Settings(
+                        two_factor::save_settings(
+                            &session,
+                            common::proto::komp_ac::auth::SetSecuritySettingsRequest {
+                                policy: Some(common::proto::komp_ac::auth::SecuritySettings {
+                                    allow_persistent_sign_in: yes_no(&fields.allow_persistent)?,
+                                    idle_timeout_seconds: optional(&fields.idle_minutes, 60)?,
+                                    reauthenticate_after_seconds: optional(
+                                        &fields.session_hours,
+                                        3600,
+                                    )?,
+                                    refresh_unused_seconds: number(&fields.unused_days, 86400)?,
+                                    login_policy: parse_rule(&fields.login_rule)?,
+                                    sensitive_policy: parse_rule(&fields.sensitive_rule)?,
+                                    ..Default::default()
+                                }),
+                                current_password: fields.password,
+                                proof,
+                                scope: scope as i32,
+                            },
+                        )
+                        .await?,
+                        two_factor::status(&session).await?,
+                    )
                 }
-                Operation::RevokeOtherSessions => { two_factor::revoke_other_sessions(&session).await?; Outcome::OtherSessionsRevoked }
-                Operation::VerifyAction => { two_factor::verify_action(&session, fields.password.clone(), if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) }).await?; Outcome::ActionVerified(two_factor::status(&session).await?) }
-                Operation::CancelSetup => { two_factor::cancel_setup(&session).await?; Outcome::SetupCancelled }
-                Operation::RecoverCodes => Outcome::Codes(two_factor::recover_codes(&session, fields.password).await?.codes),
+                Operation::RevokeOtherSessions => {
+                    two_factor::revoke_other_sessions(&session).await?;
+                    Outcome::OtherSessionsRevoked
+                }
+                Operation::VerifyAction => {
+                    two_factor::verify_action(
+                        &session,
+                        fields.password.clone(),
+                        if fields.code.is_empty() && fields.recovery.is_empty() {
+                            None
+                        } else {
+                            Some(fields.proof()?)
+                        },
+                    )
+                    .await?;
+                    Outcome::ActionVerified(two_factor::status(&session).await?)
+                }
+                Operation::CancelSetup => {
+                    two_factor::cancel_setup(&session).await?;
+                    Outcome::SetupCancelled
+                }
+                Operation::RecoverCodes => Outcome::Codes(
+                    two_factor::recover_codes(&session, fields.password)
+                        .await?
+                        .codes,
+                ),
                 Operation::Begin => {
                     Outcome::Setup(two_factor::begin(&session, fields.password).await?)
                 }
@@ -382,11 +488,19 @@ impl SecurityPage {
                     Outcome::Codes(two_factor::confirm(&session, fields.code).await?.codes)
                 }
                 Operation::Disable => {
-                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) };
+                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() {
+                        None
+                    } else {
+                        Some(fields.proof()?)
+                    };
                     Outcome::Status(two_factor::disable(&session, fields.password, proof).await?)
                 }
                 Operation::Regenerate => {
-                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() { None } else { Some(fields.proof()?) };
+                    let proof = if fields.code.is_empty() && fields.recovery.is_empty() {
+                        None
+                    } else {
+                        Some(fields.proof()?)
+                    };
                     Outcome::Codes(
                         two_factor::regenerate(&session, fields.password, proof)
                             .await?
@@ -400,8 +514,7 @@ impl SecurityPage {
 }
 impl SecurityPage {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
-        let mut builder =
-            ClientPageSpec::new().target(FocusTarget::Component(FORM_EDITOR));
+        let mut builder = ClientPageSpec::new().target(FocusTarget::Component(FORM_EDITOR));
         for (button, _) in self.buttons() {
             builder = builder.button(button.into(), ResolvedAction::Activate(button.into()));
         }
@@ -430,12 +543,24 @@ impl ActionHandler for SecurityPage {
         if self.pending.is_some() {
             return Ok(PageOutcome::none());
         }
-        let Some((button, _)) = self.buttons().into_iter().find(|(b, _)| crate::focus_manager::PageButton::Security(*b) == button) else {
+        let Some((button, _)) = self
+            .buttons()
+            .into_iter()
+            .find(|(b, _)| crate::focus_manager::PageButton::Security(*b) == button)
+        else {
             return Ok(PageOutcome::continue_routing());
         };
         let operation = match button {
-            SecurityButton::SshKeys => return Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(AppView::SshKeys))),
-            SecurityButton::Password => return Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(AppView::ChangePassword))),
+            SecurityButton::SshKeys => {
+                return Ok(crate::executor::handler::app(
+                    AppAction::ReplaceCurrentBuffer(AppView::SshKeys),
+                ));
+            }
+            SecurityButton::Password => {
+                return Ok(crate::executor::handler::app(
+                    AppAction::ReplaceCurrentBuffer(AppView::ChangePassword),
+                ));
+            }
             SecurityButton::SaveSettings => Operation::SaveSettings,
             SecurityButton::RevokeOtherSessions => Operation::RevokeOtherSessions,
             SecurityButton::VerifyAction => Operation::VerifyAction,
@@ -454,16 +579,18 @@ impl ActionHandler for SecurityPage {
                 return Ok(PageOutcome::none());
             }
             SecurityButton::Return => {
-                return Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
-                    if self.mode == Mode::Verify {
+                return Ok(crate::executor::handler::app(
+                    AppAction::ReplaceCurrentBuffer(if self.mode == Mode::Verify {
                         AppView::Login
                     } else {
                         AppView::Auth
-                    },
-                )));
+                    }),
+                ));
             }
         };
-        Ok(crate::executor::handler::app(AppAction::Security(operation)))
+        Ok(crate::executor::handler::app(AppAction::Security(
+            operation,
+        )))
     }
 }
 impl crate::pages::widgets::PageCanvasWidgets for SecurityPage {
@@ -508,23 +635,51 @@ pub async fn poll(
         Ok(Outcome::Loaded(status, settings)) => {
             page.status = Some(status);
             let mut fields = page.editor.data_provider().clone();
-            fields.idle_minutes = settings.idle_timeout_seconds.map(|v| (v / 60).to_string()).unwrap_or_default();
-            fields.session_hours = settings.reauthenticate_after_seconds.map(|v| (v / 3600).to_string()).unwrap_or_default();
+            fields.idle_minutes = settings
+                .idle_timeout_seconds
+                .map(|v| (v / 60).to_string())
+                .unwrap_or_default();
+            fields.session_hours = settings
+                .reauthenticate_after_seconds
+                .map(|v| (v / 3600).to_string())
+                .unwrap_or_default();
             fields.unused_days = (settings.refresh_unused_seconds / 86400).to_string();
-            fields.allow_persistent = if settings.allow_persistent_sign_in { "yes" } else { "no" }.into();
+            fields.allow_persistent = if settings.allow_persistent_sign_in {
+                "yes"
+            } else {
+                "no"
+            }
+            .into();
             fields.login_rule = show_rule(settings.login_policy.as_ref());
             fields.sensitive_rule = show_rule(settings.sensitive_policy.as_ref());
             fields.can_edit = settings.can_edit;
             page.editor = FormEditor::new(fields);
-            page.message = format!("Everyday: {}. Sensitive: {}. Minimum everyday: {}. Minimum sensitive: {}. Use + for all methods and | for alternatives. Blank inherits minimums.", show_rule(settings.effective_login_policy.as_ref()), show_rule(settings.effective_sensitive_policy.as_ref()), show_rule(settings.minimum_login_policy.as_ref()), show_rule(settings.minimum_sensitive_policy.as_ref()));
+            page.message = format!(
+                "Everyday: {}. Sensitive: {}. Minimum everyday: {}. Minimum sensitive: {}. Use + for all methods and | for alternatives. Blank inherits minimums.",
+                show_rule(settings.effective_login_policy.as_ref()),
+                show_rule(settings.effective_sensitive_policy.as_ref()),
+                show_rule(settings.minimum_login_policy.as_ref()),
+                show_rule(settings.minimum_sensitive_policy.as_ref())
+            );
         }
         Ok(Outcome::Settings(settings, status)) => {
             page.status = Some(status);
             let mut fields = page.editor.data_provider().clone();
-            fields.idle_minutes = settings.idle_timeout_seconds.map(|v| (v / 60).to_string()).unwrap_or_default();
-            fields.session_hours = settings.reauthenticate_after_seconds.map(|v| (v / 3600).to_string()).unwrap_or_default();
+            fields.idle_minutes = settings
+                .idle_timeout_seconds
+                .map(|v| (v / 60).to_string())
+                .unwrap_or_default();
+            fields.session_hours = settings
+                .reauthenticate_after_seconds
+                .map(|v| (v / 3600).to_string())
+                .unwrap_or_default();
             fields.unused_days = (settings.refresh_unused_seconds / 86400).to_string();
-            fields.allow_persistent = if settings.allow_persistent_sign_in { "yes" } else { "no" }.into();
+            fields.allow_persistent = if settings.allow_persistent_sign_in {
+                "yes"
+            } else {
+                "no"
+            }
+            .into();
             fields.login_rule = show_rule(settings.login_policy.as_ref());
             fields.sensitive_rule = show_rule(settings.sensitive_policy.as_ref());
             fields.can_edit = settings.can_edit;
@@ -535,8 +690,13 @@ pub async fn poll(
             page.status = Some(status);
             page.message = "Verified for sensitive account actions for five minutes. Return to your action and retry.".into();
         }
-        Ok(Outcome::SetupCancelled) => { page.setup = None; page.message = "Setup cancelled.".into(); }
-        Ok(Outcome::OtherSessionsRevoked) => page.message = "Your other sessions were signed out.".into(),
+        Ok(Outcome::SetupCancelled) => {
+            page.setup = None;
+            page.message = "Setup cancelled.".into();
+        }
+        Ok(Outcome::OtherSessionsRevoked) => {
+            page.message = "Your other sessions were signed out.".into()
+        }
         Ok(Outcome::Status(status)) => {
             page.status = Some(status);
             page.setup = None;
@@ -549,10 +709,14 @@ pub async fn poll(
                     .into();
         }
         Ok(Outcome::Codes(codes)) => {
-            if crate::connection_management::session().is_ok_and(|session| !session.view().requires_security_setup) {
+            if crate::connection_management::session()
+                .is_ok_and(|session| !session.view().requires_security_setup)
+            {
                 match crate::table_scope::load_profile_tree(grpc).await {
                     Ok(tree) => app.profile_tree = tree,
-                    Err(error) => tracing::warn!("Could not load profiles after enrollment: {error}"),
+                    Err(error) => {
+                        tracing::warn!("Could not load profiles after enrollment: {error}")
+                    }
                 }
             }
             page.status = Some(TwoFactorStatus {

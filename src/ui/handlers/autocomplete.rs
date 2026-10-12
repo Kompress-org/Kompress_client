@@ -30,9 +30,13 @@ pub fn process_autocomplete_results(
                         return true;
                     }
                     if let Some((generation, version)) = &result.company_generation {
-                        if !std::sync::Arc::ptr_eq(generation, &editor.data_provider().company_autocomplete.generation)
-                            || generation.load(std::sync::atomic::Ordering::Relaxed) != *version
-                        { return true; }
+                        if !std::sync::Arc::ptr_eq(
+                            generation,
+                            &editor.data_provider().company_autocomplete.generation,
+                        ) || generation.load(std::sync::atomic::Ordering::Relaxed) != *version
+                        {
+                            return true;
+                        }
                     }
 
                     match result.result {
@@ -43,13 +47,17 @@ pub fn process_autocomplete_results(
                                 form_state.autocomplete_loading = false;
                                 if let Some(companies) = result.companies {
                                     form_state.company_autocomplete.suggestions = companies;
-                                    form_state.company_autocomplete.suggestion_field = Some(result.field_index);
-                                    let suggestions = form_state.company_autocomplete.suggestion_items(result.field_index, &result.query);
+                                    form_state.company_autocomplete.suggestion_field =
+                                        Some(result.field_index);
+                                    let suggestions = form_state
+                                        .company_autocomplete
+                                        .suggestion_items(result.field_index, &result.query);
                                     if suggestions.is_empty() {
                                         editor.dismiss_suggestions();
                                         app_state.interaction.command_message = "No company suggestions. Retry, or use gd on this field to create a manual company.".into();
+                                    } else {
+                                        editor.apply_suggestions(suggestions);
                                     }
-                                    else { editor.apply_suggestions(suggestions); }
                                     return true;
                                 }
                                 form_state.selected_suggestion_index =
@@ -149,7 +157,9 @@ pub fn schedule_form_reference_suggestions(
 
     let _ = editor.trigger_suggestions();
 
-    if let Some(directory) = common::proto::komp_ac::companies::CompanyDirectory::from_selections_table(&table_name) {
+    if let Some(directory) =
+        common::proto::komp_ac::companies::CompanyDirectory::from_selections_table(&table_name)
+    {
         let company = &mut editor.data_provider_mut().company_autocomplete;
         let version = company.invalidate();
         company.unaccepted.insert(field_index);
@@ -164,16 +174,31 @@ pub fn schedule_form_reference_suggestions(
         let path = path.clone();
         let task = tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-            if generation.load(std::sync::atomic::Ordering::Relaxed) != version { return; }
-            let response = crate::pages::forms::companies::lookup(&mut client, profile_name, directory, query.clone()).await;
+            if generation.load(std::sync::atomic::Ordering::Relaxed) != version {
+                return;
+            }
+            let response = crate::pages::forms::companies::lookup(
+                &mut client,
+                profile_name,
+                directory,
+                query.clone(),
+            )
+            .await;
             let (result, companies) = match response {
                 Ok(companies) => (Ok(Vec::new()), Some(companies)),
                 Err(error) => (Err(error), None),
             };
-            let _ = sender.send(ReferenceSuggestionResult { path, field_index, query, result, companies,
-                company_generation: Some((generation, version)) });
+            let _ = sender.send(ReferenceSuggestionResult {
+                path,
+                field_index,
+                query,
+                result,
+                companies,
+                company_generation: Some((generation, version)),
+            });
         });
-        editor.data_provider_mut().company_autocomplete.task = Some(std::sync::Arc::new(task.abort_handle()));
+        editor.data_provider_mut().company_autocomplete.task =
+            Some(std::sync::Arc::new(task.abort_handle()));
         return;
     }
 

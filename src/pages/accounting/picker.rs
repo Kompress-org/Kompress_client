@@ -1,7 +1,13 @@
 use super::{loader, logic, model::Period, state::*};
-use crate::{buffer::AppView, executor::action::AppAction, focus_manager::{ClientFocusManager, FocusManagerExt},
-    pages::preview::PreviewTarget, picker::{ClientPickerMode, PickerData, PickerEntry},
-    services::grpc_client::GrpcClient, state::app::state::AppState};
+use crate::{
+    buffer::AppView,
+    executor::action::AppAction,
+    focus_manager::{ClientFocusManager, FocusManagerExt},
+    pages::preview::PreviewTarget,
+    picker::{ClientPickerMode, PickerData, PickerEntry},
+    services::grpc_client::GrpcClient,
+    state::app::state::AppState,
+};
 use anyhow::{Context, Result, bail, ensure};
 use common::proto::komp_ac::accounting::JournalSummary;
 use tui_pages::canvas::DataProvider;
@@ -10,39 +16,78 @@ pub fn show(focus: &mut ClientFocusManager, picker: PickerData) {
     focus.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
 }
 
-fn build(profile: &str, title: &str, rows: Vec<(String, Vec<String>, PickerChoice)>, predecessors: Vec<Period>, preview: bool) -> PickerData {
-    let (entries, choices): (Vec<_>, Vec<_>) = rows.into_iter().map(|(label, preview, choice)| (PickerEntry::new(label, preview), choice)).unzip();
+fn build(
+    profile: &str,
+    title: &str,
+    rows: Vec<(String, Vec<String>, PickerChoice)>,
+    predecessors: Vec<Period>,
+    preview: bool,
+) -> PickerData {
+    let (entries, choices): (Vec<_>, Vec<_>) = rows
+        .into_iter()
+        .map(|(label, preview, choice)| (PickerEntry::new(label, preview), choice))
+        .unzip();
     let mut picker = PickerData::with_entries(entries);
-    if !preview { picker = picker.single_pane(); }
+    if !preview {
+        picker = picker.single_pane();
+    }
     picker.title = Some(format!("{profile} / {title}"));
     picker.query_placeholder = "Search".into();
-    picker.set_mode(ClientPickerMode::Accounting(AccountingPicker { profile: profile.into(), choices, predecessors }));
+    picker.set_mode(ClientPickerMode::Accounting(AccountingPicker {
+        profile: profile.into(),
+        choices,
+        predecessors,
+    }));
     picker
 }
 
-pub fn is_accounting(picker: &PickerData) -> bool { matches!(picker.mode_ref(), Some(ClientPickerMode::Accounting(_))) }
+pub fn is_accounting(picker: &PickerData) -> bool {
+    matches!(picker.mode_ref(), Some(ClientPickerMode::Accounting(_)))
+}
 
 fn selection(picker: &PickerData) -> Option<(AccountingPicker, PickerChoice)> {
-    let ClientPickerMode::Accounting(context) = picker.mode_ref()? else { return None; };
-    let choice = context.choices.get(picker.rows.selected_source_index()?)?.clone();
+    let ClientPickerMode::Accounting(context) = picker.mode_ref()? else {
+        return None;
+    };
+    let choice = context
+        .choices
+        .get(picker.rows.selected_source_index()?)?
+        .clone();
     Some((context.clone(), choice))
 }
 
 pub fn journal_target(picker: &PickerData) -> Option<(String, i64)> {
-    let (context, PickerChoice::Journal(id)) = selection(picker)? else { return None; };
+    let (context, PickerChoice::Journal(id)) = selection(picker)? else {
+        return None;
+    };
     Some((context.profile, id))
 }
 
 pub fn actions(page: &AccountingPage) -> PickerData {
     let mut rows = vec![
         ("Select period", AccountingAction::Periods),
-        ("Journals", AccountingAction::Journals(JournalFilter::Period)),
-        ("Unbalanced journals", AccountingAction::Journals(JournalFilter::Unbalanced)),
-        ("Journals blocking close", AccountingAction::Journals(JournalFilter::Blocking)),
+        (
+            "Journals",
+            AccountingAction::Journals(JournalFilter::Period),
+        ),
+        (
+            "Unbalanced journals",
+            AccountingAction::Journals(JournalFilter::Unbalanced),
+        ),
+        (
+            "Journals blocking close",
+            AccountingAction::Journals(JournalFilter::Blocking),
+        ),
         ("Trial balance", AccountingAction::Report(ReportKind::Trial)),
         ("Book balances", AccountingAction::Report(ReportKind::Book)),
-        ("Denomination balances", AccountingAction::Report(ReportKind::Denomination)),
-        ("Opening balances", AccountingAction::Report(ReportKind::Opening)),
+        (
+            "Denomination balances",
+            AccountingAction::Report(ReportKind::Denomination),
+        ),
+        (
+            "Opening balances",
+            AccountingAction::Report(ReportKind::Opening),
+        ),
         ("Refresh", AccountingAction::Refresh),
     ];
     if page.permissions.permits(Access::Manage, &page.profile) && !page.approval.approved {
@@ -57,47 +102,119 @@ pub fn actions(page: &AccountingPage) -> PickerData {
         rows.push(("Save / confirm", AccountingAction::Save));
         rows.push(("Revert / return to period", AccountingAction::Revert));
     }
-    build(&page.profile, "accounting actions", rows.into_iter().map(|(label, action)| (label.into(), vec![], PickerChoice::Action(action))).collect(), vec![], false)
+    build(
+        &page.profile,
+        "accounting actions",
+        rows.into_iter()
+            .map(|(label, action)| (label.into(), vec![], PickerChoice::Action(action)))
+            .collect(),
+        vec![],
+        false,
+    )
 }
 
 pub fn periods(page: &AccountingPage) -> PickerData {
-    let rows = page.periods.iter().rev().map(|period| {
-        let status = if page.approval.approved { "Final" } else if period.is_open() { "Open" } else { "Closed" };
-        (format!("{} · {status}", period.label()), vec![], PickerChoice::Period(period.id))
-    }).collect();
+    let rows = page
+        .periods
+        .iter()
+        .rev()
+        .map(|period| {
+            let status = if page.approval.approved {
+                "Final"
+            } else if period.is_open() {
+                "Open"
+            } else {
+                "Closed"
+            };
+            (
+                format!("{} · {status}", period.label()),
+                vec![],
+                PickerChoice::Period(period.id),
+            )
+        })
+        .collect();
     build(&page.profile, "periods", rows, vec![], false)
 }
 
 pub fn journals(profile: &str, rows: Vec<JournalSummary>, filter: JournalFilter) -> PickerData {
-    let title = match filter { JournalFilter::Period => "journals", JournalFilter::Unbalanced => "unbalanced journals", JournalFilter::Blocking => "journals blocking close" };
-    let rows = rows.into_iter().map(|row| (
-        format!("{} · {} · {} {} · {}", format!("{} – {}", row.period_start, row.period_end), row.journal_name, row.balance, row.currency, if row.closed { "Closed" } else { "Open" }),
-        vec![row.description], PickerChoice::Journal(row.journal_id),
-    )).collect();
+    let title = match filter {
+        JournalFilter::Period => "journals",
+        JournalFilter::Unbalanced => "unbalanced journals",
+        JournalFilter::Blocking => "journals blocking close",
+    };
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            (
+                format!(
+                    "{} · {} · {} {} · {}",
+                    format!("{} – {}", row.period_start, row.period_end),
+                    row.journal_name,
+                    row.balance,
+                    row.currency,
+                    if row.closed { "Closed" } else { "Open" }
+                ),
+                vec![row.description],
+                PickerChoice::Journal(row.journal_id),
+            )
+        })
+        .collect();
     build(profile, title, rows, vec![], true)
 }
 
 pub async fn field(grpc: &mut GrpcClient, state: &AppState, profile: &str) -> Result<PickerData> {
     let page = &state.accounting.pages[profile];
-    let key = page.editor.data_provider().fields.get(page.editor.current_field()).context("Select a field")?.key;
+    let key = page
+        .editor
+        .data_provider()
+        .fields
+        .get(page.editor.current_field())
+        .context("Select a field")?
+        .key;
     let values: Vec<String> = match key {
-        FieldKey::Kind if page.mode == FormMode::Create => vec!["month".into(), "year".into(), "partial".into()],
+        FieldKey::Kind if page.mode == FormMode::Create => {
+            vec!["month".into(), "year".into(), "partial".into()]
+        }
         FieldKey::Previous if page.mode == FormMode::Create => {
-            ensure!(page.periods.is_empty(), "Subsequent periods must follow the latest period in this profile");
+            ensure!(
+                page.periods.is_empty(),
+                "Subsequent periods must follow the latest period in this profile"
+            );
             let predecessors = loader::predecessor_candidates(grpc, state, profile).await?;
             let mut rows = vec![("None".into(), vec![], PickerChoice::Predecessor(None))];
-            rows.extend(predecessors.iter().map(|period| (period.label(), vec![], PickerChoice::Predecessor(Some(period.id)))));
+            rows.extend(predecessors.iter().map(|period| {
+                (
+                    period.label(),
+                    vec![],
+                    PickerChoice::Predecessor(Some(period.id)),
+                )
+            }));
             return Ok(build(profile, "predecessor", rows, predecessors, false));
         }
         _ => bail!("This field has no picker; enter dates as YYYY-MM-DD"),
     };
-    Ok(build(profile, "select value", values.into_iter().map(|value| (value.clone(), vec![], PickerChoice::Field(key, value))).collect(), vec![], false))
+    Ok(build(
+        profile,
+        "select value",
+        values
+            .into_iter()
+            .map(|value| (value.clone(), vec![], PickerChoice::Field(key, value)))
+            .collect(),
+        vec![],
+        false,
+    ))
 }
 
-pub fn activate(state: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientFocusManager, router: &crate::navigation::Router) -> Option<AppAction> {
+pub fn activate(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    focus: &mut ClientFocusManager,
+    router: &crate::navigation::Router,
+) -> Option<AppAction> {
     let (context, choice) = focus.with_picker(selection).flatten()?;
     focus.apply_client_focus_intent(tui_pages::FocusIntent::ClearOverlay);
-    let result = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(async {
+    let result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(async {
         if !matches!(&choice, PickerChoice::Journal(_) | PickerChoice::SourceRecord(..)) {
             ensure!(matches!(&router.current, crate::navigation::Page::Accounting(profile) if profile == &context.profile), "Return to the accounting profile before using this selection");
         }
@@ -139,37 +256,83 @@ pub fn activate(state: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientF
         }
         logic::focus(state, &context.profile, focus);
         Ok::<_, anyhow::Error>(None)
-    }));
+    })
+    });
     match result {
         Ok(action) => action,
-        Err(error) => { state.interaction.command_message = format!("Accounting: {error:#}"); None }
+        Err(error) => {
+            state.interaction.command_message = format!("Accounting: {error:#}");
+            None
+        }
     }
 }
 
-pub async fn load_preview(state: &mut AppState, grpc: &mut GrpcClient, focus: &ClientFocusManager) -> bool {
-    let Some(target) = focus.with_picker(journal_target).flatten() else { return false; };
-    if state.accounting.journal_previews.contains_key(&target) { return false; }
-    let journal = grpc.get_journal(target.0.clone(), target.1).await.map_err(|error| format!("{error:#}"));
+pub async fn load_preview(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    focus: &ClientFocusManager,
+) -> bool {
+    let Some(target) = focus.with_picker(journal_target).flatten() else {
+        return false;
+    };
+    if state.accounting.journal_previews.contains_key(&target) {
+        return false;
+    }
+    let journal = grpc
+        .get_journal(target.0.clone(), target.1)
+        .await
+        .map_err(|error| format!("{error:#}"));
     state.accounting.journal_previews.insert(target, journal);
     true
 }
 
-pub fn open_ledger_sources(state: &mut AppState, grpc: &mut GrpcClient, focus: &mut ClientFocusManager, target: &PreviewTarget) -> Option<AppAction> {
-    if target.kind != crate::pages::ledger::preview::LEDGER_PREVIEW_KIND { return None; }
-    let result = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(async {
-        let journal = grpc.get_journal(target.profile_name.clone(), target.resource_id.parse()?).await?;
-        let mut sources = std::collections::BTreeSet::new();
-        for line in journal.lines {
-            if !line.source_table_name.is_empty() && line.source_record_id > 0 {
-                sources.insert((line.source_table_name, line.source_record_id));
+pub fn open_ledger_sources(
+    state: &mut AppState,
+    grpc: &mut GrpcClient,
+    focus: &mut ClientFocusManager,
+    target: &PreviewTarget,
+) -> Option<AppAction> {
+    if target.kind != crate::pages::ledger::preview::LEDGER_PREVIEW_KIND {
+        return None;
+    }
+    let result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(async {
+            let journal = grpc
+                .get_journal(target.profile_name.clone(), target.resource_id.parse()?)
+                .await?;
+            let mut sources = std::collections::BTreeSet::new();
+            for line in journal.lines {
+                if !line.source_table_name.is_empty() && line.source_record_id > 0 {
+                    sources.insert((line.source_table_name, line.source_record_id));
+                }
             }
-        }
-        ensure!(!sources.is_empty(), "This journal has no source records");
-        let rows = sources.into_iter().map(|(table, id)| (format!("{table} / #{id}"), vec![], PickerChoice::SourceRecord(target.profile_name.clone(), table, id))).collect();
-        show(focus, build(&target.profile_name, "journal source records", rows, vec![], false));
-        Ok::<_, anyhow::Error>(())
-    }));
-    if let Err(error) = result { state.interaction.command_message = format!("Ledger: {error:#}"); }
+            ensure!(!sources.is_empty(), "This journal has no source records");
+            let rows = sources
+                .into_iter()
+                .map(|(table, id)| {
+                    (
+                        format!("{table} / #{id}"),
+                        vec![],
+                        PickerChoice::SourceRecord(target.profile_name.clone(), table, id),
+                    )
+                })
+                .collect();
+            show(
+                focus,
+                build(
+                    &target.profile_name,
+                    "journal source records",
+                    rows,
+                    vec![],
+                    false,
+                ),
+            );
+            Ok::<_, anyhow::Error>(())
+        })
+    });
+    if let Err(error) = result {
+        state.interaction.command_message = format!("Ledger: {error:#}");
+    }
     None
 }
 
@@ -179,10 +342,16 @@ mod tests {
 
     #[test]
     fn filtered_picker_keeps_profile_and_original_resource_id() {
-        let mut picker = build("company-a", "periods", vec![
-            ("January".into(), vec![], PickerChoice::Period(17)),
-            ("February".into(), vec![], PickerChoice::Period(29)),
-        ], vec![], false);
+        let mut picker = build(
+            "company-a",
+            "periods",
+            vec![
+                ("January".into(), vec![], PickerChoice::Period(17)),
+                ("February".into(), vec![], PickerChoice::Period(29)),
+            ],
+            vec![],
+            false,
+        );
         picker.input_mut().set_text("February");
         picker.refresh_filter();
         let (context, choice) = selection(&picker).unwrap();

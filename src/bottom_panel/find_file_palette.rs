@@ -198,9 +198,8 @@ pub fn render_find_file_palette(
         }
     }
 
-    let options_list_widget =
-        List::new(display_list_items)
-            .style(text_style)
-            .block(Block::default().style(theme.app_bg));
+    let options_list_widget = List::new(display_list_items)
+        .style(text_style)
+        .block(Block::default().style(theme.app_bg));
     f.render_widget(options_list_widget, final_list_area);
 }

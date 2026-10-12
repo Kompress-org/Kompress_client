@@ -47,8 +47,20 @@ pub fn render_admin_panel_admin(
     let buttons_area = main_chunks[1];
 
     let active_pane = match focus_query.current {
-        Some(FocusTarget::Section(tui_pages::SectionId(1)) | FocusTarget::SectionItem { section: tui_pages::SectionId(1), .. }) => "tables",
-        Some(FocusTarget::Section(tui_pages::SectionId(2)) | FocusTarget::SectionItem { section: tui_pages::SectionId(2), .. }) => "columns",
+        Some(
+            FocusTarget::Section(tui_pages::SectionId(1))
+            | FocusTarget::SectionItem {
+                section: tui_pages::SectionId(1),
+                ..
+            },
+        ) => "tables",
+        Some(
+            FocusTarget::Section(tui_pages::SectionId(2))
+            | FocusTarget::SectionItem {
+                section: tui_pages::SectionId(2),
+                ..
+            },
+        ) => "columns",
         _ => "profiles",
     };
     pane_layout.activate("main", active_pane);
@@ -64,8 +76,7 @@ pub fn render_admin_panel_admin(
     let columns_pane = pane_chunks[2];
 
     // --- Profiles Pane (Left) ---
-    let profile_pane_has_focus =
-        admin_section_has_focus(focus_query, AdminSection::Profiles.id());
+    let profile_pane_has_focus = admin_section_has_focus(focus_query, AdminSection::Profiles.id());
     let profile_pane_is_selected =
         admin_section_is_selected(focus_query, AdminSection::Profiles.id());
     let profiles_block = Pane::new(crate::tr!("admin-profiles-title"))
@@ -76,7 +87,10 @@ pub fn render_admin_panel_admin(
     f.render_widget(profiles_block, profiles_pane);
     // Determine if we're inside the profiles section and which item is focused
     let profiles_section_item = match &focus_query.current {
-        Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) => Some(*item),
+        Some(FocusTarget::SectionItem {
+            section: tui_pages::SectionId(0),
+            item,
+        }) => Some(*item),
         _ => None,
     };
     let profile_list_items: Vec<ListItem> = app_state
@@ -117,12 +131,14 @@ pub fn render_admin_panel_admin(
 
     // --- Tables Pane (Middle) ---
     let table_pane_has_focus = admin_section_has_focus(focus_query, AdminSection::Tables.id());
-    let table_pane_is_selected =
-        admin_section_is_selected(focus_query, AdminSection::Tables.id());
+    let table_pane_is_selected = admin_section_is_selected(focus_query, AdminSection::Tables.id());
 
     // Determine if we're inside the tables section and which item is focused
     let tables_section_item = match &focus_query.current {
-        Some(FocusTarget::SectionItem { section: tui_pages::SectionId(1), item }) => Some(*item),
+        Some(FocusTarget::SectionItem {
+            section: tui_pages::SectionId(1),
+            item,
+        }) => Some(*item),
         _ => None,
     };
     // Only use selected_profile_index, not the cursor position when navigating
@@ -221,12 +237,14 @@ pub fn render_admin_panel_admin(
     );
 
     // --- Columns Pane (Right) ---
-    let columns_pane_has_focus =
-        admin_section_has_focus(focus_query, AdminSection::Columns.id());
+    let columns_pane_has_focus = admin_section_has_focus(focus_query, AdminSection::Columns.id());
     let columns_pane_is_selected =
         admin_section_is_selected(focus_query, AdminSection::Columns.id());
     let columns_section_item = match &focus_query.current {
-        Some(FocusTarget::SectionItem { section: tui_pages::SectionId(2), item }) => Some(*item),
+        Some(FocusTarget::SectionItem {
+            section: tui_pages::SectionId(2),
+            item,
+        }) => Some(*item),
         _ => None,
     };
     let columns_table_name = admin_state

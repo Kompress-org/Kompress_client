@@ -297,11 +297,22 @@ include!("picker/entries.rs");
 
 include!("picker/query.rs");
 
-fn apply_picker_field_filters(parsed: &mut ParsedFormPickerQuery, filters: &[(String, String, i32)]) {
-    if parsed.target_column.is_some() { return; }
-    parsed.must.extend(filters.iter().map(|(column, query, mode)| ColumnConstraint {
-        column: column.clone(), query: query.clone(), mode: *mode,
-    }));
+fn apply_picker_field_filters(
+    parsed: &mut ParsedFormPickerQuery,
+    filters: &[(String, String, i32)],
+) {
+    if parsed.target_column.is_some() {
+        return;
+    }
+    parsed.must.extend(
+        filters
+            .iter()
+            .map(|(column, query, mode)| ColumnConstraint {
+                column: column.clone(),
+                query: query.clone(),
+                mode: *mode,
+            }),
+    );
 }
 
 pub fn form_picker_preview(
@@ -310,7 +321,13 @@ pub fn form_picker_preview(
 ) -> Option<tui_pages::canvas::FormEditor<FormState>> {
     let mode = picker.form_mode_ref()?;
     let entry = picker.selected_entry()?;
-    let field = |key: &str| entry.fields.iter().find(|field| field.key == key).map(|field| field.value.as_str());
+    let field = |key: &str| {
+        entry
+            .fields
+            .iter()
+            .find(|field| field.key == key)
+            .map(|field| field.value.as_str())
+    };
     let table = field("table")?;
     let path = if table == mode.table_name {
         mode.path.clone()
@@ -320,20 +337,34 @@ pub fn form_picker_preview(
     let source = app_state.form_state_for_path_ref(&path)?;
     let mut form = if source.is_search {
         let session = app_state.form_search.as_ref()?;
-        app_state.form_state_for_instance_ref(&session.origin_editor)?.clone()
-    } else { source.clone() };
+        app_state
+            .form_state_for_instance_ref(&session.origin_editor)?
+            .clone()
+    } else {
+        source.clone()
+    };
     let content = serde_json::from_str::<HashMap<String, String>>(field("form_preview")?).ok()?;
-    let mut data = form.fields.iter().map(|field| {
-        let value = content.get(&field.data_key)
-            .or_else(|| content.get(&field.original_display_name))
-            .cloned().unwrap_or_default();
-        (field.data_key.clone(), value)
-    }).collect::<HashMap<_, _>>();
+    let mut data = form
+        .fields
+        .iter()
+        .map(|field| {
+            let value = content
+                .get(&field.data_key)
+                .or_else(|| content.get(&field.original_display_name))
+                .cloned()
+                .unwrap_or_default();
+            (field.data_key.clone(), value)
+        })
+        .collect::<HashMap<_, _>>();
     data.insert("id".to_string(), field("record_id")?.to_string());
-    let position = field("record_position").and_then(|value| value.parse::<u64>().ok())
+    let position = field("record_position")
+        .and_then(|value| value.parse::<u64>().ok())
         .or_else(|| field("record_id")?.parse::<u64>().ok())?;
     form.active_filter = None;
-    form.update_from_response(super::LoadedFormRecord::from_position_response(data, position)).ok()?;
+    form.update_from_response(super::LoadedFormRecord::from_position_response(
+        data, position,
+    ))
+    .ok()?;
     Some(tui_pages::canvas::FormEditor::new(form))
 }
 

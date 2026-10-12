@@ -56,7 +56,10 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
             return None;
         }
         return Some(GoToDefinition::ChildRow {
-            path: format!("{}/{}", form_state.child_reference_profile, child.child_table),
+            path: format!(
+                "{}/{}",
+                form_state.child_reference_profile, child.child_table
+            ),
             foreign_key: child.foreign_key.clone(),
             parent_id: form_state.id,
         });
@@ -71,8 +74,13 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
     let path = format!("{}/{}", form_state.profile_name, target_table);
 
     let value = form_state.values.get(reference_field)?.trim();
-    if let Some(directory) = common::proto::komp_ac::companies::CompanyDirectory::from_selections_table(&target_table)
-        && (value.is_empty() || form_state.company_autocomplete.unaccepted.contains(&reference_field))
+    if let Some(directory) =
+        common::proto::komp_ac::companies::CompanyDirectory::from_selections_table(&target_table)
+        && (value.is_empty()
+            || form_state
+                .company_autocomplete
+                .unaccepted
+                .contains(&reference_field))
     {
         return Some(GoToDefinition::NewRow {
             path: format!("{}/{}", form_state.profile_name, directory.manual_table()),
@@ -82,7 +90,10 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
         return Some(GoToDefinition::NewRow { path });
     }
 
-    let record_id = value.parse::<i64>().ok().filter(|record_id| *record_id > 0)?;
+    let record_id = value
+        .parse::<i64>()
+        .ok()
+        .filter(|record_id| *record_id > 0)?;
     Some(GoToDefinition::Row { path, record_id })
 }
 
@@ -100,9 +111,14 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
 
     let target_path = target.path().to_string();
     let child_values = if let GoToDefinition::ChildRow { foreign_key, .. } = &target {
-        let parent = state.form_state_for_path_ref(path).expect("resolved form exists");
+        let parent = state
+            .form_state_for_path_ref(path)
+            .expect("resolved form exists");
         let child_table = target_path.rsplit('/').next().unwrap();
-        let fields = state.form_navigation.tables.get(&parent.navigation_path())
+        let fields = state
+            .form_navigation
+            .tables
+            .get(&parent.navigation_path())
             .and_then(|table| table.children.get(&format!("{child_table}/{foreign_key}")));
         match child_carry_values(parent, fields) {
             Ok(values) => values,
@@ -164,28 +180,58 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
 
     let transfer = state.form_state_for_path_ref(path).and_then(|source| {
         let (key, filter) = match &target {
-            GoToDefinition::ChildRow { foreign_key, parent_id, .. } => {
+            GoToDefinition::ChildRow {
+                foreign_key,
+                parent_id,
+                ..
+            } => {
                 let table = target_path.rsplit('/').next()?;
-                (format!("child:{table}/{foreign_key}"), Some(crate::pages::forms::carry_picker::child_filter(foreign_key, *parent_id)))
+                (
+                    format!("child:{table}/{foreign_key}"),
+                    Some(crate::pages::forms::carry_picker::child_filter(
+                        foreign_key,
+                        *parent_id,
+                    )),
+                )
             }
             GoToDefinition::NewRow { .. } => {
                 let field = state.editor_for_path_ref(path)?.current_field();
                 let reference = reference_field_for(source, field)?;
                 let table = target_path.rsplit('/').next()?;
-                (format!("link:{table}/{}", source.fields[reference].data_key), None)
+                (
+                    format!("link:{table}/{}", source.fields[reference].data_key),
+                    None,
+                )
             }
             _ => return None,
         };
-        let rules = crate::pages::forms::carry_picker::rules_for(&state.form_navigation, &source.navigation_path(), &key);
-        if rules.is_empty() { return None; }
-        Some((filter, crate::pages::forms::carry_picker::source_values(source, &rules), rules))
+        let rules = crate::pages::forms::carry_picker::rules_for(
+            &state.form_navigation,
+            &source.navigation_path(),
+            &key,
+        );
+        if rules.is_empty() {
+            return None;
+        }
+        Some((
+            filter,
+            crate::pages::forms::carry_picker::source_values(source, &rules),
+            rules,
+        ))
     });
     if let Some((filter, sources, mappings)) = transfer {
         match sources {
-            Ok(sources) => state.pending_form_picker_selection = Some(crate::state::app::state::PendingFormPickerSelection {
-                path: target_path.clone(),
-                target: crate::state::app::state::PendingFormTarget::CarryNewEntry { filter, mappings, sources },
-            }),
+            Ok(sources) => {
+                state.pending_form_picker_selection =
+                    Some(crate::state::app::state::PendingFormPickerSelection {
+                        path: target_path.clone(),
+                        target: crate::state::app::state::PendingFormTarget::CarryNewEntry {
+                            filter,
+                            mappings,
+                            sources,
+                        },
+                    })
+            }
             Err(error) => {
                 state.pending_form_picker_selection = None;
                 state.interaction.command_message = error;
@@ -200,16 +246,24 @@ fn child_carry_values(
     parent: &FormState,
     fields: Option<&std::collections::BTreeMap<String, String>>,
 ) -> Result<HashMap<String, String>, String> {
-    fields.into_iter().flatten().map(|(target, source)| {
-        let index = parent.fields.iter().position(|field| field.data_key == *source)
-            .ok_or_else(|| format!("Child carry source field not found: {source}"))?;
-        if parent.is_child_reference(index) || parent.is_reference_display(index) {
-            return Err(format!("Child carry source must be a data field: {source}"));
-        }
-        let value = parent.canonical_server_value(index, &parent.values[index])
-            .map_err(|error| format!("Child carry source {source}: {error}"))?;
-        Ok((target.clone(), value))
-    }).collect()
+    fields
+        .into_iter()
+        .flatten()
+        .map(|(target, source)| {
+            let index = parent
+                .fields
+                .iter()
+                .position(|field| field.data_key == *source)
+                .ok_or_else(|| format!("Child carry source field not found: {source}"))?;
+            if parent.is_child_reference(index) || parent.is_reference_display(index) {
+                return Err(format!("Child carry source must be a data field: {source}"));
+            }
+            let value = parent
+                .canonical_server_value(index, &parent.values[index])
+                .map_err(|error| format!("Child carry source {source}: {error}"))?;
+            Ok((target.clone(), value))
+        })
+        .collect()
 }
 
 /// The reference a form field belongs to: the field itself when it is the
@@ -268,22 +322,24 @@ mod tests {
         let mut parent = form_state();
         parent.values[0] = "Order description".to_string();
         parent.values[1] = "42".to_string();
-        let fields = std::collections::BTreeMap::from([
-            ("description".to_string(), "name".to_string()),
-        ]);
+        let fields =
+            std::collections::BTreeMap::from([("description".to_string(), "name".to_string())]);
         let values = super::child_carry_values(&parent, Some(&fields)).unwrap();
         parent.values[0] = "Changed later".to_string();
-        assert_eq!(values, std::collections::HashMap::from([
-            ("description".to_string(), "Order description".to_string()),
-        ]));
+        assert_eq!(
+            values,
+            std::collections::HashMap::from([(
+                "description".to_string(),
+                "Order description".to_string()
+            ),])
+        );
         assert!(super::child_carry_values(&parent, None).unwrap().is_empty());
     }
 
     #[test]
     fn child_carry_rejects_unknown_parent_fields() {
-        let fields = std::collections::BTreeMap::from([
-            ("description".to_string(), "missing".to_string()),
-        ]);
+        let fields =
+            std::collections::BTreeMap::from([("description".to_string(), "missing".to_string())]);
         assert!(super::child_carry_values(&form_state(), Some(&fields)).is_err());
     }
 
@@ -315,12 +371,27 @@ mod tests {
     fn unselected_company_opens_manual_creation_instead_of_generated_storage() {
         let mut form = form_state();
         form.fields[1].link_target_table = Some(common::company_registry::SELECTIONS_TABLE.into());
-        assert_eq!(resolve(&form, 1), Some(GoToDefinition::NewRow { path: "profile/manual_companies".into() }));
+        assert_eq!(
+            resolve(&form, 1),
+            Some(GoToDefinition::NewRow {
+                path: "profile/manual_companies".into()
+            })
+        );
         form.values[1] = "00123456".into();
         form.company_autocomplete.unaccepted.insert(1);
-        assert_eq!(resolve(&form, 1), Some(GoToDefinition::NewRow { path: "profile/manual_companies".into() }));
+        assert_eq!(
+            resolve(&form, 1),
+            Some(GoToDefinition::NewRow {
+                path: "profile/manual_companies".into()
+            })
+        );
         form.fields[1].link_target_table = Some("sk_cz_company_selections".into());
-        assert_eq!(resolve(&form, 1), Some(GoToDefinition::NewRow { path: "profile/sk_cz_manual_companies".into() }));
+        assert_eq!(
+            resolve(&form, 1),
+            Some(GoToDefinition::NewRow {
+                path: "profile/sk_cz_manual_companies".into()
+            })
+        );
     }
 
     #[test]

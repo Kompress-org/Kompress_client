@@ -51,7 +51,6 @@ pub enum ModeHint {
     Stack(&'static [KeyMode]),
 }
 
-
 pub fn mode_hint(target: &FocusTarget) -> ModeHint {
     use KeyMode::*;
     match target {
@@ -64,7 +63,6 @@ pub fn mode_hint(target: &FocusTarget) -> ModeHint {
         _ => ModeHint::Stack(&[General, Global]),
     }
 }
-
 
 macro_rules! page_buttons {
     ($($variant:ident($button:ty)),* $(,)?) => {

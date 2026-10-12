@@ -17,7 +17,9 @@ fn form_routes_preserve_the_selected_path() {
 fn page_parameters_remain_part_of_the_workspace_identity() {
     let mut router = Router::new();
     for profile_name in ["first", "second"] {
-        let view = AppView::AddValidationSet { profile_name: profile_name.into() };
+        let view = AppView::AddValidationSet {
+            profile_name: profile_name.into(),
+        };
         router.load(&view);
         assert!(router.matches_view(&view));
     }

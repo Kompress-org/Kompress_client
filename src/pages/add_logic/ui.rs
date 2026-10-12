@@ -1,7 +1,7 @@
-use crate::focus_manager::SCRIPT_EDITOR;
 use crate::components::{Pane, render_button};
 use crate::config::binds::config::EditorKeybindingMode;
 use crate::config::colors::themes::Theme;
+use crate::focus_manager::SCRIPT_EDITOR;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_logic::state::{AddLogicButton, AddLogicPageState, AddLogicSection};
 use crate::state::app::state::AppState;
@@ -13,8 +13,6 @@ use ratatui::{
     widgets::{Block, BorderType, Borders, Paragraph, Wrap},
 };
 use tui_pages::canvas::{TextArea, render_canvas, render_canvas_without_cursor};
-
-
 
 pub fn render_add_logic(
     f: &mut Frame,

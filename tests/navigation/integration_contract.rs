@@ -1,7 +1,7 @@
 //! Combined navigation, buffer, router, and focus registration contracts.
 
-use crate::common::buffer_state;
 use crate::common::FocusManagerTestExt;
+use crate::common::buffer_state;
 use client::buffer::AppView;
 use client::focus_manager::ClientFocusManager;
 use client::focus_manager::{FocusIntent, FocusManagerExt, FocusTarget};
@@ -46,7 +46,11 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
     let mut router = Router::new();
     let (mut buffer, mut pane_editors) = buffer_state(client::buffer::AppView::Intro);
     let mut orchestrator = crate::common::input_orchestrator();
-    orchestrator.register_client_page(vec![FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)))]);
+    orchestrator.register_client_page(vec![FocusTarget::Button(
+        client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(
+            client::pages::login::LoginButton::Login,
+        )),
+    )]);
 
     let (result, intent) = NavigationCoordinator::navigate(
         NavigationEvent::NavigateTo(AppView::Form("profile/table".to_string())),
@@ -70,7 +74,9 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
     assert!(matches!(router.current, Page::Form(ref path) if path == "profile/table"));
     assert!(matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))))
+        Some(FocusTarget::Button(client::focus_manager::Control::Button(
+            client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)
+        )))
     ));
 }
 
@@ -130,8 +136,13 @@ fn switch_buffer_restores_router_and_focus_for_page_views() {
         &crate::common::app_state(),
     );
 
-    let (result, intent) =
-        NavigationCoordinator::navigate(NavigationEvent::PreviousBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+    let (result, intent) = NavigationCoordinator::navigate(
+        NavigationEvent::PreviousBuffer,
+        &mut router,
+        &mut buffer,
+        &mut pane_editors,
+        &crate::common::app_state(),
+    );
     apply_intent(&mut orchestrator, intent);
 
     assert!(matches!(
@@ -170,8 +181,13 @@ fn close_buffer_falls_back_to_previous_view_and_registers_focus() {
         &crate::common::app_state(),
     );
 
-    let (result, intent) =
-        NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+    let (result, intent) = NavigationCoordinator::navigate(
+        NavigationEvent::CloseBuffer,
+        &mut router,
+        &mut buffer,
+        &mut pane_editors,
+        &crate::common::app_state(),
+    );
     apply_intent(&mut orchestrator, intent);
 
     assert!(matches!(
@@ -208,8 +224,13 @@ fn close_add_validation_rule_prefers_validation_set_return_target() {
         &crate::common::app_state(),
     );
 
-    let (result, intent) =
-        NavigationCoordinator::navigate(NavigationEvent::CloseBuffer, &mut router, &mut buffer, &mut pane_editors, &crate::common::app_state());
+    let (result, intent) = NavigationCoordinator::navigate(
+        NavigationEvent::CloseBuffer,
+        &mut router,
+        &mut buffer,
+        &mut pane_editors,
+        &crate::common::app_state(),
+    );
     apply_intent(&mut orchestrator, intent);
 
     assert!(matches!(

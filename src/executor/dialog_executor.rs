@@ -27,38 +27,51 @@ impl ActionExecutor {
                 state.accounting.pending = None;
                 state.accounting.pending_discard = None;
                 return None;
-            },
+            }
         };
 
         match purpose {
             Some(DialogPurpose::TrustServerIdentity) => {
                 if let Page::Welcome(page) = &mut router.current {
-                    if index == 1 { page.connection.trust_identity(); }
+                    if index == 1 {
+                        page.connection.trust_identity();
+                    }
                 }
             }
             Some(DialogPurpose::ConfirmSwitchConnection) => {
                 if let Page::Connections(page) = &mut router.current {
-                    if index == 0 { page.confirm_open(); }
+                    if index == 0 {
+                        page.confirm_open();
+                    }
                 }
             }
             Some(DialogPurpose::DiscardConnectionEdits) => {
                 if let Page::Connections(page) = &mut router.current {
-                    if index == 0 { page.discard_edits(); }
+                    if index == 0 {
+                        page.discard_edits();
+                    }
                     if let Some(orchestrator) = orchestrator {
-                        orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
+                        orchestrator.apply_client_focus_intent(
+                            crate::focus_manager::register_page(page.page_spec()),
+                        );
                     }
                 }
             }
             Some(DialogPurpose::AccountingMutation) => {
                 let pending = state.accounting.pending.take();
-                if index == 1 { return pending.map(AppAction::AccountingMutation); }
+                if index == 1 {
+                    return pending.map(AppAction::AccountingMutation);
+                }
             }
             Some(DialogPurpose::DiscardAccountingDraft) => {
                 let profile = state.accounting.pending_discard.take();
                 if index == 1 {
                     if let Some(profile) = profile {
-                        if matches!(&router.current, Page::Accounting(current) if current == &profile) {
-                            if let Some(page) = state.accounting.pages.get_mut(&profile) { page.show_period(); }
+                        if matches!(&router.current, Page::Accounting(current) if current == &profile)
+                        {
+                            if let Some(page) = state.accounting.pages.get_mut(&profile) {
+                                page.show_period();
+                            }
                             return Some(AppAction::CloseCurrentBuffer);
                         }
                     }
@@ -66,7 +79,9 @@ impl ActionExecutor {
             }
 
             Some(DialogPurpose::DiscardCarryRules) => {
-                if index == 1 { state.carry_picker = None; }
+                if index == 1 {
+                    state.carry_picker = None;
+                }
             }
             Some(DialogPurpose::LoginSuccess) => {
                 if index == 0 {
@@ -207,7 +222,9 @@ impl ActionExecutor {
                     }
                     if let Some(orchestrator) = orchestrator {
                         orchestrator.apply_client_focus_intent(crate::focus_manager::focus_set(
-                            crate::focus_manager::FocusTarget::Component(crate::focus_manager::FORM_EDITOR),
+                            crate::focus_manager::FocusTarget::Component(
+                                crate::focus_manager::FORM_EDITOR,
+                            ),
                         ));
                     }
                     state.interaction.command_message =

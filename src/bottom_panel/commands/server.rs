@@ -143,44 +143,98 @@ impl ServerCommand {
                             Some(&token),
                             proto::SetModuleConfigurationRequest {
                                 data_access_updates: Vec::new(),
-                accounting_currency: String::new(),
+                                accounting_currency: String::new(),
                                 scope,
                                 enabled_modules: enabled.to_vec(),
                             },
                         )?)
                         .await?
                         .into_inner(),
-                    [operation, module, provider, resource, version] if operation == "allow" || operation == "revoke" => {
+                    [operation, module, provider, resource, version]
+                        if operation == "allow" || operation == "revoke" =>
+                    {
                         let export_id = proto::ModuleDataExportId {
-                            providing_module: provider.clone(), name: resource.clone(),
-                            version: version.parse().context("Export version must be a positive integer")?,
+                            providing_module: provider.clone(),
+                            name: resource.clone(),
+                            version: version
+                                .parse()
+                                .context("Export version must be a positive integer")?,
                         };
-                        let current = client.get_module_configuration(authenticated_request(
-                            Some(&token), proto::GetModuleConfigurationRequest { scope: scope.clone() },
-                        )?).await?.into_inner();
-                        if !current.data_access_requests.iter().any(|request| request.requesting_module == *module
-                            && request.data_export.as_ref().and_then(|export| export.id.as_ref()) == Some(&export_id)) {
-                            bail!("Module has not requested that export and version; inspect modules profile NAME first");
+                        let current = client
+                            .get_module_configuration(authenticated_request(
+                                Some(&token),
+                                proto::GetModuleConfigurationRequest {
+                                    scope: scope.clone(),
+                                },
+                            )?)
+                            .await?
+                            .into_inner();
+                        if !current.data_access_requests.iter().any(|request| {
+                            request.requesting_module == *module
+                                && request
+                                    .data_export
+                                    .as_ref()
+                                    .and_then(|export| export.id.as_ref())
+                                    == Some(&export_id)
+                        }) {
+                            bail!(
+                                "Module has not requested that export and version; inspect modules profile NAME first"
+                            );
                         }
-                        client.set_module_configuration(authenticated_request(Some(&token), proto::SetModuleConfigurationRequest {
-                            scope, enabled_modules: current.selected_modules, accounting_currency: String::new(),
-                            data_access_updates: vec![proto::ModuleDataAccessUpdate {
-                                requesting_module: module.clone(), export_id: Some(export_id),
-                                decision: if operation == "allow" { proto::ModuleDataAccessDecision::Allow.into() }
-                                    else { proto::ModuleDataAccessDecision::Revoke.into() },
-                            }],
-                        })?).await?.into_inner()
+                        client
+                            .set_module_configuration(authenticated_request(
+                                Some(&token),
+                                proto::SetModuleConfigurationRequest {
+                                    scope,
+                                    enabled_modules: current.selected_modules,
+                                    accounting_currency: String::new(),
+                                    data_access_updates: vec![proto::ModuleDataAccessUpdate {
+                                        requesting_module: module.clone(),
+                                        export_id: Some(export_id),
+                                        decision: if operation == "allow" {
+                                            proto::ModuleDataAccessDecision::Allow.into()
+                                        } else {
+                                            proto::ModuleDataAccessDecision::Revoke.into()
+                                        },
+                                    }],
+                                },
+                            )?)
+                            .await?
+                            .into_inner()
                     }
-                    _ => bail!("Expected set MODULE..., allow|revoke MODULE PROVIDER EXPORT VERSION, or no operation"),
+                    _ => bail!(
+                        "Expected set MODULE..., allow|revoke MODULE PROVIDER EXPORT VERSION, or no operation"
+                    ),
                 };
-                let access = result.data_access_requests.iter().filter(|request| result.selected_modules.contains(&request.requesting_module))
+                let access = result
+                    .data_access_requests
+                    .iter()
+                    .filter(|request| result.selected_modules.contains(&request.requesting_module))
                     .map(|request| -> Result<String> {
-                        let export = request.data_export.as_ref().context("Missing module data export")?;
-                        let id = export.id.as_ref().context("Missing module data export identity")?;
-                        Ok(format!("\n{} → {}/{}@{}: {} ({})", request.requesting_module,
-                            id.providing_module, id.name, id.version, export.description,
-                            if request.granted { "allowed" } else { "approval required" }))
-                    }).collect::<Result<Vec<_>>>()?.join("");
+                        let export = request
+                            .data_export
+                            .as_ref()
+                            .context("Missing module data export")?;
+                        let id = export
+                            .id
+                            .as_ref()
+                            .context("Missing module data export identity")?;
+                        Ok(format!(
+                            "\n{} → {}/{}@{}: {} ({})",
+                            request.requesting_module,
+                            id.providing_module,
+                            id.name,
+                            id.version,
+                            export.description,
+                            if request.granted {
+                                "allowed"
+                            } else {
+                                "approval required"
+                            }
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()?
+                    .join("");
                 Ok(format!(
                     "Available: {}\nSelected: {}\nEffective: {}{}\nReopen affected forms after changing modules.",
                     result.available_modules.join(", "),

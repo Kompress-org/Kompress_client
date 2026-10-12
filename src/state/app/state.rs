@@ -135,7 +135,9 @@ impl CommandBarState {
 
     pub fn submit(&mut self) -> String {
         if !self.text().trim().is_empty() {
-            if let Some(insert_text) = self.completions().selected_entry()
+            if let Some(insert_text) = self
+                .completions()
+                .selected_entry()
                 .map(|entry| entry.insert_text.clone())
             {
                 self.prompt.input_mut().set_text(insert_text);
@@ -687,7 +689,12 @@ impl AppState {
     }
 
     pub fn cache_form_draft_for_path(&mut self, path: &str) {
-        if self.form_state_for_path_ref(path).is_some_and(|form| form.is_search) { return; }
+        if self
+            .form_state_for_path_ref(path)
+            .is_some_and(|form| form.is_search)
+        {
+            return;
+        }
         let Some((keys, draft, has_unsaved_changes)) =
             self.form_state_for_path_ref(path).map(|form_state| {
                 let mut draft = form_state.clone();

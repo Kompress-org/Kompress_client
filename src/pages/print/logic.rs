@@ -1,7 +1,7 @@
 use crate::buffer::{DocumentArchiveEntry, PrintPreviewData};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::ClientFocusManager;
-use crate::focus_manager::{FocusManagerExt};
+use crate::focus_manager::FocusManagerExt;
 use crate::pages::print::state::{PrintState, PrintTemplateKind};
 use crate::picker::{
     ClientPickerExt, DocumentPickerState, PickerData, PickerEntry, PickerField, PickerScope,
@@ -10,8 +10,8 @@ use crate::picker::{
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use common::proto::komp_ac::document_data::{
-    Document, GetDocumentRequest, GetDocumentVersionRequest, SaveDocumentRequest, SourceRecord,
-    DocumentTemplateVersion, UpdateDocumentRequest,
+    Document, DocumentTemplateVersion, GetDocumentRequest, GetDocumentVersionRequest,
+    SaveDocumentRequest, SourceRecord, UpdateDocumentRequest,
 };
 use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
@@ -151,7 +151,9 @@ pub fn handle_export_json_action(
         }
     };
     let source_records = request.source_records.clone();
-    let template_name = page.selected_template().map(|template| template.name.clone());
+    let template_name = page
+        .selected_template()
+        .map(|template| template.name.clone());
     let template_kind = Some(PrintTemplateKind::Typst.label().to_string());
     let template_path = page
         .selected_template()
@@ -258,7 +260,12 @@ pub fn handle_save_preview_action(
         }
     };
     let request = UpdateDocumentRequest {
-        profile_name: page.data.source_records.first().map(|source| source.profile_name.clone()).unwrap_or_default(),
+        profile_name: page
+            .data
+            .source_records
+            .first()
+            .map(|source| source.profile_name.clone())
+            .unwrap_or_default(),
         expected_version_number: page.data.version_number,
         document_id: page.data.document_run_id,
         data_json: data_json.clone(),
@@ -289,8 +296,7 @@ pub fn handle_save_preview_action(
 
     let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);
     app_state.interaction.command_message = message.clone();
-    orchestrator
-        .apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
+    orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
         &crate::tr!("dialog-export-success-title"),
         &message,
@@ -308,10 +314,17 @@ fn refresh_latest_saved_preview(
     grpc: &mut GrpcClient,
 ) {
     let archive_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.get_document(GetDocumentRequest {
-            profile_name: page.data.source_records.first().map(|source| source.profile_name.clone()).unwrap_or_default(),
-            document_id: document_run_id,
-        }))
+        tokio::runtime::Handle::current().block_on(
+            grpc.get_document(GetDocumentRequest {
+                profile_name: page
+                    .data
+                    .source_records
+                    .first()
+                    .map(|source| source.profile_name.clone())
+                    .unwrap_or_default(),
+                document_id: document_run_id,
+            }),
+        )
     });
     let response = match archive_result {
         Ok(response) => response,
@@ -338,13 +351,18 @@ fn refresh_latest_saved_preview(
 
     if item.version_number < expected_version {
         let version_result = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(grpc.get_document_version(
-                GetDocumentVersionRequest {
-                    profile_name: page.data.source_records.first().map(|source| source.profile_name.clone()).unwrap_or_default(),
+            tokio::runtime::Handle::current().block_on(
+                grpc.get_document_version(GetDocumentVersionRequest {
+                    profile_name: page
+                        .data
+                        .source_records
+                        .first()
+                        .map(|source| source.profile_name.clone())
+                        .unwrap_or_default(),
                     document_id: document_run_id,
                     version_number: expected_version,
-                },
-            ))
+                }),
+            )
         });
         let response = match version_result {
             Ok(response) => response,
@@ -383,7 +401,9 @@ fn refresh_latest_saved_preview(
     page.editing = true;
 }
 
-fn parse_document_change_kind(value: i32) -> anyhow::Result<common::proto::komp_ac::document_data::DocumentDataChangeKind> {
+fn parse_document_change_kind(
+    value: i32,
+) -> anyhow::Result<common::proto::komp_ac::document_data::DocumentDataChangeKind> {
     use common::proto::komp_ac::document_data::DocumentDataChangeKind;
     let change_kind = DocumentDataChangeKind::try_from(value)?;
     if change_kind == DocumentDataChangeKind::Unspecified {
@@ -529,7 +549,12 @@ fn build_save_document_request(
 ) -> Result<SaveDocumentRequest, String> {
     let (template_name, expected_template_version_id) = selected_document_template(page)?;
     Ok(SaveDocumentRequest {
-        profile_name: page.context.as_ref().ok_or_else(|| "A document profile is required".to_string())?.profile_name.clone(),
+        profile_name: page
+            .context
+            .as_ref()
+            .ok_or_else(|| "A document profile is required".to_string())?
+            .profile_name
+            .clone(),
         source_records: source_records(page, app_state),
         template_name: template_name.to_string(),
         data_json,
@@ -794,25 +819,44 @@ mod request_tests {
     fn archive_rejects_invalid_snapshot_change_kinds() {
         use common::proto::komp_ac::document_data::{Document, DocumentDataChangeKind};
         for invalid in [0, -1, 3, 999] {
-            assert!(super::build_document_picker(vec![Document {
-                change_kind: invalid,
-                ..Default::default()
-            }], None, None).is_err());
-            assert!(super::document_to_archive_entry(Document {
-                change_kind: invalid,
-                ..Default::default()
-            }).is_err());
+            assert!(
+                super::build_document_picker(
+                    vec![Document {
+                        change_kind: invalid,
+                        ..Default::default()
+                    }],
+                    None,
+                    None
+                )
+                .is_err()
+            );
+            assert!(
+                super::document_to_archive_entry(Document {
+                    change_kind: invalid,
+                    ..Default::default()
+                })
+                .is_err()
+            );
         }
-        for kind in [DocumentDataChangeKind::Generated, DocumentDataChangeKind::UserAdjustment] {
-            let picker = super::build_document_picker(vec![Document {
-                change_kind: kind.into(),
-                ..Default::default()
-            }], None, None).unwrap();
+        for kind in [
+            DocumentDataChangeKind::Generated,
+            DocumentDataChangeKind::UserAdjustment,
+        ] {
+            let picker = super::build_document_picker(
+                vec![Document {
+                    change_kind: kind.into(),
+                    ..Default::default()
+                }],
+                None,
+                None,
+            )
+            .unwrap();
             assert_eq!(picker.rows.entries().len(), 1);
             let entry = super::document_to_archive_entry(Document {
                 change_kind: kind.into(),
                 ..Default::default()
-            }).unwrap();
+            })
+            .unwrap();
             assert_eq!(entry.change_kind, kind);
         }
     }

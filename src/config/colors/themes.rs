@@ -67,13 +67,13 @@ impl Theme {
             text,
             muted: styles.muted,
             border: styles.window,
-            border_active: Style::default().fg(
-                styles.text_focus.fg
-                    .or(styles.window.fg)
-                    .or(text.fg)
-                    .or(app_bg.fg)
-                    .unwrap_or(Color::Reset),
-            ),
+            border_active: Style::default().fg(styles
+                .text_focus
+                .fg
+                .or(styles.window.fg)
+                .or(text.fg)
+                .or(app_bg.fg)
+                .unwrap_or(Color::Reset)),
 
             // Selection / item
             selection: styles.selection,

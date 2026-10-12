@@ -35,7 +35,10 @@ pub async fn refresh_active_add_table_relations(
 
     let needs_column_types = !column_types_loaded;
     let needs_profiles = !profiles_loaded;
-    let relation_scope = format!("{}:{effective_profile}", if global { "global" } else { "profile" });
+    let relation_scope = format!(
+        "{}:{effective_profile}",
+        if global { "global" } else { "profile" }
+    );
     let needs_relations = relations_loaded_for.as_deref() != Some(relation_scope.as_str());
     if !needs_column_types && !needs_profiles && !needs_relations {
         return Ok(false);
@@ -85,8 +88,16 @@ pub async fn refresh_active_add_table_relations(
     }
 
     if needs_relations {
-        let global_tables = match grpc_client.get_table_catalog(None).await.and_then(crate::table_scope::validate_catalog) {
-            Ok(catalog) => catalog.tables.into_iter().map(|table| table.name).collect::<Vec<_>>(),
+        let global_tables = match grpc_client
+            .get_table_catalog(None)
+            .await
+            .and_then(crate::table_scope::validate_catalog)
+        {
+            Ok(catalog) => catalog
+                .tables
+                .into_iter()
+                .map(|table| table.name)
+                .collect::<Vec<_>>(),
             Err(error) => {
                 *command_message = format!("Failed to load global tables: {}", error);
                 page.sync_editor_from_state();
@@ -94,37 +105,43 @@ pub async fn refresh_active_add_table_relations(
             }
         };
         if global {
-            page.state.existing_profile_tables = app_state.profile_tree.profiles.iter()
+            page.state.existing_profile_tables = app_state
+                .profile_tree
+                .profiles
+                .iter()
                 .flat_map(|profile| profile.tables.iter())
                 .map(|table| table.name.clone())
                 .chain(global_tables.iter().cloned())
                 .collect::<std::collections::BTreeSet<_>>()
-                .into_iter().collect();
+                .into_iter()
+                .collect();
             page.state.set_available_relation_tables(global_tables);
-        } else { match app_state
-            .profile_tree
-            .profiles
-            .iter()
-            .find(|profile| profile.name == effective_profile)
-        {
-            // Existing profile: its tables become available link targets,
-            // and their names are reserved against duplicate table creation.
-            Some(profile) => {
-                let table_names = profile
-                    .tables
-                    .iter()
-                    .filter(|table| table.name != "ledger_accounts")
-                    .map(|table| table.name.clone())
-                    .collect::<Vec<_>>();
-                page.state.existing_profile_tables = table_names.clone();
-                page.state.set_available_relation_tables(table_names);
+        } else {
+            match app_state
+                .profile_tree
+                .profiles
+                .iter()
+                .find(|profile| profile.name == effective_profile)
+            {
+                // Existing profile: its tables become available link targets,
+                // and their names are reserved against duplicate table creation.
+                Some(profile) => {
+                    let table_names = profile
+                        .tables
+                        .iter()
+                        .filter(|table| table.name != "ledger_accounts")
+                        .map(|table| table.name.clone())
+                        .collect::<Vec<_>>();
+                    page.state.existing_profile_tables = table_names.clone();
+                    page.state.set_available_relation_tables(table_names);
+                }
+                // New profiles can already link to the built-in global profile.
+                None => {
+                    page.state.existing_profile_tables = global_tables.clone();
+                    page.state.set_available_relation_tables(global_tables);
+                }
             }
-            // New profiles can already link to the built-in global profile.
-            None => {
-                page.state.existing_profile_tables = global_tables.clone();
-                page.state.set_available_relation_tables(global_tables);
-            }
-        }}
+        }
         page.state.relations_loaded_for_profile = Some(relation_scope);
     }
 

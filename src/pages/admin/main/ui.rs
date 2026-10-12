@@ -50,11 +50,18 @@ pub fn render_non_admin_panel(
 
     let profiles_section_focused = matches!(
         focus_query.current,
-        Some(crate::focus_manager::FocusTarget::Section(tui_pages::SectionId(0)))
-            | Some(crate::focus_manager::FocusTarget::SectionItem { section: tui_pages::SectionId(0), .. })
+        Some(crate::focus_manager::FocusTarget::Section(
+            tui_pages::SectionId(0)
+        )) | Some(crate::focus_manager::FocusTarget::SectionItem {
+            section: tui_pages::SectionId(0),
+            ..
+        })
     );
     let profiles_section_item = match &focus_query.current {
-        Some(crate::focus_manager::FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) => Some(*item),
+        Some(crate::focus_manager::FocusTarget::SectionItem {
+            section: tui_pages::SectionId(0),
+            item,
+        }) => Some(*item),
         _ => None,
     };
 
@@ -69,10 +76,7 @@ pub fn render_non_admin_panel(
             let is_nav_highlighted = profiles_section_item == Some(idx);
 
             let (prefix, item_style) = if is_nav_highlighted && is_persistently_selected {
-                (
-                    "[*] ",
-                    theme.focused_item.add_modifier(Modifier::BOLD),
-                )
+                ("[*] ", theme.focused_item.add_modifier(Modifier::BOLD))
             } else if is_nav_highlighted {
                 ("> ", theme.focused_item)
             } else if is_persistently_selected {
@@ -103,10 +107,12 @@ pub fn render_non_admin_panel(
 
     // Show profile details based on current selection
     let details_index = state.get_selected_index().or_else(|| {
-        app_state
-            .selected_profile
-            .as_ref()
-            .and_then(|selected| state.profiles.iter().position(|profile| profile == selected))
+        app_state.selected_profile.as_ref().and_then(|selected| {
+            state
+                .profiles
+                .iter()
+                .position(|profile| profile == selected)
+        })
     });
     let details_text = if let Some(idx) = details_index {
         if idx < state.profiles.len() {
@@ -235,7 +241,10 @@ fn sync_from_focus_query(
     use crate::focus_manager::FocusTarget;
 
     match &focus_query.current {
-        Some(FocusTarget::SectionItem { section: tui_pages::SectionId(0), item }) => {
+        Some(FocusTarget::SectionItem {
+            section: tui_pages::SectionId(0),
+            item,
+        }) => {
             // Inside Profiles section
             if *item < state.profiles.len() {
                 state.profile_list_state.select(Some(*item));

@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail, ensure};
 use common::proto::komp_ac::accounting::{
-    AccountingPeriod, AccountingPeriodStatus, AccountingPeriodType, ConfigureAccountingPeriodRequest,
-    ReportStatementClass,
+    AccountingPeriod, AccountingPeriodStatus, AccountingPeriodType,
+    ConfigureAccountingPeriodRequest, ReportStatementClass,
 };
 use jiff::{Span, civil::Date};
 use rust_decimal::Decimal;
@@ -26,11 +26,23 @@ impl TryFrom<AccountingPeriod> for Period {
     fn try_from(value: AccountingPeriod) -> Result<Self> {
         ensure!(value.id > 0, "Invalid accounting period ID");
         let status = AccountingPeriodStatus::try_from(value.status)?;
-        ensure!(status != AccountingPeriodStatus::Unspecified, "Missing period status");
+        ensure!(
+            status != AccountingPeriodStatus::Unspecified,
+            "Missing period status"
+        );
         let kind = AccountingPeriodType::try_from(value.period_type)?;
-        ensure!(kind != AccountingPeriodType::Unspecified, "Missing period type");
-        let start = value.period_start.parse::<Date>().context("Invalid period start")?;
-        let end = value.period_end.parse::<Date>().context("Invalid period end")?;
+        ensure!(
+            kind != AccountingPeriodType::Unspecified,
+            "Missing period type"
+        );
+        let start = value
+            .period_start
+            .parse::<Date>()
+            .context("Invalid period start")?;
+        let end = value
+            .period_end
+            .parse::<Date>()
+            .context("Invalid period end")?;
         ensure!(end >= start, "Period ends before it starts");
         ensure!(value.previous_period_id >= 0, "Invalid predecessor ID");
         Ok(Self {
@@ -69,14 +81,25 @@ pub fn kind_label(kind: AccountingPeriodType) -> &'static str {
 pub fn period_end(kind: AccountingPeriodType, start: Date, end: &str) -> Result<Date> {
     match kind {
         AccountingPeriodType::Partial => {
-            let end = end.parse::<Date>().context("Enter an end date as YYYY-MM-DD")?;
+            let end = end
+                .parse::<Date>()
+                .context("Enter an end date as YYYY-MM-DD")?;
             ensure!(end >= start, "End date must not precede the start date");
             Ok(end)
         }
         AccountingPeriodType::Month | AccountingPeriodType::Year => {
-            ensure!(start.day() == 1, "Monthly and yearly periods start on the first day of a month");
-            let months = if kind == AccountingPeriodType::Month { 1 } else { 12 };
-            Ok(start.checked_add(Span::new().months(months))?.checked_sub(Span::new().days(1))?)
+            ensure!(
+                start.day() == 1,
+                "Monthly and yearly periods start on the first day of a month"
+            );
+            let months = if kind == AccountingPeriodType::Month {
+                1
+            } else {
+                12
+            };
+            Ok(start
+                .checked_add(Span::new().months(months))?
+                .checked_sub(Span::new().days(1))?)
         }
         AccountingPeriodType::Unspecified => bail!("Choose a period type"),
     }
@@ -89,16 +112,24 @@ pub fn create_request(
     end: &str,
     previous: Option<&Period>,
 ) -> Result<ConfigureAccountingPeriodRequest> {
-    let start = start.parse::<Date>().context("Enter a start date as YYYY-MM-DD")?;
+    let start = start
+        .parse::<Date>()
+        .context("Enter a start date as YYYY-MM-DD")?;
     let end = period_end(kind, start, end)?;
     if let Some(previous) = previous {
-        ensure!(start == previous.end.checked_add(Span::new().days(1))?,
-            "The period must start on the day after its predecessor ends");
+        ensure!(
+            start == previous.end.checked_add(Span::new().days(1))?,
+            "The period must start on the day after its predecessor ends"
+        );
     }
     Ok(ConfigureAccountingPeriodRequest {
         profile_name: profile.to_string(),
         period_start: start.to_string(),
-        period_end: if kind == AccountingPeriodType::Partial { end.to_string() } else { String::new() },
+        period_end: if kind == AccountingPeriodType::Partial {
+            end.to_string()
+        } else {
+            String::new()
+        },
         previous_period_id: previous.map(|period| period.id),
         period_type: kind as i32,
     })
@@ -108,7 +139,8 @@ pub fn check_close(period: &Period, previous: Option<&Period>, approved: bool) -
     ensure!(!approved, "This profile is approved and final");
     ensure!(period.is_open(), "This period is already closed");
     if let Some(id) = period.previous_id {
-        let previous = previous.filter(|previous| previous.id == id)
+        let previous = previous
+            .filter(|previous| previous.id == id)
             .context("Load the predecessor before closing")?;
         ensure!(!previous.is_open(), "Close the predecessor first");
     }
@@ -118,8 +150,12 @@ pub fn check_close(period: &Period, previous: Option<&Period>, approved: bool) -
 pub fn check_reopen(period: &Period, periods: &[Period], approved: bool) -> Result<()> {
     ensure!(!approved, "Approved periods cannot be reopened");
     ensure!(!period.is_open(), "This period is already open");
-    ensure!(!periods.iter().any(|other| other.start > period.start && !other.is_open()),
-        "Reopen later closed periods first");
+    ensure!(
+        !periods
+            .iter()
+            .any(|other| other.start > period.start && !other.is_open()),
+        "Reopen later closed periods first"
+    );
     Ok(())
 }
 
@@ -147,28 +183,47 @@ pub struct Revaluation {
 
 impl Revaluation {
     pub fn entries(&self) -> Result<Option<(&str, &str, Decimal)>> {
-        let amount = self.difference.parse::<Decimal>().context("Invalid revaluation amount")?;
-        if amount.is_zero() { return Ok(None); }
+        let amount = self
+            .difference
+            .parse::<Decimal>()
+            .context("Invalid revaluation amount")?;
+        if amount.is_zero() {
+            return Ok(None);
+        }
         let (debit, credit) = if amount.is_sign_negative() {
-            (self.rule.loss_account.as_str(), self.rule.adjustment_account.as_str())
+            (
+                self.rule.loss_account.as_str(),
+                self.rule.adjustment_account.as_str(),
+            )
         } else {
-            (self.rule.adjustment_account.as_str(), self.rule.gain_account.as_str())
+            (
+                self.rule.adjustment_account.as_str(),
+                self.rule.gain_account.as_str(),
+            )
         };
-        ensure!(!debit.is_empty() && !credit.is_empty(), "Missing revaluation posting account");
+        ensure!(
+            !debit.is_empty() && !credit.is_empty(),
+            "Missing revaluation posting account"
+        );
         Ok(Some((debit, credit, amount.abs())))
     }
 }
 
 pub fn parse_revaluation(raw: &str) -> Result<Vec<Revaluation>> {
-    let rows: Vec<Revaluation> = serde_json::from_str(raw).context("Invalid revaluation preview")?;
-    for row in &rows { row.entries()?; }
+    let rows: Vec<Revaluation> =
+        serde_json::from_str(raw).context("Invalid revaluation preview")?;
+    for row in &rows {
+        row.entries()?;
+    }
     Ok(rows)
 }
 
 pub fn statement_class_code(value: i32) -> Result<&'static str> {
     Ok(match ReportStatementClass::try_from(value)? {
-        ReportStatementClass::Assets => "A", ReportStatementClass::EquityAndLiabilities => "P",
-        ReportStatementClass::Expenses => "N", ReportStatementClass::Revenue => "V",
+        ReportStatementClass::Assets => "A",
+        ReportStatementClass::EquityAndLiabilities => "P",
+        ReportStatementClass::Expenses => "N",
+        ReportStatementClass::Revenue => "V",
         ReportStatementClass::Unspecified => bail!("Missing statement class"),
     })
 }
@@ -179,13 +234,25 @@ mod tests {
 
     #[test]
     fn statement_classes_read_as_letters() {
-        assert_eq!(statement_class_code(i32::from(ReportStatementClass::Revenue)).unwrap(), "V");
+        assert_eq!(
+            statement_class_code(i32::from(ReportStatementClass::Revenue)).unwrap(),
+            "V"
+        );
         assert!(statement_class_code(i32::from(ReportStatementClass::Unspecified)).is_err());
     }
 
     fn period(id: i64, month: i8, status: AccountingPeriodStatus) -> Period {
-        Period { id, profile: "a".into(), start: Date::new(2026, month, 1).unwrap(), end: Date::new(2026, month, 28).unwrap(),
-            status, kind: AccountingPeriodType::Month, previous_id: None, closed_at: String::new(), closed_by: String::new() }
+        Period {
+            id,
+            profile: "a".into(),
+            start: Date::new(2026, month, 1).unwrap(),
+            end: Date::new(2026, month, 28).unwrap(),
+            status,
+            kind: AccountingPeriodType::Month,
+            previous_id: None,
+            closed_at: String::new(),
+            closed_by: String::new(),
+        }
     }
 
     #[test]
@@ -207,34 +274,102 @@ mod tests {
     #[test]
     fn creation_preserves_cross_profile_predecessor_and_rejects_a_gap() {
         let previous = period(4, 2, AccountingPeriodStatus::Closed);
-        let request = create_request("b", AccountingPeriodType::Month, "2026-03-01", "", Some(&previous)).unwrap();
+        let request = create_request(
+            "b",
+            AccountingPeriodType::Month,
+            "2026-03-01",
+            "",
+            Some(&previous),
+        )
+        .unwrap();
         assert_eq!(request.previous_period_id, Some(4));
         assert_eq!(request.profile_name, "b");
         assert!(request.period_end.is_empty());
-        assert!(create_request("b", AccountingPeriodType::Month, "2026-04-01", "", Some(&previous)).is_err());
+        assert!(
+            create_request(
+                "b",
+                AccountingPeriodType::Month,
+                "2026-04-01",
+                "",
+                Some(&previous)
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn business_year_and_leap_month_have_exact_ends() {
-        assert_eq!(period_end(AccountingPeriodType::Year, "2025-04-01".parse().unwrap(), "").unwrap().to_string(), "2026-03-31");
-        assert_eq!(period_end(AccountingPeriodType::Month, "2024-02-01".parse().unwrap(), "").unwrap().to_string(), "2024-02-29");
-        assert!(period_end(AccountingPeriodType::Month, "2026-01-02".parse().unwrap(), "").is_err());
-        assert!(period_end(AccountingPeriodType::Partial, "2026-01-02".parse().unwrap(), "2026-01-01").is_err());
+        assert_eq!(
+            period_end(
+                AccountingPeriodType::Year,
+                "2025-04-01".parse().unwrap(),
+                ""
+            )
+            .unwrap()
+            .to_string(),
+            "2026-03-31"
+        );
+        assert_eq!(
+            period_end(
+                AccountingPeriodType::Month,
+                "2024-02-01".parse().unwrap(),
+                ""
+            )
+            .unwrap()
+            .to_string(),
+            "2024-02-29"
+        );
+        assert!(
+            period_end(
+                AccountingPeriodType::Month,
+                "2026-01-02".parse().unwrap(),
+                ""
+            )
+            .is_err()
+        );
+        assert!(
+            period_end(
+                AccountingPeriodType::Partial,
+                "2026-01-02".parse().unwrap(),
+                "2026-01-01"
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn unknown_server_period_states_are_rejected() {
-        let period = AccountingPeriod { id: 1, status: 7, ..Default::default() };
+        let period = AccountingPeriod {
+            id: 1,
+            status: 7,
+            ..Default::default()
+        };
         assert!(Period::try_from(period).is_err());
     }
 
     #[test]
     fn revaluation_loss_reverses_the_posting_sides() {
         let row = Revaluation {
-            rule: RevaluationRule { account: "221".into(), currency: "USD".into(), adjustment_account: "221".into(), gain_account: "663".into(), loss_account: "563".into() },
-            quantity: "100".into(), book_currency: "EUR".into(), previous_book_value: "90".into(), closing_value: "80".into(), difference: "-10.25".into(), basis_date: "2026-01-31".into(), rate_date: "2026-01-30".into(), rate_source: "ECB".into(),
+            rule: RevaluationRule {
+                account: "221".into(),
+                currency: "USD".into(),
+                adjustment_account: "221".into(),
+                gain_account: "663".into(),
+                loss_account: "563".into(),
+            },
+            quantity: "100".into(),
+            book_currency: "EUR".into(),
+            previous_book_value: "90".into(),
+            closing_value: "80".into(),
+            difference: "-10.25".into(),
+            basis_date: "2026-01-31".into(),
+            rate_date: "2026-01-30".into(),
+            rate_source: "ECB".into(),
         };
-        assert_eq!(row.entries().unwrap(), Some(("563", "221", Decimal::new(1025, 2))));
+        assert_eq!(
+            row.entries().unwrap(),
+            Some(("563", "221", Decimal::new(1025, 2)))
+        );
         assert!(parse_revaluation("null").is_err());
     }
 }

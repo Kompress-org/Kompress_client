@@ -119,7 +119,12 @@ pub fn page_spec(app_state: &AppState, path: &str) -> crate::focus_manager::Clie
 }
 
 pub fn toggle_grid(app_state: &mut AppState, grpc: &mut GrpcClient, path: &str) {
-    if app_state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) { return; }
+    if app_state
+        .form_state_for_path_ref(path)
+        .is_some_and(|form| form.is_search)
+    {
+        return;
+    }
     match app_state.toggle_form_grid(path, grpc) {
         Ok(true) => {
             app_state.interaction.command_message =
@@ -137,26 +142,45 @@ pub fn toggle_grid(app_state: &mut AppState, grpc: &mut GrpcClient, path: &str) 
 
 pub fn blocks_form_action(app_state: &AppState, path: &str, action: &ResolvedAction) -> bool {
     app_state.form_grid_for_path_ref(path).is_some()
-        && matches!(action, ResolvedAction::Keybind(
-            KeybindAction::Save | KeybindAction::SaveAndNextEntry | KeybindAction::SaveAndQuit
-            | KeybindAction::Revert | KeybindAction::RevertAndPreviousEntry
-            | KeybindAction::NextEntry | KeybindAction::PreviousEntry
-            | KeybindAction::DeleteEntry | KeybindAction::ArchiveEntry | KeybindAction::GoToDefinition
-            | KeybindAction::CommandLine(KeybindActionCommand::PickerToggle
-                | KeybindActionCommand::PickerToggleCurrent | KeybindActionCommand::FormSearch
-                | KeybindActionCommand::FormFilter)
-        ))
+        && matches!(
+            action,
+            ResolvedAction::Keybind(
+                KeybindAction::Save
+                    | KeybindAction::SaveAndNextEntry
+                    | KeybindAction::SaveAndQuit
+                    | KeybindAction::Revert
+                    | KeybindAction::RevertAndPreviousEntry
+                    | KeybindAction::NextEntry
+                    | KeybindAction::PreviousEntry
+                    | KeybindAction::DeleteEntry
+                    | KeybindAction::ArchiveEntry
+                    | KeybindAction::GoToDefinition
+                    | KeybindAction::CommandLine(
+                        KeybindActionCommand::PickerToggle
+                            | KeybindActionCommand::PickerToggleCurrent
+                            | KeybindActionCommand::FormSearch
+                            | KeybindActionCommand::FormFilter
+                    )
+            )
+        )
 }
 
 /// Expose completion bindings only while the company suggestions can accept them.
 pub fn company_completion_modes(app: &AppState, path: &str) -> Vec<tui_pages::ModeId> {
     use tui_pages::canvas::{AppMode, DataProvider};
-    if app.form_grid_for_path_ref(path).is_some() { return Vec::new(); }
-    let Some(editor) = app.editor_for_path_ref(path) else { return Vec::new(); };
+    if app.form_grid_for_path_ref(path).is_some() {
+        return Vec::new();
+    }
+    let Some(editor) = app.editor_for_path_ref(path) else {
+        return Vec::new();
+    };
     let field = editor.current_field();
-    if editor.mode() != AppMode::Ins || !editor.is_suggestions_open()
+    if editor.mode() != AppMode::Ins
+        || !editor.is_suggestions_open()
         || !super::companies::is_company_field(editor.data_provider(), field)
-    { return Vec::new(); }
+    {
+        return Vec::new();
+    }
     let mut modes = Vec::new();
     if editor.cursor_position() == editor.data_provider().field_value(field).chars().count() {
         modes.push(tui_pages::ModeId::borrowed("company_completion_end"));
@@ -166,7 +190,9 @@ pub fn company_completion_modes(app: &AppState, path: &str) -> Vec<tui_pages::Mo
 }
 
 pub fn accept_company_completion(app: &mut AppState, path: &str) {
-    if company_completion_modes(app, path).is_empty() { return; }
+    if company_completion_modes(app, path).is_empty() {
+        return;
+    }
     let changed_field = app.editor_for_path(path).and_then(|editor| {
         let field = editor.current_field();
         editor.apply_suggestion().map(|_| field)

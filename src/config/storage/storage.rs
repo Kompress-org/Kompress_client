@@ -2,7 +2,6 @@
 use crate::state::pages::auth::AuthState;
 use anyhow::Result;
 
-
 pub const APP_NAME: &str = "komp_ac_client";
 
 pub use komp_app::session::StoredAuthData;

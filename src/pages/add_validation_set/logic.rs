@@ -1,8 +1,6 @@
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
-use crate::focus_manager::{
-    ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget,
-};
+use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget};
 use crate::pages::add_validation::logic::{
     build_field_validation, load_state_from_field_validation,
 };
@@ -44,7 +42,10 @@ pub fn toggle_library_search(
     page: &mut AddValidationSetPageState,
     orchestrator: &mut ClientFocusManager,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
+    if matches!(
+        orchestrator.current_target(),
+        Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))
+    ) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -110,9 +111,9 @@ pub fn return_inline_validation_rule_to_set(
             set_draft.append_rule_item(item);
             let profile_name = set_draft.profile_name.clone();
             state.pending_validation_set_draft = Some(set_draft);
-            Some(AppAction::ReplaceCurrentBuffer(
-                AppView::AddValidationSet { profile_name },
-            ))
+            Some(AppAction::ReplaceCurrentBuffer(AppView::AddValidationSet {
+                profile_name,
+            }))
         }
         Err(error) => {
             state.interaction.command_message = format!("Failed to add private rule: {}", error);

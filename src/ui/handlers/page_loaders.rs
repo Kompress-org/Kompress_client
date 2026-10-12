@@ -53,8 +53,13 @@ pub async fn process_page_loaders(
 
     if let Page::Form(path) = &router.current {
         match forms::loader::refresh_selected_profile_references(
-            grpc_client, app_state, orchestrator, path,
-        ).await {
+            grpc_client,
+            app_state,
+            orchestrator,
+            path,
+        )
+        .await
+        {
             Ok(refreshed) => needs_redraw |= refreshed,
             Err(error) => {
                 app_state.interaction.command_message = format!("{error:#}");
@@ -64,14 +69,27 @@ pub async fn process_page_loaders(
     }
 
     if let Some(AppView::Admin) = buffer_state.get_active_view() {
-        needs_redraw |=
-            refresh_admin_page(grpc_client, app_state, orchestrator, router, buffer_state, pane_editors).await;
+        needs_redraw |= refresh_admin_page(
+            grpc_client,
+            app_state,
+            orchestrator,
+            router,
+            buffer_state,
+            pane_editors,
+        )
+        .await;
     }
 
     if let Some(AppView::NonAdmin) = buffer_state.get_active_view() {
-        needs_redraw |=
-            refresh_non_admin_page(grpc_client, app_state, orchestrator, router, buffer_state, pane_editors)
-                .await;
+        needs_redraw |= refresh_non_admin_page(
+            grpc_client,
+            app_state,
+            orchestrator,
+            router,
+            buffer_state,
+            pane_editors,
+        )
+        .await;
     }
 
     {
@@ -172,15 +190,14 @@ pub async fn process_page_loaders(
                 current_position
             );
             let mut command_message = std::mem::take(&mut app_state.interaction.command_message);
-            needs_redraw |=
-                handle_position_change(
-                    grpc_client,
-                    app_state,
-                    path,
-                    position_before_event,
-                    &mut command_message,
-                )
-                .await;
+            needs_redraw |= handle_position_change(
+                grpc_client,
+                app_state,
+                path,
+                position_before_event,
+                &mut command_message,
+            )
+            .await;
             app_state.interaction.command_message = command_message;
         }
 
@@ -195,12 +212,7 @@ pub async fn process_page_loaders(
                 .preview
                 .pinned_kind()
                 .and_then(|kind| crate::pages::preview::resolve_form(kind, form))
-                .or_else(|| {
-                    crate::pages::preview::resolve_automatic_form(
-                        config,
-                        form,
-                    )
-                });
+                .or_else(|| crate::pages::preview::resolve_automatic_form(config, form));
             if target.is_some() {
                 preview_source_focused = true;
                 app_state.preview.request_row_target(source, target);
@@ -220,7 +232,14 @@ pub async fn process_page_loaders(
         && active_view_before_preview != active_view_after_preview
         && let Some(view) = active_view_after_preview
     {
-        navigate_to_view(view, orchestrator, router, buffer_state, pane_editors, app_state);
+        navigate_to_view(
+            view,
+            orchestrator,
+            router,
+            buffer_state,
+            pane_editors,
+            app_state,
+        );
         app_state.set_active_editor_instance(pane_editors.active(buffer_state).cloned());
     }
     // Fetch visible previews after the panes have settled, so a preview opened
@@ -230,7 +249,8 @@ pub async fn process_page_loaders(
         .sync_visible(grpc_client, buffer_state)
         .await;
 
-    needs_redraw |= crate::pages::accounting::picker::load_preview(app_state, grpc_client, orchestrator).await;
+    needs_redraw |=
+        crate::pages::accounting::picker::load_preview(app_state, grpc_client, orchestrator).await;
 
     Ok(PageLoaderOutcome {
         needs_redraw,
@@ -276,7 +296,14 @@ async fn refresh_admin_page(
         }
         false
     } else {
-        navigate_to_view(AppView::Admin, orchestrator, router, buffer_state, pane_editors, app_state)
+        navigate_to_view(
+            AppView::Admin,
+            orchestrator,
+            router,
+            buffer_state,
+            pane_editors,
+            app_state,
+        )
     }
 }
 
@@ -312,7 +339,14 @@ async fn refresh_non_admin_page(
         }
         false
     } else {
-        navigate_to_view(AppView::NonAdmin, orchestrator, router, buffer_state, pane_editors, app_state)
+        navigate_to_view(
+            AppView::NonAdmin,
+            orchestrator,
+            router,
+            buffer_state,
+            pane_editors,
+            app_state,
+        )
     }
 }
 
@@ -324,8 +358,13 @@ fn navigate_to_view(
     pane_editors: &mut PaneEditors,
     app_state: &AppState,
 ) -> bool {
-    let (_, focus_intent) =
-        NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer_state, pane_editors, app_state);
+    let (_, focus_intent) = NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(view),
+        router,
+        buffer_state,
+        pane_editors,
+        app_state,
+    );
     if let Some(intent) = focus_intent {
         orchestrator.apply_client_focus_intent(intent);
     }

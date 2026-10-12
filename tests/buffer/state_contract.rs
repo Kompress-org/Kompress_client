@@ -17,8 +17,8 @@
 //! - sanitize_for_role normalization
 //! - display_name_with_context behavior
 
-use client::buffer::{AppView, PrintPreviewData};
 use crate::common::buffer_state;
+use client::buffer::{AppView, PrintPreviewData};
 use client::editor_instance::EditorInstanceId;
 use client::state::pages::auth::{UserRole, normalize_view_for_role};
 use tui_pages::{PaneId, PaneSplit};
@@ -153,9 +153,12 @@ fn update_history_reuses_print_preview_for_same_document_run_id() {
     new_data.document_run_id = 42;
     new_data.version_number = 2;
     new_data.data_json = r#"{"value":"new"}"#.to_string();
-    pane_editors.navigate_to(&mut state, AppView::PrintPreview {
-        data: new_data.clone(),
-    });
+    pane_editors.navigate_to(
+        &mut state,
+        AppView::PrintPreview {
+            data: new_data.clone(),
+        },
+    );
 
     assert_eq!(state.history.len(), 2);
     assert_eq!(state.active_index, 1);
@@ -626,8 +629,18 @@ fn sanitize_for_role_admin_sees_admin_views() {
     let result = pane_editors.sanitize_for_role(&mut state, Some(&UserRole::Admin));
 
     assert!(result);
-    assert!(state.history.iter().any(|candidate| candidate == &AppView::Admin));
-    assert!(!state.history.iter().any(|candidate| candidate == &AppView::NonAdmin));
+    assert!(
+        state
+            .history
+            .iter()
+            .any(|candidate| candidate == &AppView::Admin)
+    );
+    assert!(
+        !state
+            .history
+            .iter()
+            .any(|candidate| candidate == &AppView::NonAdmin)
+    );
 }
 
 #[test]
@@ -637,11 +650,22 @@ fn sanitize_for_role_data_role_sees_non_admin_views() {
     pane_editors.navigate_to(&mut state, AppView::NonAdmin);
     // History: [Intro, Admin, NonAdmin]
 
-    let result = pane_editors.sanitize_for_role(&mut state, Some(&UserRole::Data("guest".to_string())));
+    let result =
+        pane_editors.sanitize_for_role(&mut state, Some(&UserRole::Data("guest".to_string())));
 
     assert!(result);
-    assert!(!state.history.iter().any(|candidate| candidate == &AppView::Admin));
-    assert!(state.history.iter().any(|candidate| candidate == &AppView::NonAdmin));
+    assert!(
+        !state
+            .history
+            .iter()
+            .any(|candidate| candidate == &AppView::Admin)
+    );
+    assert!(
+        state
+            .history
+            .iter()
+            .any(|candidate| candidate == &AppView::NonAdmin)
+    );
 }
 
 #[test]
@@ -655,8 +679,18 @@ fn sanitize_for_role_unauthenticated_shows_login() {
 
     assert!(result); // State changed
     // Admin becomes Login, Form becomes Login
-    assert!(state.history.iter().any(|candidate| candidate == &AppView::Login));
-    assert!(!state.history.iter().any(|candidate| candidate == &AppView::Admin));
+    assert!(
+        state
+            .history
+            .iter()
+            .any(|candidate| candidate == &AppView::Login)
+    );
+    assert!(
+        !state
+            .history
+            .iter()
+            .any(|candidate| candidate == &AppView::Admin)
+    );
 }
 
 #[test]
@@ -684,23 +718,32 @@ fn sanitize_for_role_intro_unchanged() {
 #[test]
 fn sanitize_for_role_add_validation_set_normalizes_to_role() {
     let (mut state, mut pane_editors) = buffer_state(client::buffer::AppView::Intro);
-    pane_editors.navigate_to(&mut state, AppView::AddValidationSet {
-        profile_name: "test".to_string(),
-    });
+    pane_editors.navigate_to(
+        &mut state,
+        AppView::AddValidationSet {
+            profile_name: "test".to_string(),
+        },
+    );
 
     // As admin
     let result_admin = pane_editors.sanitize_for_role(&mut state, Some(&UserRole::Admin));
     assert!(!result_admin);
-    assert!(state.history.iter().any(|candidate| candidate == &AppView::AddValidationSet {
-        profile_name: "test".to_string(),
-    }));
+    assert!(state.history.iter().any(|candidate| candidate
+        == &AppView::AddValidationSet {
+            profile_name: "test".to_string(),
+        }));
 
     // Reset and try as a data role.
     pane_editors.navigate_to(&mut state, AppView::Admin);
     let result_data =
         pane_editors.sanitize_for_role(&mut state, Some(&UserRole::Data("guest".to_string())));
     assert!(result_data);
-    assert!(state.history.iter().any(|candidate| candidate == &AppView::NonAdmin));
+    assert!(
+        state
+            .history
+            .iter()
+            .any(|candidate| candidate == &AppView::NonAdmin)
+    );
 }
 
 #[test]
@@ -712,7 +755,12 @@ fn sanitize_for_role_form_preserves_path_when_authenticated() {
     let result = pane_editors.sanitize_for_role(&mut state, Some(&UserRole::Admin));
 
     assert!(!result); // No change needed
-    assert!(state.history.iter().any(|candidate| candidate == &AppView::Form(form_path)));
+    assert!(
+        state
+            .history
+            .iter()
+            .any(|candidate| candidate == &AppView::Form(form_path))
+    );
 }
 
 // =============================================================================
@@ -833,8 +881,7 @@ fn normalize_view_for_role_admin_to_admin() {
 #[test]
 fn normalize_view_for_role_admin_to_non_admin() {
     let view = AppView::Admin;
-    let normalized =
-        normalize_view_for_role(&view, Some(&UserRole::Data("guest".to_string())));
+    let normalized = normalize_view_for_role(&view, Some(&UserRole::Data("guest".to_string())));
     assert!(matches!(normalized, AppView::NonAdmin));
 }
 
@@ -900,7 +947,10 @@ fn empty_history_get_active_view_returns_none() {
 #[test]
 fn close_buffer_with_special_chars_in_path() {
     let (mut state, mut pane_editors) = buffer_state(client::buffer::AppView::Intro);
-    pane_editors.navigate_to(&mut state, AppView::Form("table_name/field-123".to_string()));
+    pane_editors.navigate_to(
+        &mut state,
+        AppView::Form("table_name/field-123".to_string()),
+    );
 
     let result = pane_editors.close_buffer_with_intro_fallback(&mut state, Some("current_table"));
 

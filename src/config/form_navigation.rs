@@ -159,16 +159,24 @@ impl FormNavigationConfig {
         let mut document = contents.parse::<DocumentMut>()?;
         let table_config = self.tables.get(table_path).context("Carry table missing")?;
         let serialized = toml::to_string(table_config)?.parse::<DocumentMut>()?;
-        let tables = document.entry("tables").or_insert_with(|| Item::Table(implicit_table()))
-            .as_table_mut().context("Invalid tables configuration")?;
-        let table = tables.entry(table_path).or_insert_with(|| Item::Table(Table::new()))
-            .as_table_mut().context("Invalid table configuration")?;
+        let tables = document
+            .entry("tables")
+            .or_insert_with(|| Item::Table(implicit_table()))
+            .as_table_mut()
+            .context("Invalid tables configuration")?;
+        let table = tables
+            .entry(table_path)
+            .or_insert_with(|| Item::Table(Table::new()))
+            .as_table_mut()
+            .context("Invalid table configuration")?;
         for key in ["fields", "children", "transfers"] {
             if disk.tables.get(table_path).is_some_and(|old| match key {
                 "fields" => old.fields == table_config.fields,
                 "children" => old.children == table_config.children,
                 _ => old.transfers == table_config.transfers,
-            }) { continue; }
+            }) {
+                continue;
+            }
             if let Some(item) = serialized.get(key) {
                 table[key] = item.clone();
             } else {
@@ -248,7 +256,9 @@ impl FormNavigationConfig {
         self.update_table(path, |table| {
             if let Some(mappings) = table.transfers.get_mut("self") {
                 mappings.remove(data_key);
-                if mappings.is_empty() { table.transfers.remove("self"); }
+                if mappings.is_empty() {
+                    table.transfers.remove("self");
+                }
             }
             match behaviour {
                 Some(behaviour) => {
@@ -318,11 +328,18 @@ impl FormNavigationConfig {
                     == disk_table.and_then(|table| table.cursor.as_ref()),
             ),
             TablePart::Fields => (
-                table.is_some_and(|table| !table.fields.is_empty() || table.transfers.get("self").is_some_and(|rules| !rules.is_empty())),
+                table.is_some_and(|table| {
+                    !table.fields.is_empty()
+                        || table
+                            .transfers
+                            .get("self")
+                            .is_some_and(|rules| !rules.is_empty())
+                }),
                 (table.map(|table| &table.fields) == disk_table.map(|table| &table.fields)
                     || (table.is_none_or(|table| table.fields.is_empty())
                         && disk_table.is_none_or(|table| table.fields.is_empty())))
-                    && table.and_then(|table| table.transfers.get("self")) == disk_table.and_then(|table| table.transfers.get("self")),
+                    && table.and_then(|table| table.transfers.get("self"))
+                        == disk_table.and_then(|table| table.transfers.get("self")),
             ),
         };
         if matches_disk {
@@ -383,9 +400,12 @@ impl FormNavigationConfig {
             }
             for (destination, mappings) in &table.transfers {
                 if destination != "self" {
-                    let relationship = destination.strip_prefix("child:")
+                    let relationship = destination
+                        .strip_prefix("child:")
                         .or_else(|| destination.strip_prefix("link:"))
-                        .context("Carry destination must be self, child:table/field or link:table/field")?;
+                        .context(
+                            "Carry destination must be self, child:table/field or link:table/field",
+                        )?;
                     let parts = relationship.split('/').collect::<Vec<_>>();
                     if parts.len() != 2 || parts.iter().any(|part| part.trim().is_empty()) {
                         bail!("Invalid carry destination: {destination}");
@@ -395,8 +415,13 @@ impl FormNavigationConfig {
                     if field.trim().is_empty() {
                         bail!("Carry destination field must not be empty");
                     }
-                    if matches!(mapping.rule, FieldBehaviour::Copy | FieldBehaviour::Increment)
-                        && mapping.source.as_ref().is_none_or(|source| source.trim().is_empty())
+                    if matches!(
+                        mapping.rule,
+                        FieldBehaviour::Copy | FieldBehaviour::Increment
+                    ) && mapping
+                        .source
+                        .as_ref()
+                        .is_none_or(|source| source.trim().is_empty())
                     {
                         bail!("Carry rule for {field} needs a source field");
                     }
@@ -405,10 +430,17 @@ impl FormNavigationConfig {
             for (relationship, fields) in &table.children {
                 let parts = relationship.split('/').collect::<Vec<_>>();
                 if parts.len() != 2 || parts.iter().any(|part| part.trim().is_empty()) {
-                    bail!("tables.{path}.children key '{relationship}' must use 'child_table/foreign_key'");
+                    bail!(
+                        "tables.{path}.children key '{relationship}' must use 'child_table/foreign_key'"
+                    );
                 }
-                if fields.iter().any(|(target, source)| target.trim().is_empty() || source.trim().is_empty()) {
-                    bail!("tables.{path}.children.{relationship} must map child field names to parent field names");
+                if fields
+                    .iter()
+                    .any(|(target, source)| target.trim().is_empty() || source.trim().is_empty())
+                {
+                    bail!(
+                        "tables.{path}.children.{relationship} must map child field names to parent field names"
+                    );
                 }
             }
         }
@@ -557,12 +589,18 @@ fn write_table_part(
             }
             if let Some(mappings) = behaviour.and_then(|table| table.transfers.get("self")) {
                 let mappings = toml::to_string(mappings)?.parse::<DocumentMut>()?;
-                let transfers = table.entry("transfers").or_insert_with(|| Item::Table(Table::new()))
-                    .as_table_mut().context("Invalid carry transfers configuration")?;
+                let transfers = table
+                    .entry("transfers")
+                    .or_insert_with(|| Item::Table(Table::new()))
+                    .as_table_mut()
+                    .context("Invalid carry transfers configuration")?;
                 transfers["self"] = Item::Table(mappings.as_table().clone());
-            } else if let Some(transfers) = table.get_mut("transfers").and_then(Item::as_table_mut) {
+            } else if let Some(transfers) = table.get_mut("transfers").and_then(Item::as_table_mut)
+            {
                 transfers.remove("self");
-                if transfers.is_empty() { table.remove("transfers"); }
+                if transfers.is_empty() {
+                    table.remove("transfers");
+                }
             }
         }
     }

@@ -24,9 +24,8 @@ pub async fn refresh_active_validation_set_rules(
             page.state = draft;
             page.new_set_draft_active = true;
             page.sync_editor_from_state();
-            orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(
-                page.page_spec(),
-            ));
+            orchestrator
+                .apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
             needs_redraw = true;
         } else {
             app_state.pending_validation_set_draft = Some(draft);

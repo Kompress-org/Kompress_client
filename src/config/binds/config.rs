@@ -302,7 +302,12 @@ impl Config {
         if !parsed.issues.is_empty() {
             anyhow::bail!(
                 "invalid application keybindings: {}",
-                parsed.issues.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+                parsed
+                    .issues
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
             );
         }
         tui_pages::KeybindingConfig::from_keymap_with_canvas_preset(

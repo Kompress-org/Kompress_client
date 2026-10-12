@@ -2,7 +2,7 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
-use crate::focus_manager::{FocusTarget};
+use crate::focus_manager::FocusTarget;
 use crate::interaction::action::ResolvedAction;
 use crate::state::app::state::AppState;
 use ratatui::widgets::ListState;
@@ -90,8 +90,14 @@ impl NonAdminState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
             .section(NonAdminSection::Profiles.id(), self.profiles.len())
-            .button(NonAdminButton::Print.into(), ResolvedAction::Activate(NonAdminButton::Print.into()))
-            .button(NonAdminButton::Return.into(), ResolvedAction::Activate(NonAdminButton::Return.into()))
+            .button(
+                NonAdminButton::Print.into(),
+                ResolvedAction::Activate(NonAdminButton::Print.into()),
+            )
+            .button(
+                NonAdminButton::Return.into(),
+                ResolvedAction::Activate(NonAdminButton::Return.into()),
+            )
     }
 }
 
@@ -104,25 +110,31 @@ impl ActionHandler for NonAdminState {
     ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => match focus {
-                    FocusTarget::SectionItem { section: tui_pages::SectionId(0), .. } => {
-                        let item_to_select = self.profile_list_state.selected();
-                        let profile_name = item_to_select
-                            .and_then(|idx| self.profiles.get(idx))
-                            .filter(|profile| {
-                                app_state.selected_profile.as_deref() != Some(profile.as_str())
-                            })
-                            .cloned();
-                        Ok(crate::executor::handler::app(AppAction::SetSelectedProfile {
-                            profile_name,
-                        }))
-                    }
+                FocusTarget::SectionItem {
+                    section: tui_pages::SectionId(0),
+                    ..
+                } => {
+                    let item_to_select = self.profile_list_state.selected();
+                    let profile_name = item_to_select
+                        .and_then(|idx| self.profiles.get(idx))
+                        .filter(|profile| {
+                            app_state.selected_profile.as_deref() != Some(profile.as_str())
+                        })
+                        .cloned();
+                    Ok(crate::executor::handler::app(
+                        AppAction::SetSelectedProfile { profile_name },
+                    ))
+                }
                 _ => Ok(PageOutcome::continue_routing()),
             },
             _ => Ok(PageOutcome::continue_routing()),
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::NonAdmin(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };

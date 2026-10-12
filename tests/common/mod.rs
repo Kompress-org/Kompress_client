@@ -7,9 +7,7 @@ use client::config::binds::config::{
 };
 use client::dialog::state::DialogData;
 use client::focus_manager::ClientFocusManager;
-use client::focus_manager::{
-    FocusIntent, FocusManagerExt, FocusTarget, Control, OverlayPayload,
-};
+use client::focus_manager::{Control, FocusIntent, FocusManagerExt, FocusTarget, OverlayPayload};
 use client::picker::PickerData;
 use client::state::app::state::AppState;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
@@ -96,7 +94,12 @@ pub trait FocusManagerTestExt {
     fn exit_canvas_forward(&mut self);
     fn exit_canvas_backward(&mut self);
     fn enter_section(&mut self, item_count: usize);
-    fn enter_section_at(&mut self, section_id: tui_pages::SectionId, item_count: usize, item_index: usize);
+    fn enter_section_at(
+        &mut self,
+        section_id: tui_pages::SectionId,
+        item_count: usize,
+        item_index: usize,
+    );
     fn leave_section(&mut self);
     fn current_section(&self) -> Option<(tui_pages::SectionId, usize)>;
     fn focus_canvas(&mut self);
@@ -164,7 +167,12 @@ impl FocusManagerTestExt for FocusManager {
         self.apply_client_focus_intent(FocusIntent::EnterSection { item_count });
     }
 
-    fn enter_section_at(&mut self, section_id: tui_pages::SectionId, item_count: usize, item_index: usize) {
+    fn enter_section_at(
+        &mut self,
+        section_id: tui_pages::SectionId,
+        item_count: usize,
+        item_index: usize,
+    ) {
         self.apply_client_focus_intent(FocusIntent::RegisterPageAndEnterSection {
             targets: self.client_targets(),
             section: section_id,
@@ -231,9 +239,13 @@ impl FocusManagerTestExt for FocusManager {
     }
 }
 
-
-pub fn buffer_state(view: client::buffer::AppView) -> (client::buffer::BufferState, client::buffer::PaneEditors) {
-    (client::buffer::BufferState::new(view), client::buffer::PaneEditors::default())
+pub fn buffer_state(
+    view: client::buffer::AppView,
+) -> (client::buffer::BufferState, client::buffer::PaneEditors) {
+    (
+        client::buffer::BufferState::new(view),
+        client::buffer::PaneEditors::default(),
+    )
 }
 
 use client::executor::{action::AppAction, handler::PageOutcome};
@@ -245,7 +257,10 @@ pub trait PageOutcomeExt {
 
 impl PageOutcomeExt for PageOutcome {
     fn app_action(&self) -> Option<AppAction> {
-        self.effects.iter().find(|action| !matches!(action, AppAction::Ui(_))).cloned()
+        self.effects
+            .iter()
+            .find(|action| !matches!(action, AppAction::Ui(_)))
+            .cloned()
     }
 
     fn focus_intent(&self) -> Option<FocusIntent> {

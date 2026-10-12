@@ -1,9 +1,9 @@
 // src/state/pages/intro.rs
-use crate::interaction::action::ResolvedAction;
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::FocusTarget;
+use crate::interaction::action::ResolvedAction;
 use crate::state::app::state::AppState;
 use tui_pages::define_buttons;
 
@@ -59,7 +59,10 @@ impl ActionHandler for IntroState {
         Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::Intro(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
@@ -77,9 +80,21 @@ impl ActionHandler for IntroState {
 impl IntroState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         crate::focus_manager::ClientPageSpec::new()
-            .button(IntroButton::Continue.into(), ResolvedAction::Activate(IntroButton::Continue.into()))
-            .button(IntroButton::Admin.into(), ResolvedAction::Activate(IntroButton::Admin.into()))
-            .button(IntroButton::Auth.into(), ResolvedAction::Activate(IntroButton::Auth.into()))
-            .button(IntroButton::DocumentArchive.into(), ResolvedAction::Activate(IntroButton::DocumentArchive.into()))
+            .button(
+                IntroButton::Continue.into(),
+                ResolvedAction::Activate(IntroButton::Continue.into()),
+            )
+            .button(
+                IntroButton::Admin.into(),
+                ResolvedAction::Activate(IntroButton::Admin.into()),
+            )
+            .button(
+                IntroButton::Auth.into(),
+                ResolvedAction::Activate(IntroButton::Auth.into()),
+            )
+            .button(
+                IntroButton::DocumentArchive.into(),
+                ResolvedAction::Activate(IntroButton::DocumentArchive.into()),
+            )
     }
 }

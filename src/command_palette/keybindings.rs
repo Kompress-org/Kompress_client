@@ -335,7 +335,12 @@ mod tests {
     fn lists_editor_actions_the_keymap_cannot_bind() {
         let labels = labels(&picker());
 
-        for action in ["yank_selection", "paste_after", "operator_delete", "replace_char"] {
+        for action in [
+            "yank_selection",
+            "paste_after",
+            "operator_delete",
+            "replace_char",
+        ] {
             assert!(
                 labels.iter().any(|label| label == action),
                 "{action} missing from the keybindings picker"
@@ -418,11 +423,15 @@ mod tests {
             .clone();
 
         assert!(
-            preview.iter().any(|line| line.starts_with("Keymap bindings:")),
+            preview
+                .iter()
+                .any(|line| line.starts_with("Keymap bindings:")),
             "no keymap bindings in {preview:?}"
         );
         assert!(
-            preview.iter().any(|line| line.starts_with("Editor bindings:")),
+            preview
+                .iter()
+                .any(|line| line.starts_with("Editor bindings:")),
             "no editor bindings in {preview:?}"
         );
     }
@@ -484,7 +493,11 @@ mod tests {
             let mut unique = keys.clone();
             unique.sort();
             unique.dedup();
-            assert_eq!(unique.len(), keys.len(), "{label} repeats a key: {bindings}");
+            assert_eq!(
+                unique.len(),
+                keys.len(),
+                "{label} repeats a key: {bindings}"
+            );
         }
     }
 

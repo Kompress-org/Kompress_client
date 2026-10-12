@@ -1,8 +1,8 @@
 //! Where the cursor lands when a form row changes.
 
 use super::shared::{
-    field_completions, field_is_editable, form_paths, parse_arguments, parse_single_argument,
-    set_message, value_completions, FormPaths,
+    FormPaths, field_completions, field_is_editable, form_paths, parse_arguments,
+    parse_single_argument, set_message, value_completions,
 };
 use super::{
     CommandArguments, CommandCompletionContext, CommandExecutionContext, CommandExecutionResult,
@@ -277,7 +277,10 @@ fn cursor_column_usage() -> String {
 
 fn apply_and_report(context: &mut CommandExecutionContext<'_>, paths: &FormPaths) {
     let location = crate::pages::forms::cursor::apply_navigation_cursor(context.state, &paths.raw);
-    let policy = context.state.form_navigation.cursor_for_table(&paths.config);
+    let policy = context
+        .state
+        .form_navigation
+        .cursor_for_table(&paths.config);
     let (row, column) = (policy.row.description(), policy.column.description());
     let suffix = location.map_or_else(
         || "no editable field is available".to_string(),

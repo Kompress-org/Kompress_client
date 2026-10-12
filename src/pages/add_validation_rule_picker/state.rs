@@ -1,6 +1,6 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusQuery, FocusTarget, ClientPageSpec};
+use crate::focus_manager::{ClientPageSpec, FocusQuery, FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule_picker::data::AddValidationRulePickerState;
 use tui_pages::define_buttons;
@@ -46,8 +46,7 @@ impl ActionHandler for AddValidationRulePickerPageState {
                 }),
             )),
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
-                if matches!(focus, FocusTarget::Section(section) if *section == RULE_MENU_SECTION)
-                {
+                if matches!(focus, FocusTarget::Section(section) if *section == RULE_MENU_SECTION) {
                     return Ok(PageOutcome::continue_routing());
                 }
                 Ok(PageOutcome::none())
@@ -56,7 +55,10 @@ impl ActionHandler for AddValidationRulePickerPageState {
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddValidationRulePicker(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
@@ -75,6 +77,9 @@ impl AddValidationRulePickerPageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
             .section(RULE_MENU_SECTION, self.state.rule_count())
-            .button(AddValidationRulePickerButton::Back.into(), ResolvedAction::Activate(AddValidationRulePickerButton::Back.into()))
+            .button(
+                AddValidationRulePickerButton::Back.into(),
+                ResolvedAction::Activate(AddValidationRulePickerButton::Back.into()),
+            )
     }
 }

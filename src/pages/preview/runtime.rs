@@ -25,10 +25,19 @@ pub struct PreviewRuntime {
 
 impl PreviewRuntime {
     pub fn invalidate_accounting(&mut self) {
-        self.views.retain(|target, _| !matches!(provider(&target.kind), Some(PreviewProvider::Remote(super::RemotePreview::Accounting(_)))));
+        self.views.retain(|target, _| {
+            !matches!(
+                provider(&target.kind),
+                Some(PreviewProvider::Remote(super::RemotePreview::Accounting(_)))
+            )
+        });
     }
 
-    pub fn handle_action(&self, target: &PreviewTarget, action: &crate::interaction::action::ResolvedAction) -> bool {
+    pub fn handle_action(
+        &self,
+        target: &PreviewTarget,
+        action: &crate::interaction::action::ResolvedAction,
+    ) -> bool {
         matches!(self.views.get(target), Some(PreviewViewState::Loaded(document)) if document.handle_action(action))
     }
 
@@ -38,11 +47,7 @@ impl PreviewRuntime {
         }
     }
 
-    pub fn request_row_target(
-        &mut self,
-        source: PreviewSource,
-        desired: Option<PreviewTarget>,
-    ) {
+    pub fn request_row_target(&mut self, source: PreviewSource, desired: Option<PreviewTarget>) {
         if self.source.as_ref() == Some(&source) && self.desired == desired {
             return;
         }
@@ -105,7 +110,11 @@ impl PreviewRuntime {
         true
     }
 
-    pub fn apply_pending(&mut self, buffer: &mut BufferState, pane_editors: &mut PaneEditors) -> bool {
+    pub fn apply_pending(
+        &mut self,
+        buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
+    ) -> bool {
         let Some(request) = self.pending.take() else {
             return false;
         };
@@ -153,7 +162,12 @@ impl PreviewRuntime {
         changed
     }
 
-    fn show(&mut self, buffer: &mut BufferState, pane_editors: &mut PaneEditors, target: PreviewTarget) -> bool {
+    fn show(
+        &mut self,
+        buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
+        target: PreviewTarget,
+    ) -> bool {
         let target = AppView::Preview { target };
         if let Some(replacement) = &self.replacement
             && crate::buffer::transient_pane_view(buffer, replacement) == Some(&target)
@@ -166,7 +180,8 @@ impl PreviewRuntime {
             return changed;
         }
 
-        self.replacement = Some(pane_editors.open_transient_view(buffer, target, PaneSplit::Vertical));
+        self.replacement =
+            Some(pane_editors.open_transient_view(buffer, target, PaneSplit::Vertical));
         true
     }
 
@@ -174,8 +189,7 @@ impl PreviewRuntime {
         let Some(replacement) = self.replacement.take() else {
             return false;
         };
-        if crate::buffer::transient_pane_view(buffer, &replacement)
-            .is_some_and(AppView::is_preview)
+        if crate::buffer::transient_pane_view(buffer, &replacement).is_some_and(AppView::is_preview)
         {
             pane_editors.close_transient_view(buffer, replacement)
         } else {
@@ -222,10 +236,9 @@ mod tests {
             "focus left the form"
         );
         assert!(
-            buffer
-                .panes()
-                .iter()
-                .any(|pane| matches!(&pane.view, AppView::Preview { target } if target.kind == "ledger")),
+            buffer.panes().iter().any(
+                |pane| matches!(&pane.view, AppView::Preview { target } if target.kind == "ledger")
+            ),
             "no preview pane"
         );
     }

@@ -11,7 +11,7 @@ pub const GRID_INPUT: ComponentId = ComponentId(2);
 
 pub type ClientPageSpec = tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication>;
 pub use manager::{FocusManagerExt, OverlayPayload};
-pub use target::{FocusTarget, KeyMode, ModeHint, Control, PageButton};
+pub use target::{Control, FocusTarget, KeyMode, ModeHint, PageButton};
 
 pub type ClientFocusManager = tui_pages::FocusManager<Control, OverlayPayload>;
 pub type FocusIntent = tui_pages::FocusIntent<Control, OverlayPayload>;

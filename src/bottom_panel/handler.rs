@@ -47,8 +47,13 @@ impl CommandHandler {
         let carry_rules = form
             .map(|form| {
                 crate::pages::forms::carry_picker::rules_for(
-                    &state.form_navigation, &form.navigation_path(), "self",
-                ).into_iter().map(|(field, mapping)| (field, mapping.rule)).collect()
+                    &state.form_navigation,
+                    &form.navigation_path(),
+                    "self",
+                )
+                .into_iter()
+                .map(|(field, mapping)| (field, mapping.rule))
+                .collect()
             })
             .unwrap_or_default();
         let command_input = &state.interaction.command_input;
@@ -100,8 +105,9 @@ impl CommandHandler {
         state.interaction.command_message.clear();
         command_resolver.reset();
         Self::refresh_completions(state, command_resolver);
-        orchestrator
-            .apply_client_focus_intent(crate::focus_manager::focus_open(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)));
+        orchestrator.apply_client_focus_intent(crate::focus_manager::focus_open(
+            FocusTarget::Overlay(crate::focus_manager::Control::CommandBar),
+        ));
     }
 
     pub fn close(
@@ -183,7 +189,9 @@ pub fn handle_find_file_nav(
     // only find palette handling
     if !matches!(
         orchestrator.current_target(),
-        Some(FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette))
+        Some(FocusTarget::Overlay(
+            crate::focus_manager::Control::FindFilePalette
+        ))
     ) {
         return RoutingOutcome::continue_routing();
     }
@@ -285,20 +293,20 @@ pub fn handle_command_bar_nav(
     navigation_state: &mut NavigationState,
 ) -> RoutingOutcome<AppAction> {
     // only handle when CommandBar is focused
-    if !matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))) {
+    if !matches!(
+        orchestrator.current_target(),
+        Some(FocusTarget::Overlay(
+            crate::focus_manager::Control::CommandBar
+        ))
+    ) {
         return RoutingOutcome::continue_routing();
     }
 
     match nav {
         KeybindDefaults::Up | KeybindDefaults::Prev => {
-            let completion_active = state
-                .interaction
-                .command_input
-                .is_completion_cycle_active();
+            let completion_active = state.interaction.command_input.is_completion_cycle_active();
             let outcome = state.interaction.command_input.handle_interaction_intent(
-                tui_pages::InteractionIntent::Move(
-                    tui_pages::InteractionMovement::Previous,
-                ),
+                tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous),
             );
             if !outcome.is_handled() {
                 return RoutingOutcome::continue_routing();
@@ -311,10 +319,7 @@ pub fn handle_command_bar_nav(
             RoutingOutcome::none()
         }
         KeybindDefaults::Down | KeybindDefaults::Next => {
-            let completion_active = state
-                .interaction
-                .command_input
-                .is_completion_cycle_active();
+            let completion_active = state.interaction.command_input.is_completion_cycle_active();
             let outcome = state.interaction.command_input.handle_interaction_intent(
                 tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next),
             );

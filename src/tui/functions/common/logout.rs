@@ -24,7 +24,10 @@ pub async fn logout(
     let _ = channel;
     let revocation_failed = match crate::connection_management::logout().await {
         Ok(()) => false,
-        Err(error) => { error!("Could not complete sign-out: {error}"); true }
+        Err(error) => {
+            error!("Could not complete sign-out: {error}");
+            true
+        }
     };
 
     // Clear auth state in memory
@@ -45,5 +48,9 @@ pub async fn logout(
     pane_editors.reset_to(buffer_state, AppView::Login);
 
     info!("User logged out successfully.");
-    if revocation_failed { "Local sign-in ended; server revocation was not confirmed. Revoke this device from another session.".into() } else { crate::tr!("status-logged-out") }
+    if revocation_failed {
+        "Local sign-in ended; server revocation was not confirmed. Revoke this device from another session.".into()
+    } else {
+        crate::tr!("status-logged-out")
+    }
 }

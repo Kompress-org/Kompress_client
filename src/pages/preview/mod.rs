@@ -2,8 +2,8 @@ pub mod runtime;
 
 use crate::config::binds::Config;
 use crate::config::colors::themes::Theme;
-use crate::pages::forms::FormState;
 use crate::pages::accounting::{report, state::ReportKind};
+use crate::pages::forms::FormState;
 use crate::pages::ledger::preview as ledger;
 use crate::services::grpc_client::GrpcClient;
 use ratatui::{
@@ -55,7 +55,9 @@ impl PreviewSource {
 }
 
 pub trait PreviewDocument: Debug + Send + Sync {
-    fn handle_action(&self, _: &crate::interaction::action::ResolvedAction) -> bool { false }
+    fn handle_action(&self, _: &crate::interaction::action::ResolvedAction) -> bool {
+        false
+    }
     fn title(&self) -> String;
     fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme);
 }
@@ -100,7 +102,9 @@ impl PreviewProvider {
     pub fn description(self) -> &'static str {
         match self {
             Self::Remote(RemotePreview::Ledger) => ledger::DESCRIPTION,
-            Self::Remote(RemotePreview::Accounting(_)) => "Open the selected accounting period report",
+            Self::Remote(RemotePreview::Accounting(_)) => {
+                "Open the selected accounting period report"
+            }
         }
     }
 
@@ -124,7 +128,12 @@ impl PreviewProvider {
     pub fn pending_title(self, target: &PreviewTarget) -> String {
         match self {
             Self::Remote(RemotePreview::Ledger) => ledger::pending_title(target),
-            Self::Remote(RemotePreview::Accounting(kind)) => format!("{} / {} / #{}", target.profile_name, kind.name(), target.resource_id),
+            Self::Remote(RemotePreview::Accounting(kind)) => format!(
+                "{} / {} / #{}",
+                target.profile_name,
+                kind.name(),
+                target.resource_id
+            ),
         }
     }
 }

@@ -3,8 +3,8 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::ActionHandler;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
-use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::KeybindAction;
+use crate::interaction::action::KeybindDefaults;
 use crate::navigation::{Page, Router};
 use tui_pages::RoutingOutcome;
 
@@ -44,7 +44,9 @@ pub fn handle_intro_nav(
     }
 
     // Only handle when a button is focused
-    let Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) = orchestrator.current_target() else {
+    let Some(FocusTarget::Button(crate::focus_manager::Control::Button(index))) =
+        orchestrator.current_target()
+    else {
         return RoutingOutcome::continue_routing();
     };
 

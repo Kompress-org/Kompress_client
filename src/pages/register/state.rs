@@ -1,11 +1,11 @@
 // src/pages/register/state.rs
 
-use crate::focus_manager::FORM_EDITOR;
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
-use crate::focus_manager::{FocusTarget};
+use crate::focus_manager::FORM_EDITOR;
+use crate::focus_manager::FocusTarget;
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::register::suggestions::{
     phone_country_suggestions_sync, timezone_suggestions_sync,
@@ -189,7 +189,8 @@ impl crate::pages::widgets::PageCanvasWidgets for RegisterFormState {
         _focus: Option<&FocusTarget>,
         id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -235,7 +236,6 @@ impl RegisterFormState {
     pub fn password_confirmation_mut(&mut self) -> &mut String {
         &mut self.state.password_confirmation
     }
-
 
     pub fn timezone(&self) -> &str {
         &self.state.timezone
@@ -338,15 +338,15 @@ impl ActionHandler for RegisterFormState {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save) => {
                 tracing::info!("Register form save via ActionHandler");
-                Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
-                    AppView::Intro,
-                )))
+                Ok(crate::executor::handler::app(
+                    AppAction::ReplaceCurrentBuffer(AppView::Intro),
+                ))
             }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
-                Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
-                    AppView::Intro,
-                )))
+                Ok(crate::executor::handler::app(
+                    AppAction::ReplaceCurrentBuffer(AppView::Intro),
+                ))
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
                 // If suggestions are active, apply the selected suggestion
@@ -360,7 +360,10 @@ impl ActionHandler for RegisterFormState {
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::Register(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
@@ -368,13 +371,12 @@ impl ActionHandler for RegisterFormState {
         match button {
             RegisterButton::Register => {
                 tracing::info!("Register button pressed");
-                self.try_register().map(crate::executor::handler::from_action)
+                self.try_register()
+                    .map(crate::executor::handler::from_action)
             }
-            RegisterButton::Return => {
-                Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(
-                    AppView::Auth,
-                )))
-            }
+            RegisterButton::Return => Ok(crate::executor::handler::app(
+                AppAction::ReplaceCurrentBuffer(AppView::Auth),
+            )),
         }
     }
 }
@@ -394,7 +396,13 @@ impl RegisterFormState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
             .target(FocusTarget::Component(FORM_EDITOR))
-            .button(RegisterButton::Register.into(), ResolvedAction::Activate(RegisterButton::Register.into()))
-            .button(RegisterButton::Return.into(), ResolvedAction::Activate(RegisterButton::Return.into()))
+            .button(
+                RegisterButton::Register.into(),
+                ResolvedAction::Activate(RegisterButton::Register.into()),
+            )
+            .button(
+                RegisterButton::Return.into(),
+                ResolvedAction::Activate(RegisterButton::Return.into()),
+            )
     }
 }

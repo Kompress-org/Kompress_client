@@ -70,11 +70,11 @@ include!("logic/interaction.rs");
 include!("logic/delete.rs");
 #[cfg(test)]
 mod tests {
-    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::{
         archive_confirmation_message, handle_form_action, handle_form_content_changed, step_entry,
     };
     use crate::executor::action::AppAction;
+    use crate::executor::handler::tests::PageOutcomeExt as _;
     use crate::interaction::action::{KeybindAction, ResolvedAction};
     use crate::pages::forms::scripts::{
         FormScriptDependency, FormScriptDependencyKind, FormTableScript,

@@ -57,7 +57,11 @@ pub fn link_display(parts: &[String], id: impl std::fmt::Display) -> String {
 ///
 /// When even `:{id}` overflows `width` it is still returned in full — a label
 /// too wide to fit is more useful than one that cannot identify its row.
-pub fn link_display_truncated(parts: &[String], id: impl std::fmt::Display, width: usize) -> String {
+pub fn link_display_truncated(
+    parts: &[String],
+    id: impl std::fmt::Display,
+    width: usize,
+) -> String {
     let id_suffix = format!(":{}", id);
     let available = width.saturating_sub(id_suffix.width());
 

@@ -8,8 +8,8 @@
 
 use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::focus_manager::FocusIntent;
-use crate::state::app::state::AppState;
 use crate::navigation::Router;
+use crate::state::app::state::AppState;
 use tracing::debug;
 
 /// Navigation events that trigger coordinated state changes
@@ -49,13 +49,19 @@ impl NavigationCoordinator {
         app: &AppState,
     ) -> (NavigationResult, Option<FocusIntent>) {
         match event {
-            NavigationEvent::NavigateTo(view) => Self::navigate_to(view, router, buffer, pane_editors, app),
+            NavigationEvent::NavigateTo(view) => {
+                Self::navigate_to(view, router, buffer, pane_editors, app)
+            }
             NavigationEvent::ReplaceCurrent(view) => {
                 let _ = Self::close_buffer(router, buffer, pane_editors, app);
                 Self::navigate_to(view, router, buffer, pane_editors, app)
             }
-            NavigationEvent::NextBuffer => Self::switch_buffer(true, router, buffer, pane_editors, app),
-            NavigationEvent::PreviousBuffer => Self::switch_buffer(false, router, buffer, pane_editors, app),
+            NavigationEvent::NextBuffer => {
+                Self::switch_buffer(true, router, buffer, pane_editors, app)
+            }
+            NavigationEvent::PreviousBuffer => {
+                Self::switch_buffer(false, router, buffer, pane_editors, app)
+            }
             NavigationEvent::CloseBuffer => Self::close_buffer(router, buffer, pane_editors, app),
         }
     }
@@ -239,5 +245,4 @@ impl NavigationCoordinator {
             focus_intent,
         )
     }
-
 }

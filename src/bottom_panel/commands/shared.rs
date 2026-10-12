@@ -79,7 +79,10 @@ pub(super) struct FormPaths {
 }
 
 /// The active form page's paths, or a message saying the command needs one.
-pub(super) fn form_paths(context: &mut CommandExecutionContext<'_>, command: &str) -> Option<FormPaths> {
+pub(super) fn form_paths(
+    context: &mut CommandExecutionContext<'_>,
+    command: &str,
+) -> Option<FormPaths> {
     let raw = match context.current_page {
         Page::Form(path) => path.to_string(),
         _ => {
@@ -90,8 +93,15 @@ pub(super) fn form_paths(context: &mut CommandExecutionContext<'_>, command: &st
             return None;
         }
     };
-    if context.state.form_state_for_path_ref(&raw).is_some_and(|form| form.is_search) {
-        set_message(context, "Record and carry commands are disabled in search buffers.");
+    if context
+        .state
+        .form_state_for_path_ref(&raw)
+        .is_some_and(|form| form.is_search)
+    {
+        set_message(
+            context,
+            "Record and carry commands are disabled in search buffers.",
+        );
         return None;
     }
     let config = context

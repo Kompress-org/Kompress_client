@@ -83,7 +83,8 @@ impl ContextualCommand for ExchangeRatesCommand {
                     ))
                 })
             }),
-            [profile_name, currency, source_id] | [profile_name, currency, source_id, "default"] => tokio::task::block_in_place(|| {
+            [profile_name, currency, source_id]
+            | [profile_name, currency, source_id, "default"] => tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current().block_on(async {
                     let make_default = parts.len() == 4;
                     let result = context

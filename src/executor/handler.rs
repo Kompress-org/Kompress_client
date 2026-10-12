@@ -16,7 +16,9 @@ pub fn focus(intent: FocusIntent) -> PageOutcome {
 }
 
 pub fn from_action(action: Option<AppAction>) -> PageOutcome {
-    action.map(app).unwrap_or_else(PageOutcome::continue_routing)
+    action
+        .map(app)
+        .unwrap_or_else(PageOutcome::continue_routing)
 }
 
 /// Common interface to deliver high‑level actions to pages or components.
@@ -30,7 +32,10 @@ pub trait ActionHandler {
     ) -> anyhow::Result<PageOutcome>;
 
     /// Handle button activation (called when Select is pressed on a button)
-    fn handle_button(&mut self, _button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        _button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         Ok(PageOutcome::continue_routing())
     }
 }
@@ -46,7 +51,10 @@ pub(crate) mod tests {
 
     impl PageOutcomeExt for PageOutcome {
         fn app_action(&self) -> Option<AppAction> {
-            self.effects.iter().find(|action| !matches!(action, AppAction::Ui(_))).cloned()
+            self.effects
+                .iter()
+                .find(|action| !matches!(action, AppAction::Ui(_)))
+                .cloned()
         }
 
         fn focus_intent(&self) -> Option<FocusIntent> {

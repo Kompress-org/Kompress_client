@@ -1,4 +1,4 @@
-use super::target::{FocusTarget, Control};
+use super::target::{Control, FocusTarget};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::FocusQuery;
 use crate::focus_manager::ModeHint;
@@ -142,7 +142,8 @@ impl FocusManagerExt for tui_pages::FocusManager<Control, OverlayPayload> {
                 let result = f(data);
                 *count = data.filtered_len();
                 *index = data
-                    .rows.selected_visible_index()
+                    .rows
+                    .selected_visible_index()
                     .unwrap_or(0)
                     .min(count.saturating_sub(1));
                 Some(result)

@@ -262,7 +262,10 @@ mod tests {
         );
         assert_eq!(increment_trailing_number("3"), Some("4".to_string()));
         assert_eq!(increment_trailing_number("9"), Some("10".to_string()));
-        assert_eq!(increment_trailing_number("A-1.9"), Some("A-1.10".to_string()));
+        assert_eq!(
+            increment_trailing_number("A-1.9"),
+            Some("A-1.10".to_string())
+        );
     }
 
     #[test]

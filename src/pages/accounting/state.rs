@@ -5,7 +5,12 @@ use std::collections::HashMap;
 use tui_pages::canvas::{ComputedContext, ComputedProvider, DataProvider, FormEditor};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReportKind { Trial, Book, Denomination, Opening }
+pub enum ReportKind {
+    Trial,
+    Book,
+    Denomination,
+    Opening,
+}
 
 impl ReportKind {
     pub fn name(self) -> &'static str {
@@ -19,7 +24,11 @@ impl ReportKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JournalFilter { Period, Unbalanced, Blocking }
+pub enum JournalFilter {
+    Period,
+    Unbalanced,
+    Blocking,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AccountingAction {
@@ -42,10 +51,22 @@ pub enum AccountingAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FormMode { Period, Create, CloseReview }
+pub enum FormMode {
+    Period,
+    Create,
+    CloseReview,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FieldKey { Kind, Start, End, Status, Previous, ClosedAt, ClosedBy }
+pub enum FieldKey {
+    Kind,
+    Start,
+    End,
+    Status,
+    Previous,
+    ClosedAt,
+    ClosedBy,
+}
 
 #[derive(Debug, Clone)]
 pub struct Field {
@@ -56,40 +77,76 @@ pub struct Field {
 }
 
 impl Field {
-    pub fn new(key: FieldKey, label: &'static str, value: impl Into<String>, editable: bool) -> Self {
-        Self { key, label, value: value.into(), editable }
+    pub fn new(
+        key: FieldKey,
+        label: &'static str,
+        value: impl Into<String>,
+        editable: bool,
+    ) -> Self {
+        Self {
+            key,
+            label,
+            value: value.into(),
+            editable,
+        }
     }
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct AccountingForm { pub fields: Vec<Field> }
+pub struct AccountingForm {
+    pub fields: Vec<Field>,
+}
 
 impl DataProvider for AccountingForm {
-    fn field_count(&self) -> usize { self.fields.len() }
-    fn field_name(&self, index: usize) -> &str { self.fields.get(index).map_or("", |field| field.label) }
-    fn field_value(&self, index: usize) -> &str { self.fields.get(index).map_or("", |field| field.value.as_str()) }
+    fn field_count(&self) -> usize {
+        self.fields.len()
+    }
+    fn field_name(&self, index: usize) -> &str {
+        self.fields.get(index).map_or("", |field| field.label)
+    }
+    fn field_value(&self, index: usize) -> &str {
+        self.fields
+            .get(index)
+            .map_or("", |field| field.value.as_str())
+    }
     fn set_field_value(&mut self, index: usize, value: String) {
-        if let Some(field) = self.fields.get_mut(index).filter(|field| field.editable) { field.value = value; }
+        if let Some(field) = self.fields.get_mut(index).filter(|field| field.editable) {
+            field.value = value;
+        }
     }
 }
 
 impl AccountingForm {
     pub fn value(&self, key: FieldKey) -> &str {
-        self.fields.iter().find(|field| field.key == key).map_or("", |field| field.value.as_str())
+        self.fields
+            .iter()
+            .find(|field| field.key == key)
+            .map_or("", |field| field.value.as_str())
     }
 }
 
 impl ComputedProvider for AccountingForm {
-    fn handles_field(&self, index: usize) -> bool { self.fields.get(index).is_some_and(|field| !field.editable) }
-    fn compute_field(&mut self, context: ComputedContext) -> String { self.field_value(context.target_field).to_string() }
-    fn field_dependencies(&self, _: usize) -> Vec<usize> { Vec::new() }
+    fn handles_field(&self, index: usize) -> bool {
+        self.fields.get(index).is_some_and(|field| !field.editable)
+    }
+    fn compute_field(&mut self, context: ComputedContext) -> String {
+        self.field_value(context.target_field).to_string()
+    }
+    fn field_dependencies(&self, _: usize) -> Vec<usize> {
+        Vec::new()
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
-pub enum Access { ReadJournal, Manage }
+pub enum Access {
+    ReadJournal,
+    Manage,
+}
 
 #[derive(Debug, Clone, Default)]
-pub struct Permissions { pub snapshot: AuthorizationSnapshot }
+pub struct Permissions {
+    pub snapshot: AuthorizationSnapshot,
+}
 
 impl Permissions {
     pub fn permits(&self, access: Access, profile: &str) -> bool {
@@ -98,10 +155,11 @@ impl Permissions {
             Access::Manage => ("struct:accounting".to_string(), "manage"),
         };
         self.snapshot.permissions.iter().any(|permission| {
-            permission.action == action && match permission.object.strip_suffix('*') {
-                Some(prefix) => object.starts_with(prefix),
-                None => permission.object == object,
-            }
+            permission.action == action
+                && match permission.object.strip_suffix('*') {
+                    Some(prefix) => object.starts_with(prefix),
+                    None => permission.object == object,
+                }
         })
     }
 }
@@ -129,19 +187,33 @@ pub struct AccountingPage {
 }
 
 impl AccountingPage {
-    pub fn new(profile: String, periods: Vec<Period>, approval: ProfileApproval, permissions: Permissions) -> Self {
+    pub fn new(
+        profile: String,
+        periods: Vec<Period>,
+        approval: ProfileApproval,
+        permissions: Permissions,
+    ) -> Self {
         let selected_id = periods.last().map(|period| period.id);
         let mut page = Self {
-            profile, periods, selected_id, approval, permissions,
-            mode: FormMode::Period, editor: FormEditor::new(AccountingForm::default()),
-            baseline: Vec::new(), predecessor: None, review: None,
+            profile,
+            periods,
+            selected_id,
+            approval,
+            permissions,
+            mode: FormMode::Period,
+            editor: FormEditor::new(AccountingForm::default()),
+            baseline: Vec::new(),
+            predecessor: None,
+            review: None,
         };
         page.show_period();
         page
     }
 
     pub fn selected(&self) -> Option<&Period> {
-        self.periods.iter().find(|period| Some(period.id) == self.selected_id)
+        self.periods
+            .iter()
+            .find(|period| Some(period.id) == self.selected_id)
     }
 
     pub fn dirty(&self) -> bool {
@@ -165,15 +237,48 @@ impl AccountingPage {
                 Field::new(FieldKey::Kind, "Type", kind_label(period.kind), false),
                 Field::new(FieldKey::Start, "Start", period.start.to_string(), false),
                 Field::new(FieldKey::End, "End", period.end.to_string(), false),
-                Field::new(FieldKey::Status, "Status", if self.approval.approved { "Final" } else if period.is_open() { "Open" } else { "Closed" }, false),
-                Field::new(FieldKey::Previous, "Predecessor", period.previous_id.map(|id| {
-                    self.periods.iter().chain(self.predecessor.iter()).find(|period| period.id == id)
-                        .map(Period::label).unwrap_or_else(|| format!("#{id}"))
-                }).unwrap_or_else(|| "None".to_string()), false),
+                Field::new(
+                    FieldKey::Status,
+                    "Status",
+                    if self.approval.approved {
+                        "Final"
+                    } else if period.is_open() {
+                        "Open"
+                    } else {
+                        "Closed"
+                    },
+                    false,
+                ),
+                Field::new(
+                    FieldKey::Previous,
+                    "Predecessor",
+                    period
+                        .previous_id
+                        .map(|id| {
+                            self.periods
+                                .iter()
+                                .chain(self.predecessor.iter())
+                                .find(|period| period.id == id)
+                                .map(Period::label)
+                                .unwrap_or_else(|| format!("#{id}"))
+                        })
+                        .unwrap_or_else(|| "None".to_string()),
+                    false,
+                ),
             ];
             if !period.is_open() {
-                fields.push(Field::new(FieldKey::ClosedAt, "Closed at", &period.closed_at, false));
-                fields.push(Field::new(FieldKey::ClosedBy, "Closed by", &period.closed_by, false));
+                fields.push(Field::new(
+                    FieldKey::ClosedAt,
+                    "Closed at",
+                    &period.closed_at,
+                    false,
+                ));
+                fields.push(Field::new(
+                    FieldKey::ClosedBy,
+                    "Closed by",
+                    &period.closed_by,
+                    false,
+                ));
             }
         }
         self.set_form(FormMode::Period, fields);
@@ -184,7 +289,9 @@ impl AccountingPage {
             self.selected_id = Some(id);
             self.show_period();
             true
-        } else { false }
+        } else {
+            false
+        }
     }
 
     pub fn title(&self) -> String {
@@ -199,9 +306,18 @@ impl AccountingPage {
 
 #[derive(Debug, Clone)]
 pub enum Mutation {
-    Close { profile: String, period: Period, preview: String },
-    Reopen { profile: String, period: Period },
-    Approve { profile: String },
+    Close {
+        profile: String,
+        period: Period,
+        preview: String,
+    },
+    Reopen {
+        profile: String,
+        period: Period,
+    },
+    Approve {
+        profile: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,7 +351,9 @@ mod tests {
 
     #[test]
     fn period_fields_cannot_be_edited_by_canvas_or_undo() {
-        let mut form = AccountingForm { fields: vec![Field::new(FieldKey::Status, "Status", "Open", false)] };
+        let mut form = AccountingForm {
+            fields: vec![Field::new(FieldKey::Status, "Status", "Open", false)],
+        };
         form.set_field_value(0, "Closed".into());
         form.restore_content(&["Closed".into()]);
         assert_eq!(form.field_value(0), "Open");
@@ -244,10 +362,15 @@ mod tests {
     #[test]
     fn permissions_follow_grants_instead_of_role_names() {
         use common::proto::komp_ac::auth::Permission;
-        let permissions = Permissions { snapshot: AuthorizationSnapshot {
-            role: "custom-accountant".into(),
-            permissions: vec![Permission { object: "journal:company*".into(), action: "read".into() }],
-        } };
+        let permissions = Permissions {
+            snapshot: AuthorizationSnapshot {
+                role: "custom-accountant".into(),
+                permissions: vec![Permission {
+                    object: "journal:company*".into(),
+                    action: "read".into(),
+                }],
+            },
+        };
         assert!(permissions.permits(Access::ReadJournal, "company-a"));
         assert!(!permissions.permits(Access::ReadJournal, "other"));
         assert!(!permissions.permits(Access::Manage, "company-a"));

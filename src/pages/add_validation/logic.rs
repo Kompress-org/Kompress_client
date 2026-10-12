@@ -1,6 +1,4 @@
-use crate::focus_manager::{
-    ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget,
-};
+use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, FocusTarget};
 use crate::pages::add_validation::data::{AddValidationState, ColumnValidationAssignmentSource};
 use crate::pages::add_validation::state::{
     ADD_VALIDATION_LIBRARY_SECTION, AddValidationPageState, selected_library_entry_from_picker,
@@ -14,9 +12,9 @@ use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_validation::{
     ApplyValidationSetRequest, CharacterConstraint, CharacterConstraintKind, CharacterLimits,
-    CountMode, DisplayMask, FieldValidation, MaskStorageMode, PatternPosition,
-    PatternPositionKind, PatternRule, PatternRules, ReplaceTableValidationRequest,
-    ValidationRuleDefinition, ValidationSetRuleItem, validation_set_rule_item,
+    CountMode, DisplayMask, FieldValidation, MaskStorageMode, PatternPosition, PatternPositionKind,
+    PatternRule, PatternRules, ReplaceTableValidationRequest, ValidationRuleDefinition,
+    ValidationSetRuleItem, validation_set_rule_item,
 };
 
 #[derive(Debug, Clone)]
@@ -57,7 +55,10 @@ pub fn toggle_library_search(
     page: &mut AddValidationPageState,
     orchestrator: &mut ClientFocusManager,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
+    if matches!(
+        orchestrator.current_target(),
+        Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))
+    ) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }

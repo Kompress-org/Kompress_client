@@ -23,15 +23,26 @@ pub fn render_form_page(
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let help = super::revaluation::help(editor.data_provider(), editor.current_field());
-    let help_height = if help.is_some() && area.height > 5 { 3 } else { 0 };
+    let help_height = if help.is_some() && area.height > 5 {
+        3
+    } else {
+        0
+    };
     let main_layout = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(1), Constraint::Min(1), Constraint::Length(help_height)])
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Min(1),
+            Constraint::Length(help_height),
+        ])
         .split(area);
 
     let is_search = editor.data_provider().is_search;
-    let position_text = if is_search { "Space+p: search · Ctrl+g: cancel".to_string() }
-        else { form_position_text(total_count, current_position) };
+    let position_text = if is_search {
+        "Space+p: search · Ctrl+g: cancel".to_string()
+    } else {
+        form_position_text(total_count, current_position)
+    };
 
     let display_table_name = if table_name == super::revaluation::TABLE {
         crate::tr!("forms-fx-title")
@@ -56,24 +67,37 @@ pub fn render_form_page(
     f.render_widget(position_para, main_layout[0]);
 
     if let Some(help) = help {
-        f.render_widget(Paragraph::new(help).style(theme.text).wrap(Wrap { trim: true }), main_layout[2]);
+        f.render_widget(
+            Paragraph::new(help)
+                .style(theme.text)
+                .wrap(Wrap { trim: true }),
+            main_layout[2],
+        );
     }
 
     // --- FORM RENDERING (Using persistent FormEditor) ---
-    let parent_color = theme.raw.style_from_scopes(&["markup.link.url", "type", "ui.text"]).fg;
-    let child_color = theme.raw.style_from_scopes(&["constructor", "string", "ui.text"]).fg;
+    let parent_color = theme
+        .raw
+        .style_from_scopes(&["markup.link.url", "type", "ui.text"])
+        .fg;
+    let child_color = theme
+        .raw
+        .style_from_scopes(&["constructor", "string", "ui.text"])
+        .fg;
     let form = editor.data_provider();
-    let label_styles: Vec<_> = (0..form.fields.len()).map(|index| {
-        let color = if form.is_child_reference(index) {
-            child_color
-        } else if form.is_link_field(index) || form.is_reference_display(index) {
-            parent_color
-        } else {
-            let data_type = form.fields[index].data_type.trim().to_ascii_lowercase();
-            column_label_color(&data_type, theme)
-        };
-        color.map(|color| ratatui::style::Style::default().fg(color))
-    }).collect();
+    let label_styles: Vec<_> = (0..form.fields.len())
+        .map(|index| {
+            let color = if form.is_child_reference(index) {
+                child_color
+            } else if form.is_link_field(index) || form.is_reference_display(index) {
+                parent_color
+            } else {
+                let data_type = form.fields[index].data_type.trim().to_ascii_lowercase();
+                column_label_color(&data_type, theme)
+            };
+            color.map(|color| ratatui::style::Style::default().fg(color))
+        })
+        .collect();
     let canvas_options = CanvasDisplayOptions {
         label_styles: &label_styles,
         max_input_width: None,
@@ -123,7 +147,9 @@ fn column_label_color(data_type: &str, theme: &Theme) -> Option<ratatui::style::
         "account_group" => "namespace",
         "account_balance_side" => "constant.builtin",
         "account_currency" => "constant",
-        "account_revaluation_mode" | "account_revaluation_policy" | "account_revaluation_period" => "type.enum.variant",
+        "account_revaluation_mode"
+        | "account_revaluation_policy"
+        | "account_revaluation_period" => "type.enum.variant",
         "account_statement_class" => "type.enum.variant",
         "accounting" => "function",
         "phone" => "string.special",
@@ -138,7 +164,11 @@ fn column_label_color(data_type: &str, theme: &Theme) -> Option<ratatui::style::
         "iban_branch_identifier" => "variable.other.member",
         _ => "variable",
     };
-    theme.raw.style_from_scopes(&[scope, "ui.text"]).fg.or(theme.text.fg)
+    theme
+        .raw
+        .style_from_scopes(&[scope, "ui.text"])
+        .fg
+        .or(theme.text.fg)
 }
 
 fn form_position_text(total_count: u64, current_position: u64) -> String {

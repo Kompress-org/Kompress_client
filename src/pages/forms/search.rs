@@ -18,15 +18,26 @@ pub struct FormSearchSession {
 }
 
 pub fn search_form(source: &FormState) -> FormState {
-    let fields = source.fields.iter().enumerate()
-        .filter(|(index, _)| !source.is_child_reference(*index) && !source.is_reference_display(*index))
-        .map(|(_, field)| field.clone()).map(|mut field| {
+    let fields = source
+        .fields
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| {
+            !source.is_child_reference(*index) && !source.is_reference_display(*index)
+        })
+        .map(|(_, field)| field.clone())
+        .map(|mut field| {
             field.display_name = field.original_display_name.clone();
             field.is_computed = false;
             field.data_type = "text".to_string();
             field
-        }).collect();
-    let mut form = FormState::new(source.profile_name.clone(), source.table_name.clone(), fields);
+        })
+        .collect();
+    let mut form = FormState::new(
+        source.profile_name.clone(),
+        source.table_name.clone(),
+        fields,
+    );
     form.is_search = true;
     form.owner_profile = source.owner_profile.clone();
     form.table_column_types = source.table_column_types.clone();
@@ -34,50 +45,105 @@ pub fn search_form(source: &FormState) -> FormState {
 }
 
 pub fn constraints(form: &FormState) -> Vec<ColumnConstraint> {
-    form.fields.iter().zip(&form.values).enumerate()
+    form.fields
+        .iter()
+        .zip(&form.values)
+        .enumerate()
         .filter(|(_, (_, value))| !value.trim().is_empty())
         .map(|(index, (field, value))| ColumnConstraint {
             column: field.data_key.clone(),
             query: value.trim().to_string(),
             mode: if field.is_link && form.link_display_map.contains_key(&index) {
                 MatchMode::Exact as i32
-            } else { MatchMode::Fuzzy as i32 },
-        }).collect()
+            } else {
+                MatchMode::Fuzzy as i32
+            },
+        })
+        .collect()
 }
 
-pub fn open(state: &mut AppState, buffer: &mut BufferState, pane_editors: &mut PaneEditors, router: &mut Router, focus: &mut ClientFocusManager, path: &str) {
+pub fn open(
+    state: &mut AppState,
+    buffer: &mut BufferState,
+    pane_editors: &mut PaneEditors,
+    router: &mut Router,
+    focus: &mut ClientFocusManager,
+    path: &str,
+) {
     if let Some(session) = &state.form_search {
         let view = session.view.clone();
         navigate(state, buffer, pane_editors, router, focus, view);
         return;
     }
-    let Some(source) = state.form_state_for_path_ref(path) else { return; };
+    let Some(source) = state.form_state_for_path_ref(path) else {
+        return;
+    };
     let form = search_form(source);
     let origin_editor = state.editor_instance_for_path(path);
-    let origin = buffer.get_active_view().cloned().unwrap_or_else(|| AppView::Form(path.to_string()));
+    let origin = buffer
+        .get_active_view()
+        .cloned()
+        .unwrap_or_else(|| AppView::Form(path.to_string()));
     let (view, editor) = pane_editors.open_form_buffer(buffer, path.to_string());
-    state.form_editor.insert(editor.clone(), FormEditor::new(form));
-    state.form_search = Some(FormSearchSession { origin, origin_editor, view: view.clone(), editor, picker_text: String::new() });
+    state
+        .form_editor
+        .insert(editor.clone(), FormEditor::new(form));
+    state.form_search = Some(FormSearchSession {
+        origin,
+        origin_editor,
+        view: view.clone(),
+        editor,
+        picker_text: String::new(),
+    });
     navigate(state, buffer, pane_editors, router, focus, view);
-    state.interaction.command_message = "Search fields → Space+p · Esc preserves · Ctrl+g cancels".to_string();
+    state.interaction.command_message =
+        "Search fields → Space+p · Esc preserves · Ctrl+g cancels".to_string();
 }
 
-fn navigate(state: &mut AppState, buffer: &mut BufferState, pane_editors: &mut PaneEditors, router: &mut Router, focus: &mut ClientFocusManager, view: AppView) {
+fn navigate(
+    state: &mut AppState,
+    buffer: &mut BufferState,
+    pane_editors: &mut PaneEditors,
+    router: &mut Router,
+    focus: &mut ClientFocusManager,
+    view: AppView,
+) {
     focus.apply_client_focus_intent(FocusIntent::ClearOverlay);
-    if let Some(index) = buffer.history.iter().position(|candidate| candidate == &view) {
+    if let Some(index) = buffer
+        .history
+        .iter()
+        .position(|candidate| candidate == &view)
+    {
         buffer.active_index = index;
         pane_editors.sync_editor_pane(buffer);
     }
-    let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(view), router, buffer, pane_editors, state);
+    let (_, intent) = NavigationCoordinator::navigate(
+        NavigationEvent::NavigateTo(view),
+        router,
+        buffer,
+        pane_editors,
+        state,
+    );
     state.set_active_editor_instance(pane_editors.active(buffer).cloned());
-    if let Some(intent) = intent { focus.apply_client_focus_intent(intent); }
-    if state.active_editor_instance.as_ref().is_some_and(|instance| state.form_editor.contains_key(instance)) {
-        focus.apply_client_focus_intent(crate::focus_manager::register_page(router.current.page_spec(state)));
+    if let Some(intent) = intent {
+        focus.apply_client_focus_intent(intent);
+    }
+    if state
+        .active_editor_instance
+        .as_ref()
+        .is_some_and(|instance| state.form_editor.contains_key(instance))
+    {
+        focus.apply_client_focus_intent(crate::focus_manager::register_page(
+            router.current.page_spec(state),
+        ));
     }
 }
 
 pub fn active(state: &AppState) -> bool {
-    state.form_search.as_ref().is_some_and(|session| state.active_editor_instance.as_ref() == Some(&session.editor))
+    state
+        .form_search
+        .as_ref()
+        .is_some_and(|session| state.active_editor_instance.as_ref() == Some(&session.editor))
 }
 
 pub fn remember_picker(state: &mut AppState, picker: &PickerData) {
@@ -88,11 +154,21 @@ pub fn remember_picker(state: &mut AppState, picker: &PickerData) {
     }
 }
 
-pub fn finish(state: &mut AppState, buffer: &mut BufferState, pane_editors: &mut PaneEditors, router: &mut Router, focus: &mut ClientFocusManager) {
-    let Some(session) = state.form_search.take() else { return; };
+pub fn finish(
+    state: &mut AppState,
+    buffer: &mut BufferState,
+    pane_editors: &mut PaneEditors,
+    router: &mut Router,
+    focus: &mut ClientFocusManager,
+) {
+    let Some(session) = state.form_search.take() else {
+        return;
+    };
     pane_editors.replace_client_view(buffer, &session.view, session.origin.clone());
     buffer.history.retain(|view| view != &session.view);
-    buffer.active_index = buffer.active_index.min(buffer.history.len().saturating_sub(1));
+    buffer.active_index = buffer
+        .active_index
+        .min(buffer.history.len().saturating_sub(1));
     state.form_editor.remove(&session.editor);
     state.form_grids.remove(&session.editor);
     navigate(state, buffer, pane_editors, router, focus, session.origin);
@@ -101,7 +177,9 @@ pub fn finish(state: &mut AppState, buffer: &mut BufferState, pane_editors: &mut
 }
 
 pub fn discard(state: &mut AppState) {
-    let Some(session) = state.form_search.take() else { return; };
+    let Some(session) = state.form_search.take() else {
+        return;
+    };
     state.form_editor.remove(&session.editor);
     state.form_grids.remove(&session.editor);
 }
@@ -113,14 +191,22 @@ mod tests {
     use tui_pages::canvas::DataProvider;
 
     fn source() -> FormState {
-        let fields = [("amount", false), ("customer_id", true)].into_iter().map(|(name, link)| FieldDefinition {
-            original_display_name: name.to_string(), display_name: name.to_string(),
-            data_key: name.to_string(), data_type: "integer".to_string(),
-            is_link: link, is_computed: !link, link_target_table: link.then(|| "customer".to_string()),
-        }).collect();
+        let fields = [("amount", false), ("customer_id", true)]
+            .into_iter()
+            .map(|(name, link)| FieldDefinition {
+                original_display_name: name.to_string(),
+                display_name: name.to_string(),
+                data_key: name.to_string(),
+                data_type: "integer".to_string(),
+                is_link: link,
+                is_computed: !link,
+                link_target_table: link.then(|| "customer".to_string()),
+            })
+            .collect();
         let mut form = FormState::new("sales".to_string(), "invoice".to_string(), fields);
         form.values = vec!["150".to_string(), "42".to_string()];
-        form.sticky_values.insert("amount".to_string(), "150".to_string());
+        form.sticky_values
+            .insert("amount".to_string(), "150".to_string());
         form
     }
 

@@ -1,7 +1,7 @@
 // src/pages/mod.rs
 
-pub mod add_logic;
 pub mod accounting;
+pub mod add_logic;
 pub mod add_table;
 pub mod add_validation;
 pub mod add_validation_rule;
@@ -15,8 +15,8 @@ pub mod import_export;
 pub mod intro;
 pub mod ledger;
 pub mod login;
-pub mod print;
 pub mod preview;
+pub mod print;
 pub mod register;
 pub mod unsaved_close;
 pub mod widgets;

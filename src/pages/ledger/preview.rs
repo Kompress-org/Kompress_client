@@ -12,11 +12,7 @@ pub const LEDGER_PREVIEW_KIND: &str = "ledger";
 pub const DESCRIPTION: &str = "Open the current row's ledger as a read-only buffer";
 
 pub fn target(profile_name: impl Into<String>, journal_id: i64) -> PreviewTarget {
-    PreviewTarget::new(
-        LEDGER_PREVIEW_KIND,
-        profile_name,
-        journal_id.to_string(),
-    )
+    PreviewTarget::new(LEDGER_PREVIEW_KIND, profile_name, journal_id.to_string())
 }
 
 fn journal_id(target: &PreviewTarget) -> Result<i64, String> {

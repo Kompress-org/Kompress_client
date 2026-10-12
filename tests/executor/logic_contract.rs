@@ -18,8 +18,13 @@ fn a_button_from_another_page_cannot_activate_a_same_position_control() {
 #[test]
 fn unrelated_application_actions_pass_through_the_page_layer() {
     let mut page = LoginFormState::new();
-    let outcome = page.handle_action(&app_state(), &FocusTarget::Button(LoginButton::Login.into()),
-        &ResolvedAction::Keybind(KeybindAction::ToggleSidebar)).unwrap();
+    let outcome = page
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Button(LoginButton::Login.into()),
+            &ResolvedAction::Keybind(KeybindAction::ToggleSidebar),
+        )
+        .unwrap();
     assert_eq!(outcome.routing, ActionRouting::Continue);
     assert!(outcome.effects.is_empty());
 }
@@ -30,5 +35,8 @@ fn button_effects_are_native_routing_outcomes() {
     let outcome: tui_pages::RoutingOutcome<client::executor::action::AppAction> =
         page.handle_button(LoginButton::Return.into()).unwrap();
     assert_eq!(outcome.routing, ActionRouting::Handled);
-    assert!(matches!(outcome.effects.as_slice(), [client::executor::action::AppAction::LoginSecondary]));
+    assert!(matches!(
+        outcome.effects.as_slice(),
+        [client::executor::action::AppAction::LoginSecondary]
+    ));
 }

@@ -1,7 +1,7 @@
 //! Page focus target contracts for the current client page states.
 
 use client::buffer::PrintPreviewData;
-use client::focus_manager::{FocusTarget};
+use client::focus_manager::FocusTarget;
 use client::pages::add_logic::state::{AddLogicButton, AddLogicPageState, AddLogicSection};
 use client::pages::add_table::data::AddTableStep;
 use client::pages::add_table::state::{AddTableButton, AddTablePageState, AddTableSection};
@@ -34,10 +34,18 @@ fn intro_default_focus_targets_are_exact() {
     assert_eq!(
         IntroState::default().page_spec().focus_targets,
         vec![
-            FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::Continue).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::Admin).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::Auth).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((IntroButton::DocumentArchive).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (IntroButton::Continue).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (IntroButton::Admin).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (IntroButton::Auth).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (IntroButton::DocumentArchive).into()
+            )),
         ]
     );
 }
@@ -49,25 +57,53 @@ fn auth_session_focus_targets_are_exact() {
     assert_eq!(
         AuthPageState.page_spec(&state).focus_targets,
         vec![
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Login).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Register).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::ChangePassword).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::ResetPassword).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Security).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::SshKeys).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Logout).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Return).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::Login).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::Register).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::ChangePassword).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::ResetPassword).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::Security).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::SshKeys).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::Logout).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::Return).into()
+            )),
         ]
     );
 
     assert_eq!(
-        AuthPageState.page_spec(&crate::common::app_state()).focus_targets,
+        AuthPageState
+            .page_spec(&crate::common::app_state())
+            .focus_targets,
         vec![
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Login).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Register).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::ChangePassword).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::ResetPassword).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AuthButton::Return).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::Login).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::Register).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::ChangePassword).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::ResetPassword).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AuthButton::Return).into()
+            )),
         ]
     );
 }
@@ -78,10 +114,18 @@ fn login_default_focus_targets_are_exact() {
         LoginFormState::new().page_spec().focus_targets,
         vec![
             FocusTarget::Component(tui_pages::ComponentId(0)),
-            FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Login).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::SshKey).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Connections).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Return).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (LoginButton::Login).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (LoginButton::SshKey).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (LoginButton::Connections).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (LoginButton::Return).into()
+            )),
         ]
     );
 }
@@ -95,8 +139,12 @@ fn documents_focus_targets_are_exact() {
     assert_eq!(
         PrintPreviewState::new(data).page_spec().focus_targets,
         vec![
-            FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Edit).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Close).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (PrintPreviewButton::Edit).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (PrintPreviewButton::Close).into()
+            )),
         ]
     );
 }
@@ -107,8 +155,12 @@ fn register_default_focus_targets_are_exact() {
         RegisterFormState::new().page_spec().focus_targets,
         vec![
             FocusTarget::Component(tui_pages::ComponentId(0)),
-            FocusTarget::Button(client::focus_manager::Control::Button((RegisterButton::Register).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((RegisterButton::Return).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (RegisterButton::Register).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (RegisterButton::Return).into()
+            )),
         ]
     );
 }
@@ -124,9 +176,15 @@ fn add_table_options_step_removes_canvas_fields() {
             FocusTarget::Section(AddTableSection::Columns.id()),
             FocusTarget::Section(AddTableSection::Relations.id()),
             FocusTarget::Section(AddTableSection::Preview.id()),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Back).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Save).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddTableButton::Cancel).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddTableButton::Back).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddTableButton::Save).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddTableButton::Cancel).into()
+            )),
         ]
     );
 }
@@ -146,9 +204,15 @@ fn add_validation_default_focus_targets_are_exact() {
             FocusTarget::Section(ADD_VALIDATION_COLUMNS_SECTION),
             FocusTarget::Section(ADD_VALIDATION_LIBRARY_SECTION),
             FocusTarget::Section(ADD_VALIDATION_PREVIEW_SECTION),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationButton::Save).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationButton::Remove).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationButton::Cancel).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationButton::Save).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationButton::Remove).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationButton::Cancel).into()
+            )),
         ]
     );
 }
@@ -161,9 +225,15 @@ fn add_validation_rule_unconfirmed_focuses_guide_then_buttons() {
         page.page_spec().focus_targets,
         vec![
             FocusTarget::Section(ADD_RULE_GUIDE_SECTION),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::SaveInline).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::SaveGlobal).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::Cancel).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationRuleButton::SaveInline).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationRuleButton::SaveGlobal).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationRuleButton::Cancel).into()
+            )),
         ]
     );
 }
@@ -176,8 +246,12 @@ fn add_validation_rule_global_mode_hides_inline_button() {
         page.page_spec().focus_targets,
         vec![
             FocusTarget::Section(ADD_RULE_GUIDE_SECTION),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::SaveGlobal).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRuleButton::Cancel).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationRuleButton::SaveGlobal).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationRuleButton::Cancel).into()
+            )),
         ]
     );
 }
@@ -185,10 +259,14 @@ fn add_validation_rule_global_mode_hides_inline_button() {
 #[test]
 fn add_validation_rule_picker_default_focus_targets_are_exact() {
     assert_eq!(
-        AddValidationRulePickerPageState::new("profile".to_string()).page_spec().focus_targets,
+        AddValidationRulePickerPageState::new("profile".to_string())
+            .page_spec()
+            .focus_targets,
         vec![
             FocusTarget::Section(RULE_MENU_SECTION),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationRulePickerButton::Back).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationRulePickerButton::Back).into()
+            )),
         ]
     );
 }
@@ -196,13 +274,23 @@ fn add_validation_rule_picker_default_focus_targets_are_exact() {
 #[test]
 fn add_validation_set_default_focus_targets_are_exact() {
     assert_eq!(
-        AddValidationSetPageState::new("profile".to_string()).page_spec().focus_targets,
+        AddValidationSetPageState::new("profile".to_string())
+            .page_spec()
+            .focus_targets,
         vec![
             FocusTarget::Section(ADD_VALIDATION_SET_SETS_SECTION),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::NewSet).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::GlobalRule).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::Remove).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddValidationSetButton::Cancel).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationSetButton::NewSet).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationSetButton::GlobalRule).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationSetButton::Remove).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddValidationSetButton::Cancel).into()
+            )),
         ]
     );
 }
@@ -215,7 +303,8 @@ fn add_logic_focus_targets_include_internal_script_editor() {
         "table".to_string(),
         "column".to_string(),
     )
-    .page_spec().focus_targets;
+    .page_spec()
+    .focus_targets;
 
     assert_eq!(
         targets,
@@ -223,8 +312,12 @@ fn add_logic_focus_targets_include_internal_script_editor() {
             FocusTarget::Component(tui_pages::ComponentId(0)),
             FocusTarget::InternalComponent(client::focus_manager::SCRIPT_EDITOR),
             FocusTarget::Section(AddLogicSection::ScriptPreview.id()),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddLogicButton::Save).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((AddLogicButton::Cancel).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddLogicButton::Save).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddLogicButton::Cancel).into()
+            )),
         ]
     );
     assert!(!targets[1].is_top_level_navigable());
@@ -236,26 +329,38 @@ fn every_default_page_has_at_least_one_focus_target() {
         IntroState::default().page_spec().focus_targets,
         LoginFormState::new().page_spec().focus_targets,
         RegisterFormState::new().page_spec().focus_targets,
-        AdminState::default().page_spec(&crate::common::app_state()).focus_targets,
+        AdminState::default()
+            .page_spec(&crate::common::app_state())
+            .focus_targets,
         NonAdminState::default().page_spec().focus_targets,
-        AddTablePageState::new("profile".to_string()).page_spec().focus_targets,
+        AddTablePageState::new("profile".to_string())
+            .page_spec()
+            .focus_targets,
         AddValidationPageState::new(
             "profile".to_string(),
             1,
             "table".to_string(),
             "column".to_string(),
         )
-        .page_spec().focus_targets,
-        AddValidationRulePageState::new("profile".to_string(), true, true).page_spec().focus_targets,
-        AddValidationRulePickerPageState::new("profile".to_string()).page_spec().focus_targets,
-        AddValidationSetPageState::new("profile".to_string()).page_spec().focus_targets,
+        .page_spec()
+        .focus_targets,
+        AddValidationRulePageState::new("profile".to_string(), true, true)
+            .page_spec()
+            .focus_targets,
+        AddValidationRulePickerPageState::new("profile".to_string())
+            .page_spec()
+            .focus_targets,
+        AddValidationSetPageState::new("profile".to_string())
+            .page_spec()
+            .focus_targets,
         AddLogicPageState::new(
             "profile".to_string(),
             1,
             "table".to_string(),
             "column".to_string(),
         )
-        .page_spec().focus_targets,
+        .page_spec()
+        .focus_targets,
     ];
 
     for targets in pages {

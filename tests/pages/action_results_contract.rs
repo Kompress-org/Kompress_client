@@ -14,8 +14,8 @@ use client::pages::add_validation_rule::state::{
 use client::pages::add_validation_rule_picker::state::{
     AddValidationRulePickerButton, AddValidationRulePickerPageState,
 };
-use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::admin::admin::state::AdminButton;
+use client::pages::admin::{AdminState, NonAdminState};
 use client::pages::auth::{AuthButton, AuthPageState};
 use client::pages::intro::{IntroButton, IntroState};
 use client::pages::login::{LoginButton, LoginFormState};
@@ -91,7 +91,9 @@ fn login_save_with_empty_username_shows_dialog() {
     let result = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(client::focus_manager::Control::Button((LoginButton::Login).into())),
+            &FocusTarget::Button(client::focus_manager::Control::Button(
+                (LoginButton::Login).into(),
+            )),
             &ResolvedAction::Keybind(KeybindAction::Save),
         )
         .unwrap();

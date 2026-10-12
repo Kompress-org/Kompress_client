@@ -104,8 +104,12 @@ fn documents_archive_opens_latest_document_preview() {
     assert_eq!(
         page.page_spec().focus_targets,
         vec![
-            FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Edit).into())),
-            FocusTarget::Button(client::focus_manager::Control::Button((PrintPreviewButton::Close).into())),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (PrintPreviewButton::Edit).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (PrintPreviewButton::Close).into()
+            )),
         ]
     );
 }
@@ -179,7 +183,11 @@ fn add_table_selecting_columns_section_defers_to_declared_count() {
 
     assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
     assert!(result.effects.is_empty());
-    assert_eq!(page.page_spec().section_item_count(AddTableSection::Columns.id()), Some(page.state.columns.len()));
+    assert_eq!(
+        page.page_spec()
+            .section_item_count(AddTableSection::Columns.id()),
+        Some(page.state.columns.len())
+    );
 }
 
 #[test]
@@ -206,7 +214,11 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
 
     assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
     assert!(result.effects.is_empty());
-    assert_eq!(page.page_spec().section_item_count(AddTableSection::Preview.id()), Some(page.state.row_display_candidate_count()));
+    assert_eq!(
+        page.page_spec()
+            .section_item_count(AddTableSection::Preview.id()),
+        Some(page.state.row_display_candidate_count())
+    );
 }
 
 #[test]
@@ -244,7 +256,9 @@ fn add_table_revert_closes_current_buffer() {
     let result = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
+            &FocusTarget::Button(client::focus_manager::Control::Button(
+                client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login),
+            )),
             &ResolvedAction::Keybind(KeybindAction::Revert),
         )
         .unwrap();
@@ -267,7 +281,9 @@ fn add_validation_picker_toggle_and_picker_select_emit_library_actions() {
     let toggle = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
+            &FocusTarget::Button(client::focus_manager::Control::Button(
+                client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login),
+            )),
             &ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::PickerToggle,
             )),
@@ -279,7 +295,11 @@ fn add_validation_picker_toggle_and_picker_select_emit_library_actions() {
     ));
 
     let select = page
-        .handle_action(&app_state(), &FocusTarget::Overlay(client::focus_manager::Control::Picker), &select_action())
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Overlay(client::focus_manager::Control::Picker),
+            &select_action(),
+        )
         .unwrap();
     assert!(matches!(
         select.app_action(),
@@ -358,7 +378,11 @@ fn add_validation_rule_guide_section_select_defers_to_declared_count() {
 
     assert_eq!(result.routing, tui_pages::ActionRouting::Continue);
     assert!(result.effects.is_empty());
-    assert!(page.page_spec().section_item_count(ADD_RULE_GUIDE_SECTION).is_some_and(|count| count > 0));
+    assert!(
+        page.page_spec()
+            .section_item_count(ADD_RULE_GUIDE_SECTION)
+            .is_some_and(|count| count > 0)
+    );
 }
 
 #[test]
@@ -368,7 +392,9 @@ fn add_validation_set_picker_toggle_and_picker_select_emit_library_actions() {
     let toggle = page
         .handle_action(
             &app_state(),
-            &FocusTarget::Button(client::focus_manager::Control::Button(client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login))),
+            &FocusTarget::Button(client::focus_manager::Control::Button(
+                client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login),
+            )),
             &ResolvedAction::Keybind(KeybindAction::CommandLine(
                 KeybindActionCommand::PickerToggle,
             )),
@@ -380,7 +406,11 @@ fn add_validation_set_picker_toggle_and_picker_select_emit_library_actions() {
     ));
 
     let select = page
-        .handle_action(&app_state(), &FocusTarget::Overlay(client::focus_manager::Control::Picker), &select_action())
+        .handle_action(
+            &app_state(),
+            &FocusTarget::Overlay(client::focus_manager::Control::Picker),
+            &select_action(),
+        )
         .unwrap();
     assert!(matches!(
         select.app_action(),
@@ -406,7 +436,10 @@ fn add_validation_set_new_set_registers_focus_and_cancel_returns_to_library() {
     assert!(matches!(
         cancel.focus_intent(),
         Some(FocusIntent::RegisterPageSpec {
-            target: Some(FocusTarget::SectionItem { section: ADD_VALIDATION_SET_SETS_SECTION, .. }),
+            target: Some(FocusTarget::SectionItem {
+                section: ADD_VALIDATION_SET_SETS_SECTION,
+                ..
+            }),
             ..
         })
     ));
@@ -431,9 +464,9 @@ fn add_logic_selecting_script_preview_enters_internal_script_editor() {
 
     assert!(matches!(
         result.focus_intent(),
-        Some(FocusIntent::Set(
-            tui_pages::FocusTarget::InternalComponent(_)
-        ))
+        Some(FocusIntent::Set(tui_pages::FocusTarget::InternalComponent(
+            _
+        )))
     ));
 }
 
@@ -447,7 +480,9 @@ fn grid_blocks_server_operations_but_preserves_workspace_actions() {
     let path = "books/entries";
     let form = FormState::new("books".into(), "entries".into(), Vec::new());
     let grid = FormGridState::from_response(&form, Default::default());
-    state.form_grids.insert(state.editor_instance_for_path(path), grid);
+    state
+        .form_grids
+        .insert(state.editor_instance_for_path(path), grid);
     for action in [
         KeybindAction::Buffer(KeybindActionBuffer::NextBuffer),
         KeybindAction::Buffer(KeybindActionBuffer::CloseBuffer),
@@ -455,7 +490,15 @@ fn grid_blocks_server_operations_but_preserves_workspace_actions() {
         KeybindAction::ToggleSidebar,
         KeybindAction::CommandLine(KeybindActionCommand::EnterCommandMode),
     ] {
-        assert!(!client::pages::forms::widgets::blocks_form_action(&state, path, &ResolvedAction::Keybind(action)));
+        assert!(!client::pages::forms::widgets::blocks_form_action(
+            &state,
+            path,
+            &ResolvedAction::Keybind(action)
+        ));
     }
-    assert!(client::pages::forms::widgets::blocks_form_action(&state, path, &ResolvedAction::Keybind(KeybindAction::Save)));
+    assert!(client::pages::forms::widgets::blocks_form_action(
+        &state,
+        path,
+        &ResolvedAction::Keybind(KeybindAction::Save)
+    ));
 }

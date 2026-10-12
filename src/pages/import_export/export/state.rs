@@ -1,7 +1,7 @@
-use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusTarget, ClientPageSpec};
+use crate::focus_manager::FORM_EDITOR;
+use crate::focus_manager::{ClientPageSpec, FocusTarget};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::import_export::export::data::ExportData;
 use crate::state::app::state::AppState;
@@ -32,7 +32,8 @@ impl crate::pages::widgets::PageCanvasWidgets for ExportPageState {
         _focus: Option<&FocusTarget>,
         id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -68,8 +69,14 @@ impl ExportPageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
             .target(FocusTarget::Component(FORM_EDITOR))
-            .button(ExportButton::Export.into(), ResolvedAction::Activate(ExportButton::Export.into()))
-            .button(ExportButton::Cancel.into(), ResolvedAction::Activate(ExportButton::Cancel.into()))
+            .button(
+                ExportButton::Export.into(),
+                ResolvedAction::Activate(ExportButton::Export.into()),
+            )
+            .button(
+                ExportButton::Cancel.into(),
+                ResolvedAction::Activate(ExportButton::Cancel.into()),
+            )
     }
 }
 
@@ -84,7 +91,10 @@ impl ActionHandler for ExportPageState {
         Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         self.sync_from_editor();
         let crate::focus_manager::PageButton::Export(button) = button else {
             return Ok(PageOutcome::continue_routing());

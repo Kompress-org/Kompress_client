@@ -1,21 +1,21 @@
 // src/pages/forms/mod.rs
 
-mod decimal;
-pub(crate) mod companies;
 pub mod behaviour;
 pub mod carry_picker;
+pub(crate) mod companies;
 pub mod cursor;
+mod decimal;
 pub mod definition;
 pub mod event;
 pub mod grid;
 pub mod loader;
 pub mod logic;
 mod phone;
-pub(crate) mod revaluation;
 pub mod picker;
-pub mod search;
+pub(crate) mod revaluation;
 pub mod runtime;
 pub mod scripts;
+pub mod search;
 pub mod state;
 pub mod ui;
 #[cfg(feature = "validation")]

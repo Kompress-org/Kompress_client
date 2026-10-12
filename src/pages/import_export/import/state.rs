@@ -1,7 +1,7 @@
-use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusTarget, ClientPageSpec};
+use crate::focus_manager::FORM_EDITOR;
+use crate::focus_manager::{ClientPageSpec, FocusTarget};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::import_export::import::data::ImportData;
 use crate::state::app::state::AppState;
@@ -37,7 +37,8 @@ impl crate::pages::widgets::PageCanvasWidgets for ImportPageState {
         _focus: Option<&FocusTarget>,
         id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -77,13 +78,25 @@ impl ImportPageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         let mut builder = ClientPageSpec::new()
             .target(FocusTarget::Component(FORM_EDITOR))
-            .button(ImportButton::Preview.into(), ResolvedAction::Activate(ImportButton::Preview.into()));
+            .button(
+                ImportButton::Preview.into(),
+                ResolvedAction::Activate(ImportButton::Preview.into()),
+            );
         if self.can_export_head() {
-            builder = builder.button(ImportButton::ExportHead.into(), ResolvedAction::Activate(ImportButton::ExportHead.into()));
+            builder = builder.button(
+                ImportButton::ExportHead.into(),
+                ResolvedAction::Activate(ImportButton::ExportHead.into()),
+            );
         }
         builder
-            .button(ImportButton::Import.into(), ResolvedAction::Activate(ImportButton::Import.into()))
-            .button(ImportButton::Cancel.into(), ResolvedAction::Activate(ImportButton::Cancel.into()))
+            .button(
+                ImportButton::Import.into(),
+                ResolvedAction::Activate(ImportButton::Import.into()),
+            )
+            .button(
+                ImportButton::Cancel.into(),
+                ResolvedAction::Activate(ImportButton::Cancel.into()),
+            )
     }
 }
 
@@ -98,7 +111,10 @@ impl ActionHandler for ImportPageState {
         Ok(PageOutcome::continue_routing())
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         self.sync_from_editor();
         let crate::focus_manager::PageButton::Import(button) = button else {
             return Ok(PageOutcome::continue_routing());
@@ -106,9 +122,9 @@ impl ActionHandler for ImportPageState {
 
         match button {
             ImportButton::Preview => Ok(crate::executor::handler::app(AppAction::PreviewCsvImport)),
-            ImportButton::ExportHead if self.can_export_head() => {
-                Ok(crate::executor::handler::app(AppAction::ExportCsvImportHead))
-            }
+            ImportButton::ExportHead if self.can_export_head() => Ok(
+                crate::executor::handler::app(AppAction::ExportCsvImportHead),
+            ),
             ImportButton::ExportHead => Ok(PageOutcome::none()),
             ImportButton::Import => Ok(crate::executor::handler::app(AppAction::RunCsvImport)),
             ImportButton::Cancel => Ok(crate::executor::handler::app(

@@ -39,7 +39,11 @@ pub fn get_view_layer(view: &AppView) -> u8 {
 }
 
 /// Switches the active buffer index.
-pub fn switch_buffer(buffer_state: &mut BufferState, pane_editors: &mut PaneEditors, next: bool) -> bool {
+pub fn switch_buffer(
+    buffer_state: &mut BufferState,
+    pane_editors: &mut PaneEditors,
+    next: bool,
+) -> bool {
     if buffer_state.history.len() <= 1 {
         return false;
     }

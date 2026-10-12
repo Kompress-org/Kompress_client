@@ -1,8 +1,8 @@
-use crate::focus_manager::FORM_EDITOR;
 use crate::dialog::state::DialogData;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::{FocusIntent, FocusTarget, ClientPageSpec};
+use crate::focus_manager::FORM_EDITOR;
+use crate::focus_manager::{ClientPageSpec, FocusIntent, FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation_rule::data::AddValidationRuleState;
 use crate::pages::add_validation_rule::logic::{
@@ -45,7 +45,8 @@ impl crate::pages::widgets::PageCanvasWidgets for AddValidationRulePageState {
         _focus: Option<&FocusTarget>,
         id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -278,9 +279,9 @@ impl ActionHandler for AddValidationRulePageState {
     ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
-            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.validate_for_primary_save().map(crate::executor::handler::from_action)
-            }
+            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => self
+                .validate_for_primary_save()
+                .map(crate::executor::handler::from_action),
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(crate::executor::handler::app(self.cancel_action()))
             }
@@ -313,15 +314,24 @@ impl ActionHandler for AddValidationRulePageState {
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddValidationRule(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AddValidationRuleButton::SaveInline => self.validate_for_inline_save().map(crate::executor::handler::from_action),
-            AddValidationRuleButton::SaveGlobal => self.validate_for_global_save().map(crate::executor::handler::from_action),
-            AddValidationRuleButton::Cancel => Ok(crate::executor::handler::app(self.cancel_action())),
+            AddValidationRuleButton::SaveInline => self
+                .validate_for_inline_save()
+                .map(crate::executor::handler::from_action),
+            AddValidationRuleButton::SaveGlobal => self
+                .validate_for_global_save()
+                .map(crate::executor::handler::from_action),
+            AddValidationRuleButton::Cancel => {
+                Ok(crate::executor::handler::app(self.cancel_action()))
+            }
         }
     }
 }

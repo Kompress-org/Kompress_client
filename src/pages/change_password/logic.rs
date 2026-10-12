@@ -109,10 +109,7 @@ pub fn handle_change_password_side_effect(
 
         let outcome = match res {
             Ok(_) => ChangePasswordResult::Success(PasswordOperation::ChangeOwn),
-            Err(e) => ChangePasswordResult::Failure(
-                PasswordOperation::ChangeOwn,
-                e.to_string(),
-            ),
+            Err(e) => ChangePasswordResult::Failure(PasswordOperation::ChangeOwn, e.to_string()),
         };
         let _ = sender.send(outcome).await;
     });
@@ -138,24 +135,25 @@ pub fn handle_reset_password_side_effect(
     spawn(async move {
         let result = match auth_token {
             Some(token) => match AuthClient::with_channel(channel).await {
-                Ok(mut client) => client
-                    .reset_user_password(
-                        &token,
-                        username,
-                        new_password,
-                        new_password_confirmation,
-                    )
-                    .await,
+                Ok(mut client) => {
+                    client
+                        .reset_user_password(
+                            &token,
+                            username,
+                            new_password,
+                            new_password_confirmation,
+                        )
+                        .await
+                }
                 Err(_) => Err(anyhow::anyhow!(crate::tr!("error-auth-client-creation"))),
             },
             None => Err(anyhow::anyhow!(crate::tr!("error-not-authenticated"))),
         };
         let outcome = match result {
             Ok(_) => ChangePasswordResult::Success(PasswordOperation::ResetUser),
-            Err(error) => ChangePasswordResult::Failure(
-                PasswordOperation::ResetUser,
-                error.to_string(),
-            ),
+            Err(error) => {
+                ChangePasswordResult::Failure(PasswordOperation::ResetUser, error.to_string())
+            }
         };
         let _ = sender.send(outcome).await;
     });

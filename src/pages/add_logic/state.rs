@@ -1,8 +1,8 @@
-use crate::focus_manager::SCRIPT_EDITOR;
-use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
+use crate::focus_manager::FORM_EDITOR;
+use crate::focus_manager::SCRIPT_EDITOR;
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_logic::data::{AddLogicScriptProvider, AddLogicState};
@@ -20,7 +20,6 @@ use tui_pages::canvas::{AppMode, BoundaryExit, DataProvider, FormEditor, TextAre
 use tui_pages::define_buttons;
 
 define_buttons!(AddLogicButton { Save, Cancel });
-
 
 pub const ADD_LOGIC_PICKER_KIND: &str = "add_logic_reference";
 pub const ADD_LOGIC_PICKER_TABLE_KIND: &str = "add_logic_table";
@@ -113,9 +112,7 @@ impl crate::pages::widgets::PageCanvasWidgets for AddLogicPageState {
         };
         let outcome = editor.dispatch_canvas_action(action.clone());
         crate::pages::widgets::PageCanvasOutcome::Handled(
-            crate::pages::add_logic::logic::focus_intent_from_canvas_dispatch(
-                self, focus, outcome,
-            ),
+            crate::pages::add_logic::logic::focus_intent_from_canvas_dispatch(self, focus, outcome),
         )
     }
 }
@@ -171,9 +168,9 @@ impl ActionHandler for AddLogicPageState {
     ) -> anyhow::Result<PageOutcome> {
         match action {
             ResolvedAction::Keybind(KeybindAction::Save)
-            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => {
-                self.validate_for_save().map(crate::executor::handler::from_action)
-            }
+            | ResolvedAction::Keybind(KeybindAction::SaveAndQuit) => self
+                .validate_for_save()
+                .map(crate::executor::handler::from_action),
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
             }
@@ -193,9 +190,9 @@ impl ActionHandler for AddLogicPageState {
 
                 if self.is_script_preview_section_focus(Some(focus)) {
                     self.enter_script_editor();
-                    return Ok(crate::executor::handler::focus(crate::focus_manager::focus_set(
-                        self.script_editor_focus_target(),
-                    )));
+                    return Ok(crate::executor::handler::focus(
+                        crate::focus_manager::focus_set(self.script_editor_focus_target()),
+                    ));
                 }
 
                 Ok(PageOutcome::none())
@@ -204,14 +201,21 @@ impl ActionHandler for AddLogicPageState {
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::AddLogic(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            AddLogicButton::Save => self.validate_for_save().map(crate::executor::handler::from_action),
-            AddLogicButton::Cancel => Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer)),
+            AddLogicButton::Save => self
+                .validate_for_save()
+                .map(crate::executor::handler::from_action),
+            AddLogicButton::Cancel => {
+                Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
+            }
         }
     }
 }
@@ -222,8 +226,14 @@ impl AddLogicPageState {
             .target(FocusTarget::Component(FORM_EDITOR))
             .target(FocusTarget::InternalComponent(SCRIPT_EDITOR))
             .section(AddLogicSection::ScriptPreview.id(), 0)
-            .button(AddLogicButton::Save.into(), ResolvedAction::Activate(AddLogicButton::Save.into()))
-            .button(AddLogicButton::Cancel.into(), ResolvedAction::Activate(AddLogicButton::Cancel.into()))
+            .button(
+                AddLogicButton::Save.into(),
+                ResolvedAction::Activate(AddLogicButton::Save.into()),
+            )
+            .button(
+                AddLogicButton::Cancel.into(),
+                ResolvedAction::Activate(AddLogicButton::Cancel.into()),
+            )
     }
 }
 

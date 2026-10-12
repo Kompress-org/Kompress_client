@@ -49,10 +49,13 @@ pub async fn ensure_form_loaded_and_count(
         .form_navigation
         .fields_for_table(&form_state.navigation_path())
         .clone();
-    form_state.carry_mappings = app_state.form_navigation.tables
+    form_state.carry_mappings = app_state
+        .form_navigation
+        .tables
         .get(&form_state.navigation_path())
         .and_then(|table| table.transfers.get("self"))
-        .cloned().unwrap_or_default();
+        .cloned()
+        .unwrap_or_default();
     form_state.unfiltered_navigation = app_state
         .form_navigation
         .unfiltered_navigation_for_table(&form_state.navigation_path());
@@ -128,17 +131,29 @@ pub async fn refresh_selected_profile_references(
         return Ok(false);
     }
 
-    if app_state.table_catalog.as_ref().is_none_or(|catalog| catalog.scope != scope) {
+    if app_state
+        .table_catalog
+        .as_ref()
+        .is_none_or(|catalog| catalog.scope != scope)
+    {
         let catalog = grpc_client
-            .get_table_catalog(scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name))
+            .get_table_catalog(
+                scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name),
+            )
             .await
             .and_then(crate::table_scope::validate_catalog)
             .context("Failed to refresh profile FK links")?;
         app_state.set_table_catalog(scope, catalog.tables);
     }
-    let catalog = app_state.table_catalog.as_ref().expect("profile catalog loaded").clone();
+    let catalog = app_state
+        .table_catalog
+        .as_ref()
+        .expect("profile catalog loaded")
+        .clone();
     let editor = app_state.editor_for_path(path).expect("form editor exists");
-    editor.data_provider_mut().refresh_child_references(&catalog);
+    editor
+        .data_provider_mut()
+        .refresh_child_references(&catalog);
     let field_count = editor.data_provider().fields.len();
     if field_count > 0 && editor.current_field() >= field_count {
         editor.transition_to_field(field_count - 1)?;

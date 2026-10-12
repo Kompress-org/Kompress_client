@@ -3,7 +3,7 @@
 use crate::bottom_panel::find_file_palette;
 use crate::bottom_panel::{command_line::render_command_line, status_line::render_status_line};
 use crate::config::colors::themes::Theme;
-use crate::focus_manager::{FocusManagerExt, FocusTarget, Control, OverlayPayload};
+use crate::focus_manager::{Control, FocusManagerExt, FocusTarget, OverlayPayload};
 use crate::modes::general::command_navigation::NavigationState;
 use crate::navigation::Router;
 use crate::state::app::state::AppState;
@@ -90,7 +90,9 @@ pub fn render_bottom_panel(
     } else {
         let command_bar_active = matches!(
             focus_manager.current_target(),
-            Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))
+            Some(FocusTarget::Overlay(
+                crate::focus_manager::Control::CommandBar
+            ))
         );
         let frame_area = f.area();
         let completion_overlay_area = Rect::new(

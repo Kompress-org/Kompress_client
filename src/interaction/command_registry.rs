@@ -92,7 +92,11 @@ pub fn system_defaults() -> CommandRegistry {
     let mut registry = CommandRegistry::new();
 
     let defaults: Vec<(&str, &str, ResolvedAction)> = vec![
-        ("filter", "filter", ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormFilter))),
+        (
+            "filter",
+            "filter",
+            ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormFilter)),
+        ),
         ("save", "w", ResolvedAction::Keybind(KeybindAction::Save)),
         (
             "save",

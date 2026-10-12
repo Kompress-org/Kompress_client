@@ -36,7 +36,10 @@ pub fn apply_navigation_cursor(app_state: &mut AppState, path: &str) -> Option<C
 /// `start` and `end` are the first and last editable fields; a named field is
 /// used when it is editable. Anything unusable falls back to the first editable
 /// field.
-fn resolve_target_field(editor: &FormEditor<FormState>, policy: &FormCursorPolicy) -> Option<usize> {
+fn resolve_target_field(
+    editor: &FormEditor<FormState>,
+    policy: &FormCursorPolicy,
+) -> Option<usize> {
     let navigable = editor.navigable_field_indices();
     let editable = navigable
         .iter()

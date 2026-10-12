@@ -14,8 +14,8 @@ use crate::pages::change_password::ChangePasswordFormState;
 use crate::pages::import_export::{ExportPageState, ImportPageState};
 use crate::pages::intro::IntroState;
 use crate::pages::login::LoginFormState;
-use crate::pages::print::{PrintPreviewState, PrintState};
 use crate::pages::preview::PreviewTarget;
+use crate::pages::print::{PrintPreviewState, PrintState};
 use crate::pages::register::RegisterFormState;
 
 #[derive(Debug)]
@@ -158,7 +158,13 @@ impl Router {
             return current.form_path() == view.form_path();
         }
         std::mem::discriminant(&current) == std::mem::discriminant(view)
-            || matches!((&self.current, view), (Page::AddValidationRule(_), AppView::AddValidationRulePicker { .. }))
+            || matches!(
+                (&self.current, view),
+                (
+                    Page::AddValidationRule(_),
+                    AppView::AddValidationRulePicker { .. }
+                )
+            )
     }
 
     pub fn page_and_pane_layouts_mut(&mut self) -> (&mut Page, &mut PaneLayoutStore) {
@@ -175,7 +181,9 @@ impl Router {
 
     fn go_to_connections(&mut self) {
         if !matches!(self.current, Page::Connections(_)) {
-            self.set_current(Page::Connections(crate::connection_management::picker::ConnectionPage::new()));
+            self.set_current(Page::Connections(
+                crate::connection_management::picker::ConnectionPage::new(),
+            ));
         }
     }
 
@@ -410,7 +418,9 @@ impl Router {
                 table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
-            Page::Accounting(profile) => AppView::Accounting { profile_name: profile.clone() },
+            Page::Accounting(profile) => AppView::Accounting {
+                profile_name: profile.clone(),
+            },
             Page::Preview(target) => AppView::Preview {
                 target: target.clone(),
             },

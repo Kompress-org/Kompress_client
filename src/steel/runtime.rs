@@ -237,7 +237,9 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
               anchor: String|
               -> Result<SteelVal, String> {
             let context = read_context(&ctx);
-            let operation = operation.parse::<AggregateOperation>().map_err(|error| error.to_string())?;
+            let operation = operation
+                .parse::<AggregateOperation>()
+                .map_err(|error| error.to_string())?;
             let value = context.aggregate_value(operation, &table, &column, &anchor)?;
             if matches!(operation, AggregateOperation::Any | AggregateOperation::All) {
                 let ScriptValue::Plain(value) = value else {
@@ -256,7 +258,8 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
         let ctx = Arc::clone(&context);
         move |table: String, anchor: String| -> Result<SteelVal, String> {
             let context = read_context(&ctx);
-            let value = context.aggregate_value(AggregateOperation::CountRows, &table, "", &anchor)?;
+            let value =
+                context.aggregate_value(AggregateOperation::CountRows, &table, "", &anchor)?;
             value.into_steel_value().map_err(|error| error.to_string())
         }
     });

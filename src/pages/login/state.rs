@@ -1,10 +1,10 @@
 // src/pages/login/state.rs
 
-use crate::focus_manager::FORM_EDITOR;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
-use crate::focus_manager::{FocusTarget};
+use crate::focus_manager::FORM_EDITOR;
+use crate::focus_manager::FocusTarget;
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::state::app::state::AppState;
 use crate::ui::DialogPurpose;
@@ -12,7 +12,12 @@ use tui_pages::canvas::FormEditor;
 use tui_pages::canvas::{AppMode, DataProvider};
 use tui_pages::define_buttons;
 
-define_buttons!(LoginButton { Login, SshKey, Connections, Return });
+define_buttons!(LoginButton {
+    Login,
+    SshKey,
+    Connections,
+    Return
+});
 
 #[derive(Clone)]
 pub struct LoginState {
@@ -27,7 +32,9 @@ pub struct LoginState {
 
 impl std::fmt::Debug for LoginState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LoginState").field("login_request_pending", &self.login_request_pending).finish_non_exhaustive()
+        f.debug_struct("LoginState")
+            .field("login_request_pending", &self.login_request_pending)
+            .finish_non_exhaustive()
     }
 }
 
@@ -37,7 +44,12 @@ impl Default for LoginState {
             username: String::new(),
             password: String::new(),
             password_display: String::new(),
-            remember_device: if crate::connection_management::default_remember() { "yes" } else { "no" }.into(),
+            remember_device: if crate::connection_management::default_remember() {
+                "yes"
+            } else {
+                "no"
+            }
+            .into(),
             has_unsaved_changes: false,
             login_request_pending: false,
             app_mode: tui_pages::canvas::AppMode::Ins,
@@ -93,14 +105,19 @@ impl DataProvider for LoginState {
     fn set_field_value(&mut self, index: usize, value: String) {
         match index {
             0 => self.username = value,
-            1 => { self.password_display = "•".repeat(value.chars().count()); self.password = value; },
+            1 => {
+                self.password_display = "•".repeat(value.chars().count());
+                self.password = value;
+            }
             2 => self.remember_device = value,
             _ => {}
         }
         self.has_unsaved_changes = true;
     }
 
-    fn display_value(&self, index: usize) -> Option<&str> { (index == 1).then_some(self.password_display.as_str()) }
+    fn display_value(&self, index: usize) -> Option<&str> {
+        (index == 1).then_some(self.password_display.as_str())
+    }
 
     fn supports_suggestions(&self, _field_index: usize) -> bool {
         false // Login form doesn't support suggestions
@@ -130,7 +147,8 @@ impl crate::pages::widgets::PageCanvasWidgets for LoginFormState {
         _focus: Option<&FocusTarget>,
         id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -209,7 +227,9 @@ impl ActionHandler for LoginFormState {
         action: &ResolvedAction,
     ) -> anyhow::Result<PageOutcome> {
         match action {
-            ResolvedAction::Keybind(KeybindAction::Save) => self.try_login().map(crate::executor::handler::from_action),
+            ResolvedAction::Keybind(KeybindAction::Save) => {
+                self.try_login().map(crate::executor::handler::from_action)
+            }
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
                 Ok(crate::executor::handler::app(AppAction::HideDialog))
@@ -218,15 +238,22 @@ impl ActionHandler for LoginFormState {
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::Login(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
 
         match button {
             LoginButton::Login => self.try_login().map(crate::executor::handler::from_action),
-            LoginButton::SshKey => Ok(crate::executor::handler::app(AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::SshLogin))),
-            LoginButton::Connections => Ok(crate::executor::handler::app(AppAction::Navigate(crate::buffer::AppView::Connections))),
+            LoginButton::SshKey => Ok(crate::executor::handler::app(
+                AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::SshLogin),
+            )),
+            LoginButton::Connections => Ok(crate::executor::handler::app(AppAction::Navigate(
+                crate::buffer::AppView::Connections,
+            ))),
             LoginButton::Return => Ok(crate::executor::handler::app(AppAction::LoginSecondary)),
         }
     }
@@ -242,10 +269,22 @@ impl LoginFormState {
 
         ClientPageSpec::new()
             .target(FocusTarget::Component(FORM_EDITOR))
-            .button(LoginButton::Login.into(), ResolvedAction::Activate(LoginButton::Login.into()))
-            .button(LoginButton::SshKey.into(), ResolvedAction::Activate(LoginButton::SshKey.into()))
-            .button(LoginButton::Connections.into(), ResolvedAction::Activate(LoginButton::Connections.into()))
-            .button(LoginButton::Return.into(), ResolvedAction::Activate(LoginButton::Return.into()))
+            .button(
+                LoginButton::Login.into(),
+                ResolvedAction::Activate(LoginButton::Login.into()),
+            )
+            .button(
+                LoginButton::SshKey.into(),
+                ResolvedAction::Activate(LoginButton::SshKey.into()),
+            )
+            .button(
+                LoginButton::Connections.into(),
+                ResolvedAction::Activate(LoginButton::Connections.into()),
+            )
+            .button(
+                LoginButton::Return.into(),
+                ResolvedAction::Activate(LoginButton::Return.into()),
+            )
     }
 }
 
@@ -266,30 +305,48 @@ impl LoginFormState {
             }));
         }
 
-        Ok(Some(AppAction::TriggerLogin { username, password, remember }))
+        Ok(Some(AppAction::TriggerLogin {
+            username,
+            password,
+            remember,
+        }))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
+    use crate::executor::handler::tests::PageOutcomeExt as _;
 
     #[test]
     fn login_submits_credentials_without_owning_a_connection_check() {
         let mut page = LoginFormState::new();
         page.editor.data_provider_mut().username = "alice".into();
-        page.editor.data_provider_mut().set_field_value(1, "password".into());
-        assert!(matches!(page.try_login().unwrap(), Some(AppAction::TriggerLogin { username, password, .. })
-            if username == "alice" && password == "password"));
+        page.editor
+            .data_provider_mut()
+            .set_field_value(1, "password".into());
+        assert!(
+            matches!(page.try_login().unwrap(), Some(AppAction::TriggerLogin { username, password, .. })
+            if username == "alice" && password == "password")
+        );
     }
 
     #[test]
     fn login_keeps_ssh_and_connections_navigation() {
         let mut page = LoginFormState::new();
-        assert!(matches!(page.handle_button(LoginButton::Connections.into()).unwrap().app_action(),
-            Some(AppAction::Navigate(crate::buffer::AppView::Connections))));
-        assert!(matches!(page.handle_button(LoginButton::SshKey.into()).unwrap().app_action(),
-            Some(AppAction::ReplaceCurrentBuffer(crate::buffer::AppView::SshLogin))));
+        assert!(matches!(
+            page.handle_button(LoginButton::Connections.into())
+                .unwrap()
+                .app_action(),
+            Some(AppAction::Navigate(crate::buffer::AppView::Connections))
+        ));
+        assert!(matches!(
+            page.handle_button(LoginButton::SshKey.into())
+                .unwrap()
+                .app_action(),
+            Some(AppAction::ReplaceCurrentBuffer(
+                crate::buffer::AppView::SshLogin
+            ))
+        ));
     }
 }

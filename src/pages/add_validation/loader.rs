@@ -17,7 +17,8 @@ async fn fetch_table_context(
         .await?;
     let details = grpc_client
         .get_profile_details(profile_name.to_string())
-        .await.and_then(crate::table_scope::validate_profile_details)?;
+        .await
+        .and_then(crate::table_scope::validate_profile_details)?;
     let table = details
         .tables
         .into_iter()

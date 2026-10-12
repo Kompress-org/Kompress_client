@@ -1,11 +1,11 @@
-pub mod carry;
 pub mod accounting;
+pub mod carry;
 mod cursor;
 mod exchange_rates;
 mod preview;
 mod profile;
-mod shared;
 mod server;
+mod shared;
 pub mod theme;
 
 use crate::config::form_navigation::FieldBehaviour;
@@ -228,7 +228,11 @@ mod tests {
             let entries = completions(command.name(), &registry, &context);
 
             assert!(entries.iter().any(|entry| entry.value == command.name()));
-            assert!(entries.iter().all(|entry| entry.insert_text.starts_with(command.name())));
+            assert!(
+                entries
+                    .iter()
+                    .all(|entry| entry.insert_text.starts_with(command.name()))
+            );
         }
     }
 

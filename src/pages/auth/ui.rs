@@ -51,10 +51,7 @@ pub fn render_auth(
 
     let account_access = [
         (AuthButton::Login, crate::tr!("intro-btn-login")),
-        (
-            AuthButton::Register,
-            crate::tr!("intro-btn-register"),
-        ),
+        (AuthButton::Register, crate::tr!("intro-btn-register")),
     ];
     let mut account_management = vec![
         (

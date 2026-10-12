@@ -105,15 +105,12 @@ pub fn schedule_save_form(
     tui_pages::ActionExecution::Pending(action_ticket)
 }
 
-pub fn apply_async_save_result(
-    app_state: &mut AppState,
-    result: AsyncFormSaveResult,
-) {
-    app_state
-        .preview
-        .invalidate(result.previous_journal_id.map(|journal_id| {
+pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveResult) {
+    app_state.preview.invalidate(
+        result.previous_journal_id.map(|journal_id| {
             crate::pages::ledger::preview::target(&result.profile_name, journal_id)
-        }));
+        }),
+    );
     app_state
         .preview
         .invalidate(result.journal_id.map(|journal_id| {

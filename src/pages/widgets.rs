@@ -14,9 +14,7 @@ pub enum PageCanvasOutcome {
     Unhandled,
 }
 
-pub fn focus_intent_from_canvas_dispatch(
-    outcome: CanvasDispatchOutcome,
-) -> Option<FocusIntent> {
+pub fn focus_intent_from_canvas_dispatch(outcome: CanvasDispatchOutcome) -> Option<FocusIntent> {
     match outcome {
         CanvasDispatchOutcome::Focus(tui_pages::FocusIntent::ExitCanvasForward) => {
             Some(FocusIntent::ExitCanvasForward)
@@ -153,7 +151,9 @@ impl PageCanvasWidgets for Page {
             Self::Form(path) => {
                 crate::pages::forms::widgets::canvas_form_editor_ref(app_state, path, id)
             }
-            Self::Accounting(profile) => crate::pages::accounting::widgets::editor_ref(app_state, profile, id),
+            Self::Accounting(profile) => {
+                crate::pages::accounting::widgets::editor_ref(app_state, profile, id)
+            }
             _ => None,
         }
     }
@@ -182,7 +182,9 @@ impl PageCanvasWidgets for Page {
             Self::Form(path) => {
                 crate::pages::forms::widgets::canvas_form_editor(app_state, path, id)
             }
-            Self::Accounting(profile) => crate::pages::accounting::widgets::editor(app_state, profile, id),
+            Self::Accounting(profile) => {
+                crate::pages::accounting::widgets::editor(app_state, profile, id)
+            }
             _ => None,
         }
     }
@@ -278,11 +280,9 @@ impl PageCanvasWidgets for Page {
         focus_index: tui_pages::ComponentId,
     ) -> Option<&'a mut bool> {
         match self {
-            Self::Form(path) => crate::pages::forms::widgets::canvas_textinput_entered(
-                app_state,
-                path,
-                focus_index,
-            ),
+            Self::Form(path) => {
+                crate::pages::forms::widgets::canvas_textinput_entered(app_state, path, focus_index)
+            }
             _ => None,
         }
     }
@@ -300,13 +300,9 @@ impl PageCanvasWidgets for Page {
             Self::SshAuth(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::Security(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::Register(page) => page.handle_canvas_action(app_state, grpc, focus, action),
-            Self::ChangePassword(page) => {
-                page.handle_canvas_action(app_state, grpc, focus, action)
-            }
+            Self::ChangePassword(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::AddTable(page) => page.handle_canvas_action(app_state, grpc, focus, action),
-            Self::AddValidation(page) => {
-                page.handle_canvas_action(app_state, grpc, focus, action)
-            }
+            Self::AddValidation(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::AddValidationSet(page) => {
                 page.handle_canvas_action(app_state, grpc, focus, action)
             }
@@ -317,10 +313,12 @@ impl PageCanvasWidgets for Page {
             Self::Import(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::Export(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::PrintPreview(page) => page.handle_canvas_action(app_state, grpc, focus, action),
-            Self::Accounting(profile) => crate::pages::accounting::widgets::canvas_action(app_state, profile, action),
-            Self::Form(path) => crate::pages::forms::widgets::handle_canvas_action(
-                app_state, grpc, path, action,
-            ),
+            Self::Accounting(profile) => {
+                crate::pages::accounting::widgets::canvas_action(app_state, profile, action)
+            }
+            Self::Form(path) => {
+                crate::pages::forms::widgets::handle_canvas_action(app_state, grpc, path, action)
+            }
             _ => PageCanvasOutcome::Unhandled,
         }
     }
@@ -348,55 +346,87 @@ impl<'a> ActivePageWidgets<'a> {
 }
 
 impl CanvasWidgetState for ActivePageWidgets<'_> {
-    fn canvas_form_editor_ref(&self, id: tui_pages::ComponentId) -> Option<&dyn CanvasFormEditorHost> {
-        self.router.current
+    fn canvas_form_editor_ref(
+        &self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&dyn CanvasFormEditorHost> {
+        self.router
+            .current
             .canvas_form_editor_ref(self.app_state, self.focus.as_ref(), id)
     }
 
-    fn canvas_form_editor(&mut self, id: tui_pages::ComponentId) -> Option<&mut dyn CanvasFormEditorHost> {
-        self.router.current
+    fn canvas_form_editor(
+        &mut self,
+        id: tui_pages::ComponentId,
+    ) -> Option<&mut dyn CanvasFormEditorHost> {
+        self.router
+            .current
             .canvas_form_editor(self.app_state, self.focus.as_ref(), id)
     }
 
-    fn canvas_textarea_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn CanvasTextAreaHost> {
-        self.router.current
+    fn canvas_textarea_ref(
+        &self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&dyn CanvasTextAreaHost> {
+        self.router
+            .current
             .canvas_textarea_ref(self.focus.as_ref(), focus_index)
     }
 
-    fn canvas_textarea(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut dyn CanvasTextAreaHost> {
+    fn canvas_textarea(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut dyn CanvasTextAreaHost> {
         self.router
             .current
             .canvas_textarea(self.focus.as_ref(), focus_index)
     }
 
     fn canvas_textarea_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
-        self.router.current
+        self.router
+            .current
             .canvas_textarea_entered_ref(self.focus.as_ref(), focus_index)
     }
 
-    fn canvas_textarea_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
-        self.router.current
+    fn canvas_textarea_entered(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut bool> {
+        self.router
+            .current
             .canvas_textarea_entered(self.focus.as_ref(), focus_index)
     }
 
-    fn canvas_textinput_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&dyn CanvasTextInputHost> {
-        self.router.current
+    fn canvas_textinput_ref(
+        &self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&dyn CanvasTextInputHost> {
+        self.router
+            .current
             .canvas_textinput_ref(self.app_state, focus_index)
     }
 
-    fn canvas_textinput(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut dyn CanvasTextInputHost> {
+    fn canvas_textinput(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut dyn CanvasTextInputHost> {
         self.router
             .current
             .canvas_textinput(self.app_state, focus_index)
     }
 
     fn canvas_textinput_entered_ref(&self, focus_index: tui_pages::ComponentId) -> Option<&bool> {
-        self.router.current
+        self.router
+            .current
             .canvas_textinput_entered_ref(self.app_state, focus_index)
     }
 
-    fn canvas_textinput_entered(&mut self, focus_index: tui_pages::ComponentId) -> Option<&mut bool> {
-        self.router.current
+    fn canvas_textinput_entered(
+        &mut self,
+        focus_index: tui_pages::ComponentId,
+    ) -> Option<&mut bool> {
+        self.router
+            .current
             .canvas_textinput_entered(self.app_state, focus_index)
     }
 }
@@ -447,7 +477,10 @@ pub fn canvas_mode_stack(
 }
 
 impl Page {
-    pub fn page_spec(&self, app: &AppState) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
+    pub fn page_spec(
+        &self,
+        app: &AppState,
+    ) -> tui_pages::PageSpec<crate::modes::handlers::event::ClientTuiApplication> {
         match self {
             Page::Welcome(page) => page.page_spec(),
             Page::Connections(page) => page.page_spec(),
@@ -471,7 +504,9 @@ impl Page {
             Page::Export(page) => page.page_spec(),
             Page::Auth(page) => page.page_spec(app),
             Page::Form(path) => crate::pages::forms::widgets::page_spec(app, path),
-            Page::Preview(_) => crate::focus_manager::ClientPageSpec::new().section(tui_pages::SectionId(0), 0),
+            Page::Preview(_) => {
+                crate::focus_manager::ClientPageSpec::new().section(tui_pages::SectionId(0), 0)
+            }
             Page::Accounting(profile) => crate::pages::accounting::widgets::page_spec(app, profile),
         }
     }
@@ -493,7 +528,8 @@ mod page_declaration_tests {
             tokio::sync::mpsc::channel(1).0,
             tokio::sync::mpsc::channel(1).0,
             tokio::sync::mpsc::channel(1).0,
-        ).expect("test AppState should initialize")
+        )
+        .expect("test AppState should initialize")
     }
 
     #[test]
@@ -504,10 +540,22 @@ mod page_declaration_tests {
         for authenticated in [false, true, false] {
             state.auth_state.auth_token = authenticated.then(|| "test-session".into());
             let spec = page.page_spec(&state);
-            for button in [AuthButton::Security, AuthButton::SshKeys, AuthButton::Logout] {
-                assert_eq!(spec.focus_targets.contains(&FocusTarget::Button(button.into())), authenticated);
-                assert_eq!(spec.button_action(&button.into()),
-                    authenticated.then_some(ResolvedAction::Activate(button.into())).as_ref());
+            for button in [
+                AuthButton::Security,
+                AuthButton::SshKeys,
+                AuthButton::Logout,
+            ] {
+                assert_eq!(
+                    spec.focus_targets
+                        .contains(&FocusTarget::Button(button.into())),
+                    authenticated
+                );
+                assert_eq!(
+                    spec.button_action(&button.into()),
+                    authenticated
+                        .then_some(ResolvedAction::Activate(button.into()))
+                        .as_ref()
+                );
             }
         }
     }
@@ -519,17 +567,39 @@ mod page_declaration_tests {
         let mut page = AddTablePageState::new("books".into());
         let spec = page.page_spec();
         let button = FocusTarget::Button(AddTableButton::AddColumn.into());
-        let position = spec.focus_targets.iter().position(|target| *target == button).unwrap();
+        let position = spec
+            .focus_targets
+            .iter()
+            .position(|target| *target == button)
+            .unwrap();
         assert!(position > 0);
-        assert!(matches!(spec.focus_targets[position - 1], FocusTarget::Component(_)));
-        assert_eq!(spec.focus_targets[position + 1], FocusTarget::Section(AddTableSection::Columns.id()));
-        assert_eq!(spec.focus_targets[position + 2], FocusTarget::Button(AddTableButton::Continue.into()));
-        assert_eq!(spec.section_item_count(AddTableSection::Relations.id()), None);
+        assert!(matches!(
+            spec.focus_targets[position - 1],
+            FocusTarget::Component(_)
+        ));
+        assert_eq!(
+            spec.focus_targets[position + 1],
+            FocusTarget::Section(AddTableSection::Columns.id())
+        );
+        assert_eq!(
+            spec.focus_targets[position + 2],
+            FocusTarget::Button(AddTableButton::Continue.into())
+        );
+        assert_eq!(
+            spec.section_item_count(AddTableSection::Relations.id()),
+            None
+        );
         page.state.step = AddTableStep::Options;
         let spec = page.page_spec();
-        assert_eq!(spec.section_item_count(AddTableSection::Relations.id()), Some(page.link_count()));
+        assert_eq!(
+            spec.section_item_count(AddTableSection::Relations.id()),
+            Some(page.link_count())
+        );
         assert!(!spec.focus_targets.iter().any(FocusTarget::is_canvas));
-        assert!(spec.button_action(&AddTableButton::AddColumn.into()).is_none());
+        assert!(
+            spec.button_action(&AddTableButton::AddColumn.into())
+                .is_none()
+        );
     }
 
     #[test]
@@ -540,20 +610,34 @@ mod page_declaration_tests {
         for count in [3, 1, 0] {
             page.profiles = (0..count).map(|index| format!("profile-{index}")).collect();
             focus.apply_client_focus_intent(crate::focus_manager::register_page_and_enter_section(
-                page.page_spec(), tui_pages::SectionId(0), 99,
+                page.page_spec(),
+                tui_pages::SectionId(0),
+                99,
             ));
-            assert_eq!(focus.current(), Some(if count == 0 {
-                FocusTarget::Section(tui_pages::SectionId(0))
-            } else {
-                FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: count - 1 }
-            }));
+            assert_eq!(
+                focus.current(),
+                Some(if count == 0 {
+                    FocusTarget::Section(tui_pages::SectionId(0))
+                } else {
+                    FocusTarget::SectionItem {
+                        section: tui_pages::SectionId(0),
+                        item: count - 1,
+                    }
+                })
+            );
             focus.leave_section();
             focus.activate();
-            assert_eq!(focus.current(), Some(if count == 0 {
-                FocusTarget::Section(tui_pages::SectionId(0))
-            } else {
-                FocusTarget::SectionItem { section: tui_pages::SectionId(0), item: 0 }
-            }));
+            assert_eq!(
+                focus.current(),
+                Some(if count == 0 {
+                    FocusTarget::Section(tui_pages::SectionId(0))
+                } else {
+                    FocusTarget::SectionItem {
+                        section: tui_pages::SectionId(0),
+                        item: 0,
+                    }
+                })
+            );
         }
     }
 
@@ -566,13 +650,20 @@ mod page_declaration_tests {
         let mut buffer = BufferState::new(AppView::Intro);
         let mut editors = PaneEditors::default();
         let mut focus = ClientFocusManager::new();
-        focus.apply_client_focus_intent(crate::focus_manager::register_page(router.current.page_spec(&state)));
+        focus.apply_client_focus_intent(crate::focus_manager::register_page(
+            router.current.page_spec(&state),
+        ));
         assert!(focus.current().is_some());
         let (_, intent) = NavigationCoordinator::navigate(
             NavigationEvent::NavigateTo(AppView::Form("books/missing".into())),
-            &mut router, &mut buffer, &mut editors, &state,
+            &mut router,
+            &mut buffer,
+            &mut editors,
+            &state,
         );
-        focus.apply_client_focus_intent(intent.expect("navigation must register even an empty declaration"));
+        focus.apply_client_focus_intent(
+            intent.expect("navigation must register even an empty declaration"),
+        );
         assert!(focus.targets().is_empty());
         assert_eq!(focus.current(), None);
     }

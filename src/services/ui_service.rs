@@ -37,10 +37,7 @@ fn proto_navigation_mode(form_state: &FormState) -> ProtoRowNavigationMode {
     form_state.unfiltered_navigation.into()
 }
 
-fn apply_navigation(
-    form_state: &mut FormState,
-    navigation: Option<RowNavigation>,
-) -> Result<()> {
+fn apply_navigation(form_state: &mut FormState, navigation: Option<RowNavigation>) -> Result<()> {
     let navigation = navigation.context("Server omitted form navigation metadata")?;
     let expected = proto_navigation_mode(form_state);
     let actual = ProtoRowNavigationMode::try_from(navigation.mode)

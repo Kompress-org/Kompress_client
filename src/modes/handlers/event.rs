@@ -1,13 +1,11 @@
-use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::bottom_panel::commands::{
     CommandExecutionContext, CommandExecutionResult, execute as execute_contextual_command,
 };
+use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::config::binds::Config;
 use crate::executor::logic::{ActionExecutor, ClientActionLayer};
-use crate::focus_manager::{FocusManagerExt, FocusTarget, KeyMode, Control, OverlayPayload};
-use crate::interaction::action::{
-    KeybindAction, KeybindActionCommand, ResolvedAction,
-};
+use crate::focus_manager::{Control, FocusManagerExt, FocusTarget, KeyMode, OverlayPayload};
+use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::interaction::actions;
 use crate::interaction::command_registry;
 use crate::interaction::input_context;
@@ -26,7 +24,8 @@ use tui_pages::canvas::{
 };
 use tui_pages::{
     ActionContext, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver, CommandResponse,
-    KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiApplication, TuiPages,
+    KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiApplication,
+    TuiPages,
 };
 
 pub struct ClientTuiApplication;
@@ -72,34 +71,36 @@ impl EventHandler {
             ClientPageProvider,
             ClientTuiActionHandler::default(),
         )
-            .canvas_defaults()
-            .canvas_form_editor(crate::focus_manager::FORM_EDITOR)
-            .canvas_textinput_widget(crate::focus_manager::GRID_INPUT)
-            .canvas_textarea_widget(crate::focus_manager::SCRIPT_EDITOR)
-            // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
-            .input_registry(actions::builtin_defaults())
-            .action_registry(actions::action_registry())
-            .action_macros_toml(action_macros_toml)
-            .map_err(anyhow::Error::new)?
-            .inherit_keybinding(
-                key_mode_id(KeyMode::Common),
-                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
-                key_mode_id(KeyMode::General),
-                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
-            )
-            .inherit_keybinding(
-                key_mode_id(KeyMode::Picker),
-                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
-                key_mode_id(KeyMode::General),
-                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
-            )
-            .keybindings_config(keybinding_config)
-            .map_err(anyhow::Error::new)?;
+        .canvas_defaults()
+        .canvas_form_editor(crate::focus_manager::FORM_EDITOR)
+        .canvas_textinput_widget(crate::focus_manager::GRID_INPUT)
+        .canvas_textarea_widget(crate::focus_manager::SCRIPT_EDITOR)
+        // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
+        .input_registry(actions::builtin_defaults())
+        .action_registry(actions::action_registry())
+        .action_macros_toml(action_macros_toml)
+        .map_err(anyhow::Error::new)?
+        .inherit_keybinding(
+            key_mode_id(KeyMode::Common),
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
+            key_mode_id(KeyMode::General),
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
+        )
+        .inherit_keybinding(
+            key_mode_id(KeyMode::Picker),
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
+            key_mode_id(KeyMode::General),
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
+        )
+        .keybindings_config(keybinding_config)
+        .map_err(anyhow::Error::new)?;
         for navigation in tui_pages::NavigationAction::WORKSPACE {
             builder = builder.on_navigation(navigation, navigation.into());
         }
-        builder = builder.on_navigation(tui_pages::NavigationAction::Activate,
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Select));
+        builder = builder.on_navigation(
+            tui_pages::NavigationAction::Activate,
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select),
+        );
         let mut tui = builder.build();
         tui.commands = command_registry::build_resolver(config, 400);
 
@@ -149,8 +150,13 @@ impl<'a> PageProvider<ClientTuiApplication, ActivePageWidgets<'a>> for ClientPag
         debug_assert!(state.router.matches_view(view));
         let focus = if matches!(focus, Some(FocusTarget::ModalItem(_))) {
             state.focus.clone().or_else(|| focus.cloned())
-        } else { focus.cloned() };
-        state.router.current.page_spec(state.app_state)
+        } else {
+            focus.cloned()
+        };
+        state
+            .router
+            .current
+            .page_spec(state.app_state)
             .modes(mode_stack_for_focus(
                 focus.as_ref(),
                 state.router,
@@ -216,7 +222,12 @@ impl<'a> ClientTuiState<'a> {
         let action = self.resolve_command_action(action.clone(), ctx, commands);
         let focus = focus_manager.current_target();
 
-        if matches!(focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))) {
+        if matches!(
+            focus,
+            Some(FocusTarget::Overlay(
+                crate::focus_manager::Control::CommandBar
+            ))
+        ) {
             let should_close = matches!(&action, ResolvedAction::Keybind(kb)
                 if !matches!(kb, KeybindAction::CommandLine(_)));
             if should_close {
@@ -280,8 +291,10 @@ impl ClientTuiState<'_> {
         ctx: &ActionContext<ClientTuiApplication>,
         commands: &CommandResolver<ResolvedAction>,
     ) -> ResolvedAction {
-        let is_command_execute =
-            matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select));
+        let is_command_execute = matches!(
+            action,
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
+        );
         let is_command_bar = matches!(
             ctx.focus,
             Some(tui_pages::FocusTarget::Overlay(Control::CommandBar))

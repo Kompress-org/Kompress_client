@@ -9,16 +9,16 @@ use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
 use crate::modes::handlers::event::{ClientTuiState, EventHandler};
 use crate::navigation::{NavigationCoordinator, NavigationEvent};
 use crate::navigation::{Page, Router};
+use crate::pages::change_password::ChangePasswordResult;
 use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login::LoginResult;
-use crate::pages::change_password::ChangePasswordResult;
 use crate::pages::register::RegisterResult;
 use crate::pages::widgets::ActivePageWidgets;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
 use crate::state::app::state::AppState;
-use crate::state::pages::auth::normalize_view_for_role;
 use crate::state::pages::auth::UserRole;
+use crate::state::pages::auth::normalize_view_for_role;
 use crate::tui::terminal::TerminalCore;
 use crate::ui::handlers::async_results::{
     process_change_password_result, process_form_save_result, process_import_result,
@@ -121,12 +121,13 @@ pub async fn run_ui() -> Result<()> {
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
     let needs_connection = crate::connection_management::selected_id().is_err();
     let channel = if needs_connection {
-        tonic::transport::Endpoint::from_static(komp_app::transport::DEFAULT_GRPC_ENDPOINT).connect_lazy()
+        tonic::transport::Endpoint::from_static(komp_app::transport::DEFAULT_GRPC_ENDPOINT)
+            .connect_lazy()
     } else {
         crate::connection_management::channel().await?
     };
-    let mut grpc_client = GrpcClient::from_channel(channel)
-        .context("Failed to create GrpcClient")?;
+    let mut grpc_client =
+        GrpcClient::from_channel(channel).context("Failed to create GrpcClient")?;
 
     // Channels for async operations
     let (login_result_sender, mut login_result_receiver) = mpsc::channel::<LoginResult>(1);
@@ -145,10 +146,14 @@ pub async fn run_ui() -> Result<()> {
 
     let fresh_state = || -> Result<AppState> {
         let mut state = AppState::new(
-            login_result_sender.clone(), register_result_sender.clone(),
-            change_password_result_sender.clone(), save_table_result_sender.clone(),
-            save_logic_result_sender.clone(), save_validation_result_sender.clone(),
-            save_form_result_sender.clone(), import_result_sender.clone(),
+            login_result_sender.clone(),
+            register_result_sender.clone(),
+            change_password_result_sender.clone(),
+            save_table_result_sender.clone(),
+            save_logic_result_sender.clone(),
+            save_validation_result_sender.clone(),
+            save_form_result_sender.clone(),
+            import_result_sender.clone(),
         )?;
         state.server_endpoint = crate::connection_management::endpoint()
             .unwrap_or_else(|_| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
@@ -166,50 +171,66 @@ pub async fn run_ui() -> Result<()> {
     let mut auto_logged_in = false;
     let mut restore_error = None;
     if !needs_connection {
-    terminal.draw(|frame| {
-        tui_pages::render_dialog(frame, frame.area(), &tui_pages::DialogData::<()>::loading("Connecting", "Restoring your saved sign-in…"), 0, &tui_pages::DialogTheme::default());
-    })?;
-    if let Err(error) = crate::connection_management::restore().await {
-        tracing::warn!("Saved session could not be restored: {error}");
-        restore_error = Some(format!("Saved sign-in could not be restored. Sign in again.\n{error:#}"));
-    }
-    match load_auth_data() {
-        Ok(Some(stored_data)) => {
-            app_state.auth_state.auth_token = Some(stored_data.access_token.clone());
-            app_state.auth_state.user_id = Some(stored_data.user_id.clone());
-            app_state.auth_state.role = Some(UserRole::map_from_string(&stored_data.role));
-            app_state.auth_state.decoded_username = Some(stored_data.username.clone());
-            app_state.auth_state.timezone = Some(stored_data.timezone.clone());
-            app_state.auth_state.phone_country = Some(stored_data.phone_country.clone());
-            app_state.selected_profile = stored_data.selected_profile.clone();
-            grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
+        terminal.draw(|frame| {
+            tui_pages::render_dialog(
+                frame,
+                frame.area(),
+                &tui_pages::DialogData::<()>::loading(
+                    "Connecting",
+                    "Restoring your saved sign-in…",
+                ),
+                0,
+                &tui_pages::DialogTheme::default(),
+            );
+        })?;
+        if let Err(error) = crate::connection_management::restore().await {
+            tracing::warn!("Saved session could not be restored: {error}");
+            restore_error = Some(format!(
+                "Saved sign-in could not be restored. Sign in again.\n{error:#}"
+            ));
+        }
+        match load_auth_data() {
+            Ok(Some(stored_data)) => {
+                app_state.auth_state.auth_token = Some(stored_data.access_token.clone());
+                app_state.auth_state.user_id = Some(stored_data.user_id.clone());
+                app_state.auth_state.role = Some(UserRole::map_from_string(&stored_data.role));
+                app_state.auth_state.decoded_username = Some(stored_data.username.clone());
+                app_state.auth_state.timezone = Some(stored_data.timezone.clone());
+                app_state.auth_state.phone_country = Some(stored_data.phone_country.clone());
+                app_state.selected_profile = stored_data.selected_profile.clone();
+                grpc_client.set_auth_token(app_state.auth_state.auth_token.clone());
 
-            auto_logged_in = true;
-            info!("Auth data loaded from file. User is auto-logged in.");
+                auto_logged_in = true;
+                info!("Auth data loaded from file. User is auto-logged in.");
+            }
+            Ok(None) => {
+                info!("No stored auth data found. User will see login.");
+            }
+            Err(e) => {
+                error!("Failed to load auth data: {}", e);
+                restore_error = Some(format!(
+                    "Saved sign-in could not be loaded. Sign in again.\n{e:#}"
+                ));
+            }
         }
-        Ok(None) => {
-            info!("No stored auth data found. User will see login.");
-        }
-        Err(e) => {
-            error!("Failed to load auth data: {}", e);
-            restore_error = Some(format!("Saved sign-in could not be loaded. Sign in again.\n{e:#}"));
-        }
-    }
     }
 
     // ═══════════════════════════════════════════════════════════════════════
     // INITIAL APP SETUP
     // ═══════════════════════════════════════════════════════════════════════
 
-    let requires_setup = crate::connection_management::session().is_ok_and(|session| session.view().requires_security_setup);
+    let requires_setup = crate::connection_management::session()
+        .is_ok_and(|session| session.view().requires_security_setup);
     if auto_logged_in && !requires_setup {
         match UiService::initialize_app_state(&mut grpc_client, &mut app_state).await {
             Ok(()) => {}
-            Err(error) if error.chain().any(|cause| {
-                cause
-                    .downcast_ref::<tonic::Status>()
-                    .is_some_and(|status| status.code() == tonic::Code::Unauthenticated)
-            }) => {
+            Err(error)
+                if error.chain().any(|cause| {
+                    cause
+                        .downcast_ref::<tonic::Status>()
+                        .is_some_and(|status| status.code() == tonic::Code::Unauthenticated)
+                }) =>
+            {
                 error!("Stored authentication is no longer valid: {error:#}");
                 app_state.auth_state = Default::default();
                 app_state.selected_profile = None;
@@ -230,12 +251,9 @@ pub async fn run_ui() -> Result<()> {
     } else {
         AppView::Intro
     };
-    let mut event_handler = EventHandler::with_initial_view(
-        &config,
-        &action_macros_toml,
-        initial_view.clone(),
-    )
-    .context("Failed to create event handler")?;
+    let mut event_handler =
+        EventHandler::with_initial_view(&config, &action_macros_toml, initial_view.clone())
+            .context("Failed to create event handler")?;
     let mut router = Router::new();
     let mut locked_workspace: Option<(AppState, Router, EventHandler)> = None;
     let (_, focus_intent) = NavigationCoordinator::navigate(
@@ -249,11 +267,20 @@ pub async fn run_ui() -> Result<()> {
         event_handler.tui.focus.apply_client_focus_intent(intent);
     }
     if let Some(message) = restore_error {
-        crate::dialog::show_dialog(&mut event_handler.tui.focus, "Sign-in needed", &message, vec!["OK".into()], crate::ui::DialogPurpose::LoginFailed);
+        crate::dialog::show_dialog(
+            &mut event_handler.tui.focus,
+            "Sign-in needed",
+            &message,
+            vec!["OK".into()],
+            crate::ui::DialogPurpose::LoginFailed,
+        );
     }
 
     if auto_logged_in {
-        event_handler.pane_editors.sanitize_for_role(&mut event_handler.tui.buffer, app_state.auth_state.role.as_ref());
+        event_handler.pane_editors.sanitize_for_role(
+            &mut event_handler.tui.buffer,
+            app_state.auth_state.role.as_ref(),
+        );
         info!("Initial view set to {:?} due to stored auth.", initial_view);
     }
 
@@ -284,18 +311,25 @@ pub async fn run_ui() -> Result<()> {
             needs_redraw |= status != page.connection.status;
             if let Some(message) = page.connection.take_identity_confirmation() {
                 crate::dialog::show_dialog(
-                    &mut event_handler.tui.focus, "Trust this server and reconnect?", &message,
-                    vec!["Cancel".into(), "Trust server and reconnect".into()], crate::ui::DialogPurpose::TrustServerIdentity,
+                    &mut event_handler.tui.focus,
+                    "Trust this server and reconnect?",
+                    &message,
+                    vec!["Cancel".into(), "Trust server and reconnect".into()],
+                    crate::ui::DialogPurpose::TrustServerIdentity,
                 );
                 needs_redraw = true;
             }
             if page.connection.ready() {
                 let (_, intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(AppView::Intro), &mut router,
-                    &mut event_handler.tui.buffer, &mut event_handler.pane_editors,
+                    NavigationEvent::NavigateTo(AppView::Intro),
+                    &mut router,
+                    &mut event_handler.tui.buffer,
+                    &mut event_handler.pane_editors,
                     &app_state,
                 );
-                if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
+                if let Some(intent) = intent {
+                    event_handler.tui.focus.apply_client_focus_intent(intent);
+                }
                 needs_redraw = true;
             }
         }
@@ -314,35 +348,72 @@ pub async fn run_ui() -> Result<()> {
         let position_before_event = get_current_position(&router, &mut app_state);
         if app_state.auth_state.auth_token.is_some() {
             if let Some(message) = crate::connection_management::session_failure() {
-                if let Some(user) = &app_state.auth_state.user_id { crate::connection_management::preserve_account(user.clone()); }
+                if let Some(user) = &app_state.auth_state.user_id {
+                    crate::connection_management::preserve_account(user.clone());
+                }
                 let saved_state = std::mem::replace(&mut app_state, fresh_state()?);
                 let saved_router = std::mem::replace(&mut router, Router::new());
-                let saved_handler = std::mem::replace(&mut event_handler, EventHandler::new(&config, &action_macros_toml)?);
+                let saved_handler = std::mem::replace(
+                    &mut event_handler,
+                    EventHandler::new(&config, &action_macros_toml)?,
+                );
                 locked_workspace = Some((saved_state, saved_router, saved_handler));
                 grpc_client.set_auth_token(None);
-                let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Login), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &app_state);
-                if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
+                let (_, intent) = NavigationCoordinator::navigate(
+                    NavigationEvent::NavigateTo(AppView::Login),
+                    &mut router,
+                    &mut event_handler.tui.buffer,
+                    &mut event_handler.pane_editors,
+                    &app_state,
+                );
+                if let Some(intent) = intent {
+                    event_handler.tui.focus.apply_client_focus_intent(intent);
+                }
                 app_state.interaction.command_message = message;
                 needs_redraw = true;
-            } else if let Some((mut saved_state, saved_router, saved_handler)) = locked_workspace.take() {
+            } else if let Some((mut saved_state, saved_router, saved_handler)) =
+                locked_workspace.take()
+            {
                 saved_state.auth_state = std::mem::take(&mut app_state.auth_state);
                 saved_state.profile_tree = std::mem::take(&mut app_state.profile_tree);
                 app_state = saved_state;
                 router = saved_router;
                 event_handler = saved_handler;
                 crate::connection_management::resumed_account();
-                sync_navigation_access(&mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &mut event_handler.tui.focus, app_state.auth_state.role.as_ref(), &app_state);
-                app_state.interaction.command_message = "Session resumed. Your work has been preserved.".into();
+                sync_navigation_access(
+                    &mut router,
+                    &mut event_handler.tui.buffer,
+                    &mut event_handler.pane_editors,
+                    &mut event_handler.tui.focus,
+                    app_state.auth_state.role.as_ref(),
+                    &app_state,
+                );
+                app_state.interaction.command_message =
+                    "Session resumed. Your work has been preserved.".into();
                 needs_redraw = true;
             }
         }
         if app_state.auth_state.auth_token.is_some()
-            && crate::connection_management::session().is_ok_and(|session| session.view().requires_security_setup)
-            && !matches!(&router.current, crate::navigation::Page::Security(_) | crate::navigation::Page::ChangePassword(_) | crate::navigation::Page::SshAuth(_))
+            && crate::connection_management::session()
+                .is_ok_and(|session| session.view().requires_security_setup)
+            && !matches!(
+                &router.current,
+                crate::navigation::Page::Security(_)
+                    | crate::navigation::Page::ChangePassword(_)
+                    | crate::navigation::Page::SshAuth(_)
+            )
         {
             crate::dialog::hide_dialog(&mut event_handler.tui.focus);
-            let (_, intent) = NavigationCoordinator::navigate(NavigationEvent::NavigateTo(AppView::Security), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors, &app_state);
-            if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
+            let (_, intent) = NavigationCoordinator::navigate(
+                NavigationEvent::NavigateTo(AppView::Security),
+                &mut router,
+                &mut event_handler.tui.buffer,
+                &mut event_handler.pane_editors,
+                &app_state,
+            );
+            if let Some(intent) = intent {
+                event_handler.tui.focus.apply_client_focus_intent(intent);
+            }
             needs_redraw = true;
         }
         let mut event_processed = false;
@@ -359,16 +430,24 @@ pub async fn run_ui() -> Result<()> {
         needs_redraw |= process_autocomplete_results(&router, &mut event_handler, &mut app_state);
         if app_state.carry_picker.is_some() {
             let (changed, path) = crate::pages::forms::carry_picker::prepare(
-                &mut app_state, &mut grpc_client, &mut event_handler.tui.focus,
-            ).await;
+                &mut app_state,
+                &mut grpc_client,
+                &mut event_handler.tui.focus,
+            )
+            .await;
             needs_redraw |= changed;
             if let Some(path) = path {
                 let (_, intent) = NavigationCoordinator::navigate(
-                    NavigationEvent::NavigateTo(AppView::Form(path)), &mut router, &mut event_handler.tui.buffer, &mut event_handler.pane_editors,
+                    NavigationEvent::NavigateTo(AppView::Form(path)),
+                    &mut router,
+                    &mut event_handler.tui.buffer,
+                    &mut event_handler.pane_editors,
                     &app_state,
                 );
                 app_state.set_active_editor_instance(None);
-                if let Some(intent) = intent { event_handler.tui.focus.apply_client_focus_intent(intent); }
+                if let Some(intent) = intent {
+                    event_handler.tui.focus.apply_client_focus_intent(intent);
+                }
             }
         }
 
@@ -381,7 +460,12 @@ pub async fn run_ui() -> Result<()> {
                 .read_event()
                 .context("Failed to read terminal event")?;
             event_processed = true;
-            if matches!(&event, crossterm_event::Event::Key(_) | crossterm_event::Event::Mouse(_) | crossterm_event::Event::Paste(_)) {
+            if matches!(
+                &event,
+                crossterm_event::Event::Key(_)
+                    | crossterm_event::Event::Mouse(_)
+                    | crossterm_event::Event::Paste(_)
+            ) {
                 crate::connection_management::activity();
             }
 
@@ -415,8 +499,14 @@ pub async fn run_ui() -> Result<()> {
                 );
                 needs_redraw |= !matches!(output.status, tui_pages::TuiPagesStatus::Cancelled);
                 schedule_form_reference_suggestions(
-                    crossterm_event::KeyEvent::new(crossterm_event::KeyCode::Char(' '), crossterm_event::KeyModifiers::NONE),
-                    &router, &mut app_state, &grpc_client, &event_handler.autocomplete_result_sender,
+                    crossterm_event::KeyEvent::new(
+                        crossterm_event::KeyCode::Char(' '),
+                        crossterm_event::KeyModifiers::NONE,
+                    ),
+                    &router,
+                    &mut app_state,
+                    &grpc_client,
+                    &event_handler.autocomplete_result_sender,
                 );
             } else if let crossterm_event::Event::Key(key_event) = event {
                 let output = {
@@ -472,9 +562,18 @@ pub async fn run_ui() -> Result<()> {
             }
 
             // SYNC FORM VIEW STATE (Coordinator cannot modify AppState)
-            if let Some(path) = event_handler.tui.buffer.get_active_view().and_then(AppView::form_path) {
-                app_state
-                    .set_active_editor_instance(event_handler.pane_editors.active(&event_handler.tui.buffer).cloned());
+            if let Some(path) = event_handler
+                .tui
+                .buffer
+                .get_active_view()
+                .and_then(AppView::form_path)
+            {
+                app_state.set_active_editor_instance(
+                    event_handler
+                        .pane_editors
+                        .active(&event_handler.tui.buffer)
+                        .cloned(),
+                );
                 if let Some((profile, table)) = path.split_once('/') {
                     app_state.set_current_view_table(profile.to_string(), table.to_string());
                 }
@@ -491,9 +590,22 @@ pub async fn run_ui() -> Result<()> {
         // ASYNC RESULT RECEIVERS
         // ───────────────────────────────────────────────────────────────────
 
-        needs_redraw |= crate::security::poll(&mut router, &mut app_state, &mut grpc_client, &mut event_handler.tui.focus).await;
-        needs_redraw |= crate::ssh_auth::logic::poll(&mut router, &mut app_state, &mut grpc_client,
-            &mut event_handler.tui.focus, &mut event_handler.tui.buffer, &mut event_handler.pane_editors).await;
+        needs_redraw |= crate::security::poll(
+            &mut router,
+            &mut app_state,
+            &mut grpc_client,
+            &mut event_handler.tui.focus,
+        )
+        .await;
+        needs_redraw |= crate::ssh_auth::logic::poll(
+            &mut router,
+            &mut app_state,
+            &mut grpc_client,
+            &mut event_handler.tui.focus,
+            &mut event_handler.tui.buffer,
+            &mut event_handler.pane_editors,
+        )
+        .await;
 
         let page_loader_outcome = {
             needs_redraw |= process_login_result(
@@ -667,7 +779,12 @@ pub async fn run_ui() -> Result<()> {
             {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
-                let command_bar_focused = matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)));
+                let command_bar_focused = matches!(
+                    current_focus,
+                    Some(FocusTarget::Overlay(
+                        crate::focus_manager::Control::CommandBar
+                    ))
+                );
                 let widgets = ActivePageWidgets::new(&mut app_state, &mut router, current_focus);
                 event_handler.tui.refresh_page(&widgets);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
@@ -705,7 +822,12 @@ pub async fn run_ui() -> Result<()> {
             {
                 let picker_visible = event_handler.tui.focus.with_picker(|_| ()).is_some();
                 let current_focus = event_handler.tui.focus.current_target();
-                let command_bar_focused = matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)));
+                let command_bar_focused = matches!(
+                    current_focus,
+                    Some(FocusTarget::Overlay(
+                        crate::focus_manager::Control::CommandBar
+                    ))
+                );
                 let widgets = ActivePageWidgets::new(&mut app_state, &mut router, current_focus);
                 let mut cursor_behavior = event_handler.tui.default_cursor_behavior(&widgets);
                 // Picker, find-file, and command bar render app-owned text cursors.
@@ -782,7 +904,8 @@ fn sync_navigation_access(
     app_state: &AppState,
 ) -> bool {
     let history_changed = pane_editors.sanitize_for_role(buffer_state, role);
-    let target_view = buffer_state.get_active_view()
+    let target_view = buffer_state
+        .get_active_view()
         .cloned()
         .unwrap_or_else(|| normalize_view_for_role(&AppView::Intro, role));
 

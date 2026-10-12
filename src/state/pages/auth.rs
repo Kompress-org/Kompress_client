@@ -66,9 +66,12 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
     match view {
         AppView::Connections if role.is_none() => AppView::Connections,
         AppView::Connections => default_view_for_role(role),
-        AppView::Welcome | AppView::Intro | AppView::Auth | AppView::Login | AppView::Register | AppView::Scratch => {
-            view.clone()
-        }
+        AppView::Welcome
+        | AppView::Intro
+        | AppView::Auth
+        | AppView::Login
+        | AppView::Register
+        | AppView::Scratch => view.clone(),
         AppView::Admin
         | AppView::AddValidation { .. }
         | AppView::AddValidationSet { .. }
@@ -89,8 +92,20 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
         },
         AppView::SshLogin => AppView::SshLogin,
         AppView::VerifyLogin => AppView::VerifyLogin,
-        AppView::Security => if role.is_some() { AppView::Security } else { AppView::Login },
-        AppView::SshKeys => if role.is_some() { AppView::SshKeys } else { AppView::Login },
+        AppView::Security => {
+            if role.is_some() {
+                AppView::Security
+            } else {
+                AppView::Login
+            }
+        }
+        AppView::SshKeys => {
+            if role.is_some() {
+                AppView::SshKeys
+            } else {
+                AppView::Login
+            }
+        }
         AppView::ChangePassword => {
             if role.is_some() {
                 AppView::ChangePassword
@@ -178,8 +193,14 @@ mod tests {
 
     #[test]
     fn welcome_and_home_are_available_without_sign_in() {
-        assert_eq!(normalize_view_for_role(&AppView::Welcome, None), AppView::Welcome);
-        assert_eq!(normalize_view_for_role(&AppView::Intro, None), AppView::Intro);
+        assert_eq!(
+            normalize_view_for_role(&AppView::Welcome, None),
+            AppView::Welcome
+        );
+        assert_eq!(
+            normalize_view_for_role(&AppView::Intro, None),
+            AppView::Intro
+        );
     }
 
     #[test]

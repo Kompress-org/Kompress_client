@@ -42,11 +42,7 @@ pub struct AdminObjectPickerRowHit {
 }
 
 pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> PickerData {
-    build_admin_picker_from_profiles(
-        app_state,
-        admin_state,
-        &app_state.profile_tree.profiles,
-    )
+    build_admin_picker_from_profiles(app_state, admin_state, &app_state.profile_tree.profiles)
 }
 
 fn build_admin_picker_from_profiles(

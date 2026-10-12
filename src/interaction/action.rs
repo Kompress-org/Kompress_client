@@ -130,9 +130,7 @@ impl From<tui_pages::PromptAction> for ResolvedAction {
 
         let action = match action {
             PromptAction::CompletionNext => KeybindActionCommand::CommandAutocomplete,
-            PromptAction::CompletionPrevious => {
-                KeybindActionCommand::CommandAutocompletePrevious
-            }
+            PromptAction::CompletionPrevious => KeybindActionCommand::CommandAutocompletePrevious,
         };
         ResolvedAction::Keybind(KeybindAction::CommandLine(action))
     }

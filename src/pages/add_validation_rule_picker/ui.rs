@@ -348,7 +348,9 @@ fn render_bottom_button(f: &mut Frame, area: Rect, theme: &Theme, focus_query: &
         .constraints([Constraint::Length(12), Constraint::Min(0)])
         .split(area);
 
-    let focused = focus_query.is_focused(&FocusTarget::Button(crate::focus_manager::Control::Button(AddValidationRulePickerButton::Back.into())));
+    let focused = focus_query.is_focused(&FocusTarget::Button(
+        crate::focus_manager::Control::Button(AddValidationRulePickerButton::Back.into()),
+    ));
 
     render_button(
         f,

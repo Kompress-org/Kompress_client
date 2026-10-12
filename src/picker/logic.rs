@@ -180,7 +180,10 @@ pub fn select_picker_entry(
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         let document = tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current().block_on(grpc.get_document(
-                common::proto::komp_ac::document_data::GetDocumentRequest { document_id, profile_name: state.selected_profile.clone().unwrap_or_default() },
+                common::proto::komp_ac::document_data::GetDocumentRequest {
+                    document_id,
+                    profile_name: state.selected_profile.clone().unwrap_or_default(),
+                },
             ))
         });
         match document {
@@ -193,7 +196,8 @@ pub fn select_picker_entry(
                 let entry = match crate::pages::print::logic::document_to_archive_entry(document) {
                     Ok(entry) => entry,
                     Err(error) => {
-                        state.interaction.command_message = format!("Invalid document snapshot: {error}");
+                        state.interaction.command_message =
+                            format!("Invalid document snapshot: {error}");
                         return None;
                     }
                 };
@@ -331,11 +335,7 @@ pub fn select_picker_entry(
             {
                 let form_state = editor.data_provider_mut();
                 form_state.set_field_value_with_mode(field_index, record_id.to_string(), true);
-                form_state.apply_link_hydration(
-                    field_index,
-                    &row_display_values,
-                    record_id,
-                );
+                form_state.apply_link_hydration(field_index, &row_display_values, record_id);
                 crate::pages::forms::scripts::clear_dependent_script_fields(
                     form_state,
                     field_index,
@@ -358,10 +358,13 @@ pub fn select_picker_entry(
         return None;
     }
 
-    let filter = orchestrator.with_picker(|picker| {
-        crate::pages::forms::picker::active_filter_from_current_table_picker(state, picker)
-            .zip(crate::pages::forms::picker::selected_hit_filter_offset(picker))
-    }).flatten();
+    let filter = orchestrator
+        .with_picker(|picker| {
+            crate::pages::forms::picker::active_filter_from_current_table_picker(state, picker).zip(
+                crate::pages::forms::picker::selected_hit_filter_offset(picker),
+            )
+        })
+        .flatten();
     let (table_name, record_id) = orchestrator
         .with_picker(crate::pages::forms::picker::selected_hit_target)
         .flatten()?;
@@ -369,7 +372,9 @@ pub fn select_picker_entry(
 
     if form_picker.search_scope == crate::picker::FormPickerSearchScope::CurrentTable {
         if let Some((filter, offset)) = filter {
-            state.picker_filter_queries.insert(current_path.clone(), (filter, record_id, offset));
+            state
+                .picker_filter_queries
+                .insert(current_path.clone(), (filter, record_id, offset));
         } else {
             state.picker_filter_queries.remove(&current_path);
         }
@@ -434,7 +439,10 @@ pub fn toggle_add_logic_dependency_picker(
     orchestrator: &mut ClientFocusManager,
     page: &mut AddLogicPageState,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
+    if matches!(
+        orchestrator.current_target(),
+        Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))
+    ) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -462,7 +470,10 @@ pub fn toggle_form_picker(
     search_scope: crate::picker::FormPickerSearchScope,
     default_order_by: Option<&str>,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
+    if matches!(
+        orchestrator.current_target(),
+        Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))
+    ) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -509,11 +520,25 @@ pub fn toggle_form_picker(
             );
             if form_state.is_search {
                 let filters = crate::pages::forms::search::constraints(&form_state);
-                let summary = filters.iter().map(|filter| format!("{}: {}", filter.column, filter.query)).collect::<Vec<_>>().join(" · ");
-                picker.title = Some(format!("{}:search{}", form_state.table_name,
-                    if summary.is_empty() { String::new() } else { format!(" · {summary}") }));
+                let summary = filters
+                    .iter()
+                    .map(|filter| format!("{}: {}", filter.column, filter.query))
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                picker.title = Some(format!(
+                    "{}:search{}",
+                    form_state.table_name,
+                    if summary.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {summary}")
+                    }
+                ));
                 if let Some(mode) = picker.form_mode_mut() {
-                    mode.field_filters = filters.into_iter().map(|filter| (filter.column, filter.query, filter.mode)).collect();
+                    mode.field_filters = filters
+                        .into_iter()
+                        .map(|filter| (filter.column, filter.query, filter.mode))
+                        .collect();
                 }
                 if let Some(session) = &state.form_search {
                     picker.input_mut().set_text(session.picker_text.clone());
@@ -536,7 +561,10 @@ pub fn toggle_print_picker(
     grpc: &mut GrpcClient,
     page: &PrintState,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
+    if matches!(
+        orchestrator.current_target(),
+        Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))
+    ) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -591,7 +619,10 @@ pub fn toggle_document_picker(
     page: &PrintPreviewState,
     current_category_only: bool,
 ) {
-    if matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
+    if matches!(
+        orchestrator.current_target(),
+        Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))
+    ) {
         orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
         return;
     }
@@ -602,20 +633,30 @@ pub fn toggle_document_picker(
         (None, None)
     };
     let response = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.get_documents(
-            common::proto::komp_ac::document_data::GetDocumentsRequest {
-                profile_name: page.data.source_records.first().map(|source| source.profile_name.clone()).or_else(|| state.selected_profile.clone()).unwrap_or_default(),
+        tokio::runtime::Handle::current().block_on(
+            grpc.get_documents(common::proto::komp_ac::document_data::GetDocumentsRequest {
+                profile_name: page
+                    .data
+                    .source_records
+                    .first()
+                    .map(|source| source.profile_name.clone())
+                    .or_else(|| state.selected_profile.clone())
+                    .unwrap_or_default(),
                 schema_id,
                 limit: 200,
                 template_name: template_name.clone(),
                 source_profile_name: None,
                 source_table_name: None,
-            },
-        ))
+            }),
+        )
     });
 
     match response.and_then(|response| {
-        crate::pages::print::logic::build_document_picker(response.documents, schema_id, template_name)
+        crate::pages::print::logic::build_document_picker(
+            response.documents,
+            schema_id,
+            template_name,
+        )
     }) {
         Ok(picker) => {
             if picker.rows.entries().is_empty() {

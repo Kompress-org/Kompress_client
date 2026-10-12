@@ -496,15 +496,24 @@ pub fn process_pending_updates(
         let mut client = grpc_client.clone();
         app_state.forms_runtime.begin_job();
         tokio::spawn(async move {
-            let counts = client.count_table_rows_batch(
-                profile,
-                references.iter().map(|reference| (
-                    reference.child_table.clone(),
-                    reference.foreign_key.clone(),
-                    row_id.to_string(),
-                )).collect(),
-            ).await;
-            let counts = references.into_iter().zip(counts)
+            let counts = client
+                .count_table_rows_batch(
+                    profile,
+                    references
+                        .iter()
+                        .map(|reference| {
+                            (
+                                reference.child_table.clone(),
+                                reference.foreign_key.clone(),
+                                row_id.to_string(),
+                            )
+                        })
+                        .collect(),
+                )
+                .await;
+            let counts = references
+                .into_iter()
+                .zip(counts)
                 .map(|(reference, count)| (reference.field_index, count))
                 .collect();
             let _ = sender.send(AsyncChildCounts {
@@ -520,7 +529,9 @@ pub fn process_pending_updates(
         app_state.forms_runtime.finish_job();
         if let Some(editor) = app_state.editor_for_instance(&update.editor_instance) {
             needs_redraw |= editor.data_provider_mut().apply_child_reference_counts(
-                &update.request, update.row_id, update.counts,
+                &update.request,
+                update.row_id,
+                update.counts,
             );
         }
     }

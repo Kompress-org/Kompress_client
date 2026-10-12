@@ -269,12 +269,11 @@ fn build_canvas_display_mask(mask: Option<&PbDisplayMask>) -> Option<DisplayMask
         .storage_mode
         .and_then(|mode| MaskStorageMode::try_from(mode).ok())
         .unwrap_or(MaskStorageMode::Raw);
-    let display_mask = DisplayMask::new(mask.pattern.clone(), input_char).with_storage_mode(
-        match storage_mode {
+    let display_mask =
+        DisplayMask::new(mask.pattern.clone(), input_char).with_storage_mode(match storage_mode {
             MaskStorageMode::Raw => tui_pages::canvas::MaskStorageMode::Raw,
             MaskStorageMode::Formatted => tui_pages::canvas::MaskStorageMode::Formatted,
-        },
-    );
+        });
 
     let template_char = mask
         .template_char

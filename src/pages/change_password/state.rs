@@ -1,11 +1,11 @@
 // src/pages/change_password/state.rs
 
-use crate::focus_manager::FORM_EDITOR;
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
-use crate::focus_manager::{FocusTarget};
+use crate::focus_manager::FORM_EDITOR;
+use crate::focus_manager::FocusTarget;
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::state::app::state::AppState;
 use crate::ui::DialogPurpose;
@@ -161,7 +161,8 @@ impl crate::pages::widgets::PageCanvasWidgets for ChangePasswordFormState {
         _focus: Option<&FocusTarget>,
         id: tui_pages::ComponentId,
     ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
+        (id == FORM_EDITOR)
+            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
     }
 }
 
@@ -309,9 +310,9 @@ impl ActionHandler for ChangePasswordFormState {
         action: &ResolvedAction,
     ) -> anyhow::Result<PageOutcome> {
         match action {
-            ResolvedAction::Keybind(KeybindAction::Save) => {
-                self.try_change_password().map(crate::executor::handler::from_action)
-            }
+            ResolvedAction::Keybind(KeybindAction::Save) => self
+                .try_change_password()
+                .map(crate::executor::handler::from_action),
             ResolvedAction::Keybind(KeybindAction::Revert) => {
                 self.clear();
                 Ok(crate::executor::handler::app(AppAction::HideDialog))
@@ -320,13 +321,18 @@ impl ActionHandler for ChangePasswordFormState {
         }
     }
 
-    fn handle_button(&mut self, button: crate::focus_manager::PageButton) -> anyhow::Result<PageOutcome> {
+    fn handle_button(
+        &mut self,
+        button: crate::focus_manager::PageButton,
+    ) -> anyhow::Result<PageOutcome> {
         let crate::focus_manager::PageButton::ChangePassword(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };
 
         match button {
-            ChangePasswordButton::Submit => self.try_change_password().map(crate::executor::handler::from_action),
+            ChangePasswordButton::Submit => self
+                .try_change_password()
+                .map(crate::executor::handler::from_action),
             ChangePasswordButton::Return => Ok(crate::executor::handler::app(
                 AppAction::ReplaceCurrentBuffer(AppView::Auth),
             )),
@@ -338,8 +344,14 @@ impl ChangePasswordFormState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
         ClientPageSpec::new()
             .target(FocusTarget::Component(FORM_EDITOR))
-            .button(ChangePasswordButton::Submit.into(), ResolvedAction::Activate(ChangePasswordButton::Submit.into()))
-            .button(ChangePasswordButton::Return.into(), ResolvedAction::Activate(ChangePasswordButton::Return.into()))
+            .button(
+                ChangePasswordButton::Submit.into(),
+                ResolvedAction::Activate(ChangePasswordButton::Submit.into()),
+            )
+            .button(
+                ChangePasswordButton::Return.into(),
+                ResolvedAction::Activate(ChangePasswordButton::Return.into()),
+            )
     }
 }
 

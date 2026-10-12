@@ -141,9 +141,7 @@ pub async fn build_object_picker_with_server_data(
     current_columns: Vec<String>,
 ) -> Result<PickerData> {
     let catalog = grpc_client
-        .get_table_catalog(
-            scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name),
-        )
+        .get_table_catalog(scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name))
         .await
         .and_then(crate::table_scope::validate_catalog)
         .context("Failed to load table catalog for picker")?;
@@ -153,13 +151,8 @@ pub async fn build_object_picker_with_server_data(
         .map(|table| table.name.clone())
         .collect();
     app_state.set_table_catalog(scope.clone(), catalog.tables);
-    hydrate_one_profile_schema_cache(
-        grpc_client,
-        app_state,
-        scope.profile_name(),
-        table_names,
-    )
-    .await;
+    hydrate_one_profile_schema_cache(grpc_client, app_state, scope.profile_name(), table_names)
+        .await;
     Ok(crate::picker::object::build_admin_picker_for_catalog(
         app_state,
         app_state
