@@ -80,7 +80,7 @@ pub fn journals(profile: &str, rows: Vec<JournalSummary>, filter: JournalFilter)
 pub async fn field(grpc: &mut GrpcClient, state: &AppState, profile: &str) -> Result<PickerData> {
     let page = &state.accounting.pages[profile];
     let key = page.editor.data_provider().fields.get(page.editor.current_field()).context("Select a field")?.key;
-    let values = match key {
+    let values: Vec<String> = match key {
         FieldKey::Kind if page.mode == FormMode::Create => vec!["month".into(), "year".into(), "partial".into()],
         FieldKey::Previous if page.mode == FormMode::Create => {
             ensure!(page.periods.is_empty(), "Subsequent periods must follow the latest period in this profile");

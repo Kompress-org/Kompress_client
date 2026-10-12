@@ -4,7 +4,10 @@ use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction}
 use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result, ensure};
-use common::proto::komp_ac::accounting::{CarryForwardLine, CarryForwardShare, CarryForwardValueKind, ListPeriodBalancesResponse, OpeningBalanceStatus};
+use common::proto::komp_ac::accounting::{CarryForwardAllocation, CarryForwardIssue, CarryForwardIssueKind, ListCarryForwardResponse, ListPeriodBalancesResponse, OpeningBalanceStatus};
+use rust_decimal::Decimal;
+use std::collections::{BTreeMap, BTreeSet};
+use std::str::FromStr;
 use ratatui::{Frame, layout::{Alignment, Constraint, Layout, Rect}, widgets::{Cell, Paragraph, Row, Table, Wrap}};
 use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 use tui_pages::canvas::CanvasAction;
@@ -170,32 +173,11 @@ async fn load_document(grpc: &mut GrpcClient, target: &PreviewTarget, kind: Repo
     }
     if kind == ReportKind::Opening {
         let opening = grpc.list_carry_forward(id).await?;
-        let mut rows = Vec::new();
-        for source in &opening.sources {
-            let status = opening_status(source.status)?;
-            let from = if source.source_profile_name.is_empty() { "first year".to_string() } else { source.source_profile_name.clone() };
-            for line in opening.lines.iter().filter(|line| line.transfer_id == source.transfer_id) {
-                let value = format!("{from}: {}", carry_value(line)?);
-                rows.push(vec![value.clone(), line.target_account.clone(), line.currency.clone(), line.amount.clone(), status.clone()]);
-                if !line.quantity.is_empty() {
-                    rows.push(vec![value, line.target_account.clone(), line.denomination_currency.clone(), line.quantity.clone(), status.clone()]);
-                }
-            }
-            for row in &source.left_behind_balances {
-                rows.push(vec![format!("{from}/{}", row.source_account), "Not carried".into(), row.currency.clone(), row.balance.clone(), status.clone()]);
-            }
-            for row in &source.left_behind_quantities {
-                rows.push(vec![format!("{from}/{}", row.source_account), "Not carried".into(), row.denomination_currency.clone(), row.quantity.clone(), status.clone()]);
-            }
-        }
-        let mut checks = vec![format!("Opening total {} {}", opening.opening_total, opening.currency)];
-        let used_twice = opening.sources.iter().flat_map(|source| source.accounts_used_twice.iter().cloned()).collect::<Vec<_>>();
-        if !used_twice.is_empty() { checks.push(format!("carried more than once: {}", used_twice.join(", "))); }
-        for issue in &opening.split_issues {
-            checks.push(format!("value {} of {} leaves {} unassigned", issue.value_id, issue.value, issue.unassigned));
-        }
-        return Ok(ReportDocument::new(title, format!("{}. Accounts without a destination open at zero; edit the carry-forward tables in forms.", checks.join("; ")),
-            &["Value", "Target", "Currency", "Amount", "Status"], rows, vec![3]));
+        let (rows, checks) = opening_rows(&opening)?;
+        let mut summary = vec![format!("Opening total {} {}", opening.opening_total, opening.currency)];
+        summary.extend(checks);
+        return Ok(ReportDocument::new(title, format!("{}. Each account of the new year lists what flows into it. Accounts under Not carried open at zero; set up carry-forward in the desktop app or the carry-forward forms.", summary.join("; ")),
+            &["To account", "From", "Amount"], rows, vec![2]));
     }
     let balances = grpc.list_period_balances(id, false).await?;
     let rows = match kind {
@@ -207,25 +189,85 @@ async fn load_document(grpc: &mut GrpcClient, target: &PreviewTarget, kind: Repo
         &["Account", "Currency", "Opening", "Debit", "Credit", "Closing"], rows, (2..6).collect()))
 }
 
-/// What a carry-forward line carries, as one readable label.
-pub fn carry_value(line: &CarryForwardLine) -> Result<String> {
-    let value = match CarryForwardValueKind::try_from(line.kind)? {
-        CarryForwardValueKind::Balance => format!("balance {}", line.source_account),
-        CarryForwardValueKind::Result => {
-            let classes = line.result_classes.iter().map(|class| super::model::statement_class_code(*class)).collect::<Result<Vec<_>>>()?;
-            format!("result {}", classes.join("+"))
+/// One row per target account with its total, followed by what flows into
+/// it. Accounts carried to themselves with nothing else flowing in are listed
+/// once under Unchanged; accounts nothing carries under Not carried. The
+/// second value lists the other checks.
+pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<String>>, Vec<String>)> {
+    let mut rows = Vec::new();
+    let mut checks = Vec::new();
+    for source in &opening.sources {
+        let status = opening_status(source.status)?;
+        let from = if source.source_profile_name.is_empty() { "First year (typed amounts)".to_string() } else { source.source_profile_name.clone() };
+        rows.push(vec![format!("{from} · {status}"), String::new(), String::new()]);
+        let allocations = opening.allocations.iter().filter(|allocation| allocation.transfer_id == source.transfer_id).collect::<Vec<_>>();
+        let moved = allocations.iter().filter(|allocation| allocation.source_account != allocation.target_account)
+            .map(|allocation| allocation.target_account.as_str()).collect::<BTreeSet<_>>();
+        let mut streams = BTreeMap::<&str, Vec<&CarryForwardAllocation>>::new();
+        let mut unchanged = Vec::new();
+        for allocation in allocations {
+            if allocation.source_account == allocation.target_account && !moved.contains(allocation.target_account.as_str()) {
+                unchanged.push(allocation);
+            } else {
+                streams.entry(allocation.target_account.as_str()).or_default().push(allocation);
+            }
         }
-        CarryForwardValueKind::Manual => format!("manual {} {}", line.manual_amount, line.currency),
-        CarryForwardValueKind::Unspecified => anyhow::bail!("Missing carry-forward value kind"),
-    };
-    let share = match CarryForwardShare::try_from(line.share)? {
-        CarryForwardShare::Whole => String::new(),
-        CarryForwardShare::Fixed => format!(", part {}", line.share_amount),
-        CarryForwardShare::Percent => format!(", {} %", line.share_amount),
-        CarryForwardShare::Rest => ", rest".to_string(),
-        CarryForwardShare::Unspecified => anyhow::bail!("Missing carry-forward share"),
-    };
-    Ok(format!("{value}{share}"))
+        for (target, entries) in &streams {
+            rows.push(vec![target.to_string(), String::new(), sum(entries.iter().map(|allocation| allocation.amount.as_str()))?]);
+            entries.iter().for_each(|allocation| entry_rows(&mut rows, allocation));
+        }
+        if !unchanged.is_empty() {
+            rows.push(vec!["Unchanged".into(), format!("{} accounts", unchanged.len()), sum(unchanged.iter().map(|allocation| allocation.amount.as_str()))?]);
+            unchanged.iter().for_each(|allocation| entry_rows(&mut rows, allocation));
+        }
+        let issues = opening.issues.iter().filter(|issue| issue.transfer_id == source.transfer_id);
+        let (left, other): (Vec<_>, Vec<_>) = issues.partition(|issue| issue.kind == CarryForwardIssueKind::LeftBehind as i32);
+        if !left.is_empty() {
+            rows.push(vec!["Not carried".into(), format!("{} accounts", left.len()), sum(left.iter().map(|issue| issue.amount.as_str()))?]);
+            for issue in left {
+                rows.push(vec![String::new(), issue.account.clone(), issue.amount.clone()]);
+                if !issue.quantity.is_empty() { rows.push(vec![String::new(), format!("{} quantity", issue.account), format!("{} {}", issue.quantity, issue.denomination_currency)]); }
+            }
+        }
+        for issue in other { checks.push(carry_issue(issue, opening)?); }
+    }
+    Ok((rows, checks))
+}
+
+fn entry_rows(rows: &mut Vec<Vec<String>>, allocation: &CarryForwardAllocation) {
+    let source = if allocation.source_account.is_empty() { "typed amount".to_string() } else { allocation.source_account.clone() };
+    rows.push(vec![String::new(), source.clone(), allocation.amount.clone()]);
+    if !allocation.quantity.is_empty() {
+        rows.push(vec![String::new(), format!("{source} quantity"), format!("{} {}", allocation.quantity, allocation.denomination_currency)]);
+    }
+}
+
+fn sum<'a>(amounts: impl Iterator<Item = &'a str>) -> Result<String> {
+    let mut total = Decimal::ZERO;
+    for amount in amounts {
+        let amount = Decimal::from_str(amount.trim()).with_context(|| format!("Invalid carry-forward amount '{amount}'"))?;
+        total = total.checked_add(amount).context("Carry-forward total overflow")?;
+    }
+    Ok(total.normalize().to_string())
+}
+
+/// One carry-forward check as one readable label; lines are named by their
+/// label when they carry something.
+pub fn carry_issue(issue: &CarryForwardIssue, opening: &ListCarryForwardResponse) -> Result<String> {
+    let lines = issue.line_ids.iter().map(|id| opening.allocations.iter()
+        .find(|allocation| allocation.line_id == *id && !allocation.line_label.is_empty())
+        .map_or_else(|| format!("#{id}"), |allocation| allocation.line_label.clone()))
+        .collect::<Vec<_>>().join(", ");
+    Ok(match CarryForwardIssueKind::try_from(issue.kind)? {
+        CarryForwardIssueKind::LeftBehind => format!("{} not carried: {} {}", issue.account, issue.amount, issue.currency),
+        CarryForwardIssueKind::UsedTwice => format!("{} carried more than once by lines {lines}", issue.account),
+        CarryForwardIssueKind::RestConflict => format!("{} named equally precisely by lines {lines}, so none takes it", issue.account),
+        CarryForwardIssueKind::MissingTarget => format!("line {lines}: target {} does not exist", issue.account),
+        CarryForwardIssueKind::QuantityNotCarried => format!("line {lines}: {} {} of {} not carried", issue.quantity, issue.denomination_currency, issue.account),
+        CarryForwardIssueKind::FixedFromZero => format!("line {lines}: takes an amount from accounts that hold nothing"),
+        CarryForwardIssueKind::MatchesNothing => format!("line {lines}: reads no account"),
+        CarryForwardIssueKind::Unspecified => anyhow::bail!("Missing carry-forward issue kind"),
+    })
 }
 
 pub fn opening_status(value: i32) -> Result<String> {
@@ -279,6 +321,36 @@ mod tests {
         assert_eq!(report.columns(80).1, vec![Constraint::Length(80)]);
         for _ in 0..100 { report.scroll(&ResolvedAction::Canvas(CanvasAction::MoveDown)); }
         assert_eq!(report.row.load(Ordering::Relaxed), 99);
+    }
+
+    #[test]
+    fn opening_lists_what_flows_into_each_account_then_unchanged_and_not_carried() {
+        use common::proto::komp_ac::accounting::CarryForwardSource;
+        let allocation = |line_id: i64, source: &str, target: &str, amount: &str| CarryForwardAllocation {
+            transfer_id: 1, line_id, source_account: source.into(), target_account: target.into(), amount: amount.into(), ..Default::default()
+        };
+        let opening = ListCarryForwardResponse {
+            currency: "EUR".into(),
+            sources: vec![CarryForwardSource { transfer_id: 1, source_profile_name: "2026".into(), status: OpeningBalanceStatus::Final as i32, ..Default::default() }],
+            allocations: vec![
+                allocation(1, "211", "211", "900"), allocation(1, "431", "431", "200"), allocation(2, "602", "431", "3000"),
+                allocation(2, "501", "431", "-1400"), allocation(3, "", "411", "5000.50"),
+            ],
+            issues: vec![
+                CarryForwardIssue { kind: CarryForwardIssueKind::LeftBehind as i32, transfer_id: 1, account: "378".into(), amount: "150".into(), currency: "EUR".into(), ..Default::default() },
+                CarryForwardIssue { kind: CarryForwardIssueKind::RestConflict as i32, transfer_id: 1, line_ids: vec![2, 4], account: "501".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        let (rows, checks) = opening_rows(&opening).unwrap();
+        let rows = rows.iter().map(|row| row.join("|")).collect::<Vec<_>>();
+        assert_eq!(rows, vec![
+            "2026 · Final||", "411||5000.5", "|typed amount|5000.50",
+            "431||1800", "|431|200", "|602|3000", "|501|-1400",
+            "Unchanged|1 accounts|900", "|211|900",
+            "Not carried|1 accounts|150", "|378|150",
+        ]);
+        assert_eq!(checks, vec!["501 named equally precisely by lines #2, #4, so none takes it"]);
     }
 
     #[test]
