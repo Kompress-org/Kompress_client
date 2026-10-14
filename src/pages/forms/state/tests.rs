@@ -13,6 +13,141 @@ mod tests {
     #[cfg(feature = "validation")]
     use tui_pages::canvas::{DisplayMask, MaskStorageMode, ValidationConfigBuilder};
 
+    #[test]
+    fn sales_catalog_suggestions_follow_the_selected_table_and_store_stable_ids() {
+        use common::proto::komp_ac::table_definition::{
+            ColumnBehavior, ColumnDefinition, TableDetail,
+        };
+
+        let fields = [
+            ("table_id", "sales_table_ref"),
+            ("state_column_id", "sales_column_ref"),
+            ("customer_column_id", "sales_column_ref"),
+            ("total_column_id", "sales_column_ref"),
+            ("notes", "text"),
+        ]
+        .into_iter()
+        .map(|(key, kind)| {
+            let mut field = semantic_field(kind);
+            field.data_key = key.into();
+            field
+        })
+        .collect();
+        let mut form = FormState::new("sales".into(), "sales_bindings".into(), fields);
+        let tables = [(42, "Quotes", 9_007_199_254_740_993), (43, "Orders", 108)]
+            .into_iter()
+            .map(|(id, name, column_id)| TableDetail {
+                id,
+                name: name.into(),
+                profile_name: "sales".into(),
+                columns: vec![ColumnDefinition {
+                    name: "Status".into(),
+                    ..Default::default()
+                }],
+                column_behaviors: HashMap::from([("Status".into(), ColumnBehavior {
+                    column_id,
+                    ..Default::default()
+                })]),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        form.set_catalog_suggestions(&tables);
+        form.autocomplete_suggestions.push(Hit { id: 999, ..Default::default() });
+        assert!(form.supports_suggestions(0));
+        assert!(!form.supports_suggestions(4));
+        for index in 1..=3 {
+            assert!(form.fetch_suggestions_sync(index, "").is_empty());
+        }
+        let suggestions = form.fetch_suggestions_sync(0, "QUOTES");
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].display_text, "sales.Quotes");
+        assert_eq!(suggestions[0].value_to_store, "42");
+        form.accept_suggestion(0, 0, &suggestions[0], &SuggestionQuery::whole_field(""));
+        assert_eq!(form.field_value(0), "42");
+        assert_eq!(form.display_value(0), Some("sales.Quotes"));
+        assert!(form.has_unsaved_changes());
+        assert!(!form.link_display_map.contains_key(&0));
+        for index in 1..=3 {
+            let columns = form.fetch_suggestions_sync(index, "status");
+            assert_eq!(columns.len(), 1);
+            assert_eq!(columns[0].display_text, "sales.Quotes → Status");
+            assert_eq!(columns[0].value_to_store, "9007199254740993");
+        }
+        form.set_field_value(1, "9007199254740993".into());
+        assert_eq!(form.display_value(1), Some("sales.Quotes → Status"));
+        form.set_field_value(0, "43".into());
+        for index in 1..=3 {
+            let columns = form.fetch_suggestions_sync(index, "");
+            assert_eq!(columns.len(), 1);
+            assert_eq!(columns[0].display_text, "sales.Orders → Status");
+            assert_eq!(columns[0].value_to_store, "108");
+            assert!(form.fetch_suggestions_sync(index, "quotes").is_empty());
+        }
+        assert_eq!(form.display_value(1), None);
+        form.set_field_value(0, "invalid".into());
+        assert!(form.fetch_suggestions_sync(1, "").is_empty());
+        form.set_catalog_suggestions(&[]);
+        assert!(form.fetch_suggestions_sync(0, "").is_empty());
+    }
+
+    #[test]
+    fn allowed_value_suggestions_use_server_aliases_and_owner_profile() {
+        use common::proto::komp_ac::table_definition::{
+            ColumnBehavior, OptionValueAlias, TableDetail,
+        };
+
+        let mut field = semantic_field("text");
+        field.data_key = "kind".into();
+        let mut form = FormState::new("sales".into(), "sales_bindings".into(), vec![field]);
+        let tables = [("other", vec!["Wrong"]), ("sales", vec!["Offer", "order"])]
+            .into_iter()
+            .map(|(profile, values)| TableDetail {
+                name: "sales_bindings".into(),
+                profile_name: profile.into(),
+                column_behaviors: HashMap::from([("kind".into(), ColumnBehavior {
+                    option_value_aliases: values
+                        .into_iter()
+                        .map(|value| OptionValueAlias {
+                            value: value.into(),
+                            alias: value.into(),
+                        })
+                        .collect(),
+                    ..Default::default()
+                })]),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        form.set_catalog_suggestions(&tables);
+        assert!(form.supports_suggestions(0));
+        let suggestions = form.fetch_suggestions_sync(0, "offer");
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].value_to_store, "Offer");
+        assert_eq!(
+            form.fetch_suggestions_sync(0, "ord")[0].value_to_store,
+            "order",
+        );
+        assert_eq!(form.fetch_suggestions_sync(0, "").len(), 2);
+        assert!(form.fetch_suggestions_sync(0, "quote").is_empty());
+        assert!(form.fetch_suggestions_sync(0, "wrong").is_empty());
+        form.accept_suggestion(0, 0, &suggestions[0], &SuggestionQuery::whole_field(""));
+        assert_eq!(form.field_value(0), "Offer");
+        form.set_catalog_suggestions(&[]);
+        assert!(!form.supports_suggestions(0));
+        assert!(form.fetch_suggestions_sync(0, "").is_empty());
+    }
+
+    #[test]
+    fn missing_sales_allowed_values_do_not_invent_workflow_choices() {
+        let mut form = FormState::new(
+            "sales".into(),
+            "sales_bindings".into(),
+            vec![semantic_field("sales_document_kind")],
+        );
+        form.set_catalog_suggestions(&[]);
+        assert!(!form.supports_suggestions(0));
+        assert!(form.fetch_suggestions_sync(0, "").is_empty());
+    }
+
     fn semantic_field(data_type: &str) -> FieldDefinition {
         FieldDefinition {
             original_display_name: data_type.to_string(),

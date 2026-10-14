@@ -82,6 +82,8 @@ pub struct FormState {
     pub pending_post_operation: Option<PostOperation>,
     pub autocomplete_active: bool,
     pub autocomplete_suggestions: Vec<Hit>,
+    pub(crate) suggestion_catalog: Vec<CatalogSuggestionTable>,
+    pub(crate) option_suggestions: HashMap<usize, Vec<SuggestionItem>>,
     pub company_autocomplete: super::companies::CompanyAutocomplete,
     pub selected_suggestion_index: Option<usize>,
     pub autocomplete_loading: bool,
@@ -307,7 +309,12 @@ impl DataProvider for FormState {
         }
         self.fields
             .get(field_index)
-            .map(|f| f.is_link || super::revaluation::has_choices(&f.data_type))
+            .map(|field| {
+                field.is_link
+                    || self.has_catalog_suggestions(field_index)
+                    || self.option_suggestions.contains_key(&field_index)
+                    || super::revaluation::has_choices(&field.data_type)
+            })
             .unwrap_or(false)
     }
 
@@ -322,6 +329,18 @@ impl DataProvider for FormState {
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
         if !self.supports_suggestions(field_index) {
             return Vec::new();
+        }
+        if let Some(suggestions) = self.catalog_suggestion_items(field_index) {
+            let query = query.trim().to_lowercase();
+            return suggestions
+                .into_iter()
+                .filter(|item| {
+                    query.is_empty()
+                        || item.display_text.to_lowercase().contains(&query)
+                        || item.value_to_store.to_lowercase().contains(&query)
+                })
+                .cloned()
+                .collect();
         }
         if super::companies::is_company_field(self, field_index) {
             return self
@@ -343,7 +362,10 @@ impl DataProvider for FormState {
         typed: &str,
         suggestion: &SuggestionItem,
     ) -> Option<String> {
-        if super::companies::is_company_field(self, field_index) {
+        if self.has_catalog_suggestions(field_index)
+            || self.option_suggestions.contains_key(&field_index)
+            || super::companies::is_company_field(self, field_index)
+        {
             return super::companies::completion_suffix(typed, &suggestion.display_text);
         }
         suggestion
@@ -393,6 +415,12 @@ impl DataProvider for FormState {
         self.link_display_map
             .get(&index)
             .map(|value| value.as_str())
+            .or_else(|| {
+                self.catalog_suggestion_items(index)?
+                    .into_iter()
+                    .find(|item| self.values.get(index) == Some(&item.value_to_store))
+                    .map(|item| item.display_text.as_str())
+            })
     }
 
     fn field_semantic(&self, index: usize) -> Option<&dyn FieldSemantic> {
