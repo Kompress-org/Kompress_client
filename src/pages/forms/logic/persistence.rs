@@ -42,6 +42,7 @@ pub struct AsyncFormSaveResult {
     pub total_count: u64,
     pub current_position: u64,
     pub values: Vec<String>,
+    pub stored_row_data: HashMap<String, String>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
@@ -323,6 +324,10 @@ async fn persist_form_state(
         .canonical_row_data()
         .map_err(|error| anyhow!(error))?;
     data_map.extend(form_state.hidden_script_values.clone());
+    // The server accepts the write only if it matches its own calculation, so once it
+    // succeeds this is the stored row that scripts and links read until the next load.
+    let mut saved_row = form_state.script_row_data().map_err(|error| anyhow!(error))?;
+    saved_row.extend(form_state.hidden_script_values.clone());
 
     let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
         .map_err(|user_error| anyhow!(user_error))?;
@@ -416,6 +421,10 @@ async fn persist_form_state(
             ));
         }
     };
+    saved_row.insert("id".to_string(), form_state.id.to_string());
+    saved_row.insert("row_revision".to_string(), form_state.row_revision.to_string());
+    form_state.stored_row_data = saved_row;
+    form_state.hidden_linked_values.clear();
 
     Ok((outcome, journal_id))
 }
@@ -504,6 +513,7 @@ pub async fn execute_save_request(
         total_count: form_state.total_count,
         current_position: form_state.current_position,
         values: form_state.values,
+        stored_row_data: form_state.stored_row_data,
         related_row_cache: form_state.related_row_cache,
         script_dependency_cache: form_state.script_dependency_cache,
         table_column_types: form_state.table_column_types,

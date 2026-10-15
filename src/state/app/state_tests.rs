@@ -124,6 +124,7 @@ mod child_carry_tests {
                 total_count: 3,
                 current_position: 3,
                 values: form.values,
+                stored_row_data: form.stored_row_data,
                 related_row_cache: form.related_row_cache,
                 script_dependency_cache: form.script_dependency_cache,
                 table_column_types: form.table_column_types,
@@ -136,6 +137,46 @@ mod child_carry_tests {
         app.replace_form_editor(PATH, child("43", "New value"));
         assert!(app.apply_form_draft_for_current_row(PATH));
         assert_eq!(app.form_state_for_path_ref(PATH).unwrap().values[1], "Other draft");
+    }
+
+    #[test]
+    fn a_saved_row_becomes_the_stored_row_even_when_edited_since() {
+        let mut app = app();
+        let mut form = child("42", "Saved");
+        form.id = 19;
+        app.replace_form_editor(PATH, form);
+        let form = app.form_state_for_path_ref(PATH).unwrap().clone();
+        app.form_state_for_path(PATH).unwrap()
+            .set_field_value_with_mode(1, "Edited after save".to_string(), true);
+        let saved_row = HashMap::from([
+            ("id".to_string(), "19".to_string()),
+            ("description".to_string(), "Saved".to_string()),
+        ]);
+
+        crate::pages::forms::event::apply_async_save_result(&mut app,
+            crate::pages::forms::logic::AsyncFormSaveResult {
+                path: PATH.to_string(),
+                draft_keys: Vec::new(),
+                editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),
+                outcome: crate::pages::forms::logic::SaveOutcome::UpdatedExisting,
+                edit_version: form.edit_version,
+                id: 19,
+                row_revision: 2,
+                total_count: 2,
+                current_position: 1,
+                values: form.values,
+                stored_row_data: saved_row.clone(),
+                related_row_cache: form.related_row_cache,
+                script_dependency_cache: form.script_dependency_cache,
+                table_column_types: form.table_column_types,
+                profile_name: "sales".to_string(),
+                previous_journal_id: None,
+                journal_id: None,
+            });
+
+        let form = app.form_state_for_path_ref(PATH).unwrap();
+        assert_eq!(form.stored_row_data, saved_row);
+        assert_eq!(form.values[1], "Edited after save");
     }
 }
 
