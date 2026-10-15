@@ -100,6 +100,8 @@ pub struct FormState {
     pub server_owned_fields: HashSet<usize>,
     pub read_only_fields: HashSet<usize>,
     pub link_projection_fields: HashMap<usize, Vec<(usize, String)>>,
+    /// Per link field with projections, the linked row its projected values belong to.
+    pub link_projection_states: HashMap<usize, LinkProjectionState>,
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
@@ -202,6 +204,25 @@ pub struct PendingLinkHydration {
     pub table_name: String,
     pub id: i64,
     pub version: i64,
+}
+
+/// Which linked row a link field's projected values belong to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkProjectionState {
+    /// The projected values are being loaded from this row.
+    Loading(i64),
+    /// The projected values show this row.
+    Loaded(i64),
+    /// Loading this row failed; it is not retried until the link changes.
+    Failed(i64),
+}
+
+impl LinkProjectionState {
+    pub fn id(self) -> i64 {
+        match self {
+            Self::Loading(id) | Self::Loaded(id) | Self::Failed(id) => id,
+        }
+    }
 }
 
 /// Immutable form fields backed by the configured display columns of a linked row.

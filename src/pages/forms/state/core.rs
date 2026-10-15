@@ -215,6 +215,7 @@ impl FormState {
             server_owned_fields: HashSet::new(),
             read_only_fields: HashSet::new(),
             link_projection_fields: HashMap::new(),
+            link_projection_states: HashMap::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),

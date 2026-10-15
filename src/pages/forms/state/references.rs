@@ -239,6 +239,7 @@ impl FormState {
         self.related_row_cache.clear();
         self.script_dependency_cache = ScriptDependencyCache::default();
         self.stored_row_data.clear();
+        self.link_projection_states.clear();
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
@@ -298,6 +299,7 @@ impl FormState {
             .and_then(|revision| revision.parse::<i64>().ok())
             .unwrap_or(0);
         self.stored_row_data = response_data.clone();
+        self.mark_link_projections_loaded();
 
         self.current_position = record.position;
         self.loaded_position = record.position;
@@ -318,7 +320,7 @@ impl FormState {
             .collect::<Vec<_>>();
         for (field_index, display_values, id, data) in link_hydrations {
             self.apply_link_hydration(field_index, &display_values, id);
-            self.apply_link_projection_hydration(field_index, &data);
+            self.apply_link_projection_hydration(field_index, id, &data);
         }
         Ok(())
     }

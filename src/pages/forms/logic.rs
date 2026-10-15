@@ -61,7 +61,29 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
             &response.row_display_values,
             pending.id,
         );
-        form_state.apply_link_projection_hydration(pending.field_index, &response.data);
+        form_state.apply_link_projection_hydration(pending.field_index, pending.id, &response.data);
+    }
+}
+
+/// Loads projected values that do not belong to the current links yet, so a save
+/// calculates scripts from the values the server will store. Failed loads are tried
+/// again; one that fails here is left to the server, which rejects a wrong total.
+pub async fn load_link_projections(grpc_client: &mut GrpcClient, form_state: &mut FormState) {
+    let _ = form_state.begin_link_projection_loads();
+    form_state.retry_failed_link_projections();
+    let profile_name = form_state.profile_name.clone();
+    for pending in form_state.loading_link_projections() {
+        let response = grpc_client
+            .get_table_data_version(profile_name.clone(), pending.table_name, pending.id, 0)
+            .await;
+        if let Err(error) = &response {
+            tracing::debug!("Could not load linked values for id {}: {error}", pending.id);
+        }
+        form_state.finish_link_projection_load(
+            pending.field_index,
+            pending.id,
+            response.ok().as_ref().map(|response| &response.data),
+        );
     }
 }
 
