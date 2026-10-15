@@ -102,6 +102,11 @@ pub struct FormState {
     pub link_projection_fields: HashMap<usize, Vec<(usize, String)>>,
     /// Per link field with projections, the linked row its projected values belong to.
     pub link_projection_states: HashMap<usize, LinkProjectionState>,
+    /// Every link of the table that copies values, including copied columns the
+    /// form does not show. A save resolves them as the server does.
+    pub linked_value_sources: Vec<komp_app::scripts::LinkedValueSource>,
+    /// Copied values a save loaded for columns the form does not show.
+    pub hidden_linked_values: HashMap<String, String>,
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,

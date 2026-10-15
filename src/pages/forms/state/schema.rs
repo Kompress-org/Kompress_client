@@ -281,32 +281,33 @@ impl FormState {
         (loads, cleared)
     }
 
-    /// Loads failed links again, as a save needs their values.
-    pub fn retry_failed_link_projections(&mut self) {
-        for state in self.link_projection_states.values_mut() {
-            if let LinkProjectionState::Failed(id) = *state {
-                *state = LinkProjectionState::Loading(id);
+    /// Puts the copied values a save resolved into the form: shown columns get
+    /// their display value, the others are kept for the scripts. They now belong
+    /// to the links on screen, so the background load has nothing left to do.
+    pub fn apply_saved_linked_values(&mut self, values: HashMap<String, String>) {
+        self.hidden_linked_values.clear();
+        for (column, value) in values {
+            let shown = self
+                .link_projection_fields
+                .values()
+                .flatten()
+                .map(|(field_index, _)| *field_index)
+                .find(|field_index| self.fields[*field_index].data_key == column);
+            match shown {
+                Some(field_index) => {
+                    self.values[field_index] = self
+                        .editor_value_from_server(field_index, &value)
+                        .unwrap_or_else(|error| {
+                            tracing::debug!("Could not display linked value '{column}': {error}");
+                            value
+                        });
+                }
+                None => {
+                    self.hidden_linked_values.insert(column, value);
+                }
             }
         }
-    }
-
-    /// Links whose projected values are still loading.
-    pub fn loading_link_projections(&self) -> Vec<PendingLinkHydration> {
-        let mut loads = self
-            .link_projection_states
-            .iter()
-            .filter_map(|(&field_index, state)| match state {
-                LinkProjectionState::Loading(id) => Some(PendingLinkHydration {
-                    field_index,
-                    table_name: self.fields.get(field_index)?.link_target_table.clone()?,
-                    id: *id,
-                    version: 0,
-                }),
-                LinkProjectionState::Loaded(_) | LinkProjectionState::Failed(_) => None,
-            })
-            .collect::<Vec<_>>();
-        loads.sort_unstable_by_key(|load| load.field_index);
-        loads
+        self.mark_link_projections_loaded();
     }
 
     /// Applies a loaded linked row if the link still waits for it, and says whether

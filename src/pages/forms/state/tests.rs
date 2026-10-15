@@ -1225,7 +1225,6 @@ mod tests {
             version: 0,
         }]);
         assert!(state.begin_link_projection_loads().0.is_empty(), "a running load is not repeated");
-        assert_eq!(state.loading_link_projections().len(), 1);
 
         let stale = HashMap::from([("vat".to_string(), "111".to_string())]);
         assert!(!state.finish_link_projection_load(0, 42, Some(&stale)));
@@ -1233,7 +1232,6 @@ mod tests {
         assert!(state.finish_link_projection_load(0, 43, Some(&current)));
 
         assert_eq!(state.field_value(1), "999");
-        assert!(state.loading_link_projections().is_empty());
         assert!(state.begin_link_projection_loads().0.is_empty());
     }
 
@@ -1245,9 +1243,6 @@ mod tests {
 
         assert!(!state.finish_link_projection_load(0, 43, None));
         assert!(state.begin_link_projection_loads().0.is_empty(), "a failed row is not retried");
-        state.retry_failed_link_projections();
-        assert_eq!(state.loading_link_projections().len(), 1, "a save tries it again");
-        assert!(!state.finish_link_projection_load(0, 43, None));
 
         state.values[0] = String::new();
         state.values[1] = "999".to_string();
@@ -1256,6 +1251,34 @@ mod tests {
         assert!(loads.is_empty());
         assert!(cleared);
         assert_eq!(state.field_value(1), "");
+    }
+
+    #[test]
+    fn saved_linked_values_fill_shown_fields_and_feed_hidden_ones_to_scripts() {
+        let mut state = projected_customer_form();
+        state.linked_value_sources = vec![komp_app::scripts::LinkedValueSource {
+            link_column: "customer_id".to_string(),
+            target_table: "customer".to_string(),
+            columns: vec![
+                ("text".to_string(), "vat".to_string()),
+                ("discount".to_string(), "discount".to_string()),
+            ],
+        }];
+        state.set_field_value(0, "43".to_string());
+        let _ = state.begin_link_projection_loads();
+
+        state.apply_saved_linked_values(HashMap::from([
+            ("text".to_string(), "999".to_string()),
+            ("discount".to_string(), "10".to_string()),
+        ]));
+
+        assert_eq!(state.field_value(1), "999");
+        assert_eq!(state.script_row_data().unwrap()["discount"], "10");
+        assert!(!state.finish_link_projection_load(0, 43, Some(&HashMap::new())), "the save's values win");
+        assert!(state.begin_link_projection_loads().0.is_empty());
+
+        state.set_field_value(0, "44".to_string());
+        assert!(!state.script_row_data().unwrap().contains_key("discount"), "another link drops them");
     }
 
     #[test]

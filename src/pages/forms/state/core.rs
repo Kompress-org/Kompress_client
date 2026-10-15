@@ -216,6 +216,8 @@ impl FormState {
             read_only_fields: HashSet::new(),
             link_projection_fields: HashMap::new(),
             link_projection_states: HashMap::new(),
+            linked_value_sources: Vec::new(),
+            hidden_linked_values: HashMap::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
@@ -318,6 +320,7 @@ impl FormState {
     /// selected link before it runs scripts, so a stale stored projection would not match.
     pub fn script_row_data(&self) -> Result<HashMap<String, String>, String> {
         let mut row_data = self.stored_row_data.clone();
+        row_data.extend(self.hidden_linked_values.clone());
         row_data.extend(self.canonical_values(|index| {
             !self.is_reference_display(index) && !self.is_child_reference(index)
         })?);

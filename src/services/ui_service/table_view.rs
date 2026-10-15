@@ -372,6 +372,9 @@ impl UiService {
         form_state.owner_profile = owner_profile;
         form_state.set_reference_displays(reference_displays);
         form_state.set_link_projection_fields(projection_fields);
+        form_state.linked_value_sources = table_detail
+            .map(komp_app::scripts::linked_value_sources)
+            .unwrap_or_default();
         form_state.set_read_only_fields(
             form_state.fields.iter().enumerate()
                 .filter(|(_, field)| table_structure.columns.iter()

@@ -479,7 +479,9 @@ pub async fn execute_save_request(
     let mut form_state = request.form_state;
     let draft_keys = AppState::draft_keys_for_form(&request.path, &form_state);
     let previous_journal_id = form_state.journal_id;
-    crate::pages::forms::logic::load_link_projections(grpc_client, &mut form_state).await;
+    crate::pages::forms::logic::load_link_projections(grpc_client, &mut form_state)
+        .await
+        .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
     if !form_state.table_scripts.is_empty() {
         scripts::refresh_script_context(grpc_client, &mut form_state)
             .await
@@ -537,7 +539,7 @@ pub async fn save(
 
     if let Some(editor) = app_state.editor_for_path(path) {
         crate::pages::forms::logic::load_link_projections(grpc_client, editor.data_provider_mut())
-            .await;
+            .await?;
         runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 

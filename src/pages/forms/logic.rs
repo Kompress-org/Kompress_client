@@ -65,26 +65,27 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
     }
 }
 
-/// Loads projected values that do not belong to the current links yet, so a save
-/// calculates scripts from the values the server will store. Failed loads are tried
-/// again; one that fails here is left to the server, which rejects a wrong total.
-pub async fn load_link_projections(grpc_client: &mut GrpcClient, form_state: &mut FormState) {
-    let _ = form_state.begin_link_projection_loads();
-    form_state.retry_failed_link_projections();
-    let profile_name = form_state.profile_name.clone();
-    for pending in form_state.loading_link_projections() {
-        let response = grpc_client
-            .get_table_data_version(profile_name.clone(), pending.table_name, pending.id, 0)
-            .await;
-        if let Err(error) = &response {
-            tracing::debug!("Could not load linked values for id {}: {error}", pending.id);
-        }
-        form_state.finish_link_projection_load(
-            pending.field_index,
-            pending.id,
-            response.ok().as_ref().map(|response| &response.data),
-        );
+/// Puts the copied values the server will store into the form before a save, by
+/// the server's rule, so scripts calculate from them.
+pub async fn load_link_projections(
+    grpc_client: &mut GrpcClient,
+    form_state: &mut FormState,
+) -> Result<()> {
+    if form_state.table_scripts.is_empty() || form_state.linked_value_sources.is_empty() {
+        return Ok(());
     }
+    let row_data = form_state.script_row_data().map_err(anyhow::Error::msg)?;
+    let values = komp_app::scripts::saved_linked_values(
+        grpc_client,
+        &form_state.profile_name,
+        &form_state.linked_value_sources,
+        &form_state.stored_row_data,
+        &row_data,
+        &std::collections::HashSet::new(),
+    )
+    .await?;
+    form_state.apply_saved_linked_values(values);
+    Ok(())
 }
 
 include!("logic/persistence.rs");

@@ -169,6 +169,15 @@ impl FormState {
                 value.clear();
             }
         }
+        if let Some(link_column) = self.fields.get(reference_field).map(|field| &field.data_key) {
+            for source in &self.linked_value_sources {
+                if source.link_column == *link_column {
+                    for (column, _) in &source.columns {
+                        self.hidden_linked_values.remove(column);
+                    }
+                }
+            }
+        }
     }
 
     /// Names a link field from its first display value and fills the remaining
@@ -239,6 +248,7 @@ impl FormState {
         self.related_row_cache.clear();
         self.script_dependency_cache = ScriptDependencyCache::default();
         self.stored_row_data.clear();
+        self.hidden_linked_values.clear();
         self.link_projection_states.clear();
     }
 
@@ -299,6 +309,7 @@ impl FormState {
             .and_then(|revision| revision.parse::<i64>().ok())
             .unwrap_or(0);
         self.stored_row_data = response_data.clone();
+        self.hidden_linked_values.clear();
         self.mark_link_projections_loaded();
 
         self.current_position = record.position;
