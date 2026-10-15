@@ -11,6 +11,7 @@ use common::proto::komp_ac::search::search_response::Hit;
 use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder};
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
+use common::proto::komp_ac::table_definition::MoneyRounding;
 use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
@@ -104,6 +105,7 @@ pub struct FormState {
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
+    pub column_money_rounding: HashMap<String, MoneyRounding>,
     pub table_column_currencies: HashMap<String, HashMap<String, String>>,
     pub computed_recompute_version: u64,
     pub edit_version: u64,

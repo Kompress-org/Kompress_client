@@ -53,6 +53,44 @@ fn parse_rule(value: &str) -> Result<Option<common::proto::komp_ac::auth::Authen
         .collect::<Result<Vec<_>>>()?;
     Ok(Some(AuthenticationPolicy { groups }))
 }
+/// Seconds in a whole number of minutes, hours or 24-hour days, the units the
+/// policy duration fields are edited in.
+fn policy_seconds(value: &str, unit: jiff::Unit) -> Result<u32> {
+    let count = i64::from(value.trim().parse::<u32>()?);
+    let span = match unit {
+        jiff::Unit::Minute => jiff::Span::new().try_minutes(count)?,
+        jiff::Unit::Hour => jiff::Span::new().try_hours(count)?,
+        jiff::Unit::Day => jiff::Span::new().try_days(count)?,
+        unit => anyhow::bail!("Policy durations are not edited in {unit:?}"),
+    };
+    let seconds = span
+        .to_duration(jiff::SpanRelativeTo::days_are_24_hours())?
+        .as_secs();
+    u32::try_from(seconds).map_err(|_| anyhow::anyhow!("Duration is too large"))
+}
+
+/// A policy duration in whole minutes, hours or 24-hour days, truncated.
+fn whole_units(seconds: u32, unit: jiff::Unit) -> String {
+    jiff::Span::new()
+        .try_seconds(seconds)
+        .and_then(|span| {
+            span.round(
+                jiff::SpanRound::new()
+                    .largest(unit)
+                    .smallest(unit)
+                    .mode(jiff::RoundMode::Trunc)
+                    .days_are_24_hours(),
+            )
+        })
+        .map(|span| match unit {
+            jiff::Unit::Minute => span.get_minutes().to_string(),
+            jiff::Unit::Hour => span.get_hours().to_string(),
+            jiff::Unit::Day => span.get_days().to_string(),
+            _ => String::new(),
+        })
+        .unwrap_or_default()
+}
+
 fn show_rule(rule: Option<&common::proto::komp_ac::auth::AuthenticationPolicy>) -> String {
     use common::proto::komp_ac::auth::AuthenticationMethod as M;
     rule.map(|rule| {
@@ -397,13 +435,6 @@ impl SecurityPage {
                     two_factor::settings(&session).await?,
                 ),
                 Operation::SaveSettings => {
-                    let number = |value: &str, multiplier: u32| -> Result<u32> {
-                        value
-                            .trim()
-                            .parse::<u32>()?
-                            .checked_mul(multiplier)
-                            .ok_or_else(|| anyhow::anyhow!("Duration is too large"))
-                    };
                     let scope = match fields.scope.trim() {
                         "user" => common::proto::komp_ac::auth::SecurityPolicyScope::User,
                         "server" if fields.can_edit => {
@@ -411,11 +442,11 @@ impl SecurityPage {
                         }
                         _ => anyhow::bail!("Use user scope; only superadmin can use server scope"),
                     };
-                    let optional = |value: &str, multiplier| {
+                    let optional = |value: &str, unit| {
                         if value.trim().is_empty() {
                             Ok(None)
                         } else {
-                            number(value, multiplier).map(Some)
+                            policy_seconds(value, unit).map(Some)
                         }
                     };
                     let yes_no = |value: &str| -> Result<bool> {
@@ -436,12 +467,15 @@ impl SecurityPage {
                             common::proto::komp_ac::auth::SetSecuritySettingsRequest {
                                 policy: Some(common::proto::komp_ac::auth::SecuritySettings {
                                     allow_persistent_sign_in: yes_no(&fields.allow_persistent)?,
-                                    idle_timeout_seconds: optional(&fields.idle_minutes, 60)?,
+                                    idle_timeout_seconds: optional(&fields.idle_minutes, jiff::Unit::Minute)?,
                                     reauthenticate_after_seconds: optional(
                                         &fields.session_hours,
-                                        3600,
+                                        jiff::Unit::Hour,
                                     )?,
-                                    refresh_unused_seconds: number(&fields.unused_days, 86400)?,
+                                    refresh_unused_seconds: policy_seconds(
+                                        &fields.unused_days,
+                                        jiff::Unit::Day,
+                                    )?,
                                     login_policy: parse_rule(&fields.login_rule)?,
                                     sensitive_policy: parse_rule(&fields.sensitive_rule)?,
                                     ..Default::default()
@@ -637,13 +671,13 @@ pub async fn poll(
             let mut fields = page.editor.data_provider().clone();
             fields.idle_minutes = settings
                 .idle_timeout_seconds
-                .map(|v| (v / 60).to_string())
+                .map(|v| whole_units(v, jiff::Unit::Minute))
                 .unwrap_or_default();
             fields.session_hours = settings
                 .reauthenticate_after_seconds
-                .map(|v| (v / 3600).to_string())
+                .map(|v| whole_units(v, jiff::Unit::Hour))
                 .unwrap_or_default();
-            fields.unused_days = (settings.refresh_unused_seconds / 86400).to_string();
+            fields.unused_days = whole_units(settings.refresh_unused_seconds, jiff::Unit::Day);
             fields.allow_persistent = if settings.allow_persistent_sign_in {
                 "yes"
             } else {
@@ -667,13 +701,13 @@ pub async fn poll(
             let mut fields = page.editor.data_provider().clone();
             fields.idle_minutes = settings
                 .idle_timeout_seconds
-                .map(|v| (v / 60).to_string())
+                .map(|v| whole_units(v, jiff::Unit::Minute))
                 .unwrap_or_default();
             fields.session_hours = settings
                 .reauthenticate_after_seconds
-                .map(|v| (v / 3600).to_string())
+                .map(|v| whole_units(v, jiff::Unit::Hour))
                 .unwrap_or_default();
-            fields.unused_days = (settings.refresh_unused_seconds / 86400).to_string();
+            fields.unused_days = whole_units(settings.refresh_unused_seconds, jiff::Unit::Day);
             fields.allow_persistent = if settings.allow_persistent_sign_in {
                 "yes"
             } else {

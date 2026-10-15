@@ -32,38 +32,7 @@ pub async fn refresh_script_context(
             row_data,
         )
         .await?;
-    let mut cache = ScriptDependencyCache::default();
-    for column in response.columns {
-        cache.column_values.insert(
-            (column.target_table, column.row_id, column.column),
-            HydratedScriptValue {
-                value: column.value,
-                field_type: (!column.field_type.is_empty()).then_some(column.field_type),
-                currency: (!column.currency.is_empty()).then_some(column.currency),
-            },
-        );
-    }
-    for aggregate in response.aggregates {
-        let operation = AggregateOperation::try_from(aggregate.operation)?;
-        if matches!(operation, AggregateOperation::CountRows | AggregateOperation::Exists) != aggregate.column.is_empty() {
-            anyhow::bail!("Hydrated aggregate '{operation}' has invalid column arguments");
-        }
-        cache.aggregate_values.insert(
-            (
-                operation,
-                aggregate.target_table,
-                aggregate.column,
-                aggregate.via_table,
-            ),
-            HydratedScriptValue {
-                value: aggregate.value,
-                field_type: (!aggregate.field_type.is_empty()).then_some(aggregate.field_type),
-                currency: (!aggregate.currency.is_empty())
-                    .then_some(aggregate.currency),
-            },
-        );
-    }
-    form_state.script_dependency_cache = cache;
+    form_state.script_dependency_cache = ScriptDependencyCache::from_response(response)?;
 
     Ok(())
 }
@@ -107,6 +76,11 @@ pub fn recompute_script_fields(
                 &form_state.table_column_types,
                 &form_state.table_column_currencies,
             );
+            let context = context.map(|context| {
+                context.with_money_rounding(
+                    form_state.column_money_rounding.get(&script.target_column).copied().unwrap_or_default(),
+                )
+            });
             let computed_value = match context.and_then(|context| {
                 crate::steel::execute_client_script_typed(
                     &script.script,
@@ -175,7 +149,7 @@ fn script_depends_on_field(
         FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
             dep.link_column == changed_field_key
         }
-        FormScriptDependencyKind::QuantityEffect { .. } => {
+        FormScriptDependencyKind::LedgerEffect { .. } => {
             dep.link_column == changed_field_key
         }
         FormScriptDependencyKind::RelatedAggregate { .. }
