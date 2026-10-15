@@ -44,8 +44,6 @@ regex = { workspace = true }
 quick-xml = "0.39.4"
 rusty-money = { workspace = true }
 rust_decimal = { workspace = true }
-steel-core = { version = "0.8.2", features = ["anyhow", "dylibs", "sync"] }
-steel-decimal = "1.1.0"
 fluent-templates = "0.14.0"
 unic-langid = "0.9.6"
 jiff = { version = "0.2.15", default-features = false, features = ["std", "tzdb-bundle-always"] }

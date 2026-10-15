@@ -1,8 +1,6 @@
-mod money;
 mod runtime;
 
-pub(crate) use runtime::{
-    ClientSteelContext, ScriptValue, execute_client_script_typed, is_prohibited_type,
-    normalize_data_type, script_value,
-};
+pub(crate) use runtime::execute_client_script_typed;
+#[cfg(test)]
+pub(crate) use runtime::ScriptValue;
 pub use runtime::{expand_script_reference_shorthand, warm_client_runtime};
