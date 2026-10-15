@@ -237,9 +237,7 @@ fn build_character_filter(constraint: &CharacterConstraint) -> Option<CharacterF
         }
         CharacterConstraintKind::CharacterConstraintRegex => {
             let regex = Regex::new(constraint.regex.as_deref().unwrap_or_default()).ok()?;
-            Some(CharacterFilter::Custom(Arc::new(move |ch| {
-                regex.is_match(&ch.to_string())
-            })))
+            Some(CharacterFilter::Regex(regex))
         }
     }
 }
