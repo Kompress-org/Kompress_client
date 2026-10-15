@@ -238,6 +238,7 @@ impl FormState {
         self.accounting_period_details = None;
         self.related_row_cache.clear();
         self.script_dependency_cache = ScriptDependencyCache::default();
+        self.stored_row_data.clear();
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
@@ -296,6 +297,7 @@ impl FormState {
             .get("row_revision")
             .and_then(|revision| revision.parse::<i64>().ok())
             .unwrap_or(0);
+        self.stored_row_data = response_data.clone();
 
         self.current_position = record.position;
         self.loaded_position = record.position;

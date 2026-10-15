@@ -219,6 +219,8 @@ impl FormState {
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
             script_dependency_cache: ScriptDependencyCache::default(),
+            stored_row_data: HashMap::new(),
+            hidden_script_values: HashMap::new(),
             table_column_types,
             table_column_currencies: HashMap::new(),
             column_money_rounding: HashMap::new(),
@@ -310,18 +312,36 @@ impl FormState {
             .map_or(raw.clone(), |semantic| semantic.presentation_value(&raw)))
     }
 
+    /// The row scripts read: the stored row overlaid with every column the form shows.
+    /// Read-only columns count too: the server resolves link projections from the
+    /// selected link before it runs scripts, so a stale stored projection would not match.
+    pub fn script_row_data(&self) -> Result<HashMap<String, String>, String> {
+        let mut row_data = self.stored_row_data.clone();
+        row_data.extend(self.canonical_values(|index| {
+            !self.is_reference_display(index) && !self.is_child_reference(index)
+        })?);
+        Ok(row_data)
+    }
+
     pub fn canonical_row_data(&self) -> Result<HashMap<String, String>, String> {
+        self.canonical_values(|index| {
+            !self.is_reference_display(index)
+                && !self.is_child_reference(index)
+                && !self.quantity_ledger_fields.contains(&index)
+                && !self.server_owned_fields.contains(&index)
+                && !self.read_only_fields.contains(&index)
+        })
+    }
+
+    fn canonical_values(
+        &self,
+        include: impl Fn(usize) -> bool,
+    ) -> Result<HashMap<String, String>, String> {
         self.fields
             .iter()
             .zip(self.values.iter())
             .enumerate()
-            .filter(|(index, _)| {
-                !self.is_reference_display(*index)
-                    && !self.is_child_reference(*index)
-                    && !self.quantity_ledger_fields.contains(index)
-                    && !self.server_owned_fields.contains(index)
-                    && !self.read_only_fields.contains(index)
-            })
+            .filter(|(index, _)| include(*index))
             .map(|(index, (field, value))| {
                 self.canonical_server_value(index, value)
                     .map(|canonical| (field.data_key.clone(), canonical))

@@ -319,9 +319,10 @@ async fn persist_form_state(
 
     let profile_name = form_state.profile_name.clone();
     let table_name = form_state.table_name.clone();
-    let data_map: HashMap<String, String> = form_state
+    let mut data_map: HashMap<String, String> = form_state
         .canonical_row_data()
         .map_err(|error| anyhow!(error))?;
+    data_map.extend(form_state.hidden_script_values.clone());
 
     let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
         .map_err(|user_error| anyhow!(user_error))?;

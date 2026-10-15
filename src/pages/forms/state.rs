@@ -104,6 +104,12 @@ pub struct FormState {
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
+    /// The loaded row as stored, including columns the form does not show.
+    /// Scripts read those columns from here; it is empty on a new row.
+    pub stored_row_data: HashMap<String, String>,
+    /// Script results for targets the form does not show, set by every recompute.
+    /// A save submits them, because the server checks every script target.
+    pub hidden_script_values: HashMap<String, String>,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub column_money_rounding: HashMap<String, MoneyRounding>,
     pub table_column_currencies: HashMap<String, HashMap<String, String>>,

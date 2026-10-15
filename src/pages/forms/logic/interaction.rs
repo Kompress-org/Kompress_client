@@ -328,7 +328,7 @@ pub fn handle_canvas_side_effects(
     if should_full_refresh {
         let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
     } else if should_flush_debounce {
-        let _ = runtime::flush_debounced_local_recompute(state, path);
+        let _ = runtime::flush_debounced_local_recompute(state, grpc, path);
     } else if let Some((version, snapshot)) = local_recompute {
         let editor_instance = state.editor_instance_for_path(path);
         runtime::schedule_debounced_local_recompute(
@@ -382,7 +382,7 @@ pub fn handle_form_editor_hook_change(
         if field_was_link {
             let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
         } else {
-            let _ = runtime::flush_debounced_local_recompute(state, path);
+            let _ = runtime::flush_debounced_local_recompute(state, grpc, path);
         }
     }
 }
@@ -417,7 +417,7 @@ pub fn handle_key_side_effects(
     if should_full_refresh {
         let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
     } else if should_flush_debounce {
-        let _ = runtime::flush_debounced_local_recompute(state, path);
+        let _ = runtime::flush_debounced_local_recompute(state, grpc, path);
     } else if let Some((version, snapshot)) = local_recompute {
         let editor_instance = state.editor_instance_for_path(path);
         runtime::schedule_debounced_local_recompute(

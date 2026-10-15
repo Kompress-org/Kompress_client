@@ -3,7 +3,7 @@ use crate::pages::forms::FormState;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::scripts::{
     ScriptDependencyCache, apply_computed_field_registration, compute_full_script_update,
-    compute_script_field_updates,
+    compute_script_field_updates, script_edits_need_hydration,
 };
 use crate::picker::object::AsyncAdminObjectPickerRowsResult;
 use crate::services::grpc_client::GrpcClient;
@@ -398,6 +398,7 @@ pub fn schedule_debounced_local_recompute(
 
 pub fn schedule_local_recompute(
     app_state: &mut AppState,
+    grpc_client: &GrpcClient,
     path: String,
     editor_instance: EditorInstanceId,
     form_state: FormState,
@@ -405,6 +406,21 @@ pub fn schedule_local_recompute(
 ) {
     let sender = app_state.forms_runtime.computed_result_sender.clone();
     app_state.forms_runtime.begin_job();
+
+    if script_edits_need_hydration(&form_state) {
+        let grpc_client = grpc_client.clone();
+        tokio::spawn(async move {
+            let mut update = compute_full_script_update(path, version, grpc_client, form_state).await;
+            update.editor_instance = editor_instance;
+            // A stale result is dropped like any edit; the newer edit hydrates again.
+            update.kind = ComputedFieldUpdateKind::Local;
+            if let Ok(application) = &mut update.outcome {
+                application.register_computed_fields = false;
+            }
+            let _ = sender.send(update);
+        });
+        return;
+    }
 
     tokio::task::spawn_blocking(move || {
         let (values, error) = compute_script_field_updates(form_state);
@@ -427,7 +443,11 @@ pub fn schedule_local_recompute(
     });
 }
 
-pub fn flush_debounced_local_recompute(app_state: &mut AppState, path: &str) -> bool {
+pub fn flush_debounced_local_recompute(
+    app_state: &mut AppState,
+    grpc_client: &GrpcClient,
+    path: &str,
+) -> bool {
     let editor_instance = app_state.editor_instance_for_path(path);
     let Some(pending) = app_state
         .forms_runtime
@@ -438,6 +458,7 @@ pub fn flush_debounced_local_recompute(app_state: &mut AppState, path: &str) -> 
 
     schedule_local_recompute(
         app_state,
+        grpc_client,
         pending.path,
         pending.editor_instance,
         pending.form_state,
@@ -453,7 +474,7 @@ pub fn clear_debounced_local_recompute(app_state: &mut AppState, path: &str) -> 
         .clear_pending_local_recompute(&editor_instance)
 }
 
-fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
+fn flush_due_debounced_local_recompute(app_state: &mut AppState, grpc_client: &GrpcClient) -> bool {
     let Some(pending) = app_state
         .forms_runtime
         .take_due_local_recompute(Instant::now())
@@ -463,6 +484,7 @@ fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
 
     schedule_local_recompute(
         app_state,
+        grpc_client,
         pending.path,
         pending.editor_instance,
         pending.form_state,
@@ -475,7 +497,7 @@ pub fn process_pending_updates(
     app_state: &mut AppState,
     grpc_client: &GrpcClient,
 ) -> (bool, Vec<String>) {
-    let _ = flush_due_debounced_local_recompute(app_state);
+    let _ = flush_due_debounced_local_recompute(app_state, grpc_client);
     let mut needs_redraw = super::companies::process(app_state, grpc_client);
     let mut errors = Vec::new();
     let mut hydration_retries = Vec::new();
