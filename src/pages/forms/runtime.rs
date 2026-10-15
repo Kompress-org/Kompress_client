@@ -3,7 +3,7 @@ use crate::pages::forms::FormState;
 use crate::pages::forms::picker::AsyncFormPickerResult;
 use crate::pages::forms::scripts::{
     ScriptDependencyCache, apply_computed_field_registration, compute_full_script_update,
-    compute_script_field_updates,
+    compute_script_field_updates, script_edits_need_hydration,
 };
 use crate::picker::object::AsyncAdminObjectPickerRowsResult;
 use crate::services::grpc_client::GrpcClient;
@@ -50,6 +50,13 @@ struct AsyncChildCounts {
     counts: Vec<(usize, std::result::Result<u64, String>)>,
 }
 
+struct AsyncLinkProjection {
+    editor_instance: EditorInstanceId,
+    field_index: usize,
+    id: i64,
+    data: std::result::Result<HashMap<String, String>, String>,
+}
+
 const LOCAL_RECOMPUTE_DEBOUNCE: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone)]
@@ -66,6 +73,8 @@ pub struct FormRuntime {
     pub(crate) company_receiver: mpsc::UnboundedReceiver<super::companies::SelectionResult>,
     child_count_sender: mpsc::UnboundedSender<AsyncChildCounts>,
     child_count_receiver: mpsc::UnboundedReceiver<AsyncChildCounts>,
+    link_projection_sender: mpsc::UnboundedSender<AsyncLinkProjection>,
+    link_projection_receiver: mpsc::UnboundedReceiver<AsyncLinkProjection>,
     pub computed_result_sender: mpsc::UnboundedSender<AsyncComputedFieldUpdate>,
     pub computed_result_receiver: mpsc::UnboundedReceiver<AsyncComputedFieldUpdate>,
     pub picker_result_sender: mpsc::UnboundedSender<AsyncFormPickerResult>,
@@ -84,6 +93,7 @@ impl FormRuntime {
     pub fn new() -> Self {
         let (company_sender, company_receiver) = mpsc::unbounded_channel();
         let (child_count_sender, child_count_receiver) = mpsc::unbounded_channel();
+        let (link_projection_sender, link_projection_receiver) = mpsc::unbounded_channel();
         let (computed_result_sender, computed_result_receiver) = mpsc::unbounded_channel();
         let (picker_result_sender, picker_result_receiver) = mpsc::unbounded_channel();
         let (admin_picker_row_result_sender, admin_picker_row_result_receiver) =
@@ -95,6 +105,8 @@ impl FormRuntime {
             company_receiver,
             child_count_sender,
             child_count_receiver,
+            link_projection_sender,
+            link_projection_receiver,
             computed_result_sender,
             computed_result_receiver,
             picker_result_sender,
@@ -398,6 +410,7 @@ pub fn schedule_debounced_local_recompute(
 
 pub fn schedule_local_recompute(
     app_state: &mut AppState,
+    grpc_client: &GrpcClient,
     path: String,
     editor_instance: EditorInstanceId,
     form_state: FormState,
@@ -405,6 +418,21 @@ pub fn schedule_local_recompute(
 ) {
     let sender = app_state.forms_runtime.computed_result_sender.clone();
     app_state.forms_runtime.begin_job();
+
+    if script_edits_need_hydration(&form_state) {
+        let grpc_client = grpc_client.clone();
+        tokio::spawn(async move {
+            let mut update = compute_full_script_update(path, version, grpc_client, form_state).await;
+            update.editor_instance = editor_instance;
+            // A stale result is dropped like any edit; the newer edit hydrates again.
+            update.kind = ComputedFieldUpdateKind::Local;
+            if let Ok(application) = &mut update.outcome {
+                application.register_computed_fields = false;
+            }
+            let _ = sender.send(update);
+        });
+        return;
+    }
 
     tokio::task::spawn_blocking(move || {
         let (values, error) = compute_script_field_updates(form_state);
@@ -427,7 +455,11 @@ pub fn schedule_local_recompute(
     });
 }
 
-pub fn flush_debounced_local_recompute(app_state: &mut AppState, path: &str) -> bool {
+pub fn flush_debounced_local_recompute(
+    app_state: &mut AppState,
+    grpc_client: &GrpcClient,
+    path: &str,
+) -> bool {
     let editor_instance = app_state.editor_instance_for_path(path);
     let Some(pending) = app_state
         .forms_runtime
@@ -438,6 +470,7 @@ pub fn flush_debounced_local_recompute(app_state: &mut AppState, path: &str) -> 
 
     schedule_local_recompute(
         app_state,
+        grpc_client,
         pending.path,
         pending.editor_instance,
         pending.form_state,
@@ -453,7 +486,7 @@ pub fn clear_debounced_local_recompute(app_state: &mut AppState, path: &str) -> 
         .clear_pending_local_recompute(&editor_instance)
 }
 
-fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
+fn flush_due_debounced_local_recompute(app_state: &mut AppState, grpc_client: &GrpcClient) -> bool {
     let Some(pending) = app_state
         .forms_runtime
         .take_due_local_recompute(Instant::now())
@@ -463,6 +496,7 @@ fn flush_due_debounced_local_recompute(app_state: &mut AppState) -> bool {
 
     schedule_local_recompute(
         app_state,
+        grpc_client,
         pending.path,
         pending.editor_instance,
         pending.form_state,
@@ -475,7 +509,7 @@ pub fn process_pending_updates(
     app_state: &mut AppState,
     grpc_client: &GrpcClient,
 ) -> (bool, Vec<String>) {
-    let _ = flush_due_debounced_local_recompute(app_state);
+    let _ = flush_due_debounced_local_recompute(app_state, grpc_client);
     let mut needs_redraw = super::companies::process(app_state, grpc_client);
     let mut errors = Vec::new();
     let mut hydration_retries = Vec::new();
@@ -523,6 +557,65 @@ pub fn process_pending_updates(
                 counts,
             });
         });
+    }
+
+    // A link changed by any path loads its projected values in the background; the
+    // form stays usable and the values are filled in when they arrive.
+    let mut projection_refreshes = Vec::new();
+    for (editor_instance, editor) in &mut app_state.form_editor {
+        let state = editor.data_provider_mut();
+        let (loads, cleared) = state.begin_link_projection_loads();
+        if cleared {
+            projection_refreshes.push(editor_instance.clone());
+            needs_redraw = true;
+        }
+        for load in loads {
+            let profile_name = state.profile_name.clone();
+            let editor_instance = editor_instance.clone();
+            let sender = app_state.forms_runtime.link_projection_sender.clone();
+            let mut client = grpc_client.clone();
+            app_state.forms_runtime.begin_job();
+            tokio::spawn(async move {
+                let data = client
+                    .get_table_data_version(profile_name, load.table_name, load.id, 0)
+                    .await
+                    .map(|response| response.data)
+                    .map_err(|error| error.to_string());
+                let _ = sender.send(AsyncLinkProjection {
+                    editor_instance,
+                    field_index: load.field_index,
+                    id: load.id,
+                    data,
+                });
+            });
+        }
+    }
+
+    while let Ok(update) = app_state.forms_runtime.link_projection_receiver.try_recv() {
+        app_state.forms_runtime.finish_job();
+        let Some(editor) = app_state.editor_for_instance(&update.editor_instance) else {
+            continue;
+        };
+        let data = update
+            .data
+            .map_err(|error| {
+                tracing::warn!("Could not load linked values for id {}: {error}", update.id);
+            })
+            .ok();
+        if editor
+            .data_provider_mut()
+            .finish_link_projection_load(update.field_index, update.id, data.as_ref())
+        {
+            if !projection_refreshes.contains(&update.editor_instance) {
+                projection_refreshes.push(update.editor_instance);
+            }
+            needs_redraw = true;
+        }
+    }
+
+    for editor_instance in projection_refreshes {
+        let _ =
+            schedule_full_computed_refresh_for_instance(grpc_client, app_state, &editor_instance);
     }
 
     while let Ok(update) = app_state.forms_runtime.child_count_receiver.try_recv() {

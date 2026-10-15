@@ -205,6 +205,7 @@ impl FormState {
     pub fn apply_link_projection_hydration(
         &mut self,
         reference_field: usize,
+        id: i64,
         data: &HashMap<String, String>,
     ) {
         for (field_index, source_column) in self
@@ -214,9 +215,132 @@ impl FormState {
             .unwrap_or_default()
         {
             if let Some(source_value) = data.get(&source_column)
-                && let Some(value) = self.values.get_mut(field_index)
+                && field_index < self.values.len()
             {
-                *value = source_value.clone();
+                self.values[field_index] = self
+                    .editor_value_from_server(field_index, source_value)
+                    .unwrap_or_else(|error| {
+                        tracing::debug!("Could not display linked value '{source_column}': {error}");
+                        source_value.clone()
+                    });
+            }
+        }
+        if self.link_projection_fields.contains_key(&reference_field) {
+            self.link_projection_states
+                .insert(reference_field, LinkProjectionState::Loaded(id));
+        }
+    }
+
+    /// Records that the projected values on screen belong to the link values on screen,
+    /// as they do right after a stored row is loaded.
+    fn mark_link_projections_loaded(&mut self) {
+        self.link_projection_states = self
+            .link_projection_fields
+            .keys()
+            .filter_map(|&field_index| {
+                let id = self.link_id(field_index)?;
+                Some((field_index, LinkProjectionState::Loaded(id)))
+            })
+            .collect();
+    }
+
+    fn link_id(&self, field_index: usize) -> Option<i64> {
+        self.values
+            .get(field_index)?
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .filter(|id| *id > 0)
+    }
+
+    /// Finds links whose projected values belong to another row and marks them as
+    /// loading. An emptied link has its projections cleared at once, as the server
+    /// stores them empty; the result says whether that happened.
+    pub fn begin_link_projection_loads(&mut self) -> (Vec<PendingLinkHydration>, bool) {
+        let mut loads = Vec::new();
+        let mut cleared = false;
+        let mut link_fields = self.link_projection_fields.keys().copied().collect::<Vec<_>>();
+        link_fields.sort_unstable();
+        for field_index in link_fields {
+            let state = self.link_projection_states.get(&field_index).copied();
+            let Some(id) = self.link_id(field_index) else {
+                if self.link_projection_states.remove(&field_index).is_some() {
+                    for (projected, _) in self.link_projection_fields[&field_index].clone() {
+                        if let Some(value) = self.values.get_mut(projected) {
+                            value.clear();
+                        }
+                    }
+                    cleared = true;
+                }
+                continue;
+            };
+            if state.is_some_and(|state| state.id() == id) {
+                continue;
+            }
+            let Some(table_name) = self.fields[field_index].link_target_table.clone() else {
+                continue;
+            };
+            self.link_projection_states
+                .insert(field_index, LinkProjectionState::Loading(id));
+            loads.push(PendingLinkHydration {
+                field_index,
+                table_name,
+                id,
+                version: 0,
+            });
+        }
+        (loads, cleared)
+    }
+
+    /// Puts the copied values a save resolved into the form: shown columns get
+    /// their display value, the others are kept for the scripts. They now belong
+    /// to the links on screen, so the background load has nothing left to do.
+    pub fn apply_saved_linked_values(&mut self, values: HashMap<String, String>) {
+        self.hidden_linked_values.clear();
+        for (column, value) in values {
+            let shown = self
+                .link_projection_fields
+                .values()
+                .flatten()
+                .map(|(field_index, _)| *field_index)
+                .find(|field_index| self.fields[*field_index].data_key == column);
+            match shown {
+                Some(field_index) => {
+                    self.values[field_index] = self
+                        .editor_value_from_server(field_index, &value)
+                        .unwrap_or_else(|error| {
+                            tracing::debug!("Could not display linked value '{column}': {error}");
+                            value
+                        });
+                }
+                None => {
+                    self.hidden_linked_values.insert(column, value);
+                }
+            }
+        }
+        self.mark_link_projections_loaded();
+    }
+
+    /// Applies a loaded linked row if the link still waits for it, and says whether
+    /// the projected values changed. `None` records a failed load.
+    pub fn finish_link_projection_load(
+        &mut self,
+        field_index: usize,
+        id: i64,
+        data: Option<&HashMap<String, String>>,
+    ) -> bool {
+        if self.link_projection_states.get(&field_index) != Some(&LinkProjectionState::Loading(id)) {
+            return false;
+        }
+        match data {
+            Some(data) => {
+                self.apply_link_projection_hydration(field_index, id, data);
+                true
+            }
+            None => {
+                self.link_projection_states
+                    .insert(field_index, LinkProjectionState::Failed(id));
+                false
             }
         }
     }

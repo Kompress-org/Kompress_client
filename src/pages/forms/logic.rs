@@ -61,8 +61,31 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
             &response.row_display_values,
             pending.id,
         );
-        form_state.apply_link_projection_hydration(pending.field_index, &response.data);
+        form_state.apply_link_projection_hydration(pending.field_index, pending.id, &response.data);
     }
+}
+
+/// Puts the copied values the server will store into the form before a save, by
+/// the server's rule, so scripts calculate from them.
+pub async fn load_link_projections(
+    grpc_client: &mut GrpcClient,
+    form_state: &mut FormState,
+) -> Result<()> {
+    if form_state.table_scripts.is_empty() || form_state.linked_value_sources.is_empty() {
+        return Ok(());
+    }
+    let row_data = form_state.script_row_data().map_err(anyhow::Error::msg)?;
+    let values = komp_app::scripts::saved_linked_values(
+        grpc_client,
+        &form_state.profile_name,
+        &form_state.linked_value_sources,
+        &form_state.stored_row_data,
+        &row_data,
+        &std::collections::HashSet::new(),
+    )
+    .await?;
+    form_state.apply_saved_linked_values(values);
+    Ok(())
 }
 
 include!("logic/persistence.rs");

@@ -100,10 +100,23 @@ pub struct FormState {
     pub server_owned_fields: HashSet<usize>,
     pub read_only_fields: HashSet<usize>,
     pub link_projection_fields: HashMap<usize, Vec<(usize, String)>>,
+    /// Per link field with projections, the linked row its projected values belong to.
+    pub link_projection_states: HashMap<usize, LinkProjectionState>,
+    /// Every link of the table that copies values, including copied columns the
+    /// form does not show. A save resolves them as the server does.
+    pub linked_value_sources: Vec<komp_app::scripts::LinkedValueSource>,
+    /// Copied values a save loaded for columns the form does not show.
+    pub hidden_linked_values: HashMap<String, String>,
     pub app_mode: AppMode,
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
+    /// The loaded row as stored, including columns the form does not show.
+    /// Scripts read those columns from here; it is empty on a new row.
+    pub stored_row_data: HashMap<String, String>,
+    /// Script results for targets the form does not show, set by every recompute.
+    /// A save submits them, because the server checks every script target.
+    pub hidden_script_values: HashMap<String, String>,
     pub table_column_types: HashMap<String, HashMap<String, String>>,
     pub column_money_rounding: HashMap<String, MoneyRounding>,
     pub table_column_currencies: HashMap<String, HashMap<String, String>>,
@@ -196,6 +209,25 @@ pub struct PendingLinkHydration {
     pub table_name: String,
     pub id: i64,
     pub version: i64,
+}
+
+/// Which linked row a link field's projected values belong to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkProjectionState {
+    /// The projected values are being loaded from this row.
+    Loading(i64),
+    /// The projected values show this row.
+    Loaded(i64),
+    /// Loading this row failed; it is not retried until the link changes.
+    Failed(i64),
+}
+
+impl LinkProjectionState {
+    pub fn id(self) -> i64 {
+        match self {
+            Self::Loading(id) | Self::Loaded(id) | Self::Failed(id) => id,
+        }
+    }
 }
 
 /// Immutable form fields backed by the configured display columns of a linked row.

@@ -1289,6 +1289,106 @@ mod tests {
         }
     }
 
+    fn projected_customer_form() -> FormState {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "customer".to_string(),
+                    display_name: "customer".to_string(),
+                    data_key: "customer_id".to_string(),
+                    data_type: "int8".to_string(),
+                    is_link: true,
+                    is_computed: false,
+                    link_target_table: Some("customer".to_string()),
+                },
+                semantic_field("text"),
+            ],
+        );
+        state.set_link_projection_fields(HashMap::from([
+            (0, vec![(1, "vat".to_string())]),
+        ]));
+        state.update_from_response(LoadedFormRecord::from_position_response(HashMap::from([
+            ("id".to_string(), "7".to_string()),
+            ("customer_id".to_string(), "42".to_string()),
+            ("text".to_string(), "123".to_string()),
+        ]), 1)).unwrap();
+        state
+    }
+
+    #[test]
+    fn changed_links_load_their_projections_and_ignore_stale_rows() {
+        let mut state = projected_customer_form();
+        let (loads, _) = state.begin_link_projection_loads();
+        assert!(loads.is_empty(), "a loaded row already shows its link's projections");
+
+        state.set_field_value(0, "43".to_string());
+        let (loads, cleared) = state.begin_link_projection_loads();
+        assert!(!cleared);
+        assert_eq!(loads, vec![super::PendingLinkHydration {
+            field_index: 0,
+            table_name: "customer".to_string(),
+            id: 43,
+            version: 0,
+        }]);
+        assert!(state.begin_link_projection_loads().0.is_empty(), "a running load is not repeated");
+
+        let stale = HashMap::from([("vat".to_string(), "111".to_string())]);
+        assert!(!state.finish_link_projection_load(0, 42, Some(&stale)));
+        let current = HashMap::from([("vat".to_string(), "999".to_string())]);
+        assert!(state.finish_link_projection_load(0, 43, Some(&current)));
+
+        assert_eq!(state.field_value(1), "999");
+        assert!(state.begin_link_projection_loads().0.is_empty());
+    }
+
+    #[test]
+    fn failed_projection_loads_wait_for_another_link_and_empty_links_clear() {
+        let mut state = projected_customer_form();
+        state.set_field_value(0, "43".to_string());
+        let _ = state.begin_link_projection_loads();
+
+        assert!(!state.finish_link_projection_load(0, 43, None));
+        assert!(state.begin_link_projection_loads().0.is_empty(), "a failed row is not retried");
+
+        state.values[0] = String::new();
+        state.values[1] = "999".to_string();
+        let (loads, cleared) = state.begin_link_projection_loads();
+
+        assert!(loads.is_empty());
+        assert!(cleared);
+        assert_eq!(state.field_value(1), "");
+    }
+
+    #[test]
+    fn saved_linked_values_fill_shown_fields_and_feed_hidden_ones_to_scripts() {
+        let mut state = projected_customer_form();
+        state.linked_value_sources = vec![komp_app::scripts::LinkedValueSource {
+            link_column: "customer_id".to_string(),
+            target_table: "customer".to_string(),
+            columns: vec![
+                ("text".to_string(), "vat".to_string()),
+                ("discount".to_string(), "discount".to_string()),
+            ],
+        }];
+        state.set_field_value(0, "43".to_string());
+        let _ = state.begin_link_projection_loads();
+
+        state.apply_saved_linked_values(HashMap::from([
+            ("text".to_string(), "999".to_string()),
+            ("discount".to_string(), "10".to_string()),
+        ]));
+
+        assert_eq!(state.field_value(1), "999");
+        assert_eq!(state.script_row_data().unwrap()["discount"], "10");
+        assert!(!state.finish_link_projection_load(0, 43, Some(&HashMap::new())), "the save's values win");
+        assert!(state.begin_link_projection_loads().0.is_empty());
+
+        state.set_field_value(0, "44".to_string());
+        assert!(!state.script_row_data().unwrap().contains_key("discount"), "another link drops them");
+    }
+
     #[test]
     fn background_child_counts_reject_stale_results_and_handle_failures() {
         let mut state = FormState::new(

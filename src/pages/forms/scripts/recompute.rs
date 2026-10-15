@@ -22,7 +22,7 @@ pub async fn refresh_script_context(
     }
 
     let row_data = form_state
-        .canonical_row_data()
+        .script_row_data()
         .map_err(anyhow::Error::msg)?;
     let response = grpc_client
         .hydrate_script_dependencies(
@@ -37,10 +37,24 @@ pub async fn refresh_script_context(
     Ok(())
 }
 
+/// Related aggregates can read this row's unsaved values, so edits must hydrate them again.
+pub fn script_edits_need_hydration(form_state: &FormState) -> bool {
+    form_state
+        .table_scripts
+        .iter()
+        .filter(|script| script.client_evaluable)
+        .flat_map(|script| script.dependencies.iter())
+        .any(|dependency| {
+            matches!(dependency.kind, FormScriptDependencyKind::RelatedAggregate { .. })
+        })
+}
+
 pub fn recompute_script_fields(
     form_state: &mut FormState,
     mark_unsaved: bool,
 ) -> std::result::Result<(), String> {
+    let target_indices = client_script_target_index_map(form_state);
+    // Targets the form does not show are still calculated, because other scripts may read them.
     let scripts = form_state
         .table_scripts
         .iter()
@@ -52,67 +66,34 @@ pub fn recompute_script_fields(
         return Ok(());
     }
 
-    let mut errors = HashSet::new();
-    let max_passes = scripts.len().max(1) * 3;
-    for _ in 0..max_passes {
-        let mut changed_in_pass = false;
+    let rounding = scripts.iter().map(|script| {
+        (
+            script.target_column.clone(),
+            form_state.column_money_rounding.get(&script.target_column).copied().unwrap_or_default(),
+        )
+    }).collect();
+    let updates = komp_app::scripts::calculate_script_field_updates(
+        &form_state.table_name,
+        &scripts,
+        form_state.script_row_data()?,
+        &form_state.script_dependency_cache,
+        &form_state.table_column_types,
+        &form_state.table_column_currencies,
+        &rounding,
+    )
+    .map_err(|error| error.to_string())?;
 
-        for script in &scripts {
-            let Some(target_index) = form_state
-                .fields
-                .iter()
-                .position(|field| field.data_key == script.target_column)
-            else {
-                continue;
-            };
-
-            let row_data = form_state.canonical_row_data()?;
-
-            let context = prepare_client_script_context(
-                script,
-                &form_state.table_name,
-                &row_data,
-                &form_state.script_dependency_cache,
-                &form_state.table_column_types,
-                &form_state.table_column_currencies,
-            );
-            let context = context.map(|context| {
-                context.with_money_rounding(
-                    form_state.column_money_rounding.get(&script.target_column).copied().unwrap_or_default(),
-                )
-            });
-            let computed_value = match context.and_then(|context| {
-                crate::steel::execute_client_script_typed(
-                    &script.script,
-                    &form_state.table_name,
-                    context,
-                )
-            }) {
-                Ok(value) => value.unwrap_or_default(),
-                Err(error) => {
-                    errors.insert(format!("{}: {}", script.target_column, error));
-                    String::new()
-                }
-            };
-
-            if form_state.values.get(target_index) != Some(&computed_value) {
-                form_state.set_field_value_with_mode(target_index, computed_value, mark_unsaved);
-                changed_in_pass = true;
-            }
-        }
-
-        if !changed_in_pass {
-            break;
-        }
+    form_state.hidden_script_values = updates
+        .iter()
+        .filter(|(column, _)| !target_indices.contains_key(*column))
+        .map(|(column, value)| (column.clone(), value.clone()))
+        .collect();
+    for (target_column, target_index) in target_indices {
+        form_state.set_field_value_with_mode(
+            target_index, updates[&target_column].clone(), mark_unsaved,
+        );
     }
-
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        let mut errors = errors.into_iter().collect::<Vec<_>>();
-        errors.sort();
-        Err(errors.join("; "))
-    }
+    Ok(())
 }
 
 fn client_script_target_index_map(form_state: &FormState) -> HashMap<String, usize> {
@@ -192,15 +173,14 @@ pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_i
                 continue;
             }
 
-            let Some(&target_index) = target_index_by_key.get(&script.target_column) else {
-                continue;
-            };
+            // A hidden target has nothing to clear, but its dependents still do.
+            if let Some(&target_index) = target_index_by_key.get(&script.target_column) {
+                if !cleared_targets.insert(target_index) {
+                    continue;
+                }
 
-            if !cleared_targets.insert(target_index) {
-                continue;
+                form_state.set_field_value_with_mode(target_index, String::new(), false);
             }
-
-            form_state.set_field_value_with_mode(target_index, String::new(), false);
             pending_keys.push_back(script.target_column.clone());
         }
     }

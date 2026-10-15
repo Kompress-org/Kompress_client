@@ -366,7 +366,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                     .or_default() += 1;
                 form.company_autocomplete.unaccepted.remove(&update.field);
                 form.apply_link_hydration(update.field, &row.row_display_values, selection.id);
-                form.apply_link_projection_hydration(update.field, &row.data);
+                form.apply_link_projection_hydration(update.field, selection.id, &row.data);
                 refresh.push(update.editor);
                 app.interaction.command_message = update
                     .company

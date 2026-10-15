@@ -662,4 +662,207 @@ mod tests {
         assert_eq!(form.values[0], "0.01");
     }
 
+
+    fn loop_test_script(target: &str, target_type: &str, source: &str, inputs: &[&str]) -> FormTableScript {
+        FormTableScript {
+            id: 1,
+            target_column: target.to_string(),
+            target_column_type: target_type.to_string(),
+            script: source.to_string(),
+            description: String::new(),
+            dependencies: inputs.iter().map(|column| FormScriptDependency {
+                target_table: "invoice".to_string(),
+                link_column: String::new(),
+                name_in_script: "invoice".to_string(),
+                kind: FormScriptDependencyKind::ColumnAccess { column: (*column).to_string() },
+            }).collect(),
+            client_evaluable: true,
+        }
+    }
+
+    #[test]
+    fn script_loop_accepts_successful_retries_after_a_missing_money_input() {
+        let mut form = FormState::new(
+            "finance".to_string(), "invoice".to_string(),
+            vec![make_field("amount", "INT", false), make_field("subtotal", "MONEY", false), make_field("total", "MONEY", false)],
+        );
+        form.values = vec!["7".to_string(), String::new(), String::new()];
+        form.table_column_currencies.insert("invoice".to_string(), HashMap::from([
+            ("subtotal".to_string(), "EUR".to_string()), ("total".to_string(), "EUR".to_string()),
+        ]));
+        form.set_table_scripts(vec![
+            loop_test_script("total", "MONEY", r#"(money-mul @subtotal "2")"#, &["subtotal"]),
+            loop_test_script("subtotal", "MONEY", r#"(money-new "EUR" (+ @amount 1))"#, &["amount"]),
+        ]);
+        form.sync_baseline();
+
+        recompute_script_fields(&mut form, true).expect("the later subtotal calculation resolves the first-pass error");
+
+        assert_eq!(form.values, vec!["7", "8", "16"]);
+        assert!(form.has_unsaved_changes());
+    }
+
+    #[test]
+    fn script_loop_rejects_nonconvergence_without_applying_intermediate_values() {
+        let mut form = FormState::new(
+            "finance".to_string(), "invoice".to_string(),
+            vec![make_field("first", "INT", false), make_field("second", "INT", false)],
+        );
+        form.values = vec!["0".to_string(), "0".to_string()];
+        form.set_table_scripts(vec![
+            loop_test_script("first", "INT", "(+ @second 1)", &["second"]),
+            loop_test_script("second", "INT", "(+ @first 1)", &["first"]),
+        ]);
+        form.sync_baseline();
+
+        let error = recompute_script_fields(&mut form, true).expect_err("these equations cannot converge");
+
+        assert!(error.contains("did not converge"));
+        assert_eq!(form.values, vec!["0", "0"]);
+        assert!(!form.has_unsaved_changes());
+        let (updates, error) = compute_script_field_updates(form);
+        assert!(updates.is_empty());
+        assert!(error.is_some_and(|error| error.contains("did not converge")));
+    }
+
+    #[test]
+    fn script_loop_persistent_errors_leave_successful_targets_unchanged() {
+        let mut form = FormState::new(
+            "finance".to_string(), "invoice".to_string(),
+            vec![make_field("first", "INT", false), make_field("second", "TEXT", false)],
+        );
+        form.values = vec!["10".to_string(), "saved".to_string()];
+        form.set_table_scripts(vec![
+            loop_test_script("first", "INT", "(+ 1 2)", &[]),
+            loop_test_script("second", "TEXT", r#"(steel_get_column "invoice" "secret")"#, &[]),
+        ]);
+        form.sync_baseline();
+
+        let error = recompute_script_fields(&mut form, true).expect_err("an undeclared column remains an error");
+
+        assert!(error.contains("undeclared column"));
+        assert_eq!(form.values, vec!["10", "saved"]);
+        assert!(!form.has_unsaved_changes());
+    }
+
+    #[test]
+    fn script_loop_accepts_a_stable_cycle() {
+        let mut form = FormState::new(
+            "finance".to_string(), "invoice".to_string(),
+            vec![make_field("first", "INT", false), make_field("second", "INT", false)],
+        );
+        form.values = vec!["1".to_string(), "1".to_string()];
+        form.set_table_scripts(vec![
+            loop_test_script("first", "INT", "@second", &["second"]),
+            loop_test_script("second", "INT", "@first", &["first"]),
+        ]);
+        form.sync_baseline();
+
+        recompute_script_fields(&mut form, true).expect("an already consistent cycle is valid");
+
+        assert_eq!(form.values, vec!["1", "1"]);
+        assert!(!form.has_unsaved_changes());
+    }
+
+    fn hidden_target_form() -> FormState {
+        let mut form = FormState::new(
+            "finance".to_string(), "invoice".to_string(),
+            vec![make_field("amount", "INT", false), make_field("total", "INT", false)],
+        );
+        form.values = vec!["10".to_string(), String::new()];
+        form.table_column_types.get_mut("invoice").unwrap().extend([
+            ("discount".to_string(), "INT".to_string()), ("net".to_string(), "INT".to_string()),
+        ]);
+        form.set_table_scripts(vec![
+            loop_test_script("total", "INT", "(* @net 2)", &["net"]),
+            loop_test_script("net", "INT", "(- @amount @discount)", &["amount", "discount"]),
+        ]);
+        form
+    }
+
+    #[test]
+    fn hidden_targets_feed_visible_scripts_from_the_stored_row() {
+        let mut form = hidden_target_form();
+        form.stored_row_data = HashMap::from([
+            ("discount".to_string(), "3".to_string()), ("net".to_string(), "0".to_string()),
+        ]);
+
+        recompute_script_fields(&mut form, true).expect("the hidden net is calculated for the total");
+
+        assert_eq!(form.values, vec!["10", "14"]);
+        assert_eq!(form.hidden_script_values, HashMap::from([("net".to_string(), "7".to_string())]));
+    }
+
+    #[test]
+    fn scripts_read_current_link_projections_over_the_stored_row() {
+        let mut form = FormState::new(
+            "finance".to_string(), "invoice".to_string(),
+            vec![
+                make_field("product", "BIGINT", true),
+                make_field("price", "INT", false),
+                make_field("total", "INT", false),
+            ],
+        );
+        form.set_link_projection_fields(HashMap::from([(0, vec![(1, "price".to_string())])]));
+        form.stored_row_data = HashMap::from([("price".to_string(), "5".to_string())]);
+        form.values = vec!["2".to_string(), "9".to_string(), String::new()];
+        form.set_table_scripts(vec![loop_test_script("total", "INT", "(* @price 2)", &["price"])]);
+
+        recompute_script_fields(&mut form, true).expect("the projected price is a script input");
+
+        assert_eq!(form.values[2], "18");
+        assert!(!form.canonical_row_data().unwrap().contains_key("price"));
+    }
+
+    #[test]
+    fn hidden_inputs_missing_from_a_new_row_start_empty() {
+        let mut form = FormState::new(
+            "finance".to_string(), "invoice".to_string(),
+            vec![make_field("amount", "INT", false), make_field("total", "INT", false)],
+        );
+        form.values = vec!["7".to_string(), String::new()];
+        form.table_column_types.get_mut("invoice").unwrap().extend([
+            ("note".to_string(), "TEXT".to_string()), ("label".to_string(), "TEXT".to_string()),
+        ]);
+        form.set_table_scripts(vec![
+            loop_test_script("total", "INT", "(+ @amount 1)", &["amount"]),
+            loop_test_script("label", "TEXT", r#"(string-append "note: " @note)"#, &["note"]),
+        ]);
+
+        recompute_script_fields(&mut form, true).expect("an unstored hidden input reads as empty");
+
+        assert_eq!(form.values, vec!["7", "8"]);
+    }
+
+    #[test]
+    fn clearing_dependents_passes_through_hidden_targets() {
+        let mut form = hidden_target_form();
+        form.values[1] = "14".to_string();
+
+        clear_dependent_script_fields(&mut form, 0);
+
+        assert_eq!(form.values[1], "");
+    }
+
+    #[test]
+    fn only_related_aggregates_make_edits_hydrate() {
+        let mut form = hidden_target_form();
+        assert!(!script_edits_need_hydration(&form));
+
+        let mut script = loop_test_script("total", "INT", "1", &[]);
+        script.dependencies.push(FormScriptDependency {
+            target_table: "items".to_string(),
+            link_column: String::new(),
+            name_in_script: "items".to_string(),
+            kind: FormScriptDependencyKind::RelatedAggregate {
+                operation: AggregateOperation::Sum,
+                column: Some("price".to_string()),
+                via_table: "invoice".to_string(),
+            },
+        });
+        form.set_table_scripts(vec![script]);
+
+        assert!(script_edits_need_hydration(&form));
+    }
+
 }

@@ -134,6 +134,8 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.total_count = result.total_count;
             form_state.current_position = result.current_position;
             form_state.values = result.values;
+            form_state.stored_row_data = result.stored_row_data;
+            form_state.hidden_linked_values.clear();
             form_state.related_row_cache = result.related_row_cache;
             form_state.script_dependency_cache = result.script_dependency_cache;
             form_state.table_column_types = result.table_column_types;
@@ -143,6 +145,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
                 form_state.total_count,
                 form_state.current_position,
                 form_state.values.clone(),
+                form_state.stored_row_data.clone(),
                 form_state.related_row_cache.clone(),
                 form_state.script_dependency_cache.clone(),
                 form_state.table_column_types.clone(),
@@ -150,6 +153,8 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         } else if let SaveOutcome::CreatedNew(id) = result.outcome {
             if form_state.id == 0 {
                 form_state.journal_id = result.journal_id;
+                form_state.stored_row_data = result.stored_row_data;
+                form_state.hidden_linked_values.clear();
                 form_state.id = id;
                 form_state.row_revision = result.row_revision;
                 form_state.total_count = form_state.total_count.max(result.total_count);
@@ -160,6 +165,8 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         {
             form_state.journal_id = result.journal_id;
             form_state.row_revision = result.row_revision;
+            form_state.stored_row_data = result.stored_row_data;
+            form_state.hidden_linked_values.clear();
         }
     }
     for key in &result.draft_keys {
@@ -183,6 +190,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         total_count,
         current_position,
         values,
+        stored_row_data,
         related_row_cache,
         script_dependency_cache,
         table_column_types,
@@ -204,6 +212,8 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.total_count = total_count;
             form_state.current_position = current_position;
             form_state.values = values.clone();
+            form_state.stored_row_data = stored_row_data.clone();
+            form_state.hidden_linked_values.clear();
             form_state.related_row_cache = related_row_cache.clone();
             form_state.script_dependency_cache = script_dependency_cache.clone();
             form_state.table_column_types = table_column_types.clone();
