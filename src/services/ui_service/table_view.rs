@@ -402,6 +402,15 @@ impl UiService {
         );
         form_state.table_column_types = table_column_types;
         form_state.table_column_currencies = table_column_currencies;
+        form_state.column_money_rounding = table_detail
+            .into_iter()
+            .flat_map(|table| table.columns.iter())
+            .map(|column| {
+                common::proto::komp_ac::table_definition::MoneyRounding::try_from(column.rounding)
+                    .map(|rounding| (column.name.clone(), rounding))
+                    .with_context(|| format!("Invalid money rounding for '{}'", column.name))
+            })
+            .collect::<Result<_>>()?;
         form_state.set_table_scripts(table_scripts);
 
         #[cfg(feature = "validation")]

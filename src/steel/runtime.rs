@@ -1,19 +1,17 @@
+use common::proto::komp_ac::table_definition::MoneyRounding;
 use common::script_operations::AggregateOperation;
-use regex::Regex;
+use common::steel::{decimal_transform, whitelist};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
 use steel::rvals::{FromSteelVal, IntoSteelVal, SteelVal};
 use steel::steel_vm::engine::{Engine, GlobalCheckpoint};
 use steel::steel_vm::register_fn::RegisterFn;
-use steel_decimal::SteelDecimal;
 use steel_decimal::registry::FunctionRegistry;
+use steel_decimal::set_execution_precision;
 
-use super::money::{
-    SteelMoney, money_abs, money_add, money_amount, money_div, money_eq, money_gt, money_gte,
-    money_lt, money_lte, money_mul, money_new, money_sub,
-};
+use super::money::{ScriptMoney, money_from_decimal};
 
-const PROHIBITED_TYPES: &[&str] = &["BIGINT", "DATE", "TIMESTAMPTZ"];
+const PROHIBITED_TYPES: &[&str] = &["BIGINT"];
 type SharedClientSteelContext = Arc<RwLock<ClientSteelContext>>;
 
 #[derive(Debug, Clone, Default)]
@@ -22,12 +20,14 @@ pub(crate) struct ClientSteelContext {
     aggregate_values: HashMap<(AggregateOperation, String, String, String), ScriptValue>,
     present_variables: HashSet<String>,
     target_money_currency: Option<String>,
+    target_money_rounding: MoneyRounding,
 }
 
 #[derive(Debug, Clone)]
 pub(crate) enum ScriptValue {
     Plain(String),
-    Money(SteelMoney),
+    Boolean(bool),
+    Money(ScriptMoney),
 }
 
 struct ClientSteelRuntime {
@@ -57,12 +57,14 @@ pub(crate) fn execute_client_script_typed(
     current_table: &str,
     context: ClientSteelContext,
 ) -> Result<Option<String>, String> {
-    super::script_safety::validate_script_is_read_only(script)
-        .map_err(|error| format!("Unsafe Steel script rejected: {error}"))?;
     let runtime = shared_runtime();
     let mut runtime = match runtime.lock() {
         Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
+        Err(poisoned) => {
+            let mut runtime = poisoned.into_inner();
+            *runtime = ClientSteelRuntime::new();
+            runtime
+        }
     };
     runtime.execute(script, current_table, context)
 }
@@ -81,7 +83,13 @@ impl ClientSteelContext {
             aggregate_values,
             present_variables,
             target_money_currency,
+            target_money_rounding: MoneyRounding::None,
         }
+    }
+
+    pub(crate) fn with_money_rounding(mut self, rounding: MoneyRounding) -> Self {
+        self.target_money_rounding = rounding;
+        self
     }
 
     fn steel_get_column(&self, table: &str, column: &str) -> Result<SteelVal, SteelVal> {
@@ -132,6 +140,7 @@ impl ScriptValue {
     fn into_steel_value(self) -> Result<SteelVal, SteelVal> {
         match self {
             Self::Plain(value) => Ok(SteelVal::StringV(value.into())),
+            Self::Boolean(value) => Ok(SteelVal::BoolV(value)),
             Self::Money(value) => value
                 .into_steelval()
                 .map_err(|error| SteelVal::StringV(error.to_string().into())),
@@ -161,7 +170,11 @@ impl ClientSteelRuntime {
         current_table: &str,
         context: ClientSteelContext,
     ) -> Result<Option<String>, String> {
-        let script = prepare_runtime_script(script, current_table);
+        let script = prepare_runtime_script(script, current_table)?;
+        whitelist::validate_script_against_whitelist(&mut self.vm, &script)
+            .map_err(|error| format!("Unsafe Steel script rejected: {error}"))?;
+        let _precision_guard = PrecisionGuard::enter();
+        let target_money_rounding = context.target_money_rounding;
         let target_money_currency = context.target_money_currency().map(str::to_string);
 
         self.reset_runtime_state();
@@ -174,9 +187,8 @@ impl ClientSteelRuntime {
 
         let results = results.map_err(|error| error.to_string())?;
         Ok(
-            process_string_results(results, target_money_currency.as_deref())?
-                .pop()
-                .map(|value| value.trim().to_string()),
+            process_string_results(results, target_money_currency.as_deref(), target_money_rounding)?
+                .pop(),
         )
     }
 
@@ -209,14 +221,23 @@ fn write_context(
     }
 }
 
-fn prepare_runtime_script(script: &str, current_table: &str) -> String {
-    let script = expand_script_reference_shorthand(script, current_table);
+struct PrecisionGuard;
 
-    if script_needs_decimal_transform(&script) {
-        return SteelDecimal::new().transform(&script);
+impl PrecisionGuard {
+    fn enter() -> Self {
+        set_execution_precision(None);
+        Self
     }
+}
 
-    script
+impl Drop for PrecisionGuard {
+    fn drop(&mut self) {
+        set_execution_precision(None);
+    }
+}
+
+fn prepare_runtime_script(script: &str, current_table: &str) -> Result<String, String> {
+    decimal_transform::transform(&expand_script_reference_shorthand(script, current_table))
 }
 
 fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) {
@@ -279,11 +300,16 @@ fn register_steel_functions(vm: &mut Engine, context: SharedClientSteelContext) 
     });
     vm.register_fn(
         "quantity-add",
-        |_table: String, _column: String, amount: SteelVal| amount,
+        |_table: String, _column: String, amount: SteelVal| preview_quantity_effect(amount),
     );
     vm.register_fn(
         "quantity-subtract",
-        |_table: String, _column: String, amount: SteelVal| amount,
+        |_table: String, _column: String, amount: SteelVal| preview_quantity_effect(amount),
+    );
+
+    vm.register_fn(
+        "boolean-contribute",
+        |_table: String, _column: String, value: bool| value,
     );
 
     vm.register_fn("has-var?", {
@@ -297,42 +323,48 @@ fn register_decimal_math_functions(vm: &mut Engine) {
 }
 
 fn register_money_functions(vm: &mut Engine) {
-    vm.register_type::<SteelMoney>("money?");
-    vm.register_fn("money-new", money_new);
-    vm.register_fn("money-add", money_add);
-    vm.register_fn("money-sub", money_sub);
-    vm.register_fn("money-mul", money_mul);
-    vm.register_fn("money-div", money_div);
-    vm.register_fn("money-abs", money_abs);
-    vm.register_fn("money-amount", money_amount);
-    vm.register_fn("money-eq", money_eq);
-    vm.register_fn("money-gt", money_gt);
-    vm.register_fn("money-gte", money_gte);
-    vm.register_fn("money-lt", money_lt);
-    vm.register_fn("money-lte", money_lte);
+    super::money::register(vm);
+}
+
+fn preview_quantity_effect(value: SteelVal) -> Result<SteelVal, String> {
+    let amount = if let Ok(money) = ScriptMoney::from_steelval(&value) {
+        *money.inner().finish(MoneyRounding::None)?.amount()
+    } else {
+        let amount = match &value {
+            SteelVal::StringV(value) => value.to_string(),
+            SteelVal::IntV(value) => value.to_string(),
+            _ => return Err("Quantity ledger amount must be numeric or money".to_string()),
+        };
+        common::decimal::parse_decimal_exact(&amount)?
+    };
+    if amount <= rust_decimal::Decimal::ZERO {
+        return Err("Quantity ledger amount must be greater than zero".to_string());
+    }
+    Ok(value)
 }
 
 fn process_string_results(
     results: Vec<SteelVal>,
     target_money_currency: Option<&str>,
+    target_money_rounding: MoneyRounding,
 ) -> Result<Vec<String>, String> {
     let mut strings = Vec::new();
     for result in results {
         let value = if let Some(expected_currency) = target_money_currency {
-            let money = SteelMoney::from_steelval(&result)
+            let money = ScriptMoney::from_steelval(&result)
                 .map_err(|_| format!("Money target requires a money result, got {result:?}"))?;
-            if money.currency_code() != expected_currency {
+            if money.inner().currency().iso_alpha_code != expected_currency {
                 return Err(format!(
                     "Money target uses {}, but script returned {}",
                     expected_currency,
-                    money.currency_code()
+                    money.inner().currency().iso_alpha_code
                 ));
             }
-            money.amount().to_string()
+            money.inner().finish(target_money_rounding)?.amount().to_string()
         } else {
             match result {
                 SteelVal::StringV(s) => s.to_string(),
-                SteelVal::NumV(n) => n.to_string(),
+                SteelVal::NumV(n) => return Err(format!("Inexact numeric script result: {n:?}")),
                 SteelVal::IntV(i) => i.to_string(),
                 SteelVal::BoolV(b) => b.to_string(),
                 value => return Err(format!("Unsupported Steel script result: {value:?}")),
@@ -341,20 +373,6 @@ fn process_string_results(
         strings.push(value);
     }
     Ok(strings)
-}
-
-fn script_needs_decimal_transform(script: &str) -> bool {
-    if script.contains('$') {
-        return true;
-    }
-
-    let Ok(pattern) = Regex::new(
-        r"\(\s*(?:\+|-|\*|/|\^|\*\*|pow|sqrt|ln|log10?|exp|sin|cos|tan|>|<|=|>=|<=|abs|min|max|round)(?:\s|\))",
-    ) else {
-        return false;
-    };
-
-    pattern.is_match(script)
 }
 
 pub(crate) fn normalize_data_type(data_type: &str) -> String {
@@ -383,13 +401,16 @@ pub(crate) fn script_value(
         let currency = currency.ok_or_else(|| "Money script input has no currency".to_string())?;
         let amount = common::decimal::parse_decimal_exact(value)
             .map_err(|_| format!("Invalid stored money amount: {value}"))?;
-        return SteelMoney::new(amount, currency).map(ScriptValue::Money);
+        return money_from_decimal(amount, currency)
+            .map(common::iso_money::MoneyCalculation::from)
+            .map(super::money::SteelValue::new)
+            .map(ScriptValue::Money);
     }
 
     let value = match field_type.map(normalize_data_type).as_deref() {
         Some("BOOLEAN" | "BOOL") => match value.to_ascii_lowercase().as_str() {
-            "true" | "t" | "1" | "yes" | "on" => "#true".to_string(),
-            "false" | "f" | "0" | "no" | "off" => "#false".to_string(),
+            "true" | "t" | "1" | "yes" | "on" => return Ok(ScriptValue::Boolean(true)),
+            "false" | "f" | "0" | "no" | "off" => return Ok(ScriptValue::Boolean(false)),
             _ => value.to_string(),
         },
         _ => value.to_string(),

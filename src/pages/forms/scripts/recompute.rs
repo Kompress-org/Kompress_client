@@ -107,6 +107,11 @@ pub fn recompute_script_fields(
                 &form_state.table_column_types,
                 &form_state.table_column_currencies,
             );
+            let context = context.map(|context| {
+                context.with_money_rounding(
+                    form_state.column_money_rounding.get(&script.target_column).copied().unwrap_or_default(),
+                )
+            });
             let computed_value = match context.and_then(|context| {
                 crate::steel::execute_client_script_typed(
                     &script.script,
@@ -175,7 +180,7 @@ fn script_depends_on_field(
         FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
             dep.link_column == changed_field_key
         }
-        FormScriptDependencyKind::QuantityEffect { .. } => {
+        FormScriptDependencyKind::LedgerEffect { .. } => {
             dep.link_column == changed_field_key
         }
         FormScriptDependencyKind::RelatedAggregate { .. }

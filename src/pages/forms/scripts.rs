@@ -4,6 +4,7 @@ use crate::pages::forms::runtime::{
 };
 use crate::services::grpc_client::GrpcClient;
 use anyhow::Result;
+use common::proto::komp_ac::table_definition::MoneyRounding;
 use common::proto::komp_ac::table_script::{
     GetTableScriptsResponse, ScriptDependency as PbScriptDependency, StoredTableScript,
 };

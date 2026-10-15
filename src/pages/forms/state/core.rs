@@ -221,6 +221,7 @@ impl FormState {
             script_dependency_cache: ScriptDependencyCache::default(),
             table_column_types,
             table_column_currencies: HashMap::new(),
+            column_money_rounding: HashMap::new(),
             computed_recompute_version: 0,
             edit_version: 0,
             carry_rules: BTreeMap::new(),

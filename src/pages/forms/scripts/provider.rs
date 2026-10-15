@@ -27,6 +27,7 @@ impl FormComputedProvider {
             script_dependency_cache: form_state.script_dependency_cache.clone(),
             table_column_types: form_state.table_column_types.clone(),
             table_column_currencies: form_state.table_column_currencies.clone(),
+            column_money_rounding: form_state.column_money_rounding.clone(),
         }
     }
 }
@@ -56,6 +57,11 @@ impl ComputedProvider for FormComputedProvider {
             &self.table_column_types,
             &self.table_column_currencies,
         );
+        let context = context.map(|context| {
+            context.with_money_rounding(
+                self.column_money_rounding.get(&script.target_column).copied().unwrap_or_default(),
+            )
+        });
         match context.and_then(|context| {
             crate::steel::execute_client_script_typed(&script.script, &self.current_table, context)
         }) {
@@ -91,7 +97,7 @@ impl ComputedProvider for FormComputedProvider {
                     }
                 }
                 FormScriptDependencyKind::ColumnAccess { .. }
-                | FormScriptDependencyKind::QuantityEffect { .. } => {
+                | FormScriptDependencyKind::LedgerEffect { .. } => {
                     // The field that decides which row is read is the link's
                     // own column, which a table may declare more than once for
                     // the same target.

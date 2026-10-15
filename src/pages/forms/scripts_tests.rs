@@ -419,28 +419,28 @@ mod tests {
     }
 
     #[test]
-    fn prohibited_same_table_dependency_is_rejected_before_execution() {
+    fn bigint_same_table_dependency_is_rejected_before_execution() {
         let script = FormTableScript {
             id: 1,
             target_column: "copy".to_string(),
             target_column_type: "TEXT".to_string(),
-            script: "@created_at".to_string(),
+            script: "@id".to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "invoice".to_string(),
                 link_column: "invoice".to_string(),
                 name_in_script: "invoice".to_string(),
                 kind: FormScriptDependencyKind::ColumnAccess {
-                    column: "created_at".to_string(),
+                    column: "id".to_string(),
                 },
             }],
             client_evaluable: true,
         };
         let row_data =
-            HashMap::from([("created_at".to_string(), "2026-07-17T00:00:00Z".to_string())]);
+            HashMap::from([("id".to_string(), "7".to_string())]);
         let table_column_types = HashMap::from([(
             "invoice".to_string(),
-            HashMap::from([("created_at".to_string(), "TIMESTAMPTZ".to_string())]),
+            HashMap::from([("id".to_string(), "BIGINT".to_string())]),
         )]);
 
         let error = prepare_client_script_context(
@@ -503,7 +503,7 @@ mod tests {
         assert!(script.client_evaluable);
         assert!(matches!(
             script.dependencies[0].kind,
-            FormScriptDependencyKind::QuantityEffect { .. }
+            FormScriptDependencyKind::LedgerEffect { .. }
         ));
     }
 
@@ -629,4 +629,37 @@ mod tests {
         assert!(values.is_empty());
         assert!(error.is_some_and(|error| error.contains("not hydrated")));
     }
+
+    #[test]
+    fn money_target_rounding_reaches_both_form_computation_paths() {
+        use common::proto::komp_ac::table_definition::MoneyRounding;
+        let mut form = FormState::new(
+            "finance".to_string(),
+            "invoice".to_string(),
+            vec![make_field("total", "MONEY", false)],
+        );
+        form.table_column_currencies.insert(
+            "invoice".to_string(),
+            HashMap::from([("total".to_string(), "EUR".to_string())]),
+        );
+        form.column_money_rounding.insert("total".to_string(), MoneyRounding::HalfUp);
+        form.set_table_scripts(vec![FormTableScript {
+            id: 1,
+            target_column: "total".to_string(),
+            target_column_type: "MONEY".to_string(),
+            script: r#"(money-div (money-new "EUR" "0.03") "2.0000000000000000000000000001")"#.to_string(),
+            description: String::new(),
+            dependencies: Vec::new(),
+            client_evaluable: true,
+        }]);
+        let mut provider = FormComputedProvider::from_form_state(&form);
+        assert_eq!(provider.compute_field(ComputedContext {
+            field_values: &[""],
+            target_field: 0,
+            current_field: None,
+        }), "0.01");
+        recompute_script_fields(&mut form, true).unwrap();
+        assert_eq!(form.values[0], "0.01");
+    }
+
 }

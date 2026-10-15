@@ -167,7 +167,7 @@ mod tests {
         )
         .expect("money script should execute");
 
-        assert_eq!(result.as_deref(), Some("25.0"));
+        assert_eq!(result.as_deref(), Some("25"));
     }
 
     #[test]
@@ -221,4 +221,127 @@ mod tests {
 
         assert!(result.is_err());
     }
+
+    #[test]
+    fn boolean_inputs_drive_conditionals_and_ledger_previews_as_native_booleans() {
+        for (input, expected) in [("false", "false"), ("true", "true")] {
+            let result = execute_client_script_typed(
+                r#"(boolean-contribute "product" "available" (steel_get_column "invoice" "enabled"))"#,
+                "invoice",
+                context(
+                    HashMap::from([(
+                        ("invoice".to_string(), "enabled".to_string()),
+                        script_value(input, Some("BOOLEAN"), None).unwrap(),
+                    )]),
+                    HashMap::new(),
+                    &["enabled"],
+                    None,
+                ),
+            ).unwrap();
+            assert_eq!(result.as_deref(), Some(expected));
+        }
+        let result = execute_client_script_typed(
+            r#"(if (steel_get_column "invoice" "enabled") "yes" "no")"#,
+            "invoice",
+            context(
+                HashMap::from([(
+                    ("invoice".to_string(), "enabled".to_string()),
+                    script_value("false", Some("BOOLEAN"), None).unwrap(),
+                )]),
+                HashMap::new(),
+                &["enabled"],
+                None,
+            ),
+        ).unwrap();
+        assert_eq!(result.as_deref(), Some("no"));
+    }
+
+    #[test]
+    fn decimal_rewriting_keeps_literal_text_and_exact_arithmetic() {
+        let result = execute_client_script_typed(
+            r#"(string-append "(+ 1 2): " (+ 0.1 0.2))"#,
+            "invoice",
+            ClientSteelContext::default(),
+        ).unwrap();
+        assert_eq!(result.as_deref(), Some("(+ 1 2): 0.3"));
+        assert!(prepare_runtime_script("(+ 1", "invoice").is_err());
+        assert_eq!(execute_client_script_typed(
+            r#""  literal text  ""#,
+            "invoice",
+            ClientSteelContext::default(),
+        ).unwrap().as_deref(), Some("  literal text  "));
+    }
+
+    #[test]
+    fn money_intermediates_stay_exact_until_target_rounding() {
+        let result = execute_client_script_typed(
+            r#"(money-mul (money-div (money-new "EUR" "10") "3") "3")"#,
+            "invoice",
+            context(HashMap::new(), HashMap::new(), &[], Some("EUR")),
+        ).unwrap();
+        assert_eq!(result.as_deref(), Some("10"));
+
+        let script = r#"(money-div (money-new "EUR" "0.03") "2.0000000000000000000000000001")"#;
+        assert!(execute_client_script_typed(
+            script,
+            "invoice",
+            context(HashMap::new(), HashMap::new(), &[], Some("EUR")),
+        ).is_err());
+        let result = execute_client_script_typed(
+            script,
+            "invoice",
+            context(HashMap::new(), HashMap::new(), &[], Some("EUR"))
+                .with_money_rounding(MoneyRounding::HalfUp),
+        ).unwrap();
+        assert_eq!(result.as_deref(), Some("0.01"));
+    }
+
+    #[test]
+    fn sandbox_rejects_macro_mutation_without_poisoning_following_runs() {
+        assert!(execute_client_script_typed(
+            "(struct money-mul (a))",
+            "invoice",
+            ClientSteelContext::default(),
+        ).is_err());
+        assert_eq!(execute_client_script_typed(
+            "(+ 1 2)", "invoice", ClientSteelContext::default(),
+        ).unwrap().as_deref(), Some("3"));
+    }
+
+    #[test]
+    fn temporal_inputs_are_available_as_canonical_strings() {
+        assert!(!is_prohibited_type("DATE"));
+        assert!(!is_prohibited_type("TIMESTAMPTZ"));
+        let result = execute_client_script_typed(
+            r#"(string-append "Due: " (steel_get_column "invoice" "due"))"#,
+            "invoice",
+            context(
+                HashMap::from([(
+                    ("invoice".to_string(), "due".to_string()),
+                    script_value("2026-10-15", Some("DATE"), None).unwrap(),
+                )]),
+                HashMap::new(),
+                &["due"],
+                None,
+            ),
+        ).unwrap();
+        assert_eq!(result.as_deref(), Some("Due: 2026-10-15"));
+    }
+
+    #[test]
+    fn quantity_preview_rejects_nonpositive_amounts() {
+        assert_eq!(execute_client_script_typed(
+            r#"(quantity-add "product" "stock" "5")"#,
+            "invoice",
+            ClientSteelContext::default(),
+        ).unwrap().as_deref(), Some("5"));
+        for amount in ["0", "-1"] {
+            assert!(execute_client_script_typed(
+                &format!("(quantity-add \"product\" \"stock\" \"{amount}\")"),
+                "invoice",
+                ClientSteelContext::default(),
+            ).is_err());
+        }
+    }
+
 }

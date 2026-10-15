@@ -32,7 +32,7 @@ pub enum FormScriptDependencyKind {
         column: Option<String>,
         via_table: String,
     },
-    QuantityEffect {
+    LedgerEffect {
         operation: LedgerEffectOperation,
         column: String,
     },
@@ -58,6 +58,7 @@ pub struct FormComputedProvider {
     scripts_by_target_index: HashMap<usize, FormTableScript>,
     script_dependency_cache: ScriptDependencyCache,
     table_column_types: HashMap<String, HashMap<String, String>>,
+    column_money_rounding: HashMap<String, MoneyRounding>,
     table_column_currencies: HashMap<String, HashMap<String, String>>,
 }
 
@@ -83,7 +84,7 @@ impl TryFrom<StoredTableScript> for FormTableScript {
                 dep.kind,
                 FormScriptDependencyKind::ColumnAccess { .. }
                     | FormScriptDependencyKind::RelatedAggregate { .. }
-                    | FormScriptDependencyKind::QuantityEffect { .. }
+                    | FormScriptDependencyKind::LedgerEffect { .. }
             )
         });
 
@@ -121,7 +122,7 @@ impl TryFrom<PbScriptDependency> for FormScriptDependency {
                 column: value.column,
             },
             (Ok(ScriptDependencyKind::LedgerEffect), Some(Operation::LedgerOperation(operation))) => {
-                FormScriptDependencyKind::QuantityEffect {
+                FormScriptDependencyKind::LedgerEffect {
                     operation: LedgerEffectOperation::try_from(operation)?,
                     column: value.column,
                 }
@@ -279,7 +280,7 @@ fn prepare_client_script_context(
                     value,
                 );
             }
-            FormScriptDependencyKind::QuantityEffect { .. } => {}
+            FormScriptDependencyKind::LedgerEffect { .. } => {}
 
         }
     }

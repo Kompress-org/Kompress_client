@@ -1,6 +1,5 @@
 mod money;
 mod runtime;
-mod script_safety;
 
 pub(crate) use runtime::{
     ClientSteelContext, ScriptValue, execute_client_script_typed, is_prohibited_type,
