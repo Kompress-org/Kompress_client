@@ -316,8 +316,8 @@ async fn manage(args: &[String]) -> Result<()> {
                             s.id,
                             s.device_label,
                             if s.revoked { "ended" } else { "active" },
-                            s.last_activity_at_unix_seconds,
-                            s.expires_at_unix_seconds,
+                            s.last_activity_at,
+                            s.expires_at,
                             if s.current { " (this session)" } else { "" }
                         );
                     }
