@@ -395,6 +395,7 @@ impl UiService {
             }
         }
         crate::pages::forms::revaluation::apply_labels(&mut form_state);
+        form_state.set_catalog_suggestions(&profile_details.tables);
         form_state.set_user_preferences(
             app_state.auth_state.timezone.clone(),
             app_state.auth_state.phone_country.clone(),

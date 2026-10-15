@@ -1,4 +1,131 @@
+#[derive(Clone, Copy)]
+enum CatalogSuggestionKind {
+    Table,
+    Column,
+}
+
+impl CatalogSuggestionKind {
+    fn from_field_type(field_type: &str) -> Option<Self> {
+        match field_type.trim().to_ascii_lowercase().as_str() {
+            "sales_table_ref" | "bank_reconciliation_table_ref" => Some(Self::Table),
+            "sales_column_ref" | "bank_reconciliation_column_ref" => Some(Self::Column),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct CatalogSuggestionTable {
+    id: i64,
+    table: SuggestionItem,
+    columns: Vec<SuggestionItem>,
+}
+
 impl FormState {
+    pub fn set_catalog_suggestions(
+        &mut self,
+        tables: &[common::proto::komp_ac::table_definition::TableDetail],
+    ) {
+        self.suggestion_catalog = tables
+            .iter()
+            .filter(|table| table.id > 0)
+            .map(|table| {
+                let label = format!("{}.{}", table.profile_name, table.name);
+                let columns = table
+                    .columns
+                    .iter()
+                    .filter_map(|column| {
+                        let behavior = table.column_behaviors.get(&column.name)?;
+                        (behavior.column_id > 0).then(|| {
+                            SuggestionItem::new(
+                                format!("{label} → {}", column.name),
+                                behavior.column_id.to_string(),
+                            )
+                        })
+                    })
+                    .collect();
+                CatalogSuggestionTable {
+                    id: table.id,
+                    table: SuggestionItem::new(label, table.id.to_string()),
+                    columns,
+                }
+            })
+            .collect();
+        self.option_suggestions.clear();
+        if let Some(table) = tables.iter().find(|table| {
+            table.name == self.table_name && table.profile_name == self.owner_profile
+        }) {
+            for (index, field) in self.fields.iter().enumerate() {
+                if let Some(behavior) = table.column_behaviors.get(&field.data_key)
+                    && !behavior.option_value_aliases.is_empty()
+                {
+                    let suggestions = behavior
+                        .option_value_aliases
+                        .iter()
+                        .map(|option| {
+                            SuggestionItem::new(option.alias.clone(), option.value.clone())
+                        })
+                        .collect();
+                    self.option_suggestions.insert(index, suggestions);
+                }
+            }
+        }
+    }
+
+    fn has_catalog_suggestions(&self, index: usize) -> bool {
+        self.fields.get(index).is_some_and(|field| {
+            CatalogSuggestionKind::from_field_type(&field.data_type).is_some()
+        })
+    }
+
+    fn catalog_suggestion_items(&self, index: usize) -> Option<Vec<&SuggestionItem>> {
+        let field = self.fields.get(index)?;
+        if let Some(options) = self.option_suggestions.get(&index) {
+            return Some(options.iter().collect());
+        }
+        let kind = CatalogSuggestionKind::from_field_type(&field.data_type)?;
+        match kind {
+            CatalogSuggestionKind::Table => {
+                Some(
+                    self.suggestion_catalog
+                        .iter()
+                        .map(|table| &table.table)
+                        .collect(),
+                )
+            }
+            CatalogSuggestionKind::Column => {
+                let bank_column = field.data_type.trim()
+                    .eq_ignore_ascii_case("bank_reconciliation_column_ref");
+                let document_column = matches!(
+                    field.data_key.as_str(),
+                    "state_column_id" | "customer_column_id" | "total_column_id"
+                );
+                let selected_table = self
+                    .fields
+                    .iter()
+                    .position(|field| {
+                        if bank_column {
+                            field.data_type.trim()
+                                .eq_ignore_ascii_case("bank_reconciliation_table_ref")
+                        } else {
+                            field.data_key == "table_id"
+                        }
+                    })
+                    .and_then(|index| self.values.get(index))
+                    .and_then(|value| value.parse::<i64>().ok());
+                Some(
+                    self.suggestion_catalog
+                        .iter()
+                        .filter(|table| {
+                            !(bank_column || document_column) || selected_table == Some(table.id)
+                        })
+                        .flat_map(|table| table.columns.iter())
+                        .collect(),
+                )
+            }
+        }
+    }
+
     pub fn set_table_scripts(&mut self, scripts: Vec<FormTableScript>) {
         self.table_scripts = scripts;
 
