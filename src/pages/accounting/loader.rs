@@ -2,9 +2,9 @@ use super::{model::Period, state::*};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, ensure};
+use common::iso_money::money_from_strings;
 use common::proto::komp_ac::accounting::JournalSummary;
 use jiff::civil::Date;
-use rust_decimal::Decimal;
 use std::collections::HashSet;
 
 pub async fn permissions(grpc: &GrpcClient) -> Result<Permissions> {
@@ -143,8 +143,8 @@ pub async fn journals(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<Journa
             row.period_end
                 .parse::<Date>()
                 .context("Invalid journal period end")?;
-            row.balance
-                .parse::<Decimal>()
+            money_from_strings(&row.currency, &row.balance)
+                .map_err(anyhow::Error::msg)
                 .context("Invalid journal balance")?;
             rows.push(row);
         }
@@ -174,7 +174,11 @@ pub fn matches_journal(
         JournalFilter::Blocking => !row.closed && start <= period.end,
         JournalFilter::Period => end >= period.start && start <= period.end,
         JournalFilter::Unbalanced => {
-            end >= period.start && start <= period.end && !row.balance.parse::<Decimal>()?.is_zero()
+            end >= period.start
+                && start <= period.end
+                && !money_from_strings(&row.currency, &row.balance)
+                    .map_err(anyhow::Error::msg)?
+                    .is_zero()
         }
     })
 }

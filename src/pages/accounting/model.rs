@@ -1,10 +1,10 @@
 use anyhow::{Context, Result, bail, ensure};
+use common::iso_money::{IsoMoney, money_from_strings};
 use common::proto::komp_ac::accounting::{
     AccountingPeriod, AccountingPeriodStatus, AccountingPeriodType,
     ConfigureAccountingPeriodRequest, ReportStatementClass,
 };
 use jiff::{Span, civil::Date};
-use rust_decimal::Decimal;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,15 +182,14 @@ pub struct Revaluation {
 }
 
 impl Revaluation {
-    pub fn entries(&self) -> Result<Option<(&str, &str, Decimal)>> {
-        let amount = self
-            .difference
-            .parse::<Decimal>()
+    pub fn entries(&self) -> Result<Option<(&str, &str, IsoMoney)>> {
+        let amount = money_from_strings(&self.book_currency, &self.difference)
+            .map_err(anyhow::Error::msg)
             .context("Invalid revaluation amount")?;
         if amount.is_zero() {
             return Ok(None);
         }
-        let (debit, credit) = if amount.is_sign_negative() {
+        let (debit, credit) = if amount.is_negative() {
             (
                 self.rule.loss_account.as_str(),
                 self.rule.adjustment_account.as_str(),
@@ -368,7 +367,7 @@ mod tests {
         };
         assert_eq!(
             row.entries().unwrap(),
-            Some(("563", "221", Decimal::new(1025, 2)))
+            Some(("563", "221", money_from_strings("EUR", "10.25").unwrap()))
         );
         assert!(parse_revaluation("null").is_err());
     }

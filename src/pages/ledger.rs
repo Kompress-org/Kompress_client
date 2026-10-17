@@ -1,6 +1,7 @@
 pub mod preview;
 
 use crate::config::colors::themes::Theme;
+use common::iso_money::money_from_strings;
 use common::proto::komp_ac::accounting::{Journal, JournalSide};
 use ratatui::{
     Frame,
@@ -63,10 +64,8 @@ pub(crate) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journ
         return;
     }
 
-    let is_balanced = journal
-        .balance
-        .parse::<rust_decimal::Decimal>()
-        .is_ok_and(|balance| balance == rust_decimal::Decimal::ZERO);
+    let is_balanced = money_from_strings(&journal.currency, &journal.balance)
+        .is_ok_and(|balance| balance.is_zero());
     let status_style = if is_balanced {
         theme.success
     } else {

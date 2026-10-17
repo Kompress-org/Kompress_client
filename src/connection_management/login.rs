@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn startup_asks_on_login_and_retry_can_reopen_the_last_server() {
         let mut office = Connection::new("Office".into(), "https://office.example").unwrap();
-        office.last_connected_at = Some(100);
+        office.last_connected_at = Some(jiff::Timestamp::from_second(100).unwrap());
         let registry = Registry {
             startup: Startup::Ask,
             connections: vec![office.clone()],

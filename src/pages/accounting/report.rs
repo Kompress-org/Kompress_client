@@ -7,6 +7,7 @@ use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction}
 use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result, ensure};
+use common::iso_money::{money_from_decimal, money_from_strings};
 use common::proto::komp_ac::accounting::{
     CarryForwardAllocation, CarryForwardIssue, CarryForwardIssueKind, ListCarryForwardResponse,
     ListPeriodBalancesResponse, OpeningBalanceStatus,
@@ -18,7 +19,6 @@ use ratatui::{
 };
 use rust_decimal::Decimal;
 use std::collections::{BTreeMap, BTreeSet};
-use std::str::FromStr;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -465,7 +465,12 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
             rows.push(vec![
                 target.to_string(),
                 String::new(),
-                sum(entries.iter().map(|allocation| allocation.amount.as_str()))?,
+                sum(
+                    &opening.currency,
+                    entries
+                        .iter()
+                        .map(|allocation| (opening.currency.as_str(), allocation.amount.as_str())),
+                )?,
             ]);
             entries
                 .iter()
@@ -475,9 +480,12 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
             rows.push(vec![
                 "Unchanged".into(),
                 format!("{} accounts", unchanged.len()),
-                sum(unchanged
-                    .iter()
-                    .map(|allocation| allocation.amount.as_str()))?,
+                sum(
+                    &opening.currency,
+                    unchanged
+                        .iter()
+                        .map(|allocation| (opening.currency.as_str(), allocation.amount.as_str())),
+                )?,
             ]);
             unchanged
                 .iter()
@@ -493,7 +501,11 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
             rows.push(vec![
                 "Not carried".into(),
                 format!("{} accounts", left.len()),
-                sum(left.iter().map(|issue| issue.amount.as_str()))?,
+                sum(
+                    &opening.currency,
+                    left.iter()
+                        .map(|issue| (issue.currency.as_str(), issue.amount.as_str())),
+                )?,
             ]);
             for issue in left {
                 rows.push(vec![
@@ -540,16 +552,19 @@ fn entry_rows(rows: &mut Vec<Vec<String>>, allocation: &CarryForwardAllocation) 
     }
 }
 
-fn sum<'a>(amounts: impl Iterator<Item = &'a str>) -> Result<String> {
-    let mut total = Decimal::ZERO;
-    for amount in amounts {
-        let amount = Decimal::from_str(amount.trim())
+/// Total of amounts, each named with its currency; every one must be in `currency`.
+fn sum<'a>(currency: &str, amounts: impl Iterator<Item = (&'a str, &'a str)>) -> Result<String> {
+    let mut total = money_from_decimal(Decimal::ZERO, currency).map_err(anyhow::Error::msg)?;
+    for (amount_currency, amount) in amounts {
+        let amount = money_from_strings(amount_currency, amount)
+            .map_err(anyhow::Error::msg)
             .with_context(|| format!("Invalid carry-forward amount '{amount}'"))?;
         total = total
-            .checked_add(amount)
-            .context("Carry-forward total overflow")?;
+            .add(amount)
+            .map_err(anyhow::Error::msg)
+            .context("Invalid carry-forward total")?;
     }
-    Ok(total.normalize().to_string())
+    Ok(total.amount().normalize().to_string())
 }
 
 /// One carry-forward check as one readable label; lines are named by their
@@ -638,7 +653,11 @@ pub fn close_document(
     let mut rows = Vec::new();
     for row in valuations {
         let entries = row.entries()?.map(|(debit, credit, amount)| {
-            (debit.to_string(), credit.to_string(), amount.to_string())
+            (
+                debit.to_string(),
+                credit.to_string(),
+                amount.amount().to_string(),
+            )
         });
         rows.push(vec![
             row.rule.account,
