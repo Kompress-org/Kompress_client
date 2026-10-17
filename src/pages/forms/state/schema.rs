@@ -7,8 +7,8 @@ enum CatalogSuggestionKind {
 impl CatalogSuggestionKind {
     fn from_field_type(field_type: &str) -> Option<Self> {
         match field_type.trim().to_ascii_lowercase().as_str() {
-            "sales_table_ref" | "bank_reconciliation_table_ref" => Some(Self::Table),
-            "sales_column_ref" | "bank_reconciliation_column_ref" => Some(Self::Column),
+            "sales_table_ref" | "bank_reconciliation_table_ref" | "eshop_table_ref" => Some(Self::Table),
+            "sales_column_ref" | "bank_reconciliation_column_ref" | "eshop_column_ref" => Some(Self::Column),
             _ => None,
         }
     }
