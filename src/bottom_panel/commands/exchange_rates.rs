@@ -1,8 +1,15 @@
+use std::collections::HashMap;
+
 use super::{
     CommandArguments, CommandCompletionContext, CommandExecutionContext, CommandExecutionResult,
     ContextualCommand,
 };
+use crate::services::grpc_client::PostOperation;
+use prost_types::{Value, value::Kind};
 use tui_pages::CompletionEntry;
+
+/// Profile table holding one row per foreign currency and rate source.
+const CURRENCY_SOURCES_TABLE: &str = "currency_rate_sources";
 
 pub struct ExchangeRatesCommand;
 
@@ -14,7 +21,7 @@ impl ContextualCommand for ExchangeRatesCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Inspect profile rates, or append a direct currency/source binding"
+        "Inspect profile rates, or add a direct currency/source record"
     }
 
     fn arguments(&self) -> CommandArguments {
@@ -74,12 +81,13 @@ impl ContextualCommand for ExchangeRatesCommand {
                             .join(", ")
                     };
                     anyhow::Ok(format!(
-                        "{}: accounting currency {} (immutable), enabled sources: {}, currency bindings: {}. Add with :exchange-rates {} CODE SOURCE [default]",
+                        "{}: accounting currency {} (immutable), enabled sources: {}, currency bindings: {}. Add with :exchange-rates {} CODE SOURCE [default]; edit or remove in table {}",
                         settings.profile_name,
                         settings.accounting_currency,
                         settings.enabled_source_ids.join(", "),
                         currencies,
-                        settings.profile_name
+                        settings.profile_name,
+                        CURRENCY_SOURCES_TABLE
                     ))
                 })
             }),
@@ -87,21 +95,42 @@ impl ContextualCommand for ExchangeRatesCommand {
             | [profile_name, currency, source_id, "default"] => tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current().block_on(async {
                     let make_default = parts.len() == 4;
-                    let result = context
+                    let currency = currency.to_uppercase();
+                    let text = |value: &str| Value {
+                        kind: Some(Kind::StringValue(value.to_string())),
+                    };
+                    let data = HashMap::from([
+                        ("foreign_currency".to_string(), text(&currency)),
+                        ("source_id".to_string(), text(*source_id)),
+                        (
+                            "is_default".to_string(),
+                            Value {
+                                kind: Some(Kind::BoolValue(make_default)),
+                            },
+                        ),
+                    ]);
+                    context
                         .grpc
-                        .add_profile_currency_source(
+                        .post_table_data(
                             (*profile_name).to_string(),
-                            (*currency).to_string(),
-                            (*source_id).to_string(),
-                            make_default,
+                            CURRENCY_SOURCES_TABLE.to_string(),
+                            data,
+                            PostOperation::new(),
                         )
                         .await?;
+                    let settings = context
+                        .grpc
+                        .get_profile_exchange_rate_settings((*profile_name).to_string())
+                        .await?;
+                    let default_source = settings
+                        .foreign_currencies
+                        .iter()
+                        .find(|item| item.currency == currency)
+                        .map(|item| item.default_source_id.as_str())
+                        .unwrap_or_default();
                     anyhow::Ok(format!(
-                        "Added {}/{} to {}{}",
-                        result.currency,
-                        source_id,
-                        profile_name,
-                        if make_default { " as default" } else { "" }
+                        "Added {}/{} to {} (default source: {})",
+                        currency, source_id, profile_name, default_source
                     ))
                 })
             }),
