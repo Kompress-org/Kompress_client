@@ -504,14 +504,15 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
                 sum(
                     &opening.currency,
                     left.iter()
-                        .map(|issue| (issue.currency.as_str(), issue.amount.as_str())),
+                        .filter_map(|issue| issue.amount.as_ref())
+                        .map(|amount| (amount.currency.as_str(), amount.amount.as_str())),
                 )?,
             ]);
             for issue in left {
                 rows.push(vec![
                     String::new(),
                     issue.account.clone(),
-                    issue.amount.clone(),
+                    issue.amount.as_ref().map(|value| value.amount.clone()).unwrap_or_default(),
                 ]);
                 if !issue.quantity.is_empty() {
                     rows.push(vec![
@@ -591,7 +592,7 @@ pub fn carry_issue(
     Ok(match CarryForwardIssueKind::try_from(issue.kind)? {
         CarryForwardIssueKind::LeftBehind => format!(
             "{} not carried: {} {}",
-            issue.account, issue.amount, issue.currency
+            issue.account, issue.amount.as_ref().map(|value| value.amount.as_str()).unwrap_or_default(), issue.amount.as_ref().map(|value| value.currency.as_str()).unwrap_or_default()
         ),
         CarryForwardIssueKind::UsedTwice => {
             format!("{} carried more than once by lines {lines}", issue.account)
@@ -777,8 +778,7 @@ mod tests {
                     kind: CarryForwardIssueKind::LeftBehind as i32,
                     transfer_id: 1,
                     account: "378".into(),
-                    amount: "150".into(),
-                    currency: "EUR".into(),
+                    amount: Some(common::proto::komp_ac::common::Money { amount: "150".into(), currency: "EUR".into() }),
                     ..Default::default()
                 },
                 CarryForwardIssue {
