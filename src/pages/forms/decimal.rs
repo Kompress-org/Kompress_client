@@ -1,6 +1,6 @@
 //! Unconstrained numeric fields on the forms page.
 
-use common::decimal::{is_decimal_data_type, parse_decimal_exact};
+use common::decimal::{format_decimal, is_decimal_data_type, parse_decimal_exact};
 use tui_pages::canvas::{FieldSemantic, FieldSemanticDiagnostic};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,7 +15,7 @@ impl DecimalField {
         if raw.trim().is_empty() {
             return Ok(String::new());
         }
-        parse_decimal_exact(raw).map(|decimal| decimal.to_string())
+        parse_decimal_exact(raw).map(|decimal| format_decimal(&decimal))
     }
 }
 
@@ -49,7 +49,7 @@ mod tests {
     #[test]
     fn canonical_value_matches_the_server_parser() {
         let field = DecimalField;
-        assert_eq!(field.canonical_value("12.50").unwrap(), "12.50");
+        assert_eq!(field.canonical_value("12.50").unwrap(), "12.5");
         assert_eq!(field.canonical_value("").unwrap(), "");
         assert!(field.canonical_value("1e3").is_err());
     }

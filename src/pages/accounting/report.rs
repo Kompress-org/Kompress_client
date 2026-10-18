@@ -656,7 +656,7 @@ pub fn close_document(
             (
                 debit.to_string(),
                 credit.to_string(),
-                amount.amount().to_string(),
+                format_decimal(amount.amount()),
             )
         });
         rows.push(vec![
