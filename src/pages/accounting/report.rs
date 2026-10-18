@@ -7,7 +7,7 @@ use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction}
 use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result, ensure};
-use common::iso_money::{money_from_decimal, money_from_strings};
+use common::iso_money::{format_decimal, money_from_decimal, money_from_strings};
 use common::proto::komp_ac::accounting::{
     CarryForwardAllocation, CarryForwardIssue, CarryForwardIssueKind, ListCarryForwardResponse,
     ListPeriodBalancesResponse, OpeningBalanceStatus,
@@ -564,7 +564,7 @@ fn sum<'a>(currency: &str, amounts: impl Iterator<Item = (&'a str, &'a str)>) ->
             .map_err(anyhow::Error::msg)
             .context("Invalid carry-forward total")?;
     }
-    Ok(total.amount().normalize().to_string())
+    Ok(format_decimal(total.amount()))
 }
 
 /// One carry-forward check as one readable label; lines are named by their
