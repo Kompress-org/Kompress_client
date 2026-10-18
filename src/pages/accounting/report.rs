@@ -498,21 +498,22 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
         let (left, other): (Vec<_>, Vec<_>) =
             issues.partition(|issue| issue.kind == CarryForwardIssueKind::LeftBehind as i32);
         if !left.is_empty() {
+            let amounts = left.iter().copied().map(issue_amount).collect::<Result<Vec<_>>>()?;
             rows.push(vec![
                 "Not carried".into(),
                 format!("{} accounts", left.len()),
                 sum(
                     &opening.currency,
-                    left.iter()
-                        .filter_map(|issue| issue.amount.as_ref())
+                    amounts
+                        .iter()
                         .map(|amount| (amount.currency.as_str(), amount.amount.as_str())),
                 )?,
             ]);
-            for issue in left {
+            for (issue, amount) in left.into_iter().zip(amounts) {
                 rows.push(vec![
                     String::new(),
                     issue.account.clone(),
-                    issue.amount.as_ref().map(|value| value.amount.clone()).unwrap_or_default(),
+                    amount.amount.clone(),
                 ]);
                 if !issue.quantity.is_empty() {
                     rows.push(vec![
@@ -553,6 +554,13 @@ fn entry_rows(rows: &mut Vec<Vec<String>>, allocation: &CarryForwardAllocation) 
     }
 }
 
+fn issue_amount(issue: &CarryForwardIssue) -> Result<&common::proto::komp_ac::common::Money> {
+    issue
+        .amount
+        .as_ref()
+        .with_context(|| format!("Carry-forward issue for {} has no amount", issue.account))
+}
+
 /// Total of amounts, each named with its currency; every one must be in `currency`.
 fn sum<'a>(currency: &str, amounts: impl Iterator<Item = (&'a str, &'a str)>) -> Result<String> {
     let mut total = money_from_decimal(Decimal::ZERO, currency).map_err(anyhow::Error::msg)?;
@@ -590,10 +598,10 @@ pub fn carry_issue(
         .collect::<Vec<_>>()
         .join(", ");
     Ok(match CarryForwardIssueKind::try_from(issue.kind)? {
-        CarryForwardIssueKind::LeftBehind => format!(
-            "{} not carried: {} {}",
-            issue.account, issue.amount.as_ref().map(|value| value.amount.as_str()).unwrap_or_default(), issue.amount.as_ref().map(|value| value.currency.as_str()).unwrap_or_default()
-        ),
+        CarryForwardIssueKind::LeftBehind => {
+            let amount = issue_amount(issue)?;
+            format!("{} not carried: {} {}", issue.account, amount.amount, amount.currency)
+        }
         CarryForwardIssueKind::UsedTwice => {
             format!("{} carried more than once by lines {lines}", issue.account)
         }
