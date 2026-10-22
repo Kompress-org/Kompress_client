@@ -1,8 +1,9 @@
 pub mod preview;
 
 use crate::config::colors::themes::Theme;
-use common::iso_money::money_from_strings;
+use common::iso_money::money_from_proto;
 use common::proto::komp_ac::accounting::{Journal, JournalSide};
+use common::proto::komp_ac::common::Money;
 use ratatui::{
     Frame,
     layout::{Constraint, Rect},
@@ -12,6 +13,11 @@ use ratatui::{
 use unicode_width::UnicodeWidthStr;
 
 const COLUMN_SPACING: u16 = 1;
+
+/// The amount text the server sent, already padded to its currency.
+fn shown(value: &Option<Money>) -> &str {
+    value.as_ref().map_or("", |money| money.amount.as_str())
+}
 const COLUMN_COUNT: u16 = 6;
 
 fn journal_column_widths(journal: &Journal, table_width: u16) -> [Constraint; 6] {
@@ -27,7 +33,7 @@ fn journal_column_widths(journal: &Journal, table_width: u16) -> [Constraint; 6]
         .lines
         .iter()
         .filter(|line| JournalSide::try_from(line.side) == Ok(JournalSide::Debit))
-        .map(|line| display_width(&line.amount))
+        .map(|line| display_width(shown(&line.amount)))
         .max()
         .unwrap_or_default()
         .max(display_width("Debit"));
@@ -35,7 +41,7 @@ fn journal_column_widths(journal: &Journal, table_width: u16) -> [Constraint; 6]
         .lines
         .iter()
         .filter(|line| JournalSide::try_from(line.side) == Ok(JournalSide::Credit))
-        .map(|line| display_width(&line.amount))
+        .map(|line| display_width(shown(&line.amount)))
         .max()
         .unwrap_or_default()
         .max(display_width("Credit"));
@@ -64,8 +70,12 @@ pub(crate) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journ
         return;
     }
 
-    let is_balanced = money_from_strings(&journal.currency, &journal.balance)
-        .is_ok_and(|balance| balance.is_zero());
+    let is_balanced = journal
+        .balance
+        .as_ref()
+        .filter(|balance| balance.currency == journal.currency)
+        .and_then(|balance| money_from_proto(balance).ok())
+        .is_some_and(|balance| balance.is_zero());
     let status_style = if is_balanced {
         theme.success
     } else {
@@ -77,7 +87,10 @@ pub(crate) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journ
         Span::styled(
             format!(
                 "debit {} · credit {} · balance {} · {}",
-                journal.total_debit, journal.total_credit, journal.balance, lock_status
+                shown(&journal.total_debit),
+                shown(&journal.total_credit),
+                shown(&journal.balance),
+                lock_status
             ),
             status_style,
         ),
@@ -85,8 +98,8 @@ pub(crate) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journ
 
     let rows = journal.lines.iter().map(|line| {
         let (debit, credit) = match JournalSide::try_from(line.side) {
-            Ok(JournalSide::Debit) => (line.amount.as_str(), ""),
-            Ok(JournalSide::Credit) => ("", line.amount.as_str()),
+            Ok(JournalSide::Debit) => (shown(&line.amount), ""),
+            Ok(JournalSide::Credit) => ("", shown(&line.amount)),
             _ => ("", ""),
         };
         let source = if line.source_table_name.is_empty() {

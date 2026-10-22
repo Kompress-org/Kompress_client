@@ -2,7 +2,7 @@ use super::{model::Period, state::*};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, ensure};
-use common::iso_money::money_from_strings;
+use common::iso_money::{IsoMoney, money_from_proto};
 use common::proto::komp_ac::accounting::JournalSummary;
 use jiff::civil::Date;
 use std::collections::HashSet;
@@ -143,9 +143,7 @@ pub async fn journals(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<Journa
             row.period_end
                 .parse::<Date>()
                 .context("Invalid journal period end")?;
-            money_from_strings(&row.currency, &row.balance)
-                .map_err(anyhow::Error::msg)
-                .context("Invalid journal balance")?;
+            balance(&row)?;
             rows.push(row);
         }
         token = response.next_page_token;
@@ -163,6 +161,18 @@ pub async fn journals(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<Journa
     Ok(rows)
 }
 
+/// The journal's balance, which must be in the journal's currency.
+fn balance(row: &JournalSummary) -> Result<IsoMoney> {
+    let balance = row.balance.as_ref().context("Journal has no balance")?;
+    ensure!(
+        balance.currency == row.currency,
+        "Journal balance is not in the journal currency"
+    );
+    money_from_proto(balance)
+        .map_err(anyhow::Error::msg)
+        .context("Invalid journal balance")
+}
+
 pub fn matches_journal(
     row: &JournalSummary,
     period: &Period,
@@ -176,9 +186,7 @@ pub fn matches_journal(
         JournalFilter::Unbalanced => {
             end >= period.start
                 && start <= period.end
-                && !money_from_strings(&row.currency, &row.balance)
-                    .map_err(anyhow::Error::msg)?
-                    .is_zero()
+                && !balance(row)?.is_zero()
         }
     })
 }
@@ -205,7 +213,11 @@ mod tests {
         let mut row = JournalSummary {
             period_start: "2026-01-01".into(),
             period_end: "2026-01-31".into(),
-            balance: "0".into(),
+            currency: "EUR".into(),
+            balance: Some(common::proto::komp_ac::common::Money {
+                amount: "0.00".into(),
+                currency: "EUR".into(),
+            }),
             closed: false,
             ..Default::default()
         };

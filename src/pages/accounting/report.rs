@@ -7,11 +7,12 @@ use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction}
 use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result, ensure};
-use common::iso_money::{format_decimal, money_from_decimal, money_from_strings};
+use common::iso_money::{format_decimal, money_from_decimal, money_from_proto, money_text};
 use common::proto::komp_ac::accounting::{
     CarryForwardAllocation, CarryForwardIssue, CarryForwardIssueKind, ListCarryForwardResponse,
     ListPeriodBalancesResponse, OpeningBalanceStatus,
 };
+use common::proto::komp_ac::common::Money;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Layout, Rect},
@@ -319,12 +320,12 @@ async fn load_document(
             .map(|row| {
                 vec![
                     format!("{}{}", "  ".repeat(row.depth.min(20) as usize), row.account),
-                    row.opening_debit,
-                    row.opening_credit,
-                    row.period_debit,
-                    row.period_credit,
-                    row.closing_debit,
-                    row.closing_credit,
+                    shown(row.opening_debit),
+                    shown(row.opening_credit),
+                    shown(row.period_debit),
+                    shown(row.period_credit),
+                    shown(row.closing_debit),
+                    shown(row.closing_credit),
                 ]
             })
             .collect();
@@ -346,12 +347,12 @@ async fn load_document(
         document.totals = report.totals.map(|row| {
             vec![
                 "Total".into(),
-                row.opening_debit,
-                row.opening_credit,
-                row.period_debit,
-                row.period_credit,
-                row.closing_debit,
-                row.closing_credit,
+                shown(row.opening_debit),
+                shown(row.opening_credit),
+                shown(row.period_debit),
+                shown(row.period_credit),
+                shown(row.closing_debit),
+                shown(row.closing_credit),
             ]
         });
         return Ok(document);
@@ -361,7 +362,7 @@ async fn load_document(
         let (rows, checks) = opening_rows(&opening)?;
         let mut summary = vec![format!(
             "Opening total {} {}",
-            opening.opening_total, opening.currency
+            shown_ref(&opening.opening_total), opening.currency
         )];
         summary.extend(checks);
         return Ok(ReportDocument::new(
@@ -384,10 +385,10 @@ async fn load_document(
                 vec![
                     row.account,
                     row.currency,
-                    row.opening_balance,
-                    row.period_debit,
-                    row.period_credit,
-                    row.closing_balance,
+                    shown(row.opening_balance),
+                    shown(row.period_debit),
+                    shown(row.period_credit),
+                    shown(row.closing_balance),
                 ]
             })
             .collect(),
@@ -398,10 +399,10 @@ async fn load_document(
                 vec![
                     row.account,
                     row.denomination_currency,
-                    row.opening_quantity,
-                    row.period_debit_quantity,
-                    row.period_credit_quantity,
-                    row.closing_quantity,
+                    shown(row.opening_quantity),
+                    shown(row.period_debit_quantity),
+                    shown(row.period_credit_quantity),
+                    shown(row.closing_quantity),
                 ]
             })
             .collect(),
@@ -467,9 +468,7 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
                 String::new(),
                 sum(
                     &opening.currency,
-                    entries
-                        .iter()
-                        .map(|allocation| (opening.currency.as_str(), allocation.amount.as_str())),
+                    entries.iter().map(|allocation| allocation_amount(allocation)),
                 )?,
             ]);
             entries
@@ -482,9 +481,7 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
                 format!("{} accounts", unchanged.len()),
                 sum(
                     &opening.currency,
-                    unchanged
-                        .iter()
-                        .map(|allocation| (opening.currency.as_str(), allocation.amount.as_str())),
+                    unchanged.iter().map(|allocation| allocation_amount(allocation)),
                 )?,
             ]);
             unchanged
@@ -504,9 +501,7 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
                 format!("{} accounts", left.len()),
                 sum(
                     &opening.currency,
-                    amounts
-                        .iter()
-                        .map(|amount| (amount.currency.as_str(), amount.amount.as_str())),
+                    amounts.iter().map(|amount| Ok(*amount)),
                 )?,
             ]);
             for (issue, amount) in left.into_iter().zip(amounts) {
@@ -515,11 +510,11 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
                     issue.account.clone(),
                     amount.amount.clone(),
                 ]);
-                if !issue.quantity.is_empty() {
+                if let Some(quantity) = &issue.quantity {
                     rows.push(vec![
                         String::new(),
                         format!("{} quantity", issue.account),
-                        format!("{} {}", issue.quantity, issue.denomination_currency),
+                        format!("{} {}", quantity.amount, issue.denomination_currency),
                     ]);
                 }
             }
@@ -540,40 +535,56 @@ fn entry_rows(rows: &mut Vec<Vec<String>>, allocation: &CarryForwardAllocation) 
     rows.push(vec![
         String::new(),
         source.clone(),
-        allocation.amount.clone(),
+        shown_ref(&allocation.amount).to_string(),
     ]);
-    if !allocation.quantity.is_empty() {
+    if let Some(quantity) = &allocation.quantity {
         rows.push(vec![
             String::new(),
             format!("{source} quantity"),
             format!(
                 "{} {}",
-                allocation.quantity, allocation.denomination_currency
+                quantity.amount, allocation.denomination_currency
             ),
         ]);
     }
 }
 
-fn issue_amount(issue: &CarryForwardIssue) -> Result<&common::proto::komp_ac::common::Money> {
+/// The amount text the server sent, already padded to its currency.
+fn shown(value: Option<Money>) -> String {
+    value.map(|money| money.amount).unwrap_or_default()
+}
+
+fn shown_ref(value: &Option<Money>) -> &str {
+    value.as_ref().map_or("", |money| money.amount.as_str())
+}
+
+fn allocation_amount(allocation: &CarryForwardAllocation) -> Result<&Money> {
+    allocation.amount.as_ref().with_context(|| {
+        format!("Carry-forward allocation into {} has no amount", allocation.target_account)
+    })
+}
+
+fn issue_amount(issue: &CarryForwardIssue) -> Result<&Money> {
     issue
         .amount
         .as_ref()
         .with_context(|| format!("Carry-forward issue for {} has no amount", issue.account))
 }
 
-/// Total of amounts, each named with its currency; every one must be in `currency`.
-fn sum<'a>(currency: &str, amounts: impl Iterator<Item = (&'a str, &'a str)>) -> Result<String> {
+/// Total of amounts; every one must be in `currency`.
+fn sum<'a>(currency: &str, amounts: impl Iterator<Item = Result<&'a Money>>) -> Result<String> {
     let mut total = money_from_decimal(Decimal::ZERO, currency).map_err(anyhow::Error::msg)?;
-    for (amount_currency, amount) in amounts {
-        let amount = money_from_strings(amount_currency, amount)
+    for amount in amounts {
+        let amount = amount?;
+        let amount = money_from_proto(amount)
             .map_err(anyhow::Error::msg)
-            .with_context(|| format!("Invalid carry-forward amount '{amount}'"))?;
+            .with_context(|| format!("Invalid carry-forward amount '{}'", amount.amount))?;
         total = total
             .add(amount)
             .map_err(anyhow::Error::msg)
             .context("Invalid carry-forward total")?;
     }
-    Ok(format_decimal(total.amount()))
+    Ok(money_text(&total))
 }
 
 /// One carry-forward check as one readable label; lines are named by their
@@ -614,7 +625,7 @@ pub fn carry_issue(
         }
         CarryForwardIssueKind::QuantityNotCarried => format!(
             "line {lines}: {} {} of {} not carried",
-            issue.quantity, issue.denomination_currency, issue.account
+            shown_ref(&issue.quantity), issue.denomination_currency, issue.account
         ),
         CarryForwardIssueKind::FixedFromZero => {
             format!("line {lines}: takes an amount from accounts that hold nothing")
@@ -763,7 +774,7 @@ mod tests {
                 line_id,
                 source_account: source.into(),
                 target_account: target.into(),
-                amount: amount.into(),
+                amount: Some(Money { amount: amount.into(), currency: "EUR".into() }),
                 ..Default::default()
             };
         let opening = ListCarryForwardResponse {
@@ -786,7 +797,7 @@ mod tests {
                     kind: CarryForwardIssueKind::LeftBehind as i32,
                     transfer_id: 1,
                     account: "378".into(),
-                    amount: Some(common::proto::komp_ac::common::Money { amount: "150".into(), currency: "EUR".into() }),
+                    amount: Some(Money { amount: "150".into(), currency: "EUR".into() }),
                     ..Default::default()
                 },
                 CarryForwardIssue {
@@ -805,15 +816,15 @@ mod tests {
             rows,
             vec![
                 "2026 · Final||",
-                "411||5000.5",
+                "411||5000.50",
                 "|typed amount|5000.50",
-                "431||1800",
+                "431||1800.00",
                 "|431|200",
                 "|602|3000",
                 "|501|-1400",
-                "Unchanged|1 accounts|900",
+                "Unchanged|1 accounts|900.00",
                 "|211|900",
-                "Not carried|1 accounts|150",
+                "Not carried|1 accounts|150.00",
                 "|378|150",
             ]
         );

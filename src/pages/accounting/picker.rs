@@ -150,7 +150,7 @@ pub fn journals(profile: &str, rows: Vec<JournalSummary>, filter: JournalFilter)
                     "{} · {} · {} {} · {}",
                     format!("{} – {}", row.period_start, row.period_end),
                     row.journal_name,
-                    row.balance,
+                    row.balance.as_ref().map_or("", |balance| balance.amount.as_str()),
                     row.currency,
                     if row.closed { "Closed" } else { "Open" }
                 ),
