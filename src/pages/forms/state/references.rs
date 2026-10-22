@@ -78,15 +78,16 @@ impl FormState {
             return Ok(());
         }
 
-        let structure = grpc_client
-            .get_table_structure(self.profile_name.clone(), table_name.to_string())
-            .await?;
-
-        let columns = structure
-            .columns
-            .into_iter()
-            .map(|column| (column.name, column.data_type))
-            .collect::<HashMap<_, _>>();
+        let details = grpc_client.get_profile_details(self.profile_name.clone()).await
+            .and_then(crate::table_scope::validate_profile_details)?;
+        let table = details.tables.into_iter().find(|table| table.name == table_name)
+            .ok_or_else(|| anyhow::anyhow!("Missing table '{table_name}'"))?;
+        let columns = table.columns.into_iter()
+            .map(|column| {
+                common::field_type::FieldType::parse(&column.field_type)
+                    .map(|kind| (column.name, kind))
+            })
+            .collect::<Result<HashMap<_, _>, _>>()?;
 
         self.table_column_types
             .insert(table_name.to_string(), columns);

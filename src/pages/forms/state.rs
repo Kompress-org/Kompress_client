@@ -33,7 +33,7 @@ pub struct FieldDefinition {
     pub original_display_name: String,
     pub display_name: String,
     pub data_key: String,
-    pub data_type: String,
+    pub field_type: common::field_type::FieldType,
     pub is_link: bool,
     pub is_computed: bool,
     pub link_target_table: Option<String>,
@@ -117,7 +117,7 @@ pub struct FormState {
     /// Script results for targets the form does not show, set by every recompute.
     /// A save submits them, because the server checks every script target.
     pub hidden_script_values: HashMap<String, String>,
-    pub table_column_types: HashMap<String, HashMap<String, String>>,
+    pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     pub column_money_rounding: HashMap<String, MoneyRounding>,
     pub table_column_currencies: HashMap<String, HashMap<String, String>>,
     pub computed_recompute_version: u64,
@@ -347,7 +347,7 @@ impl DataProvider for FormState {
                 field.is_link
                     || self.has_catalog_suggestions(field_index)
                     || self.option_suggestions.contains_key(&field_index)
-                    || super::revaluation::has_choices(&field.data_type)
+                    || super::revaluation::has_choices(&field.field_type)
             })
             .unwrap_or(false)
     }
@@ -383,9 +383,9 @@ impl DataProvider for FormState {
         }
 
         if let Some(field) = self.fields.get(field_index)
-            && super::revaluation::has_choices(&field.data_type)
+            && super::revaluation::has_choices(&field.field_type)
         {
-            return super::revaluation::suggestions(&field.data_type, query);
+            return super::revaluation::suggestions(&field.field_type, query);
         }
         self.suggestion_items_for_hits(&self.autocomplete_suggestions, query)
     }

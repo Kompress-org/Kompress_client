@@ -152,10 +152,8 @@ impl DataProvider for AddTableState {
                 })
             }));
             suggestions.extend(self.columns.iter().filter_map(|column| {
-                column
-                    .data_type
-                    .to_ascii_lowercase()
-                    .starts_with("link(")
+                FieldType::parse(&column.data_type)
+                    .is_ok_and(|kind| kind.link_target().is_some())
                     .then(|| {
                         let value = format!("from({}.)", column.name);
                         SuggestionItem {

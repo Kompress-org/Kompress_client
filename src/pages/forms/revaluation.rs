@@ -1,34 +1,36 @@
 use super::FormState;
+use common::field_type::{AccountingField, FieldType};
 use tui_pages::canvas::SuggestionItem;
 
 pub(crate) const TABLE: &str = "currency_revaluation_rules";
 
-pub(crate) fn has_choices(field_type: &str) -> bool {
+pub(crate) fn has_choices(field_type: &FieldType) -> bool {
     matches!(
-        field_type.trim().to_ascii_lowercase().as_str(),
-        "account_currency"
-            | "account_revaluation_mode"
-            | "account_revaluation_policy"
-            | "account_revaluation_period"
+        field_type,
+        FieldType::Accounting(
+            AccountingField::AccountCurrency
+                | AccountingField::RevaluationMode
+                | AccountingField::RevaluationPolicy
+                | AccountingField::RevaluationPeriod
+        )
     )
 }
 
-pub(crate) fn suggestions(field_type: &str, query: &str) -> Vec<SuggestionItem> {
-    let field_type = field_type.trim().to_ascii_lowercase();
-    if field_type == "account_currency" {
+pub(crate) fn suggestions(field_type: &FieldType, query: &str) -> Vec<SuggestionItem> {
+    if *field_type == FieldType::Accounting(AccountingField::AccountCurrency) {
         return crate::pages::add_table::data::currency_suggestions(query);
     }
-    let options: &[(&str, &str)] = match field_type.as_str() {
-        "account_revaluation_mode" => &[
+    let options: &[(&str, &str)] = match field_type {
+        FieldType::Accounting(AccountingField::RevaluationMode) => &[
             ("manual", "forms-fx-mode-manual"),
             ("automatic", "forms-fx-mode-automatic"),
             ("not_applicable", "forms-fx-mode-not-applicable"),
         ],
-        "account_revaluation_policy" => &[
+        FieldType::Accounting(AccountingField::RevaluationPolicy) => &[
             ("official", "forms-fx-policy-official"),
             ("saved_custom", "forms-fx-policy-custom"),
         ],
-        "account_revaluation_period" => &[
+        FieldType::Accounting(AccountingField::RevaluationPeriod) => &[
             ("year", "forms-fx-period-year"),
             ("period", "forms-fx-period-every"),
         ],
@@ -72,7 +74,7 @@ pub(crate) fn help(form: &FormState, field_index: usize) -> Option<String> {
         return None;
     }
     let field = form.fields.get(field_index)?;
-    if field.data_type.eq_ignore_ascii_case("account_currency") {
+    if field.field_type == FieldType::Accounting(AccountingField::AccountCurrency) {
         return Some(crate::tr!("forms-fx-currency-help"));
     }
     if form.table_name != TABLE {
@@ -172,11 +174,9 @@ mod tests {
             original_display_name: key.to_string(),
             display_name: key.to_string(),
             data_key: key.to_string(),
-            data_type: kind.to_string(),
-            is_link: kind.starts_with("link("),
-            link_target_table: kind
-                .starts_with("link(")
-                .then(|| "ledger_accounts".to_string()),
+            field_type: common::field_type::FieldType::parse(kind).unwrap(),
+            is_link: FieldType::parse(kind).unwrap().link_target().is_some(),
+            link_target_table: FieldType::parse(kind).unwrap().link_target().map(str::to_string),
             is_computed: false,
         })
         .collect();
@@ -210,18 +210,18 @@ mod tests {
     #[test]
     fn rate_choices_and_currency_choices_store_server_values() {
         assert_eq!(
-            suggestions("account_revaluation_policy", "saved")[0].value_to_store,
+            suggestions(&FieldType::Accounting(AccountingField::RevaluationPolicy), "saved")[0].value_to_store,
             "saved_custom"
         );
         assert_eq!(
-            suggestions("account_revaluation_period", "year")[0].value_to_store,
+            suggestions(&FieldType::Accounting(AccountingField::RevaluationPeriod), "year")[0].value_to_store,
             "year"
         );
         assert_eq!(
-            suggestions("account_currency", "czk")[0].value_to_store,
+            suggestions(&FieldType::Accounting(AccountingField::AccountCurrency), "czk")[0].value_to_store,
             "CZK"
         );
-        assert!(suggestions("text", "").is_empty());
+        assert!(suggestions(&FieldType::Text, "").is_empty());
     }
 
     #[test]

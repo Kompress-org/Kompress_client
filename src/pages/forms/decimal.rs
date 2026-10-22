@@ -1,14 +1,15 @@
 //! Unconstrained numeric fields on the forms page.
 
-use common::decimal::{format_decimal, is_decimal_data_type, parse_decimal_exact};
+use common::field_type::FieldType;
+use common::decimal::{format_decimal, parse_decimal_exact};
 use tui_pages::canvas::{FieldSemantic, FieldSemanticDiagnostic};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecimalField;
 
 impl DecimalField {
-    pub fn from_data_type(data_type: &str) -> Option<Self> {
-        is_decimal_data_type(data_type).then_some(Self)
+    pub fn from_field_type(data_type: &FieldType) -> Option<Self> {
+        matches!(data_type, FieldType::Numeric).then_some(Self)
     }
 
     pub fn canonical_value(&self, raw: &str) -> Result<String, String> {
@@ -41,9 +42,10 @@ mod tests {
 
     #[test]
     fn only_unconstrained_numeric_builds_a_field() {
-        assert_eq!(DecimalField::from_data_type("NUMERIC"), Some(DecimalField));
-        assert_eq!(DecimalField::from_data_type("NUMERIC(12,3)"), None);
-        assert_eq!(DecimalField::from_data_type("TEXT"), None);
+        assert_eq!(
+            DecimalField::from_field_type(&FieldType::Numeric), Some(DecimalField)
+        );
+        assert_eq!(DecimalField::from_field_type(&FieldType::Text), None);
     }
 
     #[test]

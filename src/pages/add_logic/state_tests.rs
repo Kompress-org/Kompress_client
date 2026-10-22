@@ -1,4 +1,5 @@
 mod tests {
+    use common::field_type::FieldType;
     use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     fn make_page() -> AddLogicPageState {
@@ -11,8 +12,8 @@ mod tests {
         page.state.set_table_columns_with_types(
             "invoice",
             vec![
-                ("amount".to_string(), "numeric".to_string()),
-                ("tax".to_string(), "numeric".to_string()),
+                ("amount".to_string(), FieldType::Numeric),
+                ("tax".to_string(), FieldType::Numeric),
             ],
         );
         page.state
@@ -153,7 +154,7 @@ mod tests {
         let mut page = make_page();
         page.state.set_table_columns_with_types(
             "department",
-            vec![("bonus".to_string(), "integer".to_string())],
+            vec![("bonus".to_string(), FieldType::Int)],
         );
         page.sync_script_editor_context_from_state();
 
@@ -185,9 +186,9 @@ mod tests {
         page.state.set_table_columns_with_types(
             "project",
             vec![
-                ("budget".to_string(), "numeric".to_string()),
-                ("price".to_string(), "money".to_string()),
-                ("approved".to_string(), "boolean".to_string()),
+                ("budget".to_string(), FieldType::Numeric),
+                ("price".to_string(), FieldType::Money),
+                ("approved".to_string(), FieldType::Boolean),
             ],
         );
         page.sync_script_editor_context_from_state();
@@ -245,7 +246,7 @@ mod tests {
         let mut page = make_page();
         page.state.set_table_columns_with_types(
             "project",
-            vec![("price".to_string(), "money".to_string())],
+            vec![("price".to_string(), FieldType::Money)],
         );
 
         let mut picker = page.build_dependency_picker();
@@ -292,8 +293,8 @@ mod tests {
         page.state.set_table_columns_with_types(
             "invoice",
             vec![
-                ("amount".to_string(), "numeric".to_string()),
-                ("total".to_string(), "numeric".to_string()),
+                ("amount".to_string(), FieldType::Numeric),
+                ("total".to_string(), FieldType::Numeric),
             ],
         );
 
@@ -364,7 +365,7 @@ mod tests {
         let mut page = make_page();
         page.state.set_table_columns_with_types(
             "department",
-            vec![("bonus".to_string(), "integer".to_string())],
+            vec![("bonus".to_string(), FieldType::Int)],
         );
 
         let mut picker = page.build_dependency_picker();

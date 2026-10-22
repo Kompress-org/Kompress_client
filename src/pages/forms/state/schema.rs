@@ -1,3 +1,5 @@
+use common::field_type::{BankReconciliationField, EshopField, FieldType, SalesField};
+
 #[derive(Clone, Copy)]
 enum CatalogSuggestionKind {
     Table,
@@ -5,10 +7,14 @@ enum CatalogSuggestionKind {
 }
 
 impl CatalogSuggestionKind {
-    fn from_field_type(field_type: &str) -> Option<Self> {
-        match field_type.trim().to_ascii_lowercase().as_str() {
-            "sales_table_ref" | "bank_reconciliation_table_ref" | "eshop_table_ref" => Some(Self::Table),
-            "sales_column_ref" | "bank_reconciliation_column_ref" | "eshop_column_ref" => Some(Self::Column),
+    fn from_field_type(field_type: &FieldType) -> Option<Self> {
+        match field_type {
+            FieldType::Sales(SalesField::TableRef)
+            | FieldType::BankReconciliation(BankReconciliationField::TableRef)
+            | FieldType::Eshop(EshopField::TableRef) => Some(Self::Table),
+            FieldType::Sales(SalesField::ColumnRef)
+            | FieldType::BankReconciliation(BankReconciliationField::ColumnRef)
+            | FieldType::Eshop(EshopField::ColumnRef) => Some(Self::Column),
             _ => None,
         }
     }
@@ -74,7 +80,7 @@ impl FormState {
 
     fn has_catalog_suggestions(&self, index: usize) -> bool {
         self.fields.get(index).is_some_and(|field| {
-            CatalogSuggestionKind::from_field_type(&field.data_type).is_some()
+            CatalogSuggestionKind::from_field_type(&field.field_type).is_some()
         })
     }
 
@@ -83,7 +89,7 @@ impl FormState {
         if let Some(options) = self.option_suggestions.get(&index) {
             return Some(options.iter().collect());
         }
-        let kind = CatalogSuggestionKind::from_field_type(&field.data_type)?;
+        let kind = CatalogSuggestionKind::from_field_type(&field.field_type)?;
         match kind {
             CatalogSuggestionKind::Table => {
                 Some(
@@ -94,8 +100,8 @@ impl FormState {
                 )
             }
             CatalogSuggestionKind::Column => {
-                let bank_column = field.data_type.trim()
-                    .eq_ignore_ascii_case("bank_reconciliation_column_ref");
+                let bank_column = field.field_type
+                    == FieldType::BankReconciliation(BankReconciliationField::ColumnRef);
                 let document_column = matches!(
                     field.data_key.as_str(),
                     "state_column_id" | "customer_column_id" | "total_column_id"
@@ -105,8 +111,8 @@ impl FormState {
                     .iter()
                     .position(|field| {
                         if bank_column {
-                            field.data_type.trim()
-                                .eq_ignore_ascii_case("bank_reconciliation_table_ref")
+                            field.field_type
+                                == FieldType::BankReconciliation(BankReconciliationField::TableRef)
                         } else {
                             field.data_key == "table_id"
                         }
@@ -388,7 +394,7 @@ impl FormState {
                         original_display_name: candidate.name.clone(),
                         display_name: format!("{} [children]", candidate.name),
                         data_key: format!("__child_reference_{}", candidate.name),
-                        data_type: "count".to_string(),
+                        field_type: common::field_type::FieldType::BigInt,
                         is_link: false,
                         is_computed: true,
                         link_target_table: None,

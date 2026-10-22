@@ -1147,7 +1147,7 @@ mod tests {
                 original_display_name: key.to_string(),
                 display_name: key.to_string(),
                 data_key: key.to_string(),
-                data_type: "text".to_string(),
+                field_type: common::field_type::FieldType::Text,
                 is_link: key == "customer_id",
                 is_computed: key == "items",
                 link_target_table: (key == "customer_id").then(|| "customers".to_string()),

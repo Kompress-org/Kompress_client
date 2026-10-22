@@ -39,7 +39,7 @@ impl FormState {
             return Some((field.display_name.clone(), rows));
         }
         if field.is_link {
-            let mut rows = vec![("Type".to_string(), field.data_type.clone())];
+            let mut rows = vec![("Type".to_string(), field.field_type.to_string())];
             if let Some(link) = self.resolved_links.get(&field.data_key) {
                 let saved = link.saved.as_ref()?;
                 rows.push(("Saved version".to_string(), saved.version.to_string()));
@@ -98,12 +98,12 @@ impl FormState {
         let Some(semantic) = semantic else {
             return Some((
                 field.display_name.clone(),
-                vec![("Type".to_string(), field.data_type.clone())],
+                vec![("Type".to_string(), field.field_type.to_string())],
             ));
         };
         let diagnostics = semantic.semantic().diagnostics(raw);
 
-        let mut rows = vec![("Type".to_string(), field.data_type.clone())];
+        let mut rows = vec![("Type".to_string(), field.field_type.to_string())];
 
         if !raw.trim().is_empty() && diagnostics.is_empty() {
             if matches!(
@@ -162,8 +162,8 @@ impl FormState {
         let field_semantics = fields
             .iter()
             .map(|field| {
-                ClientFieldSemantic::from_logical_type(
-                    &field.data_type,
+                ClientFieldSemantic::from_field_type(
+                    &field.field_type,
                     None,
                     JiffDateOrder::YearMonthDay,
                 )
@@ -265,8 +265,8 @@ impl FormState {
             .fields
             .iter()
             .map(|field| {
-                ClientFieldSemantic::from_logical_type(
-                    &field.data_type,
+                ClientFieldSemantic::from_field_type(
+                    &field.field_type,
                     self.phone_country,
                     self.jiff_date_order,
                 )
@@ -362,10 +362,10 @@ impl FormState {
     fn build_current_table_column_types(
         table_name: &str,
         fields: &[FieldDefinition],
-    ) -> HashMap<String, HashMap<String, String>> {
+    ) -> HashMap<String, HashMap<String, common::field_type::FieldType>> {
         let current_table_types = fields
             .iter()
-            .map(|field| (field.data_key.clone(), field.data_type.clone()))
+            .map(|field| (field.data_key.clone(), field.field_type.clone()))
             .collect::<HashMap<_, _>>();
 
         let mut table_column_types = HashMap::new();

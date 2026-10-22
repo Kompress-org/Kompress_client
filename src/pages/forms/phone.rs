@@ -5,15 +5,18 @@ use tui_pages::canvas::{
     PhoneNumberFieldGroup,
 };
 
-pub(super) fn field_from_logical_type(
-    logical_type: &str,
+pub(super) fn field_from_field_type(
+    logical_type: &common::field_type::FieldType,
     country: Option<PhoneNumberCountry>,
 ) -> Option<PhoneNumberField> {
-    PhoneNumberField::from_logical_type(logical_type, country)
+    matches!(logical_type, common::field_type::FieldType::Phone).then(|| {
+        country.map(PhoneNumberField::with_default_country)
+            .unwrap_or_else(PhoneNumberField::international)
+    })
 }
 
-pub(super) fn is_extension_logical_type(logical_type: &str) -> bool {
-    logical_type.trim().eq_ignore_ascii_case("phone_extension")
+pub(super) fn is_extension_field_type(logical_type: &common::field_type::FieldType) -> bool {
+    matches!(logical_type, common::field_type::FieldType::PhoneExtension)
 }
 
 pub(super) fn parse_country(value: String) -> Option<PhoneNumberCountry> {
@@ -63,12 +66,12 @@ pub(super) fn extension_visibility(
     context: FieldVisibilityContext,
 ) -> Option<FieldVisibility> {
     let extension = fields.get(field_index)?;
-    if !is_extension_logical_type(&extension.data_type) {
+    if !is_extension_field_type(&extension.field_type) {
         return None;
     }
     let number_key = extension.data_key.strip_suffix("_ext")?;
     let number_index = fields.iter().position(|field| {
-        field.data_key == number_key && field.data_type.trim().eq_ignore_ascii_case("phone")
+        field.data_key == number_key && matches!(field.field_type, common::field_type::FieldType::Phone)
     })?;
     let number = values.get(number_index)?;
     let extension = values.get(field_index)?;

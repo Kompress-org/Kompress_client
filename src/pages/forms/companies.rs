@@ -412,7 +412,7 @@ mod tests {
                 original_display_name: "Company".into(),
                 display_name: "Company".into(),
                 data_key: "company".into(),
-                data_type: format!("link({SELECTIONS_TABLE})"),
+                field_type: common::field_type::FieldType::Link(SELECTIONS_TABLE.to_string()),
                 is_link: true,
                 is_computed: false,
                 link_target_table: Some(SELECTIONS_TABLE.into()),

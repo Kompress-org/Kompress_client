@@ -62,14 +62,12 @@ impl AddLogicPageState {
                     ));
 
                     let column_type = self.state.column_type_for(table_name, column);
-                    let normalized_type = column_type.unwrap_or_default().to_ascii_lowercase();
                     let mut operations = vec!["count", "count_distinct"];
-                    if normalized_type == "int"
-                        || normalized_type == "money"
-                        || normalized_type == "numeric"
-                    {
+                    if column_type.is_some_and(|kind| {
+                        kind.is_decimal() || matches!(kind, common::field_type::FieldType::Int)
+                    }) {
                         operations.splice(0..0, ["sum", "min", "max"]);
-                    } else if normalized_type == "boolean" {
+                    } else if matches!(column_type, Some(common::field_type::FieldType::Boolean)) {
                         operations.splice(0..0, ["any", "all"]);
                     }
                     for operation in operations {
@@ -145,7 +143,7 @@ impl AddLogicPageState {
         picker: &mut PickerData,
         table_name: &str,
         columns: &[String],
-        column_types: &std::collections::HashMap<String, String>,
+        column_types: &std::collections::HashMap<String, common::field_type::FieldType>,
     ) {
         let has_kind_scope =
             parse_add_logic_picker_command_query(&picker.input.text()).has_command(&["kind"]);
@@ -168,7 +166,7 @@ impl AddLogicPageState {
                 ));
 
             for column in columns {
-                let column_type = column_types.get(column).map(String::as_str);
+                let column_type = column_types.get(column);
                 mode.linked_column_entries
                     .push(Self::build_reference_picker_entry(
                         "linked column",
@@ -208,7 +206,7 @@ impl AddLogicPageState {
         kind: &str,
         table_name: &str,
         column: Option<&str>,
-        column_type: Option<&str>,
+        column_type: Option<&common::field_type::FieldType>,
         reference: &str,
         scope: &str,
     ) -> PickerEntry {
@@ -218,9 +216,8 @@ impl AddLogicPageState {
         } else {
             column_label.to_string()
         };
-        let type_label = column_type
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or("unknown");
+        let type_label = column_type.map(ToString::to_string)
+            .unwrap_or_else(|| "unknown".to_string());
         let preview_lines = vec![
             format!("type      {}", type_label),
             format!("table     {}", table_name),

@@ -44,6 +44,7 @@ mod tests {
             group: String::new(),
             generated_columns: Vec::new(),
         })
+        .map(|entry| super::super::data::ColumnType::try_from(entry).unwrap())
         .collect();
         state
     }

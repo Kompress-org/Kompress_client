@@ -89,7 +89,7 @@ pub struct AddValidationState {
     pub loaded_table_context_id: Option<i64>,
     pub target_column: String,
     pub table_columns: Vec<String>,
-    pub table_column_types: HashMap<String, String>,
+    pub table_column_types: HashMap<String, common::field_type::FieldType>,
     pub table_validations: Vec<FieldValidation>,
     pub pending_validation_removal: Option<String>,
     pub column_assignments: Vec<ColumnValidationAssignment>,

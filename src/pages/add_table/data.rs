@@ -1,10 +1,38 @@
+use common::field_type::{AccountingField, FieldType};
 use common::proto::komp_ac::table_definition::{
-    ColumnTypeSpelling, list_column_types_response::ColumnType,
+    ColumnTypeSpelling, list_column_types_response::ColumnType as ProtoColumnType,
 };
 use ratatui::widgets::TableState;
 use tui_pages::canvas::{
     DataProvider, FieldVisibility, FieldVisibilityContext, SuggestionItem, SuggestionTrigger,
 };
+#[derive(Debug, Clone)]
+pub struct ColumnType {
+    metadata: ProtoColumnType,
+    field_type: Option<FieldType>,
+}
+
+impl std::ops::Deref for ColumnType {
+    type Target = ProtoColumnType;
+
+    fn deref(&self) -> &Self::Target {
+        &self.metadata
+    }
+}
+
+impl TryFrom<ProtoColumnType> for ColumnType {
+    type Error = common::field_type::ParseFieldTypeError;
+
+    fn try_from(metadata: ProtoColumnType) -> Result<Self, Self::Error> {
+        let field_type = if metadata.spelling() == ColumnTypeSpelling::Link {
+            None
+        } else {
+            Some(FieldType::parse(&metadata.name)?)
+        };
+        Ok(Self { metadata, field_type })
+    }
+}
+
 const COLUMN_TYPE_DISPLAY_ORDER: &[&str] = &[
     "text",
     "boolean",
@@ -178,11 +206,9 @@ impl AddTableState {
     }
 
     fn is_money_column_input(&self) -> bool {
-        self.column_type_input.trim().eq_ignore_ascii_case("money")
-            || self
-                .column_type_input
-                .trim()
-                .eq_ignore_ascii_case("accounting")
+        FieldType::parse(&self.column_type_input).is_ok_and(|kind| {
+            kind.is_money() || kind == FieldType::Accounting(AccountingField::Accounting)
+        })
     }
 
     fn is_temporal_column_input(&self) -> bool {
@@ -203,7 +229,8 @@ impl AddTableState {
                 self.available_column_types
                     .iter()
                     .any(|entry| {
-                        entry.declarable && entry.group == "temporal" && entry.name == temporal_type
+                        entry.declarable && entry.group == "temporal"
+                            && entry.field_type == FieldType::parse(&temporal_type).ok()
                     })
                     .then_some(temporal_type)
             }
@@ -213,41 +240,47 @@ impl AddTableState {
                 self.available_column_types
                     .iter()
                     .any(|entry| {
-                        entry.declarable && entry.group == "gtin" && entry.name == canonical
+                        entry.declarable && entry.group == "gtin"
+                            && entry.field_type == FieldType::parse(&canonical).ok()
                     })
                     .then_some(canonical)
             }
             "" => None,
-            _ => Some(column_type),
+            _ => Some(FieldType::parse(self.column_type_input.trim())
+                .map(|kind| kind.to_string())
+                .unwrap_or_else(|_| self.column_type_input.trim().to_string())),
         }
     }
 
     pub fn supports_column_type(&self, field_type: &str) -> bool {
-        let normalized = field_type.trim().to_ascii_lowercase();
-        if let Some(target) = normalized
-            .strip_prefix("link(")
-            .and_then(|value| value.strip_suffix(')'))
-        {
-            return self.relation_tables.iter().any(|table| table == target);
+        let normalized = field_type.trim();
+        if let Ok(FieldType::Link(target)) = FieldType::parse(normalized) {
+            return self.relation_tables.iter().any(|table| table == &target);
         }
         if let Some((link, source)) = parse_projection_type(&normalized) {
             return !source.is_empty()
                 && self.columns.iter().any(|column| {
                     column.name == link
-                        && column.data_type.to_ascii_lowercase().starts_with("link(")
+                        && FieldType::parse(&column.data_type)
+                            .is_ok_and(|kind| kind.link_target().is_some())
                 });
         }
+        let Ok(kind) = FieldType::parse(field_type) else {
+            return false;
+        };
         self.available_column_types.iter().any(|entry| {
             entry.declarable
                 && entry.spelling() == ColumnTypeSpelling::Bare
-                && entry.name.eq_ignore_ascii_case(field_type)
+                && entry.field_type.as_ref() == Some(&kind)
         })
     }
 
     fn column_type_is_compound(&self, field_type: &str) -> bool {
-        self.available_column_types
-            .iter()
-            .any(|entry| entry.compound && entry.name.eq_ignore_ascii_case(field_type))
+        let Ok(kind) = FieldType::parse(field_type) else {
+            return false;
+        };
+        self.available_column_types.iter()
+            .any(|entry| entry.compound && entry.field_type.as_ref() == Some(&kind))
     }
 
     /// Whether the given canvas field is the editable Profile-name field.
@@ -258,6 +291,16 @@ impl AddTableState {
     pub fn add_column_from_inputs(&mut self) -> Option<String> {
         let Some(column_type) = self.canonical_column_type_input() else {
             return Some(crate::tr!("error-both-name-type-required"));
+        };
+        let parsed_type = if parse_projection_type(&column_type).is_some() {
+            None
+        } else {
+            match FieldType::parse(&column_type) {
+                Ok(kind) => Some(kind),
+                Err(_) => {
+                    return Some(crate::tr!("error-invalid-field-type", "type" => column_type));
+                }
+            }
         };
         let compound = self.column_type_is_compound(&column_type);
         let column_name = if compound {
@@ -278,20 +321,15 @@ impl AddTableState {
             .column_quantity_ledger_input
             .trim()
             .eq_ignore_ascii_case("yes");
-        let normalized_type = column_type.to_ascii_lowercase();
-        if quantity_ledger
-            && !matches!(
-                normalized_type.as_str(),
-                "int" | "bigint" | "numeric" | "money"
-            )
-        {
+        if quantity_ledger && !parsed_type.as_ref().is_some_and(FieldType::is_numeric) {
             return Some(
                 "Quantity-ledger columns must use INT, BIGINT, NUMERIC, or MONEY".to_string(),
             );
         }
 
-        let is_money = column_type.eq_ignore_ascii_case("money")
-            || column_type.eq_ignore_ascii_case("accounting");
+        let is_money = parsed_type.as_ref().is_some_and(|kind| {
+            kind.is_money() || *kind == FieldType::Accounting(AccountingField::Accounting)
+        });
         let currency = if is_money {
             let currency = self.column_currency_input.trim().to_ascii_uppercase();
             if rusty_money::iso::find(&currency).is_none() {
@@ -310,8 +348,7 @@ impl AddTableState {
                     .trim()
                     .eq_ignore_ascii_case("yes"),
             quantity_ledger,
-            money_mode: if (column_type.eq_ignore_ascii_case("money")
-                || column_type.eq_ignore_ascii_case("accounting"))
+            money_mode: if is_money
                 && self
                     .column_rounding_input
                     .trim()
@@ -430,15 +467,18 @@ impl AddTableState {
     pub fn has_accounting(&self) -> bool {
         self.columns
             .iter()
-            .any(|column| column.data_type.eq_ignore_ascii_case("accounting"))
+            .any(|column| FieldType::parse(&column.data_type).is_ok_and(|kind| {
+                kind == FieldType::Accounting(AccountingField::Accounting)
+            }))
     }
 
     pub fn money_column_mut(&mut self, money_index: usize) -> Option<&mut ColumnDefinition> {
         self.columns
             .iter_mut()
             .filter(|column| {
-                column.data_type.eq_ignore_ascii_case("money")
-                    || column.data_type.eq_ignore_ascii_case("accounting")
+                FieldType::parse(&column.data_type).is_ok_and(|kind| {
+                    kind.is_money() || kind == FieldType::Accounting(AccountingField::Accounting)
+                })
             })
             .nth(money_index)
     }

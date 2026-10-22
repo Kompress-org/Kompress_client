@@ -513,7 +513,12 @@ fn validate_identifier(value: &str, label: &str, reject_table_reserved: bool) ->
 }
 
 fn validate_field_type(state: &AddTableState, field_type: &str) -> Option<String> {
-    let field_type = field_type.to_lowercase();
+    if super::data::parse_projection_type(field_type).is_none() {
+        if common::field_type::FieldType::parse(field_type).is_err() {
+            return Some(crate::tr!("error-invalid-field-type", "type" => field_type.to_string()));
+        }
+    }
+    let field_type = field_type.to_string();
     if state.supports_column_type(&field_type) {
         return None;
     }

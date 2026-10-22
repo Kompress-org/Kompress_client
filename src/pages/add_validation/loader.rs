@@ -11,7 +11,7 @@ async fn fetch_table_context(
     grpc_client: &mut GrpcClient,
     profile_name: &str,
     table_name: &str,
-) -> Result<(TableValidationResponse, Vec<(String, String)>)> {
+) -> Result<(TableValidationResponse, Vec<(String, common::field_type::FieldType)>)> {
     let validation_response = grpc_client
         .get_table_validation(profile_name.to_string(), table_name.to_string())
         .await?;
@@ -35,8 +35,11 @@ async fn fetch_table_context(
                 .get(&column.name)
                 .is_some_and(|behavior| behavior.read_only)
         })
-        .map(|column| (column.name, column.field_type))
-        .collect();
+        .map(|column| {
+            common::field_type::FieldType::parse(&column.field_type)
+                .map(|kind| (column.name, kind))
+        })
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok((validation_response, columns))
 }
 

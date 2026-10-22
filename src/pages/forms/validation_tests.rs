@@ -10,7 +10,7 @@ mod tests {
             original_display_name: data_key.to_string(),
             display_name: data_key.to_string(),
             data_key: data_key.to_string(),
-            data_type: "TEXT".to_string(),
+            field_type: common::field_type::FieldType::Text,
             is_link: false,
             is_computed: false,
             link_target_table: None,

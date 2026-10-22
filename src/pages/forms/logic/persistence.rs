@@ -45,7 +45,7 @@ pub struct AsyncFormSaveResult {
     pub stored_row_data: HashMap<String, String>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
-    pub table_column_types: HashMap<String, HashMap<String, String>>,
+    pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     pub profile_name: String,
     pub previous_journal_id: Option<i64>,
     pub journal_id: Option<i64>,

@@ -157,11 +157,12 @@ impl AddValidationPageState {
         self.state
             .table_column_types
             .get(&self.state.target_column)
-            .is_some_and(|field_type| {
-                tui_pages::canvas::JiffFieldType::is_automatic_logical_type_with_authenticated_user_timezone(
-                    field_type,
-                )
-            })
+            .is_some_and(|field_type| matches!(
+                field_type,
+                common::field_type::FieldType::Date | common::field_type::FieldType::Time(_)
+                    | common::field_type::FieldType::RawDateTime(_)
+                    | common::field_type::FieldType::Instant(_)
+            ))
     }
 
     fn library_entry_contains_mask(&self, entry: AddValidationLibraryEntry) -> bool {

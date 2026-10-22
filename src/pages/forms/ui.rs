@@ -1,4 +1,5 @@
 // src/pages/forms/ui.rs
+use common::field_type::{AccountingField, FieldType};
 use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
 use crate::ui::overlay::{CanvasSuggestionsOverlayAnchor, CanvasSuggestionsOverlayTarget};
@@ -92,8 +93,8 @@ pub fn render_form_page(
             } else if form.is_link_field(index) || form.is_reference_display(index) {
                 parent_color
             } else {
-                let data_type = form.fields[index].data_type.trim().to_ascii_lowercase();
-                column_label_color(&data_type, theme)
+                let data_type = &form.fields[index].field_type;
+                column_label_color(data_type, theme)
             };
             color.map(|color| ratatui::style::Style::default().fg(color))
         })
@@ -126,42 +127,42 @@ pub fn render_form_page(
     }
 }
 
-fn column_label_color(data_type: &str, theme: &Theme) -> Option<ratatui::style::Color> {
+fn column_label_color(data_type: &FieldType, theme: &Theme) -> Option<ratatui::style::Color> {
     let scope = match data_type {
-        "text" => "string",
-        "boolean" => "constant.builtin.boolean",
-        "int" => "constant.numeric.integer",
-        "bigint" => "constant.numeric.integer",
-        "numeric" => "constant.numeric.float",
-        "money" => "function.macro",
-        "date" => "keyword",
-        "time" => "keyword.control",
-        "instant" => "constant.builtin",
-        "raw_datetime" => "string.special",
-        "duration" => "constant.numeric",
-        "period" => "type",
-        "email_address" => "markup.link.url",
-        "credit_card" => "string.special",
-        "gtin_8" | "gtin_12" | "gtin_13" | "gtin_14" => "constant",
-        "account" => "type",
-        "account_group" => "namespace",
-        "account_balance_side" => "constant.builtin",
-        "account_currency" => "constant",
-        "account_revaluation_mode"
-        | "account_revaluation_policy"
-        | "account_revaluation_period" => "type.enum.variant",
-        "account_statement_class" => "type.enum.variant",
-        "accounting" => "function",
-        "phone" => "string.special",
-        "phone_extension" => "constant.numeric.integer",
-        "phone_type" => "type.enum.variant",
-        "phone_country" => "constant",
-        "phone_calling_code" => "constant.numeric.integer",
-        "iban" => "type",
-        "iban_country" => "constant",
-        "iban_bban" => "string.special",
-        "iban_bank_identifier" => "namespace",
-        "iban_branch_identifier" => "variable.other.member",
+        FieldType::Text => "string",
+        FieldType::Boolean => "constant.builtin.boolean",
+        FieldType::Int => "constant.numeric.integer",
+        FieldType::BigInt => "constant.numeric.integer",
+        FieldType::Numeric => "constant.numeric.float",
+        FieldType::Money => "function.macro",
+        FieldType::Date => "keyword",
+        FieldType::Time(_) => "keyword.control",
+        FieldType::Instant(_) => "constant.builtin",
+        FieldType::RawDateTime(_) => "string.special",
+        FieldType::Duration(_) => "constant.numeric",
+        FieldType::Period => "type",
+        FieldType::EmailAddress => "markup.link.url",
+        FieldType::CreditCard => "string.special",
+        FieldType::Gtin8 | FieldType::Gtin12 | FieldType::Gtin13 | FieldType::Gtin14 => "constant",
+        FieldType::Accounting(AccountingField::Account) => "type",
+        FieldType::Accounting(AccountingField::AccountGroup) => "namespace",
+        FieldType::Accounting(AccountingField::BalanceSide) => "constant.builtin",
+        FieldType::Accounting(AccountingField::AccountCurrency) => "constant",
+        FieldType::Accounting(AccountingField::RevaluationMode)
+        | FieldType::Accounting(AccountingField::RevaluationPolicy)
+        | FieldType::Accounting(AccountingField::RevaluationPeriod) => "type.enum.variant",
+        FieldType::Accounting(AccountingField::StatementClass) => "type.enum.variant",
+        FieldType::Accounting(AccountingField::Accounting) => "function",
+        FieldType::Phone => "string.special",
+        FieldType::PhoneExtension => "constant.numeric.integer",
+        FieldType::PhoneType => "type.enum.variant",
+        FieldType::PhoneCountry => "constant",
+        FieldType::PhoneCallingCode => "constant.numeric.integer",
+        FieldType::Iban => "type",
+        FieldType::IbanCountry => "constant",
+        FieldType::IbanBban => "string.special",
+        FieldType::IbanBankIdentifier => "namespace",
+        FieldType::IbanBranchIdentifier => "variable.other.member",
         _ => "variable",
     };
     theme

@@ -1,13 +1,14 @@
 mod tests {
+    use common::field_type::FieldType;
     use super::*;
     use crate::pages::forms::FieldDefinition;
 
-    fn make_field(name: &str, data_type: &str, is_link: bool) -> FieldDefinition {
+    fn make_field(name: &str, field_type: FieldType, is_link: bool) -> FieldDefinition {
         FieldDefinition {
             original_display_name: name.to_string(),
             display_name: name.to_string(),
             data_key: name.to_string(),
-            data_type: data_type.to_string(),
+            field_type,
             is_link,
             is_computed: false,
             link_target_table: None,
@@ -17,7 +18,7 @@ mod tests {
     fn aggregate_dependency_cache(
         operation: AggregateOperation,
         value: &str,
-        field_type: Option<&str>,
+        field_type: Option<FieldType>,
         currency: Option<&str>,
     ) -> ScriptDependencyCache {
         ScriptDependencyCache {
@@ -30,7 +31,7 @@ mod tests {
                 ),
                 HydratedScriptValue {
                     value: value.to_string(),
-                    field_type: field_type.map(str::to_string),
+                    field_type,
                     currency: currency.map(str::to_string),
                 },
             )]),
@@ -44,24 +45,24 @@ mod tests {
             "finance".to_string(),
             "invoice".to_string(),
             vec![
-                make_field("left", "NUMERIC(10,2)", false),
-                make_field("right", "NUMERIC(10,2)", false),
-                make_field("total", "NUMERIC(10,2)", false),
+                make_field("left", FieldType::Numeric, false),
+                make_field("right", FieldType::Numeric, false),
+                make_field("total", FieldType::Numeric, false),
             ],
         );
         form.values = vec!["1".to_string(), "2".to_string(), String::new()];
         form.table_column_types.insert(
             "invoice".to_string(),
             HashMap::from([
-                ("left".to_string(), "NUMERIC(10,2)".to_string()),
-                ("right".to_string(), "NUMERIC(10,2)".to_string()),
-                ("total".to_string(), "NUMERIC(10,2)".to_string()),
+                ("left".to_string(), FieldType::Numeric),
+                ("right".to_string(), FieldType::Numeric),
+                ("total".to_string(), FieldType::Numeric),
             ]),
         );
         form.set_table_scripts(vec![FormTableScript {
             id: 1,
             target_column: "total".to_string(),
-            target_column_type: "NUMERIC(10,2)".to_string(),
+            target_column_type: FieldType::Numeric,
             script:
                 r#"(+ (steel_get_column "invoice" "left") (steel_get_column "invoice" "right"))"#
                     .to_string(),
@@ -99,36 +100,36 @@ mod tests {
             "finance".to_string(),
             "invoice".to_string(),
             vec![
-                make_field("department", "BIGINT", true),
-                make_field("amount", "NUMERIC(10,2)", false),
-                make_field("total", "NUMERIC(10,2)", false),
+                make_field("department", FieldType::BigInt, true),
+                make_field("amount", FieldType::Numeric, false),
+                make_field("total", FieldType::Numeric, false),
             ],
         );
         form.values = vec!["7".to_string(), "5".to_string(), String::new()];
         form.table_column_types.insert(
             "invoice".to_string(),
             HashMap::from([
-                ("department".to_string(), "BIGINT".to_string()),
-                ("amount".to_string(), "NUMERIC(10,2)".to_string()),
-                ("total".to_string(), "NUMERIC(10,2)".to_string()),
+                ("department".to_string(), FieldType::BigInt),
+                ("amount".to_string(), FieldType::Numeric),
+                ("total".to_string(), FieldType::Numeric),
             ]),
         );
         form.table_column_types.insert(
             "department".to_string(),
-            HashMap::from([("bonus".to_string(), "NUMERIC(10,2)".to_string())]),
+            HashMap::from([("bonus".to_string(), FieldType::Numeric)]),
         );
         form.script_dependency_cache.column_values.insert(
             ("department".to_string(), 7, "bonus".to_string()),
             HydratedScriptValue {
                 value: "2".to_string(),
-                field_type: Some("NUMERIC(10,2)".to_string()),
+                field_type: Some(FieldType::Numeric),
                 currency: None,
             },
         );
         form.set_table_scripts(vec![FormTableScript {
             id: 2,
             target_column: "total".to_string(),
-            target_column_type: "NUMERIC(10,2)".to_string(),
+            target_column_type: FieldType::Numeric,
             script: r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
                 .to_string(),
             description: String::new(),
@@ -167,30 +168,30 @@ mod tests {
             "finance".to_string(),
             "faktura".to_string(),
             vec![
-                make_field("odberatel", "BIGINT", true),
-                make_field("dodavatel", "BIGINT", true),
-                make_field("total", "NUMERIC(10,2)", false),
+                make_field("odberatel", FieldType::BigInt, true),
+                make_field("dodavatel", FieldType::BigInt, true),
+                make_field("total", FieldType::Numeric, false),
             ],
         );
         form.values = vec!["7".to_string(), "9".to_string(), String::new()];
         form.table_column_types.insert(
             "faktura".to_string(),
             HashMap::from([
-                ("odberatel".to_string(), "BIGINT".to_string()),
-                ("dodavatel".to_string(), "BIGINT".to_string()),
-                ("total".to_string(), "NUMERIC(10,2)".to_string()),
+                ("odberatel".to_string(), FieldType::BigInt),
+                ("dodavatel".to_string(), FieldType::BigInt),
+                ("total".to_string(), FieldType::Numeric),
             ]),
         );
         form.table_column_types.insert(
             "adresar".to_string(),
-            HashMap::from([("zlava".to_string(), "NUMERIC(10,2)".to_string())]),
+            HashMap::from([("zlava".to_string(), FieldType::Numeric)]),
         );
         for (row_id, value) in [(7, "2"), (9, "40")] {
             form.script_dependency_cache.column_values.insert(
                 ("adresar".to_string(), row_id, "zlava".to_string()),
                 HydratedScriptValue {
                     value: value.to_string(),
-                    field_type: Some("NUMERIC(10,2)".to_string()),
+                    field_type: Some(FieldType::Numeric),
                     currency: None,
                 },
             );
@@ -198,7 +199,7 @@ mod tests {
         form.set_table_scripts(vec![FormTableScript {
             id: 3,
             target_column: "total".to_string(),
-            target_column_type: "NUMERIC(10,2)".to_string(),
+            target_column_type: FieldType::Numeric,
             script: r#"(+ (steel_get_column "odberatel" "zlava") (steel_get_column "dodavatel" "zlava"))"#
                 .to_string(),
             description: String::new(),
@@ -236,7 +237,7 @@ mod tests {
         let script = FormTableScript {
             id: 1,
             target_column: "total".to_string(),
-            target_column_type: "TEXT".to_string(),
+            target_column_type: FieldType::Text,
             script: r#"(steel_get_column "invoice" "secret")"#.to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
@@ -256,8 +257,8 @@ mod tests {
         let table_column_types = HashMap::from([(
             "invoice".to_string(),
             HashMap::from([
-                ("amount".to_string(), "NUMERIC(10,2)".to_string()),
-                ("secret".to_string(), "TEXT".to_string()),
+                ("amount".to_string(), FieldType::Numeric),
+                ("secret".to_string(), FieldType::Text),
             ]),
         )]);
 
@@ -281,7 +282,7 @@ mod tests {
         let script = FormTableScript {
             id: 1,
             target_column: "item_count".to_string(),
-            target_column_type: "NUMERIC(10,2)".to_string(),
+            target_column_type: FieldType::Numeric,
             script: r#"(+ @count(items.price via invoice) "1")"#.to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
@@ -296,10 +297,10 @@ mod tests {
             }],
             client_evaluable: true,
         };
-        let dependency_cache = aggregate_dependency_cache(AggregateOperation::Count, "3", Some("money"), Some("EUR"));
+        let dependency_cache = aggregate_dependency_cache(AggregateOperation::Count, "3", Some(FieldType::Money), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
-            HashMap::from([("price".to_string(), "money".to_string())]),
+            HashMap::from([("price".to_string(), FieldType::Money)]),
         )]);
         let table_column_currencies = HashMap::from([(
             "items".to_string(),
@@ -326,7 +327,7 @@ mod tests {
         let script = FormTableScript {
             id: 1,
             target_column: "minimum".to_string(),
-            target_column_type: "TEXT".to_string(),
+            target_column_type: FieldType::Text,
             script: "@min(items.price via invoice)".to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
@@ -341,10 +342,10 @@ mod tests {
             }],
             client_evaluable: true,
         };
-        let dependency_cache = aggregate_dependency_cache(AggregateOperation::Min, "", Some("money"), Some("EUR"));
+        let dependency_cache = aggregate_dependency_cache(AggregateOperation::Min, "", Some(FieldType::Money), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
-            HashMap::from([("price".to_string(), "money".to_string())]),
+            HashMap::from([("price".to_string(), FieldType::Money)]),
         )]);
         let table_column_currencies = HashMap::from([(
             "items".to_string(),
@@ -371,7 +372,7 @@ mod tests {
         let script = FormTableScript {
             id: 1,
             target_column: "total".to_string(),
-            target_column_type: "money".to_string(),
+            target_column_type: FieldType::Money,
             script: "@sum(items.price via invoice)".to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
@@ -387,10 +388,10 @@ mod tests {
             client_evaluable: true,
         };
         let dependency_cache =
-            aggregate_dependency_cache(AggregateOperation::Sum, "12.5", Some("money"), Some("EUR"));
+            aggregate_dependency_cache(AggregateOperation::Sum, "12.5", Some(FieldType::Money), Some("EUR"));
         let table_column_types = HashMap::from([(
             "items".to_string(),
-            HashMap::from([("price".to_string(), "money".to_string())]),
+            HashMap::from([("price".to_string(), FieldType::Money)]),
         )]);
         let table_column_currencies = HashMap::from([
             (
@@ -423,7 +424,7 @@ mod tests {
         let script = FormTableScript {
             id: 1,
             target_column: "copy".to_string(),
-            target_column_type: "TEXT".to_string(),
+            target_column_type: FieldType::Text,
             script: "@id".to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
@@ -440,7 +441,7 @@ mod tests {
             HashMap::from([("id".to_string(), "7".to_string())]);
         let table_column_types = HashMap::from([(
             "invoice".to_string(),
-            HashMap::from([("id".to_string(), "BIGINT".to_string())]),
+            HashMap::from([("id".to_string(), FieldType::BigInt)]),
         )]);
 
         let error = prepare_client_script_context(
@@ -461,7 +462,7 @@ mod tests {
         let script = FormTableScript::try_from(StoredTableScript {
             id: 1,
             target_column: "total".to_string(),
-            target_column_type: "TEXT".to_string(),
+            target_column_type: "text".to_string(),
             script: "\"value\"".to_string(),
             description: String::new(),
             dependencies: vec![PbScriptDependency {
@@ -483,7 +484,7 @@ mod tests {
         let script = FormTableScript::try_from(StoredTableScript {
             id: 1,
             target_column: "processed".to_string(),
-            target_column_type: "INT".to_string(),
+            target_column_type: "int".to_string(),
             script: r#"(quantity-add "product" "stock" "5")"#.to_string(),
             description: String::new(),
             dependencies: vec![PbScriptDependency {
@@ -513,9 +514,9 @@ mod tests {
             "finance".to_string(),
             "invoice".to_string(),
             vec![
-                make_field("left", "NUMERIC(10,2)", false),
-                make_field("subtotal", "NUMERIC(10,2)", false),
-                make_field("grand_total", "NUMERIC(10,2)", false),
+                make_field("left", FieldType::Numeric, false),
+                make_field("subtotal", FieldType::Numeric, false),
+                make_field("grand_total", FieldType::Numeric, false),
             ],
         );
         form.values = vec!["1".to_string(), "5".to_string(), "9".to_string()];
@@ -524,7 +525,7 @@ mod tests {
             FormTableScript {
                 id: 1,
                 target_column: "subtotal".to_string(),
-                target_column_type: "NUMERIC(10,2)".to_string(),
+                target_column_type: FieldType::Numeric,
                 script: "(+ 1 1)".to_string(),
                 description: String::new(),
                 dependencies: vec![FormScriptDependency {
@@ -540,7 +541,7 @@ mod tests {
             FormTableScript {
                 id: 2,
                 target_column: "grand_total".to_string(),
-                target_column_type: "NUMERIC(10,2)".to_string(),
+                target_column_type: FieldType::Numeric,
                 script: "(+ 1 1)".to_string(),
                 description: String::new(),
                 dependencies: vec![FormScriptDependency {
@@ -569,15 +570,15 @@ mod tests {
             "finance".to_string(),
             "invoice".to_string(),
             vec![
-                make_field("department", "BIGINT", true),
-                make_field("total", "NUMERIC(10,2)", false),
+                make_field("department", FieldType::BigInt, true),
+                make_field("total", FieldType::Numeric, false),
             ],
         );
         form.values = vec!["7".to_string(), "42".to_string()];
         form.set_table_scripts(vec![FormTableScript {
             id: 1,
             target_column: "total".to_string(),
-            target_column_type: "NUMERIC(10,2)".to_string(),
+            target_column_type: FieldType::Numeric,
             script: "(+ 1 1)".to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
@@ -602,15 +603,15 @@ mod tests {
             "finance".to_string(),
             "invoice".to_string(),
             vec![
-                make_field("department", "BIGINT", true),
-                make_field("total", "NUMERIC(10,2)", false),
+                make_field("department", FieldType::BigInt, true),
+                make_field("total", FieldType::Numeric, false),
             ],
         );
         form.values = vec!["7".to_string(), "42".to_string()];
         form.set_table_scripts(vec![FormTableScript {
             id: 1,
             target_column: "total".to_string(),
-            target_column_type: "NUMERIC(10,2)".to_string(),
+            target_column_type: FieldType::Numeric,
             script: r#"(steel_get_column "department" "bonus")"#.to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
@@ -636,7 +637,7 @@ mod tests {
         let mut form = FormState::new(
             "finance".to_string(),
             "invoice".to_string(),
-            vec![make_field("total", "MONEY", false)],
+            vec![make_field("total", FieldType::Money, false)],
         );
         form.table_column_currencies.insert(
             "invoice".to_string(),
@@ -646,7 +647,7 @@ mod tests {
         form.set_table_scripts(vec![FormTableScript {
             id: 1,
             target_column: "total".to_string(),
-            target_column_type: "MONEY".to_string(),
+            target_column_type: FieldType::Money,
             script: r#"(money-div (money-new "EUR" "0.03") "2.0000000000000000000000000001")"#.to_string(),
             description: String::new(),
             dependencies: Vec::new(),
@@ -667,7 +668,7 @@ mod tests {
         FormTableScript {
             id: 1,
             target_column: target.to_string(),
-            target_column_type: target_type.to_string(),
+            target_column_type: FieldType::parse(target_type).unwrap(),
             script: source.to_string(),
             description: String::new(),
             dependencies: inputs.iter().map(|column| FormScriptDependency {
@@ -684,7 +685,7 @@ mod tests {
     fn script_loop_accepts_successful_retries_after_a_missing_money_input() {
         let mut form = FormState::new(
             "finance".to_string(), "invoice".to_string(),
-            vec![make_field("amount", "INT", false), make_field("subtotal", "MONEY", false), make_field("total", "MONEY", false)],
+            vec![make_field("amount", FieldType::Int, false), make_field("subtotal", FieldType::Money, false), make_field("total", FieldType::Money, false)],
         );
         form.values = vec!["7".to_string(), String::new(), String::new()];
         form.table_column_currencies.insert("invoice".to_string(), HashMap::from([
@@ -706,7 +707,7 @@ mod tests {
     fn script_loop_rejects_nonconvergence_without_applying_intermediate_values() {
         let mut form = FormState::new(
             "finance".to_string(), "invoice".to_string(),
-            vec![make_field("first", "INT", false), make_field("second", "INT", false)],
+            vec![make_field("first", FieldType::Int, false), make_field("second", FieldType::Int, false)],
         );
         form.values = vec!["0".to_string(), "0".to_string()];
         form.set_table_scripts(vec![
@@ -729,7 +730,7 @@ mod tests {
     fn script_loop_persistent_errors_leave_successful_targets_unchanged() {
         let mut form = FormState::new(
             "finance".to_string(), "invoice".to_string(),
-            vec![make_field("first", "INT", false), make_field("second", "TEXT", false)],
+            vec![make_field("first", FieldType::Int, false), make_field("second", FieldType::Text, false)],
         );
         form.values = vec!["10".to_string(), "saved".to_string()];
         form.set_table_scripts(vec![
@@ -749,7 +750,7 @@ mod tests {
     fn script_loop_accepts_a_stable_cycle() {
         let mut form = FormState::new(
             "finance".to_string(), "invoice".to_string(),
-            vec![make_field("first", "INT", false), make_field("second", "INT", false)],
+            vec![make_field("first", FieldType::Int, false), make_field("second", FieldType::Int, false)],
         );
         form.values = vec!["1".to_string(), "1".to_string()];
         form.set_table_scripts(vec![
@@ -767,11 +768,11 @@ mod tests {
     fn hidden_target_form() -> FormState {
         let mut form = FormState::new(
             "finance".to_string(), "invoice".to_string(),
-            vec![make_field("amount", "INT", false), make_field("total", "INT", false)],
+            vec![make_field("amount", FieldType::Int, false), make_field("total", FieldType::Int, false)],
         );
         form.values = vec!["10".to_string(), String::new()];
         form.table_column_types.get_mut("invoice").unwrap().extend([
-            ("discount".to_string(), "INT".to_string()), ("net".to_string(), "INT".to_string()),
+            ("discount".to_string(), FieldType::Int), ("net".to_string(), FieldType::Int),
         ]);
         form.set_table_scripts(vec![
             loop_test_script("total", "INT", "(* @net 2)", &["net"]),
@@ -798,9 +799,9 @@ mod tests {
         let mut form = FormState::new(
             "finance".to_string(), "invoice".to_string(),
             vec![
-                make_field("product", "BIGINT", true),
-                make_field("price", "INT", false),
-                make_field("total", "INT", false),
+                make_field("product", FieldType::BigInt, true),
+                make_field("price", FieldType::Int, false),
+                make_field("total", FieldType::Int, false),
             ],
         );
         form.set_link_projection_fields(HashMap::from([(0, vec![(1, "price".to_string())])]));
@@ -818,11 +819,11 @@ mod tests {
     fn hidden_inputs_missing_from_a_new_row_start_empty() {
         let mut form = FormState::new(
             "finance".to_string(), "invoice".to_string(),
-            vec![make_field("amount", "INT", false), make_field("total", "INT", false)],
+            vec![make_field("amount", FieldType::Int, false), make_field("total", FieldType::Int, false)],
         );
         form.values = vec!["7".to_string(), String::new()];
         form.table_column_types.get_mut("invoice").unwrap().extend([
-            ("note".to_string(), "TEXT".to_string()), ("label".to_string(), "TEXT".to_string()),
+            ("note".to_string(), FieldType::Text), ("label".to_string(), FieldType::Text),
         ]);
         form.set_table_scripts(vec![
             loop_test_script("total", "INT", "(+ @amount 1)", &["amount"]),

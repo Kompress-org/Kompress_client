@@ -11,35 +11,42 @@ pub enum ClientFieldSemantic {
 }
 
 impl ClientFieldSemantic {
-    fn from_logical_type(
-        logical_type: &str,
+    fn from_field_type(
+        logical_type: &common::field_type::FieldType,
         phone_country: Option<PhoneNumberCountry>,
         jiff_date_order: JiffDateOrder,
     ) -> Option<Self> {
-        if let Some(semantic) =
-            JiffFieldType::from_logical_type_with_authenticated_user_timezone(logical_type)
-        {
+        use common::field_type::FieldType;
+        let temporal = match logical_type {
+            FieldType::Date => Some(JiffFieldType::Date),
+            FieldType::Time(precision) => Some(JiffFieldType::Time {
+                precision: precision.get(),
+            }),
+            FieldType::RawDateTime(precision) => Some(JiffFieldType::RawDateTime {
+                precision: precision.get(),
+            }),
+            FieldType::Instant(precision) => Some(JiffFieldType::Instant {
+                precision: precision.get(),
+            }),
+            _ => None,
+        };
+        if let Some(semantic) = temporal {
             return Some(Self::Jiff(semantic.with_date_order(jiff_date_order)));
         }
-        if phone::is_extension_logical_type(logical_type) {
-            return Some(Self::PhoneExtension(PhoneNumberExtensionField));
+        match logical_type {
+            FieldType::PhoneExtension => Some(Self::PhoneExtension(PhoneNumberExtensionField)),
+            FieldType::Phone => phone::field_from_field_type(logical_type, phone_country)
+                .map(Self::Phone),
+            FieldType::Iban => Some(Self::Iban(IbanField::new())),
+            FieldType::EmailAddress => Some(Self::EmailAddress(EmailAddressField)),
+            FieldType::CreditCard => Some(Self::CreditCard(CreditCardField::new())),
+            FieldType::Numeric => Some(Self::Decimal(DecimalField)),
+            FieldType::Gtin8 => Some(Self::Gtin(GtinField::new(tui_pages::canvas::GtinFormat::Gtin8))),
+            FieldType::Gtin12 => Some(Self::Gtin(GtinField::new(tui_pages::canvas::GtinFormat::Gtin12))),
+            FieldType::Gtin13 => Some(Self::Gtin(GtinField::new(tui_pages::canvas::GtinFormat::Gtin13))),
+            FieldType::Gtin14 => Some(Self::Gtin(GtinField::new(tui_pages::canvas::GtinFormat::Gtin14))),
+            _ => None,
         }
-        if let Some(semantic) = phone::field_from_logical_type(logical_type, phone_country) {
-            return Some(Self::Phone(semantic));
-        }
-        if let Some(semantic) = IbanField::from_logical_type(logical_type) {
-            return Some(Self::Iban(semantic));
-        }
-        if let Some(semantic) = EmailAddressField::from_logical_type(logical_type) {
-            return Some(Self::EmailAddress(semantic));
-        }
-        if let Some(semantic) = CreditCardField::from_logical_type(logical_type) {
-            return Some(Self::CreditCard(semantic));
-        }
-        if let Some(semantic) = DecimalField::from_data_type(logical_type) {
-            return Some(Self::Decimal(semantic));
-        }
-        GtinField::from_logical_type(logical_type).map(Self::Gtin)
     }
 
     fn data_facts(self, raw: &str) -> Vec<(String, String)> {

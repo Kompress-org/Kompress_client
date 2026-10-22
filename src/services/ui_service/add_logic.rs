@@ -74,17 +74,10 @@ impl UiService {
         if let (Some(profile_name_clone), Some(table_name_clone)) =
             (profile_name_clone_opt, table_name_opt_clone)
         {
-            match grpc_client
-                .get_table_structure(profile_name_clone.clone(), table_name_clone.clone())
-                .await
-            {
-                Ok(response) => {
-                    let columns_with_types = response
-                        .columns
-                        .into_iter()
-                        .filter(|col| !is_system_column(&col.name))
-                        .map(|col| (col.name, col.data_type))
-                        .collect::<Vec<_>>();
+            match Self::fetch_columns_with_types_for_table(
+                grpc_client, &profile_name_clone, &table_name_clone,
+            ).await {
+                Ok(columns_with_types) => {
                     let column_names = columns_with_types
                         .iter()
                         .map(|(name, _)| name.clone())

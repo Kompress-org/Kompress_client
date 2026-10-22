@@ -46,7 +46,16 @@ pub async fn refresh_active_add_table_relations(
 
     let column_types = if needs_column_types {
         match grpc_client.list_column_types().await {
-            Ok(response) => Some(response.column_types),
+            Ok(response) => match response.column_types.into_iter()
+                .map(crate::pages::add_table::data::ColumnType::try_from)
+                .collect::<Result<Vec<_>, _>>()
+            {
+                Ok(types) => Some(types),
+                Err(error) => {
+                    *command_message = format!("Failed to load column types: {error}");
+                    return Ok(false);
+                }
+            },
             Err(error) => {
                 *command_message = format!("Failed to load column types: {}", error);
                 return Ok(false);

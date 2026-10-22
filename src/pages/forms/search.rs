@@ -29,7 +29,7 @@ pub fn search_form(source: &FormState) -> FormState {
         .map(|mut field| {
             field.display_name = field.original_display_name.clone();
             field.is_computed = false;
-            field.data_type = "text".to_string();
+            field.field_type = common::field_type::FieldType::Text;
             field
         })
         .collect();
@@ -197,7 +197,7 @@ mod tests {
                 original_display_name: name.to_string(),
                 display_name: name.to_string(),
                 data_key: name.to_string(),
-                data_type: "integer".to_string(),
+                field_type: common::field_type::FieldType::Int,
                 is_link: link,
                 is_computed: !link,
                 link_target_table: link.then(|| "customer".to_string()),

@@ -152,7 +152,7 @@ impl AddValidationPageState {
 
     pub fn set_table_context_with_types(
         &mut self,
-        columns: Vec<(String, String)>,
+        columns: Vec<(String, common::field_type::FieldType)>,
         validations: Vec<FieldValidation>,
     ) -> Option<String> {
         self.state.table_column_types = columns.iter().cloned().collect();

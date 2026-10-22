@@ -20,7 +20,7 @@ pub struct AddLogicState {
     pub available_table_names: Vec<String>,
     pub table_relationships: HashMap<String, Vec<String>>,
     pub table_columns_by_table: HashMap<String, Vec<String>>,
-    pub table_column_types_by_table: HashMap<String, HashMap<String, String>>,
+    pub table_column_types_by_table: HashMap<String, HashMap<String, common::field_type::FieldType>>,
 }
 
 #[derive(Debug)]
@@ -59,7 +59,7 @@ impl AddLogicState {
     pub fn set_table_columns_with_types(
         &mut self,
         table_name: &str,
-        columns: Vec<(String, String)>,
+        columns: Vec<(String, common::field_type::FieldType)>,
     ) {
         let mut column_names = Vec::with_capacity(columns.len());
         let mut column_types = HashMap::with_capacity(columns.len());
@@ -75,11 +75,14 @@ impl AddLogicState {
             .insert(table_name.to_string(), column_types);
     }
 
-    pub fn column_type_for(&self, table_name: &str, column_name: &str) -> Option<&str> {
+    pub fn column_type_for(
+        &self,
+        table_name: &str,
+        column_name: &str,
+    ) -> Option<&common::field_type::FieldType> {
         self.table_column_types_by_table
             .get(table_name)
             .and_then(|columns| columns.get(column_name))
-            .map(String::as_str)
     }
 
     pub fn set_linked_table_names(&mut self, table_names: Vec<String>) {
@@ -168,7 +171,7 @@ impl AddLogicScriptProvider {
         available_table_names: Vec<String>,
         table_relationships: HashMap<String, Vec<String>>,
         table_columns_by_table: HashMap<String, Vec<String>>,
-        table_column_types_by_table: HashMap<String, HashMap<String, String>>,
+        table_column_types_by_table: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     ) {
         self.references.current_table_name = current_table_name;
         self.references.linked_table_names = linked_table_names;

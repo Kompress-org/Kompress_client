@@ -14,30 +14,17 @@ impl UiService {
         grpc_client: &mut GrpcClient,
         profile_name: &str,
         table_name: &str,
-    ) -> Result<Vec<(String, String)>> {
-        match grpc_client
-            .get_table_structure(profile_name.to_string(), table_name.to_string())
-            .await
-        {
-            Ok(response) => {
-                let columns = response
-                    .columns
-                    .into_iter()
-                    .filter(|col| !is_system_column(&col.name))
-                    .map(|col| (col.name, col.data_type))
-                    .collect();
-                Ok(columns)
-            }
-            Err(e) => {
-                tracing::warn!(
-                    "Failed to fetch columns for {}.{}: {}",
-                    profile_name,
-                    table_name,
-                    e
-                );
-                Err(e)
-            }
-        }
+    ) -> Result<Vec<(String, common::field_type::FieldType)>> {
+        let details = grpc_client.get_profile_details(profile_name.to_string()).await
+            .and_then(crate::table_scope::validate_profile_details)?;
+        let table = details.tables.into_iter().find(|table| table.name == table_name)
+            .ok_or_else(|| anyhow::anyhow!("Missing table '{table_name}'"))?;
+        table.columns.into_iter()
+            .filter(|column| !is_system_column(&column.name))
+            .map(|column| {
+                Ok((column.name, common::field_type::FieldType::parse(&column.field_type)?))
+            })
+            .collect()
     }
 
     // TODO REFACTOR (maybe)

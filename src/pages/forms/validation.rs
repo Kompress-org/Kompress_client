@@ -52,12 +52,12 @@ pub fn build_form_validation_set(
 
         if fields
             .get(index)
-            .and_then(|field| {
-                tui_pages::canvas::JiffFieldType::from_logical_type_with_authenticated_user_timezone(
-                    &field.data_type,
-                )
-            })
-            .is_some()
+            .is_some_and(|field| matches!(
+                field.field_type,
+                common::field_type::FieldType::Date | common::field_type::FieldType::Time(_)
+                    | common::field_type::FieldType::RawDateTime(_)
+                    | common::field_type::FieldType::Instant(_)
+            ))
             && validation.mask.is_some()
         {
             tracing::warn!(
@@ -293,7 +293,7 @@ fn validate_field_value(
         return validate_empty_value(field, validation);
     }
 
-    if !field.data_type.eq_ignore_ascii_case("TEXT") {
+    if field.field_type != common::field_type::FieldType::Text {
         return Ok(());
     }
 

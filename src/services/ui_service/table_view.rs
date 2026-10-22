@@ -60,16 +60,19 @@ impl UiService {
             .tables
             .iter()
             .map(|table| {
-                (
+                Ok((
                     table.name.clone(),
                     table
                         .columns
                         .iter()
-                        .map(|column| (column.name.clone(), column.field_type.clone()))
-                        .collect::<std::collections::HashMap<_, _>>(),
-                )
+                        .map(|column| {
+                            common::field_type::FieldType::parse(&column.field_type)
+                                .map(|kind| (column.name.clone(), kind))
+                        })
+                        .collect::<std::result::Result<std::collections::HashMap<_, _>, _>>()?,
+                ))
             })
-            .collect::<std::collections::HashMap<_, _>>();
+            .collect::<Result<std::collections::HashMap<_, _>>>()?;
         let table_column_currencies = profile_details
             .tables
             .iter()
@@ -116,7 +119,6 @@ impl UiService {
                     column.name.clone(),
                     link_column.to_string(),
                     source_column.to_string(),
-                    column.field_type.clone(),
                 ))
             })
             .collect::<Vec<_>>();
@@ -131,9 +133,10 @@ impl UiService {
             .into_iter()
             .flat_map(|table| table.columns.iter().map(move |column| (table, column)))
             .filter(|(table, column)| {
-                column
-                    .field_type
-                    .eq_ignore_ascii_case("link(ledger_accounts)")
+                table_column_types.get(&table.name)
+                    .and_then(|columns| columns.get(&column.name))
+                    .and_then(common::field_type::FieldType::link_target)
+                    .is_some_and(|target| target == "ledger_accounts")
                     && table
                         .column_behaviors
                         .get(&column.name)
@@ -161,6 +164,15 @@ impl UiService {
             .map(|column| column.name.clone())
             .collect::<std::collections::HashSet<_>>();
 
+        for column in table_structure.columns.iter()
+            .filter(|column| !is_system_column(&column.name))
+        {
+            anyhow::ensure!(
+                current_column_types.contains_key(&column.name),
+                "Missing logical type for column '{}'", column.name,
+            );
+        }
+
         // Create definitions for REGULAR fields first.
         let mut fields: Vec<FieldDefinition> = table_structure
             .columns
@@ -168,14 +180,13 @@ impl UiService {
             .filter(|col| {
                 let logical_type = current_column_types
                     .get(&col.name)
-                    .map(String::as_str)
-                    .unwrap_or_default();
+                    .and_then(common::field_type::FieldType::link_target);
                 !col.is_primary_key
                     && !hidden_form_columns.contains(col.name.as_str())
                     && col.name != "deleted"
                     && col.name != "created_at"
                     && col.name != "row_revision"
-                    && (!logical_type.to_ascii_lowercase().starts_with("link(")
+                    && (logical_type.is_none()
                         || accounting_account_columns.contains(col.name.as_str()))
                     && !projection_names.contains(col.name.as_str())
             })
@@ -187,7 +198,7 @@ impl UiService {
                     col.name.clone()
                 },
                 data_key: col.name.clone(),
-                data_type: col.data_type.clone(),
+                field_type: current_column_types[&col.name].clone(),
                 is_link: false,
                 is_computed: col.read_only,
                 link_target_table: None,
@@ -212,7 +223,7 @@ impl UiService {
                     original_display_name: "account".to_string(),
                     display_name: "account".to_string(),
                     data_key: "account".to_string(),
-                    data_type: "text".to_string(),
+                    field_type: common::field_type::FieldType::Text,
                     is_link: false,
                     is_computed: false,
                     link_target_table: None,
@@ -229,18 +240,11 @@ impl UiService {
                 && !accounting_account_columns.contains(col.name.as_str())
                 && current_column_types
                     .get(&col.name)
-                    .is_some_and(|field_type| field_type.to_ascii_lowercase().starts_with("link("))
+                    .is_some_and(|field_type| field_type.link_target().is_some())
         }) {
-            let field_type = current_column_types
-                .get(&col.name)
-                .cloned()
-                .unwrap_or_default();
-            let normalized_field_type = field_type.to_ascii_lowercase();
-            let full_target_table_name = normalized_field_type
-                .trim()
-                .strip_prefix("link(")
-                .and_then(|value| value.strip_suffix(')'))
-                .unwrap_or_default()
+            let full_target_table_name = current_column_types[&col.name]
+                .link_target()
+                .expect("link fields have a target")
                 .to_string();
             let field_display_name = col.name.clone();
             let target_detail = profile_details
@@ -253,7 +257,7 @@ impl UiService {
                 original_display_name: field_display_name.clone(),
                 display_name: field_display_name,
                 data_key: col.name.clone(),
-                data_type: col.data_type.clone(),
+                field_type: current_column_types[&col.name].clone(),
                 is_link: true,
                 is_computed: col.read_only,
                 link_target_table: Some(full_target_table_name.clone()),
@@ -265,19 +269,17 @@ impl UiService {
                     target_detail.row_display_columns.iter().enumerate().skip(1)
                 {
                     let field_index = fields.len();
-                    let data_type = target_detail
-                        .columns
-                        .iter()
-                        .find(|column| column.name == *display_column)
-                        .map(|column| column.field_type.clone())
-                        .unwrap_or_else(|| "text".to_string());
+                    let data_type = table_column_types[&target_detail.name]
+                        .get(display_column)
+                        .cloned()
+                        .ok_or_else(|| anyhow::anyhow!("Missing display column '{display_column}'"))?;
                     let original_display_name =
                         format!("{}.{}", full_target_table_name, display_column);
                     fields.push(FieldDefinition {
                         original_display_name: original_display_name.clone(),
                         display_name: format!("{} [auto]", original_display_name),
                         data_key: format!("__link_display_{}_{}", col.name, position),
-                        data_type,
+                        field_type: data_type,
                         is_link: false,
                         is_computed: true,
                         link_target_table: None,
@@ -303,7 +305,7 @@ impl UiService {
                     original_display_name: projection.0.clone(),
                     display_name: format!("{} [linked]", projection.0),
                     data_key: projection.0.clone(),
-                    data_type: projection.3.clone(),
+                    field_type: current_column_types[&projection.0].clone(),
                     is_link: false,
                     is_computed: true,
                     link_target_table: None,
@@ -336,7 +338,7 @@ impl UiService {
                     original_display_name: candidate.name.clone(),
                     display_name: format!("{} [children]", candidate.name),
                     data_key: format!("__child_reference_{}", candidate.name),
-                    data_type: "count".to_string(),
+                    field_type: common::field_type::FieldType::BigInt,
                     is_link: false,
                     is_computed: true,
                     link_target_table: None,
@@ -393,7 +395,7 @@ impl UiService {
         if let Some(current_types) = table_column_types.get(table_name) {
             for field in &mut form_state.fields {
                 if let Some(logical_type) = current_types.get(&field.data_key) {
-                    field.data_type = logical_type.clone();
+                    field.field_type = logical_type.clone();
                 }
             }
         }

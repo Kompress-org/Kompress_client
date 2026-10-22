@@ -114,7 +114,8 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
     let relation_count = editor_data
         .columns
         .iter()
-        .filter(|column| column.data_type.to_ascii_lowercase().starts_with("link("))
+        .filter(|column| common::field_type::FieldType::parse(&column.data_type)
+            .is_ok_and(|kind| kind.link_target().is_some()))
         .count();
 
     let header = Paragraph::new(vec![
@@ -432,7 +433,8 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
         rows.extend(state.columns.iter().map(|column| {
             let option = match (
                 column.indexed,
-                column.data_type.eq_ignore_ascii_case("money"),
+                common::field_type::FieldType::parse(&column.data_type)
+                    .is_ok_and(|kind| kind.is_money()),
             ) {
                 (true, true) => format!(
                     "indexed, {}, {}",

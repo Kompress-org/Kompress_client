@@ -1,8 +1,8 @@
 mod tests {
     use super::*;
 
-    fn column_type(name: &str, group: &str) -> ColumnType {
-        ColumnType {
+    fn column_type(name: &str, group: &str) -> ProtoColumnType {
+        ProtoColumnType {
             name: name.to_string(),
             sql_type: String::new(),
             declarable: true,
@@ -33,12 +33,15 @@ mod tests {
             column_type("raw_datetime", "temporal"),
             column_type("text", ""),
             column_type("time", "temporal"),
-            ColumnType {
+            ProtoColumnType {
                 name: "phone_extension".to_string(),
                 declarable: false,
                 ..column_type("phone_extension", "")
             },
         ]
+        .into_iter()
+        .map(|entry| ColumnType::try_from(entry).unwrap())
+        .collect()
     }
 
     #[test]
@@ -340,4 +343,30 @@ mod tests {
         assert!(state.supports_column_type("from(customer.name)"));
         assert!(!state.supports_column_type("from(supplier.name)"));
     }
+
+    #[test]
+    fn server_column_types_reject_unknown_types() {
+        assert!(ColumnType::try_from(column_type("unknown_type", "")).is_err());
+    }
+
+    #[test]
+    fn link_input_preserves_the_target_table_name() {
+        let mut state = AddTableState::default();
+        state.relation_tables = vec!["Customers".to_string()];
+        state.column_name_input = "customer".to_string();
+        state.column_type_input = "LINK(Customers)".to_string();
+        assert!(state.supports_column_type(&state.column_type_input));
+        assert_eq!(state.add_column_from_inputs(), None);
+        assert_eq!(state.columns[0].data_type, "link(Customers)");
+    }
+
+    #[test]
+    fn invalid_type_input_reports_an_error_without_adding_a_column() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "amount".to_string();
+        state.column_type_input = "money(2)".to_string();
+        assert!(state.add_column_from_inputs().is_some());
+        assert!(state.columns.is_empty());
+    }
+
 }
