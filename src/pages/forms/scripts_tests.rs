@@ -283,7 +283,7 @@ mod tests {
             id: 1,
             target_column: "item_count".to_string(),
             target_column_type: FieldType::Numeric,
-            script: r#"(+ @count(items.price via invoice) "1")"#.to_string(),
+            script: r#"(+ @count(items.price via invoice) 1)"#.to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "items".to_string(),
@@ -485,7 +485,7 @@ mod tests {
             id: 1,
             target_column: "processed".to_string(),
             target_column_type: "int".to_string(),
-            script: r#"(quantity-add "product" "stock" "5")"#.to_string(),
+            script: r#"(quantity-add "product" "stock" 5)"#.to_string(),
             description: String::new(),
             dependencies: vec![PbScriptDependency {
                 target_table: "product".to_string(),
@@ -648,7 +648,7 @@ mod tests {
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Money,
-            script: r#"(money-div (money-new "EUR" "0.03") "2.0000000000000000000000000001")"#.to_string(),
+            script: r#"(money-div (money-new "EUR" 0.03) 2.0000000000000000000000000001)"#.to_string(),
             description: String::new(),
             dependencies: Vec::new(),
             client_evaluable: true,
@@ -692,7 +692,7 @@ mod tests {
             ("subtotal".to_string(), "EUR".to_string()), ("total".to_string(), "EUR".to_string()),
         ]));
         form.set_table_scripts(vec![
-            loop_test_script("total", "MONEY", r#"(money-mul @subtotal "2")"#, &["subtotal"]),
+            loop_test_script("total", "MONEY", r#"(money-mul @subtotal 2)"#, &["subtotal"]),
             loop_test_script("subtotal", "MONEY", r#"(money-new "EUR" (+ @amount 1))"#, &["amount"]),
         ]);
         form.sync_baseline();
