@@ -24,6 +24,8 @@ pub async fn refresh_script_context(
     let row_data = form_state
         .script_row_data()
         .map_err(anyhow::Error::msg)?;
+    let schema = grpc_client.get_table_structure(form_state.profile_name.clone(), form_state.table_name.clone()).await?;
+    let row_data = komp_app::value::convert_hydration_data(&row_data, &schema).map_err(anyhow::Error::msg)?;
     let response = grpc_client
         .hydrate_script_dependencies(
             form_state.profile_name.clone(),

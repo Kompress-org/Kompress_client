@@ -5,7 +5,6 @@ use super::{
     ContextualCommand,
 };
 use crate::services::grpc_client::PostOperation;
-use prost_types::{Value, value::Kind};
 use tui_pages::CompletionEntry;
 
 /// Profile table holding one row per foreign currency and rate source.
@@ -96,19 +95,14 @@ impl ContextualCommand for ExchangeRatesCommand {
                 tokio::runtime::Handle::current().block_on(async {
                     let make_default = parts.len() == 4;
                     let currency = currency.to_uppercase();
-                    let text = |value: &str| Value {
-                        kind: Some(Kind::StringValue(value.to_string())),
-                    };
-                    let data = HashMap::from([
-                        ("foreign_currency".to_string(), text(&currency)),
-                        ("source_id".to_string(), text(*source_id)),
-                        (
-                            "is_default".to_string(),
-                            Value {
-                                kind: Some(Kind::BoolValue(make_default)),
-                            },
-                        ),
-                    ]);
+                    let schema = context.grpc.get_table_structure(
+                        (*profile_name).to_string(), CURRENCY_SOURCES_TABLE.to_string(),
+                    ).await?;
+                    let data = komp_app::value::convert_and_validate_data(&HashMap::from([
+                        ("foreign_currency".to_string(), currency.clone()),
+                        ("source_id".to_string(), (*source_id).to_string()),
+                        ("is_default".to_string(), make_default.to_string()),
+                    ]), &schema).map_err(anyhow::Error::msg)?;
                     context
                         .grpc
                         .post_table_data(

@@ -30,9 +30,13 @@ mod tests {
                     "invoice".to_string(),
                 ),
                 HydratedScriptValue {
-                    value: value.to_string(),
+                    value: common::cell_input::convert_input_value(value, match operation {
+                        AggregateOperation::Exists | AggregateOperation::Any | AggregateOperation::All => common::proto::komp_ac::common::CellKind::Boolean,
+                        AggregateOperation::Count | AggregateOperation::CountDistinct | AggregateOperation::CountRows => common::proto::komp_ac::common::CellKind::Integer,
+                        _ if currency.is_some() => common::proto::komp_ac::common::CellKind::Money,
+                        _ => common::proto::komp_ac::common::CellKind::Decimal,
+                    }, field_type.as_ref().unwrap_or(&FieldType::Numeric), currency.unwrap_or("")).unwrap(),
                     field_type,
-                    currency: currency.map(str::to_string),
                 },
             )]),
             ..ScriptDependencyCache::default()
@@ -121,9 +125,8 @@ mod tests {
         form.script_dependency_cache.column_values.insert(
             ("department".to_string(), 7, "bonus".to_string()),
             HydratedScriptValue {
-                value: "2".to_string(),
+                value: common::proto::komp_ac::common::CellValue { kind: Some(common::proto::komp_ac::common::cell_value::Kind::Decimal("2".into())) },
                 field_type: Some(FieldType::Numeric),
-                currency: None,
             },
         );
         form.set_table_scripts(vec![FormTableScript {
@@ -190,9 +193,8 @@ mod tests {
             form.script_dependency_cache.column_values.insert(
                 ("adresar".to_string(), row_id, "zlava".to_string()),
                 HydratedScriptValue {
-                    value: value.to_string(),
+                    value: common::proto::komp_ac::common::CellValue { kind: Some(common::proto::komp_ac::common::cell_value::Kind::Decimal(value.into())) },
                     field_type: Some(FieldType::Numeric),
-                    currency: None,
                 },
             );
         }
