@@ -180,7 +180,7 @@ fn script_dependency_summary(
                 operation, dependency.target_table, via_table
             ),
         },
-        FormScriptDependencyKind::QuantityEffect { operation, column } => {
+        FormScriptDependencyKind::LedgerEffect { operation, column } => {
             format!("{}({}.{})", operation, dependency.target_table, column)
         }
     }

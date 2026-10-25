@@ -376,6 +376,7 @@ impl UiService {
         form_state.set_link_projection_fields(projection_fields);
         form_state.linked_value_sources = table_detail
             .map(komp_app::scripts::linked_value_sources)
+            .transpose()?
             .unwrap_or_default();
         form_state.set_read_only_fields(
             form_state.fields.iter().enumerate()

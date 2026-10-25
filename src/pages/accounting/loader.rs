@@ -162,7 +162,7 @@ pub async fn journals(grpc: &mut GrpcClient, profile: &str) -> Result<Vec<Journa
 }
 
 /// The journal's balance, which must be in the journal's currency.
-fn balance(row: &JournalSummary) -> Result<IsoMoney> {
+pub(super) fn balance(row: &JournalSummary) -> Result<IsoMoney> {
     let balance = row.balance.as_ref().context("Journal has no balance")?;
     ensure!(
         balance.currency == row.currency,
