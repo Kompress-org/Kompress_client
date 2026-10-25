@@ -91,8 +91,9 @@ impl LoginConnection {
     }
 
     fn fail(&mut self, error: anyhow::Error) {
+        tracing::warn!("Connection failed: {error:#}");
         self.status = Status::Unavailable;
-        self.error = format!("{error:#}");
+        self.error = error.to_string();
         self.identity_change = None;
         self.confirmation_pending = false;
         if let Some(changed) = error.downcast_ref::<ServerIdentityChanged>() {

@@ -10,6 +10,7 @@ use ratatui::{
     text::Line,
     widgets::{List, ListItem, ListState, Paragraph, Wrap},
 };
+use std::time::{Duration, Instant};
 use tui_pages::canvas::{self, CanvasFormEditorHost, DataProvider, FormEditor};
 use uuid::Uuid;
 
@@ -81,6 +82,7 @@ pub(crate) struct State {
     editor: FormEditor<Fields>,
     pending: Option<Operation>,
     busy: bool,
+    detection_deadline: Option<Instant>,
     message: String,
 }
 impl std::fmt::Debug for State {
@@ -102,6 +104,7 @@ impl State {
             editor: FormEditor::new(Fields::default()),
             pending: None,
             busy: false,
+            detection_deadline: None,
             message: String::new(),
         })
     }
@@ -210,14 +213,18 @@ impl ConnectionPage {
     pub(crate) fn new() -> Self {
         let startup_request = super::startup_request();
         let store = super::store().expect("client paths were initialized before navigation");
-        let mut state = State::for_management(store.clone()).unwrap_or_else(|error| State {
-            store,
-            registry: Registry::default(),
-            selected: None,
-            editor: FormEditor::new(Fields::default()),
-            pending: None,
-            busy: false,
-            message: format!("Could not load saved servers: {error:#}"),
+        let mut state = State::for_management(store.clone()).unwrap_or_else(|error| {
+            tracing::warn!("Could not load saved servers: {error:#}");
+            State {
+                store,
+                registry: Registry::default(),
+                selected: None,
+                editor: FormEditor::new(Fields::default()),
+                pending: None,
+                busy: false,
+                detection_deadline: None,
+                message: format!("Could not load servers: {error}"),
+            }
         });
         let selected = super::selected_id().ok().or_else(|| {
             startup_request
@@ -309,7 +316,15 @@ impl ConnectionPage {
         if let Some(operation) = self.state.pending.take() {
             let store = self.state.store.clone();
             self.state.busy = true;
-            self.state.message.clear();
+            self.state.detection_deadline = match operation {
+                Operation::Detect => Some(Instant::now() + Duration::from_secs(5)),
+                Operation::Open(_) => None,
+            };
+            self.state.message = match operation {
+                Operation::Open(_) => "Connecting…",
+                Operation::Detect => "Detecting local server…",
+            }
+            .into();
             self.task.0 = Some(tokio::spawn(async move {
                 match operation {
                     Operation::Open(id) => VerifiedConnection::open_detected(store, id)
@@ -323,6 +338,14 @@ impl ConnectionPage {
                 }
             }));
         }
+        if self.state.detection_deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+            && !self.task.0.as_ref().is_some_and(|task| task.is_finished())
+        {
+            self.cancel_operation();
+            self.state.message = "Local server detection timed out.".into();
+            return Ok(None);
+        }
         if self.task.0.as_ref().is_some_and(|task| task.is_finished()) {
             let result = self
                 .task
@@ -332,25 +355,40 @@ impl ConnectionPage {
                 .await
                 .context("Connection worker stopped")
                 .and_then(|result| result);
+            self.state.busy = false;
+            self.state.detection_deadline = None;
+            self.state.message.clear();
+            let result = result.and_then(|result| {
+                if let OperationResult::Detected(_) = &result {
+                    self.state.reload()?;
+                }
+                Ok(result)
+            });
             match result {
                 Ok(OperationResult::Opened(verified)) => return Ok(Some(verified)),
                 Ok(OperationResult::Detected(connection)) => {
-                    self.state.busy = false;
                     self.state.selected = Some(connection.id);
-                    self.state.reload()?;
-                    self.state.message =
-                        format!("Found {}. Choose Open to connect.", connection.name);
+                    self.state.message = format!("Found {}.", connection.name);
                 }
                 Err(error) => {
-                    self.state.busy = false;
-                    self.state.message = format!("{error:#}");
+                    tracing::warn!("Connection operation failed: {error:#}");
+                    self.state.message = error.to_string();
                     if let Err(error) = self.state.reload() {
-                        self.state.message.push_str(&format!("\n{error:#}"));
+                        tracing::warn!("Could not reload saved servers: {error:#}");
                     }
                 }
             }
         }
         Ok(None)
+    }
+
+    fn cancel_operation(&mut self) {
+        if let Some(task) = self.task.0.take() {
+            task.abort();
+        }
+        self.state.pending = None;
+        self.state.busy = false;
+        self.state.detection_deadline = None;
     }
 
     pub(crate) fn confirm_open(&mut self) {
@@ -366,7 +404,8 @@ impl ConnectionPage {
         match self.handle_client_action(action) {
             Ok(result) => result,
             Err(error) => {
-                self.state.message = format!("{error:#}");
+                tracing::warn!("Connection action failed: {error:#}");
+                self.state.message = error.to_string();
                 crate::executor::handler::PageOutcome::none()
             }
         }
@@ -379,11 +418,12 @@ impl ConnectionPage {
         use crate::executor::action::AppAction;
         use crate::executor::handler::PageOutcome;
         use crate::ui::DialogPurpose;
-        if self.state.busy && action != Action::Quit {
+        if self.state.busy && !matches!(action, Action::Add | Action::Quit) {
             return Ok(PageOutcome::none());
         }
         match action {
             Action::Add => {
+                self.cancel_operation();
                 self.state.add();
                 self.view = View::Editor;
             }
@@ -540,9 +580,15 @@ impl ConnectionPage {
             View::Servers => "Choose a server",
             View::Editor => "Add server",
         };
+        let columns = Layout::horizontal([
+            Constraint::Min(0),
+            Constraint::Length(area.width.min(96)),
+            Constraint::Min(0),
+        ])
+        .split(area);
+        let area = columns[1];
         let block = Pane::new(title).block(theme);
         let inner = block.inner(area);
-        frame.render_widget(block, area);
 
         let actions = buttons(self.view, &self.state);
         let columns = actions
@@ -551,9 +597,24 @@ impl ConnectionPage {
             .min(if inner.width < 88 { 2 } else { 4 });
         let button_rows = actions.len().div_ceil(columns);
         let message = self.state.message.as_str();
+        let message_height = if message.is_empty() { 0 } else { 2 };
+        let content_height = match self.view {
+            View::Servers if self.state.registry.connections.is_empty() => {
+                usize::from(message.is_empty())
+            }
+            View::Servers => self.state.registry.connections.len().saturating_mul(2),
+            View::Editor => 6,
+        };
+        let area = Rect {
+            height: (content_height + message_height + button_rows * 3 + 2)
+                .min(usize::from(area.height)) as u16,
+            ..area
+        };
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
         let rows = Layout::vertical([
             Constraint::Min(0),
-            Constraint::Length(if message.is_empty() { 0 } else { 3 }),
+            Constraint::Length(message_height as u16),
             Constraint::Length(button_rows as u16 * 3),
         ])
         .split(inner);
@@ -578,11 +639,9 @@ impl ConnectionPage {
                 let text_style = theme.app_bg.patch(theme.text);
                 if self.state.registry.connections.is_empty() {
                     frame.render_widget(
-                        Paragraph::new(
-                            "No saved servers. Add an address or detect a local server.",
-                        )
-                        .wrap(Wrap { trim: true })
-                        .style(text_style),
+                        Paragraph::new(if message.is_empty() { "No saved servers." } else { "" })
+                            .wrap(Wrap { trim: true })
+                            .style(text_style),
                         rows[0],
                     );
                 } else {
@@ -669,6 +728,7 @@ mod tests {
             editor: FormEditor::new(Fields::default()),
             pending: None,
             busy: false,
+            detection_deadline: None,
             message: String::new(),
         };
         (Fixture(path), state)
@@ -697,6 +757,128 @@ mod tests {
             .map(|(control, _, _)| control)
             .collect();
         assert_eq!(controls, vec![Control::Add, Control::Detect, Control::Quit]);
+    }
+
+    #[tokio::test]
+    async fn adding_a_server_cancels_pending_or_running_detection() {
+        use crate::executor::handler::ActionHandler;
+
+        for running in [false, true] {
+            let (_fixture, state) = fixture();
+            let mut page = ConnectionPage {
+                state,
+                view: View::Servers,
+                task: RunningTask(None),
+                startup: false,
+                remember: false,
+                device_label: "Terminal".into(),
+                pending_open: None,
+                server_list: ListState::default(),
+            };
+            page.handle_button(Control::Detect.into()).unwrap();
+            assert_eq!(page.state.pending, Some(Operation::Detect));
+
+            let (sender, receiver) = tokio::sync::oneshot::channel::<()>();
+            if running {
+                page.state.pending = None;
+                page.state.busy = true;
+                page.state.detection_deadline = Some(Instant::now() + Duration::from_secs(5));
+                page.state.message = "Detecting local server…".into();
+                page.task.0 = Some(tokio::spawn(async move {
+                    let _sender = sender;
+                    std::future::pending::<Result<OperationResult>>().await
+                }));
+            } else {
+                drop(sender);
+            }
+
+            let outcome = page.handle_button(Control::Add.into()).unwrap();
+            assert_eq!(page.view, View::Editor);
+            assert!(!page.state.busy);
+            assert!(page.state.detection_deadline.is_none());
+            assert!(page.state.pending.is_none());
+            assert!(page.task.0.is_none());
+            assert!(page.state.message.is_empty());
+            assert!(page.editor_ref(FORM_EDITOR).is_some());
+            assert!(outcome.focus_intent().is_some());
+            assert!(page.page_spec().focus_targets.contains(
+                &crate::focus_manager::FocusTarget::Component(FORM_EDITOR)
+            ));
+            assert!(page.poll().await.unwrap().is_none());
+            if running {
+                assert!(
+                    tokio::time::timeout(std::time::Duration::from_secs(1), receiver)
+                        .await
+                        .unwrap()
+                        .is_err()
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn detection_finishes_after_timeout_or_reload_failure() {
+        use crate::executor::handler::ActionHandler;
+
+        for timed_out in [true, false] {
+            let (_fixture, state) = fixture();
+            let mut page = ConnectionPage {
+                state,
+                view: View::Servers,
+                task: RunningTask(None),
+                startup: false,
+                remember: false,
+                device_label: "Terminal".into(),
+                pending_open: None,
+                server_list: ListState::default(),
+            };
+            page.state.busy = true;
+            page.state.message = "Detecting local server…".into();
+            let (sender, receiver) = tokio::sync::oneshot::channel::<()>();
+            if timed_out {
+                page.state.detection_deadline = Some(Instant::now());
+                page.task.0 = Some(tokio::spawn(async move {
+                    let _sender = sender;
+                    std::future::pending::<Result<OperationResult>>().await
+                }));
+            } else {
+                drop(sender);
+                std::fs::create_dir_all(page.state.store.root()).unwrap();
+                std::fs::write(page.state.store.root().join("connections.json"), b"{").unwrap();
+                page.state.detection_deadline = Some(Instant::now() + Duration::from_secs(5));
+                let connection = Connection::new("Local".into(), "http://localhost:50051").unwrap();
+                page.task.0 = Some(tokio::spawn(async move {
+                    Ok(OperationResult::Detected(connection))
+                }));
+            }
+
+            tokio::time::timeout(Duration::from_secs(1), async {
+                while page.state.busy {
+                    assert!(page.poll().await.unwrap().is_none());
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+
+            assert!(page.state.detection_deadline.is_none());
+            assert!(page.task.0.is_none());
+            assert_eq!(page.view, View::Servers);
+            if timed_out {
+                assert_eq!(page.state.message, "Local server detection timed out.");
+                assert!(
+                    tokio::time::timeout(Duration::from_secs(1), receiver)
+                        .await
+                        .unwrap()
+                        .is_err()
+                );
+            } else {
+                assert_eq!(page.state.message, "Invalid connection settings");
+            }
+            page.handle_button(Control::Add.into()).unwrap();
+            assert_eq!(page.view, View::Editor);
+            assert!(page.editor_ref(FORM_EDITOR).is_some());
+        }
     }
 
     #[test]
