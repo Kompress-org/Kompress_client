@@ -68,7 +68,7 @@ mod tests {
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
             script:
-                r#"(+ (steel_get_column "invoice" "left") (steel_get_column "invoice" "right"))"#
+                r#"(decimal-add (steel_get_column "invoice" "left") (steel_get_column "invoice" "right"))"#
                     .to_string(),
             description: String::new(),
             dependencies: vec![
@@ -133,7 +133,7 @@ mod tests {
             id: 2,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
-            script: r#"(+ (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
+            script: r#"(decimal-add (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
                 .to_string(),
             description: String::new(),
             dependencies: vec![
@@ -202,7 +202,7 @@ mod tests {
             id: 3,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
-            script: r#"(+ (steel_get_column "odberatel" "zlava") (steel_get_column "dodavatel" "zlava"))"#
+            script: r#"(decimal-add (steel_get_column "odberatel" "zlava") (steel_get_column "dodavatel" "zlava"))"#
                 .to_string(),
             description: String::new(),
             dependencies: vec![
@@ -285,7 +285,7 @@ mod tests {
             id: 1,
             target_column: "item_count".to_string(),
             target_column_type: FieldType::Numeric,
-            script: r#"(+ @count(items.price via invoice) 1)"#.to_string(),
+            script: r#"(decimal-add @count(items.price via invoice) 1)"#.to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "items".to_string(),
@@ -528,7 +528,7 @@ mod tests {
                 id: 1,
                 target_column: "subtotal".to_string(),
                 target_column_type: FieldType::Numeric,
-                script: "(+ 1 1)".to_string(),
+                script: "(decimal-add 1 1)".to_string(),
                 description: String::new(),
                 dependencies: vec![FormScriptDependency {
                     target_table: "invoice".to_string(),
@@ -544,7 +544,7 @@ mod tests {
                 id: 2,
                 target_column: "grand_total".to_string(),
                 target_column_type: FieldType::Numeric,
-                script: "(+ 1 1)".to_string(),
+                script: "(decimal-add 1 1)".to_string(),
                 description: String::new(),
                 dependencies: vec![FormScriptDependency {
                     target_table: "invoice".to_string(),
@@ -581,7 +581,7 @@ mod tests {
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
-            script: "(+ 1 1)".to_string(),
+            script: "(decimal-add 1 1)".to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "department".to_string(),
@@ -650,7 +650,7 @@ mod tests {
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Money,
-            script: r#"(money-div (money-new "EUR" 0.03) 2.0000000000000000000000000001)"#.to_string(),
+            script: r#"(money-div (money-new "EUR" (decimal "0.03")) (decimal "2.0000000000000000000000000001"))"#.to_string(),
             description: String::new(),
             dependencies: Vec::new(),
             client_evaluable: true,
@@ -695,7 +695,7 @@ mod tests {
         ]));
         form.set_table_scripts(vec![
             loop_test_script("total", "MONEY", r#"(money-mul @subtotal 2)"#, &["subtotal"]),
-            loop_test_script("subtotal", "MONEY", r#"(money-new "EUR" (+ @amount 1))"#, &["amount"]),
+            loop_test_script("subtotal", "MONEY", r#"(money-new "EUR" (decimal-add @amount 1))"#, &["amount"]),
         ]);
         form.sync_baseline();
 
@@ -713,8 +713,8 @@ mod tests {
         );
         form.values = vec!["0".to_string(), "0".to_string()];
         form.set_table_scripts(vec![
-            loop_test_script("first", "INT", "(+ @second 1)", &["second"]),
-            loop_test_script("second", "INT", "(+ @first 1)", &["first"]),
+            loop_test_script("first", "INT", "(decimal-add @second 1)", &["second"]),
+            loop_test_script("second", "INT", "(decimal-add @first 1)", &["first"]),
         ]);
         form.sync_baseline();
 
@@ -736,7 +736,7 @@ mod tests {
         );
         form.values = vec!["10".to_string(), "saved".to_string()];
         form.set_table_scripts(vec![
-            loop_test_script("first", "INT", "(+ 1 2)", &[]),
+            loop_test_script("first", "INT", "(decimal-add 1 2)", &[]),
             loop_test_script("second", "TEXT", r#"(steel_get_column "invoice" "secret")"#, &[]),
         ]);
         form.sync_baseline();
@@ -777,8 +777,8 @@ mod tests {
             ("discount".to_string(), FieldType::Int), ("net".to_string(), FieldType::Int),
         ]);
         form.set_table_scripts(vec![
-            loop_test_script("total", "INT", "(* @net 2)", &["net"]),
-            loop_test_script("net", "INT", "(- @amount @discount)", &["amount", "discount"]),
+            loop_test_script("total", "INT", "(decimal-mul @net 2)", &["net"]),
+            loop_test_script("net", "INT", "(decimal-sub @amount @discount)", &["amount", "discount"]),
         ]);
         form
     }
@@ -809,7 +809,7 @@ mod tests {
         form.set_link_projection_fields(HashMap::from([(0, vec![(1, "price".to_string())])]));
         form.stored_row_data = HashMap::from([("price".to_string(), "5".to_string())]);
         form.values = vec!["2".to_string(), "9".to_string(), String::new()];
-        form.set_table_scripts(vec![loop_test_script("total", "INT", "(* @price 2)", &["price"])]);
+        form.set_table_scripts(vec![loop_test_script("total", "INT", "(decimal-mul @price 2)", &["price"])]);
 
         recompute_script_fields(&mut form, true).expect("the projected price is a script input");
 
@@ -828,7 +828,7 @@ mod tests {
             ("note".to_string(), FieldType::Text), ("label".to_string(), FieldType::Text),
         ]);
         form.set_table_scripts(vec![
-            loop_test_script("total", "INT", "(+ @amount 1)", &["amount"]),
+            loop_test_script("total", "INT", "(decimal-add @amount 1)", &["amount"]),
             loop_test_script("label", "TEXT", r#"(string-append "note: " @note)"#, &["note"]),
         ]);
 
