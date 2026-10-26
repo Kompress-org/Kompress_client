@@ -263,9 +263,9 @@ async fn manage(args: &[String]) -> Result<()> {
             let id = Uuid::parse_str(value(1)?)?;
             let c = store.load()?.get(id)?.clone();
             ensure!(!c.managed, "Administrator-managed connection");
-            let _lease = store.lease(id)?;
+            let _lease = store.exclusive_lease(id)?;
             if let Some(server) = c.server_id {
-                komp_app::connection_management::credentials::forget(&store, id, server)?;
+                komp_app::connection_management::credentials::forget_all(&store, id, server)?;
             }
             store.update(|r| r.remove(id))?;
         }
