@@ -404,3 +404,102 @@ fn json_value_to_string(value: &serde_json::Value) -> String {
         _ => String::new(),
     }
 }
+
+#[derive(Debug, Clone)]
+pub struct AsyncPickerCatalogRefresh {
+    pub scope: crate::table_scope::TableScope,
+    pub result: Result<
+        Vec<common::proto::komp_ac::table_definition::profile_tree_response::Table>,
+        String,
+    >,
+}
+
+/// Re-fetches the catalog; `apply_pending_picker_catalog_refreshes` applies it
+/// and hydrates the schemas it lacks.
+pub fn schedule_picker_catalog_refresh(
+    app_state: &mut AppState,
+    grpc_client: &GrpcClient,
+    scope: crate::table_scope::TableScope,
+) {
+    let sender = app_state.forms_runtime.picker_catalog_result_sender.clone();
+    let catalog_profile =
+        scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name);
+    let mut grpc_client = grpc_client.clone();
+    app_state.forms_runtime.begin_job();
+
+    tokio::spawn(async move {
+        let result = grpc_client
+            .get_table_catalog(catalog_profile)
+            .await
+            .and_then(crate::table_scope::validate_catalog)
+            .map(|catalog| catalog.tables)
+            .map_err(|error| error.to_string());
+        let _ = sender.send(AsyncPickerCatalogRefresh { scope, result });
+    });
+}
+
+pub fn apply_pending_picker_catalog_refreshes(
+    app_state: &mut AppState,
+    grpc_client: &GrpcClient,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
+) -> bool {
+    let mut needs_redraw = false;
+
+    while let Ok(update) = app_state
+        .forms_runtime
+        .picker_catalog_result_receiver
+        .try_recv()
+    {
+        app_state.forms_runtime.finish_job();
+
+        let tables = match update.result {
+            Ok(tables) => tables,
+            Err(error) => {
+                tracing::warn!("Failed to refresh picker catalog: {error}");
+                continue;
+            }
+        };
+        if app_state.browsing_scope() != update.scope {
+            continue;
+        }
+        let profile_name = update.scope.profile_name().to_string();
+        app_state.set_table_catalog(update.scope, tables);
+        crate::pages::forms::runtime::schedule_profile_schema_hydration(
+            grpc_client,
+            app_state,
+            &profile_name,
+        );
+        needs_redraw |= refresh_open_picker_tables(app_state, orchestrator);
+    }
+
+    needs_redraw
+}
+
+/// Quietly swaps the open admin picker's table rows for the cached catalog's.
+pub fn refresh_open_picker_tables(
+    app_state: &AppState,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
+) -> bool {
+    let Some(catalog) = app_state.table_catalog.as_ref() else {
+        return false;
+    };
+    orchestrator
+        .with_picker_mut(|picker| {
+            let query = picker.input.text().to_string();
+            let Some(mode) = picker.admin_object_mode_mut() else {
+                return false;
+            };
+            if mode.profile_name != catalog.scope.profile_name() || mode.showing_rows {
+                return false;
+            }
+            let entries = catalog_table_entries(app_state, catalog);
+            if mode.table_entries == entries {
+                return false;
+            }
+            mode.table_entries = entries;
+            let visible = admin_object_table_entries_for_query(mode, &query);
+            picker.set_entries(visible);
+            true
+        })
+        .unwrap_or(false)
+}

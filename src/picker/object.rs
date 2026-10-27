@@ -45,11 +45,11 @@ pub fn build_admin_picker(app_state: &AppState, admin_state: &AdminState) -> Pic
     build_admin_picker_from_profiles(app_state, admin_state, &app_state.profile_tree.profiles)
 }
 
-fn build_admin_picker_from_profiles(
+fn build_table_entries(
     app_state: &AppState,
     admin_state: &AdminState,
     profiles: &[Profile],
-) -> PickerData {
+) -> Vec<PickerEntry> {
     let cached_columns = collect_cached_columns(app_state, admin_state);
     let cached_scripts = collect_cached_scripts(app_state);
 
@@ -78,6 +78,16 @@ fn build_admin_picker_from_profiles(
             ));
         }
     }
+
+    entries
+}
+
+fn build_admin_picker_from_profiles(
+    app_state: &AppState,
+    admin_state: &AdminState,
+    profiles: &[Profile],
+) -> PickerData {
+    let entries = build_table_entries(app_state, admin_state, profiles);
 
     let mut picker = PickerData::with_entries(entries).with_field_weights(client_field_weights());
     picker.title = Some(crate::tr!("picker-admin-title"));
@@ -193,6 +203,15 @@ pub fn build_admin_picker_for_catalog(
         table_entries,
     ));
     picker
+}
+
+/// The table rows of the admin picker for `catalog`, with the columns and scripts cached so far.
+fn catalog_table_entries(app_state: &AppState, catalog: &TableCatalog) -> Vec<PickerEntry> {
+    let profiles = vec![Profile {
+        name: catalog.scope.profile_name().to_string(),
+        tables: catalog.tables.clone(),
+    }];
+    build_table_entries(app_state, &AdminState::default(), &profiles)
 }
 
 pub fn build_admin_picker_for_profile(

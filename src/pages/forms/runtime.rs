@@ -5,7 +5,7 @@ use crate::pages::forms::scripts::{
     ScriptDependencyCache, apply_computed_field_registration, compute_full_script_update,
     compute_script_field_updates, script_edits_need_hydration,
 };
-use crate::picker::object::AsyncAdminObjectPickerRowsResult;
+use crate::picker::object::{AsyncAdminObjectPickerRowsResult, AsyncPickerCatalogRefresh};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::Result;
@@ -84,6 +84,8 @@ pub struct FormRuntime {
     pub schema_hydration_result_sender: mpsc::UnboundedSender<AsyncProfileSchemaHydrationResult>,
     pub schema_hydration_result_receiver:
         mpsc::UnboundedReceiver<AsyncProfileSchemaHydrationResult>,
+    pub picker_catalog_result_sender: mpsc::UnboundedSender<AsyncPickerCatalogRefresh>,
+    pub picker_catalog_result_receiver: mpsc::UnboundedReceiver<AsyncPickerCatalogRefresh>,
     pub pending_jobs: usize,
     pending_local_recompute: Option<PendingLocalRecompute>,
     pending_schema_profiles: HashSet<String>,
@@ -100,6 +102,8 @@ impl FormRuntime {
             mpsc::unbounded_channel();
         let (schema_hydration_result_sender, schema_hydration_result_receiver) =
             mpsc::unbounded_channel();
+        let (picker_catalog_result_sender, picker_catalog_result_receiver) =
+            mpsc::unbounded_channel();
         Self {
             company_sender,
             company_receiver,
@@ -115,6 +119,8 @@ impl FormRuntime {
             admin_picker_row_result_receiver,
             schema_hydration_result_sender,
             schema_hydration_result_receiver,
+            picker_catalog_result_sender,
+            picker_catalog_result_receiver,
             pending_jobs: 0,
             pending_local_recompute: None,
             pending_schema_profiles: HashSet::new(),

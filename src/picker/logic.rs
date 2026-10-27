@@ -487,29 +487,27 @@ pub fn toggle_form_picker(
     match search_scope {
         crate::picker::FormPickerSearchScope::ProfileWide => {
             let scope = state.browsing_scope();
-            let picker_result = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(
-                    crate::pages::admin::admin::loader::build_object_picker_with_server_data(
-                        grpc,
-                        state,
-                        scope,
-                        Some(&form_state.table_name),
-                        form_state
-                            .fields
-                            .iter()
-                            .map(|field| field.data_key.clone())
-                            .collect(),
-                    ),
-                )
-            });
-
-            match picker_result {
-                Ok(picker) => orchestrator
-                    .apply_client_focus_intent(crate::focus_manager::show_picker(picker)),
-                Err(error) => {
-                    state.interaction.command_message = format!("Failed to open picker: {}", error);
-                }
-            }
+            let catalog = state
+                .table_catalog
+                .as_ref()
+                .filter(|catalog| catalog.scope == scope)
+                .cloned()
+                .unwrap_or_else(|| crate::table_scope::TableCatalog {
+                    scope: scope.clone(),
+                    tables: Vec::new(),
+                });
+            let picker = crate::picker::object::build_admin_picker_for_catalog(
+                state,
+                &catalog,
+                Some(&form_state.table_name),
+                &form_state
+                    .fields
+                    .iter()
+                    .map(|field| field.data_key.clone())
+                    .collect::<Vec<_>>(),
+            );
+            crate::picker::object::schedule_picker_catalog_refresh(state, grpc, scope);
+            orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
         }
         crate::picker::FormPickerSearchScope::CurrentTable => {
             let mut picker = crate::pages::forms::picker::build_form_picker(
