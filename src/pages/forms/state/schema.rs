@@ -176,6 +176,8 @@ impl FormState {
                 format!("{} [children]", field.original_display_name)
             } else if self.server_owned_fields.contains(&index) {
                 format!("{} [linked]", field.original_display_name)
+            } else if reference_display_fields.contains(&index) {
+                format!("{} [link]", field.original_display_name)
             } else if field.is_computed {
                 format!("{} [auto]", field.original_display_name)
             } else {

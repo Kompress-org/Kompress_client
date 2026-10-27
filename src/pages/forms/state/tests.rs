@@ -1024,8 +1024,8 @@ mod tests {
                     link_target_table: Some("customer".to_string()),
                 },
                 FieldDefinition {
-                    original_display_name: "customer.long_name".to_string(),
-                    display_name: "customer.long_name [auto]".to_string(),
+                    original_display_name: "long_name".to_string(),
+                    display_name: "long_name [link]".to_string(),
                     data_key: "__link_display_customer_id_1".to_string(),
                     field_type: common::field_type::FieldType::Text,
                     is_link: false,
@@ -1062,7 +1062,7 @@ mod tests {
         assert_eq!(state.display_value(0), Some("ACME:42"));
         assert_eq!(state.field_value(1), "Acme Corporation");
         assert!(state.is_computed_field(1));
-        assert_eq!(state.field_name(1), "customer.long_name [auto]");
+        assert_eq!(state.field_name(1), "long_name [link]");
         assert_eq!(
             state.canonical_row_data().unwrap(),
             HashMap::from([("customer_id".to_string(), "42".to_string())])

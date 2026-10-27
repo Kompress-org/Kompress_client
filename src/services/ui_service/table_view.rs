@@ -273,11 +273,9 @@ impl UiService {
                         .get(display_column)
                         .cloned()
                         .ok_or_else(|| anyhow::anyhow!("Missing display column '{display_column}'"))?;
-                    let original_display_name =
-                        format!("{}.{}", full_target_table_name, display_column);
                     fields.push(FieldDefinition {
-                        original_display_name: original_display_name.clone(),
-                        display_name: format!("{} [auto]", original_display_name),
+                        original_display_name: display_column.clone(),
+                        display_name: format!("{} [link]", display_column),
                         data_key: format!("__link_display_{}_{}", col.name, position),
                         field_type: data_type,
                         is_link: false,

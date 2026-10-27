@@ -5,7 +5,7 @@
 //! table opens on that row; when it is empty the table opens on a new row.
 //!
 //! The cursor may also sit on one of the read-only columns a reference projects
-//! into the form (the `[auto]` fields following it), so those resolve back to
+//! into the form (the `[link]` fields following it), so those resolve back to
 //! the reference they belong to.
 
 use crate::buffer::AppView;
