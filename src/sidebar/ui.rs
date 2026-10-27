@@ -27,6 +27,7 @@ pub struct SidebarTableTarget {
 pub fn sidebar_table_targets(
     profile_tree: &ProfileTreeResponse,
     selected_profile: Option<&str>,
+    show_system_tables: bool,
 ) -> Vec<SidebarTableTarget> {
     let active_profile_name = selected_profile
         .filter(|profile| !profile.is_empty())
@@ -45,10 +46,16 @@ pub fn sidebar_table_targets(
                 .tables
                 .iter()
                 .filter(|table| !table.global)
-                .map(|table| SidebarTableTarget {
-                    profile_name: active_profile_name.to_string(),
-                    table_name: table.name.clone(),
-                    global: false,
+                .filter(|table| show_system_tables || !crate::table_scope::is_system_table(table))
+                .map(|table| {
+                    (
+                        crate::table_scope::is_system_table(table),
+                        SidebarTableTarget {
+                            profile_name: active_profile_name.to_string(),
+                            table_name: table.name.clone(),
+                            global: false,
+                        },
+                    )
                 }),
         );
     }
@@ -65,17 +72,25 @@ pub fn sidebar_table_targets(
                     .flat_map(|profile| profile.tables.iter()),
             )
             .filter(|table| table.global)
+            .filter(|table| show_system_tables || !crate::table_scope::is_system_table(table))
             .filter(|table| {
                 seen_global_tables.insert((table.profile_name.as_str(), table.name.as_str()))
             })
-            .map(|table| SidebarTableTarget {
-                profile_name: active_profile_name.to_string(),
-                table_name: table.name.clone(),
-                global: true,
+            .map(|table| {
+                (
+                    crate::table_scope::is_system_table(table),
+                    SidebarTableTarget {
+                        profile_name: active_profile_name.to_string(),
+                        table_name: table.name.clone(),
+                        global: true,
+                    },
+                )
             }),
     );
 
-    targets
+    // Stable, so each group keeps its order; system tables go last.
+    targets.sort_by_key(|(system, _)| *system);
+    targets.into_iter().map(|(_, target)| target).collect()
 }
 
 pub fn calculate_sidebar_layout(
@@ -142,6 +157,7 @@ pub fn render_sidebar(
     selected_profile: &Option<String>,
     show_table_numbers: bool,
     current_table: Option<&SidebarTableTarget>,
+    show_system_tables: bool,
 ) {
     f.render_widget(Block::default().style(theme.app_bg), area);
     if area.width < 2 || area.height == 0 {
@@ -151,7 +167,8 @@ pub fn render_sidebar(
         .as_deref()
         .filter(|profile| !profile.is_empty())
         .unwrap_or(&profile_tree.shared_profile_name);
-    let targets = sidebar_table_targets(profile_tree, selected_profile.as_deref());
+    let targets =
+        sidebar_table_targets(profile_tree, selected_profile.as_deref(), show_system_tables);
     let current = current_table.and_then(|current| {
         targets.iter().position(|target| {
             target.table_name == current.table_name
@@ -378,7 +395,7 @@ mod tests {
     #[test]
     fn global_tables_open_in_the_selected_profile_and_keep_their_section() {
         let tree = profile_tree();
-        let targets = sidebar_table_targets(&tree, Some("books"));
+        let targets = sidebar_table_targets(&tree, Some("books"), true);
 
         assert_eq!(
             targets,
@@ -396,7 +413,7 @@ mod tests {
             ]
         );
 
-        let switched = sidebar_table_targets(&tree, Some("warehouse"));
+        let switched = sidebar_table_targets(&tree, Some("warehouse"), true);
         assert_eq!(switched.len(), 1);
         assert_eq!(switched[0].profile_name, "warehouse");
         assert_eq!(switched[0].table_name, "customers");
@@ -406,7 +423,7 @@ mod tests {
     #[test]
     fn no_selected_profile_opens_only_shared_tables() {
         let tree = profile_tree();
-        let targets = sidebar_table_targets(&tree, None);
+        let targets = sidebar_table_targets(&tree, None, true);
 
         assert_eq!(
             targets,
@@ -416,7 +433,7 @@ mod tests {
                 global: true,
             }]
         );
-        assert_eq!(sidebar_table_targets(&tree, Some("shared")), targets);
+        assert_eq!(sidebar_table_targets(&tree, Some("shared"), true), targets);
     }
 
     fn connected_tree(count: usize) -> ProfileTreeResponse {
@@ -435,7 +452,7 @@ mod tests {
 
     fn render_connections(count: usize, width: u16, height: u16) -> ratatui::buffer::Buffer {
         let tree = connected_tree(count);
-        let targets = sidebar_table_targets(&tree, Some("books"));
+        let targets = sidebar_table_targets(&tree, Some("books"), true);
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
         terminal
@@ -448,6 +465,7 @@ mod tests {
                     &Some("books".to_string()),
                     false,
                     Some(&targets[1]),
+                    true,
                 );
             })
             .unwrap();
@@ -457,7 +475,7 @@ mod tests {
     #[test]
     fn sidebar_connections_preserve_multiple_fks_and_scope_to_visible_tables() {
         let tree = connected_tree(2);
-        let targets = sidebar_table_targets(&tree, Some("books"));
+        let targets = sidebar_table_targets(&tree, Some("books"), true);
         assert_eq!(
             sidebar_connections(&tree, &targets, 1),
             vec![(0, 1), (0, 1)]
@@ -466,7 +484,7 @@ mod tests {
             sidebar_connections(&tree, &targets, 0),
             vec![(0, 1), (0, 1)]
         );
-        let targets = sidebar_table_targets(&tree, Some("warehouse"));
+        let targets = sidebar_table_targets(&tree, Some("warehouse"), true);
         assert!(sidebar_connections(&tree, &targets, 0).is_empty());
     }
 

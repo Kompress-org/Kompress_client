@@ -56,6 +56,7 @@ pub enum FormDraftKey {
 pub struct UiState {
     pub show_sidebar: bool,
     pub show_buffer_list: bool,
+    pub show_system_tables: bool,
 }
 
 pub struct CommandBarState {
@@ -941,6 +942,7 @@ impl Default for UiState {
         Self {
             show_sidebar: false,
             show_buffer_list: true,
+            show_system_tables: true,
         }
     }
 }

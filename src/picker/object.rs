@@ -56,7 +56,9 @@ fn build_table_entries(
     let mut entries = Vec::new();
 
     for profile in profiles {
-        for table in &profile.tables {
+        let mut tables = profile.tables.iter().collect::<Vec<_>>();
+        tables.sort_by_key(|table| crate::table_scope::is_system_table(table));
+        for table in tables {
             let key = table_key(&profile.name, &table.name);
             let columns = cached_columns.get(&key).cloned().unwrap_or_default();
             let scripts = cached_scripts.get(&key).cloned().unwrap_or_default();
@@ -185,7 +187,7 @@ pub fn build_admin_picker_for_catalog(
 
     let profiles = vec![Profile {
         name: profile_name.to_string(),
-        tables: catalog.tables.clone(),
+        tables: visible_tables(app_state, &catalog.tables),
     }];
     let mut picker = build_admin_picker_from_profiles(app_state, &admin_state, &profiles);
     picker.set_implicit_scope("profile", "");
@@ -205,11 +207,24 @@ pub fn build_admin_picker_for_catalog(
     picker
 }
 
+fn visible_tables(
+    app_state: &AppState,
+    tables: &[common::proto::komp_ac::table_definition::profile_tree_response::Table],
+) -> Vec<common::proto::komp_ac::table_definition::profile_tree_response::Table> {
+    tables
+        .iter()
+        .filter(|table| {
+            app_state.ui.show_system_tables || !crate::table_scope::is_system_table(table)
+        })
+        .cloned()
+        .collect()
+}
+
 /// The table rows of the admin picker for `catalog`, with the columns and scripts cached so far.
 fn catalog_table_entries(app_state: &AppState, catalog: &TableCatalog) -> Vec<PickerEntry> {
     let profiles = vec![Profile {
         name: catalog.scope.profile_name().to_string(),
-        tables: catalog.tables.clone(),
+        tables: visible_tables(app_state, &catalog.tables),
     }];
     build_table_entries(app_state, &AdminState::default(), &profiles)
 }

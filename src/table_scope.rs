@@ -1,6 +1,12 @@
 use common::proto::komp_ac::table_definition::profile_tree_response::Table;
 use std::fmt;
 
+/// System tables belong to the modules; the dynamic ones are the user's own.
+pub fn is_system_table(table: &Table) -> bool {
+    use common::proto::komp_ac::table_definition::ManagedTableKind;
+    table.table_kind == i32::from(ManagedTableKind::System)
+}
+
 fn validate_table_kind(value: i32) -> anyhow::Result<()> {
     use common::proto::komp_ac::table_definition::ManagedTableKind;
     match ManagedTableKind::try_from(value) {

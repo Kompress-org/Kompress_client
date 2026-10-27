@@ -6,6 +6,7 @@ mod preview;
 mod profile;
 mod server;
 mod shared;
+mod system_tables;
 pub mod theme;
 
 use crate::config::form_navigation::FieldBehaviour;
@@ -80,6 +81,7 @@ static COMMANDS: &[&dyn ContextualCommand] = &[
     &server::ERROR_ACCESS_COMMAND,
     &profile::PROFILE_COMMAND,
     &preview::PREVIEW_COMMAND,
+    &system_tables::SYSTEM_TABLES_COMMAND,
     &theme::THEME_COMMAND,
 ];
 

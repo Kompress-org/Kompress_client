@@ -29,6 +29,7 @@ pub fn handle_intro_nav(
             let targets = crate::sidebar::sidebar_table_targets(
                 &state.profile_tree,
                 state.selected_profile.as_deref(),
+                state.ui.show_system_tables,
             );
             if let Some(target) = number.checked_sub(1).and_then(|index| targets.get(index)) {
                 return RoutingOutcome::effect(AppAction::Navigate(crate::buffer::AppView::Form(

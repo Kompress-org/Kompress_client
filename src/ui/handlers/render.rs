@@ -139,6 +139,7 @@ pub fn render_ui(
                     &app_state.selected_profile,
                     true,
                     None,
+                    app_state.ui.show_system_tables,
                 );
             }
             render_intro(f, state, intro_actual_area, theme, app_state, &focus_query);
@@ -317,6 +318,7 @@ pub fn render_ui(
                     &app_state.selected_profile,
                     false,
                     current_table.as_ref(),
+                    app_state.ui.show_system_tables,
                 );
             }
 
