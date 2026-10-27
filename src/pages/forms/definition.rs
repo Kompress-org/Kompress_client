@@ -74,8 +74,7 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
     let path = format!("{}/{}", form_state.profile_name, target_table);
 
     let value = form_state.values.get(reference_field)?.trim();
-    if let Some(directory) =
-        common::proto::komp_ac::companies::CompanyDirectory::from_selections_table(&target_table)
+    if target_table == common::company_registry::DIRECTORY_TABLE
         && (value.is_empty()
             || form_state
                 .company_autocomplete
@@ -83,7 +82,7 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
                 .contains(&reference_field))
     {
         return Some(GoToDefinition::NewRow {
-            path: format!("{}/{}", form_state.profile_name, directory.manual_table()),
+            path: format!("{}/{}", form_state.profile_name, common::company_registry::DIRECTORY_TABLE),
         });
     }
     if value.is_empty() {
@@ -370,11 +369,11 @@ mod tests {
     #[test]
     fn unselected_company_opens_manual_creation_instead_of_generated_storage() {
         let mut form = form_state();
-        form.fields[1].link_target_table = Some(common::company_registry::SELECTIONS_TABLE.into());
+        form.fields[1].link_target_table = Some(common::company_registry::DIRECTORY_TABLE.into());
         assert_eq!(
             resolve(&form, 1),
             Some(GoToDefinition::NewRow {
-                path: "profile/manual_firms".into()
+                path: format!("profile/{}", common::company_registry::DIRECTORY_TABLE)
             })
         );
         form.values[1] = "00123456".into();
@@ -382,14 +381,7 @@ mod tests {
         assert_eq!(
             resolve(&form, 1),
             Some(GoToDefinition::NewRow {
-                path: "profile/manual_firms".into()
-            })
-        );
-        form.fields[1].link_target_table = Some("skcz_companies".into());
-        assert_eq!(
-            resolve(&form, 1),
-            Some(GoToDefinition::NewRow {
-                path: "profile/skcz_manual_firms".into()
+                path: format!("profile/{}", common::company_registry::DIRECTORY_TABLE)
             })
         );
     }

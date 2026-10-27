@@ -370,6 +370,7 @@ impl UiService {
         }
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
+
         form_state.is_global = is_global;
         form_state.owner_profile = owner_profile;
         form_state.set_reference_displays(reference_displays);

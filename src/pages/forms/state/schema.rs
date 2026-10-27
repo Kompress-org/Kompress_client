@@ -58,10 +58,23 @@ impl FormState {
             })
             .collect();
         self.option_suggestions.clear();
+        self.company_source_fields.clear();
         if let Some(table) = tables.iter().find(|table| {
             table.name == self.table_name && table.profile_name == self.owner_profile
         }) {
             for (index, field) in self.fields.iter().enumerate() {
+                if field.field_type == FieldType::CompanySource
+                    && let Some(behavior) = table.column_behaviors.get(&field.data_key)
+                    && let Some(link) = self.fields.iter().position(|field| field.data_key == behavior.generated_from)
+                {
+                    let options = behavior.company_source_options.iter().filter_map(|option| {
+                        let directory = common::proto::komp_ac::companies::CompanyDirectory::try_from(option.directory).ok()?;
+                        (directory != common::proto::komp_ac::companies::CompanyDirectory::Unspecified)
+                            .then(|| (option.value.clone(), directory))
+                    }).collect();
+                    self.company_source_fields.insert(index, (link, options));
+                }
+
                 if let Some(behavior) = table.column_behaviors.get(&field.data_key)
                     && !behavior.option_value_aliases.is_empty()
                 {

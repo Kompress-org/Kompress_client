@@ -1,4 +1,13 @@
 impl FormState {
+    fn clear_company_for_source(&mut self, source: usize) {
+        let Some((link, _)) = self.company_source_fields.get(&source) else { return; };
+        let link = *link;
+        self.company_autocomplete.edit(link);
+        self.company_autocomplete.unaccepted.remove(&link);
+        self.values[link].clear();
+        self.clear_reference_display(link);
+    }
+
     pub fn is_link_field(&self, index: usize) -> bool {
         self.fields
             .get(index)
@@ -61,6 +70,7 @@ impl FormState {
             _ => false,
         };
         if changed {
+            if mark_unsaved { self.clear_company_for_source(index); }
             self.clear_reference_display(index);
             if mark_unsaved {
                 self.bump_edit_version();
@@ -217,8 +227,7 @@ impl FormState {
     }
 
     pub fn reset_to_empty(&mut self) {
-        self.company_autocomplete.invalidate();
-        self.company_autocomplete = Default::default();
+        self.company_autocomplete.reset();
         self.child_count_request = None;
         self.child_counts_pending = false;
         self.journal_id = None;
@@ -254,8 +263,7 @@ impl FormState {
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
-        self.company_autocomplete.invalidate();
-        self.company_autocomplete = Default::default();
+        self.company_autocomplete.reset();
         self.accounting_period_details = None;
         self.child_count_request = None;
         self.child_counts_pending = false;

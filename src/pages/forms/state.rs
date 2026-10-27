@@ -85,6 +85,7 @@ pub struct FormState {
     pub autocomplete_suggestions: Vec<Hit>,
     pub(crate) suggestion_catalog: Vec<CatalogSuggestionTable>,
     pub(crate) option_suggestions: HashMap<usize, Vec<SuggestionItem>>,
+    pub company_source_fields: HashMap<usize, (usize, HashMap<String, common::proto::komp_ac::companies::CompanyDirectory>)>,
     pub company_autocomplete: super::companies::CompanyAutocomplete,
     pub selected_suggestion_index: Option<usize>,
     pub autocomplete_loading: bool,
@@ -312,6 +313,7 @@ impl DataProvider for FormState {
             _ => false,
         };
         if changed {
+            self.clear_company_for_source(index);
             if super::companies::is_company_field(self, index) {
                 self.company_autocomplete.edit(index);
             }

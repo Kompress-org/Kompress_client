@@ -5,7 +5,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use common::company_registry::{RegistryClient, merge_suggestions};
+use common::company_registry::{DIRECTORY_TABLE, RegistryClient, merge_suggestions};
 use common::proto::komp_ac::companies::*;
 use tui_pages::canvas::SuggestionItem;
 
@@ -48,6 +48,11 @@ impl CompanyAutocomplete {
         self.suggestions.clear();
         self.suggestion_field = None;
         self.generation.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    pub fn reset(&mut self) {
+        self.invalidate();
+        *self = Self::default();
     }
 
     pub fn edit(&mut self, field: usize) {
@@ -125,15 +130,17 @@ pub fn completion_suffix(typed: &str, display: &str) -> Option<String> {
 }
 
 pub fn field_directory(form: &super::FormState, index: usize) -> Option<CompanyDirectory> {
-    form.fields
-        .get(index)?
-        .link_target_table
-        .as_deref()
-        .and_then(CompanyDirectory::from_selections_table)
+    if !is_company_field(form, index) { return None; }
+    let (source, options) = form.company_source_fields.iter().find_map(|(source, (link, options))| {
+        (*link == index).then_some((*source, options))
+    })?;
+    let value = form.values.get(source)?;
+    if value.is_empty() { return None; }
+    options.get(value).copied()
 }
 
 pub fn is_company_field(form: &super::FormState, index: usize) -> bool {
-    field_directory(form, index).is_some()
+    form.fields.get(index).and_then(|field| field.link_target_table.as_deref()) == Some(DIRECTORY_TABLE)
 }
 
 pub fn ensure_ready(form: &super::FormState) -> anyhow::Result<()> {
@@ -186,6 +193,9 @@ pub async fn lookup(
     query: String,
 ) -> Result<Vec<CompanySuggestion>, String> {
     let direct = async {
+        if directory == CompanyDirectory::Manual {
+            return Ok(SearchCompaniesResponse::default());
+        }
         static REGISTRY: std::sync::OnceLock<Result<RegistryClient, String>> =
             std::sync::OnceLock::new();
         REGISTRY
@@ -294,7 +304,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                         client
                             .get_table_data(
                                 profile,
-                                directory.selections_table().into(),
+                                DIRECTORY_TABLE.into(),
                                 selection.id,
                             )
                             .await?,
@@ -401,7 +411,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::company_registry::SELECTIONS_TABLE;
+    use common::company_registry::DIRECTORY_TABLE;
 
     #[test]
     fn typed_ico_is_not_a_saved_link_and_cannot_be_saved_before_acceptance() {
@@ -412,17 +422,54 @@ mod tests {
                 original_display_name: "Company".into(),
                 display_name: "Company".into(),
                 data_key: "company".into(),
-                field_type: common::field_type::FieldType::Link(SELECTIONS_TABLE.to_string()),
+                field_type: common::field_type::FieldType::Link(DIRECTORY_TABLE.to_string()),
                 is_link: true,
                 is_computed: false,
-                link_target_table: Some(SELECTIONS_TABLE.into()),
+                link_target_table: Some(DIRECTORY_TABLE.into()),
             }],
         );
+        form.fields.push(super::super::FieldDefinition {
+            original_display_name: "Origin".into(),
+            display_name: "Origin".into(),
+            data_key: "origin".into(),
+            field_type: common::field_type::FieldType::CompanySource,
+            is_link: false,
+            is_computed: false,
+            link_target_table: None,
+        });
+        form.values.push(String::new());
+        form.baseline_values.push(String::new());
+        form.company_source_fields.insert(1, (0, HashMap::from([
+            ("Local registry".into(), CompanyDirectory::SkCz),
+            ("Own records".into(), CompanyDirectory::Manual),
+        ])));
+        assert_eq!(field_directory(&form, 0), None);
+        form.set_field_value(1, "Local registry".into());
+        assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::SkCz));
         form.set_field_value(0, "00123456".into());
         assert!(form.pending_link_hydrations().is_empty());
         assert!(ensure_ready(&form).is_err());
+        form.company_autocomplete.pending.insert(0, CompanySuggestion::default());
+        form.link_display_map.insert(0, "Old company".into());
+        form.set_field_value(1, "Own records".into());
+        assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::Manual));
+        assert!(form.values[0].is_empty());
+        assert!(!form.link_display_map.contains_key(&0));
+        assert!(form.company_autocomplete.pending.is_empty());
+        form.set_field_value(1, "unknown".into());
+        assert_eq!(field_directory(&form, 0), None);
         form.set_field_value(0, String::new());
         assert!(ensure_ready(&form).is_ok());
+    }
+
+    #[test]
+    fn row_reset_discards_pending_company_state() {
+        let mut state = CompanyAutocomplete::default();
+        state.unaccepted.insert(0);
+        let generation = state.generation.clone();
+        state.reset();
+        assert!(state.unaccepted.is_empty());
+        assert!(!Arc::ptr_eq(&state.generation, &generation));
     }
 
     #[test]
