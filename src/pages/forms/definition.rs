@@ -419,7 +419,7 @@ mod tests {
         form_state.id = 42;
         form_state.fields.push(FieldDefinition {
             original_display_name: "items".to_string(),
-            display_name: "items [children]".to_string(),
+            display_name: "items [ch]".to_string(),
             data_key: "__child_reference_items".to_string(),
             field_type: common::field_type::FieldType::BigInt,
             is_link: false,

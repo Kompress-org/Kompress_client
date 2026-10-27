@@ -334,7 +334,7 @@ impl UiService {
                 let field_index = fields.len();
                 fields.push(FieldDefinition {
                     original_display_name: candidate.name.clone(),
-                    display_name: format!("{} [children]", candidate.name),
+                    display_name: format!("{} [ch]", candidate.name),
                     data_key: format!("__child_reference_{}", candidate.name),
                     field_type: common::field_type::FieldType::BigInt,
                     is_link: false,

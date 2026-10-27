@@ -173,7 +173,7 @@ impl FormState {
                 || child_reference_fields.contains(&index)
                 || computed_targets.contains(field.data_key.as_str());
             field.display_name = if child_reference_fields.contains(&index) {
-                format!("{} [children]", field.original_display_name)
+                format!("{} [ch]", field.original_display_name)
             } else if self.server_owned_fields.contains(&index) {
                 format!("{} [linked]", field.original_display_name)
             } else if reference_display_fields.contains(&index) {
@@ -407,7 +407,7 @@ impl FormState {
                     let field_index = self.fields.len();
                     self.fields.push(FieldDefinition {
                         original_display_name: candidate.name.clone(),
-                        display_name: format!("{} [children]", candidate.name),
+                        display_name: format!("{} [ch]", candidate.name),
                         data_key: format!("__child_reference_{}", candidate.name),
                         field_type: common::field_type::FieldType::BigInt,
                         is_link: false,

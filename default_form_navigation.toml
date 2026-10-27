@@ -52,7 +52,7 @@ column = "start"
 #   :carry-reset
 #   :carry-save
 
-# When opening a [children] link, fill child fields from the current parent.
+# When opening a [ch] link, fill child fields from the current parent.
 # The relationship key is "child_table/foreign_key"; each entry is
 # child_field = "parent_field". These values override ordinary carry/defaults,
 # remain editable, and are preserved while browsing this parent's children.
@@ -63,7 +63,7 @@ column = "start"
 # accounting_date = "order_date"
 
 # The carry picker selects the destination from the cursor: an ordinary field
-# means a new row in this table; an FK means its referenced table; a [children]
+# means a new row in this table; an FK means its referenced table; a [ch]
 # field means a new child filtered to this parent.
 # Carry uses tui-pages directional Helix defaults: h/l select the left/right
 # form. j/k move fields, Tab/Shift+Tab move forward/back, Enter selects/applies.
