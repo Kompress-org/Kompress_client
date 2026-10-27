@@ -27,6 +27,14 @@ impl NonAdminSection {
 pub struct NonAdminState {
     pub profiles: Vec<String>,         // profile names
     pub profile_list_state: ListState, // highlight state
+    pub(crate) refresh: NonAdminRefresh,
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum NonAdminRefresh {
+    #[default]
+    NotStarted,
+    Attempted,
 }
 
 impl NonAdminState {

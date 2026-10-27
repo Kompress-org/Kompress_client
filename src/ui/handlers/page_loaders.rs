@@ -4,6 +4,7 @@ use crate::dialog::{hide_dialog, show_dialog, show_loading_dialog, update_dialog
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
 use crate::pages::admin::admin::loader;
+use crate::pages::admin::main::state::NonAdminRefresh;
 use crate::pages::forms;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
@@ -316,6 +317,11 @@ async fn refresh_non_admin_page(
     pane_editors: &mut PaneEditors,
 ) -> bool {
     if let Page::NonAdmin(non_admin_state) = &mut router.current {
+        if non_admin_state.refresh == NonAdminRefresh::Attempted {
+            return false;
+        }
+        non_admin_state.refresh = NonAdminRefresh::Attempted;
+
         if let Err(e) = crate::pages::admin::main::loader::refresh_non_admin_state(
             grpc_client,
             app_state,
@@ -337,7 +343,7 @@ async fn refresh_non_admin_page(
             app_state.interaction.command_message = message;
             return true;
         }
-        false
+        true
     } else {
         navigate_to_view(
             AppView::NonAdmin,

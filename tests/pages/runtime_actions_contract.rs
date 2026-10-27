@@ -30,6 +30,77 @@ fn select_action() -> ResolvedAction {
     ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
 }
 
+#[tokio::test]
+async fn non_admin_refresh_runs_once_per_open_even_after_failure() {
+    use client::navigation::{NavigationCoordinator, NavigationEvent, Page, Router};
+    use client::services::grpc_client::GrpcClient;
+    use client::ui::handlers::page_loaders::process_page_loaders;
+
+    let mut state = app_state();
+    let config = crate::common::config_with_bindings(|_| {});
+    let (mut buffer, mut pane_editors) = crate::common::buffer_state(AppView::Intro);
+    let mut router = Router::new();
+    let mut focus = client::focus_manager::ClientFocusManager::new();
+    let channel = tonic::transport::Endpoint::from_static("http://127.0.0.1:9")
+        .connect_lazy();
+    let mut grpc = GrpcClient::from_channel(channel).unwrap();
+    let mut previous_profile = None;
+    let mut previous_table = None;
+
+    for _ in 0..2 {
+        NavigationCoordinator::navigate(
+            NavigationEvent::NavigateTo(AppView::NonAdmin),
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &state,
+        );
+        let Page::NonAdmin(page) = &mut router.current else {
+            panic!("expected the non-admin panel");
+        };
+        page.set_profiles(vec!["books".into(), "billing".into()]);
+        page.profile_list_state.select(Some(1));
+
+        for first_tick in [true, false] {
+            state.interaction.command_message = "unchanged".into();
+            let outcome = process_page_loaders(
+                &mut grpc,
+                &mut state,
+                &config,
+                &mut focus,
+                &mut router,
+                &mut buffer,
+                &mut pane_editors,
+                &mut previous_profile,
+                &mut previous_table,
+                1,
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(outcome.needs_redraw, first_tick);
+            if first_tick {
+                assert!(state.interaction.command_message
+                    .contains("Error refreshing non-admin data"));
+            } else {
+                assert_eq!(state.interaction.command_message, "unchanged");
+            }
+            let Page::NonAdmin(page) = &router.current else {
+                panic!("expected the non-admin panel");
+            };
+            assert_eq!(page.get_selected_index(), Some(1));
+        }
+
+        NavigationCoordinator::navigate(
+            NavigationEvent::NavigateTo(AppView::Intro),
+            &mut router,
+            &mut buffer,
+            &mut pane_editors,
+            &state,
+        );
+    }
+}
+
 fn archive_entry(
     template_name: &str,
     document_run_id: i64,
