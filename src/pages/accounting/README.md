@@ -27,7 +27,7 @@ exact revaluation payload. Reopening and permanent profile approval also use
 explicit confirmation dialogs.
 
 A new year opens only from its carry-forward tables
-(`accounting_carry_forward_transfers`, `_lines` and `_conditions`), edited as
+(`carryovers`, `_lines` and `_conditions`), edited as
 ordinary records in forms. The opening balances report lists each account of
 the new year with what flows into it, the accounts carried unchanged and what
 is left behind. Drafts survive buffer switching;

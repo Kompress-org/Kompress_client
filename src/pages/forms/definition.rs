@@ -374,7 +374,7 @@ mod tests {
         assert_eq!(
             resolve(&form, 1),
             Some(GoToDefinition::NewRow {
-                path: "profile/manual_companies".into()
+                path: "profile/manual_firms".into()
             })
         );
         form.values[1] = "00123456".into();
@@ -382,14 +382,14 @@ mod tests {
         assert_eq!(
             resolve(&form, 1),
             Some(GoToDefinition::NewRow {
-                path: "profile/manual_companies".into()
+                path: "profile/manual_firms".into()
             })
         );
-        form.fields[1].link_target_table = Some("sk_cz_company_selections".into());
+        form.fields[1].link_target_table = Some("skcz_companies".into());
         assert_eq!(
             resolve(&form, 1),
             Some(GoToDefinition::NewRow {
-                path: "profile/sk_cz_manual_companies".into()
+                path: "profile/skcz_manual_firms".into()
             })
         );
     }

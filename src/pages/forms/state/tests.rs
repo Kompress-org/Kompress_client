@@ -33,7 +33,7 @@ mod tests {
             field
         })
         .collect();
-        let mut form = FormState::new("sales".into(), "sales_bindings".into(), fields);
+        let mut form = FormState::new("sales".into(), "sales_rules".into(), fields);
         let tables = [(42, "Quotes", 9_007_199_254_740_993), (43, "Orders", 108)]
             .into_iter()
             .map(|(id, name, column_id)| TableDetail {
@@ -111,8 +111,8 @@ mod tests {
             })
             .collect::<Vec<_>>();
         for (table, columns) in [
-            ("bank_bindings", vec!["iban_column_id", "currency_column_id", "account_link_column_id"]),
-            ("bank_binding_sources", vec!["amount_column_id", "credit_column_id", "date_column_id",
+            ("bank_links", vec!["iban_column_id", "currency_column_id", "account_link_column_id"]),
+            ("bank_sources", vec!["amount_column_id", "credit_column_id", "date_column_id",
                 "reference_column_id", "counterparty_column_id", "account_column_id", "currency_column_id"]),
         ] {
             let mut fields = vec![semantic_field("bank_reconciliation_table_ref")];
@@ -167,9 +167,9 @@ mod tests {
         };
 
         for (table, kind, value, alias) in [
-            ("bank_bindings", "bank_reconciliation_bank", "fio", "Fio banka"),
-            ("bank_binding_sources", "bank_reconciliation_source_kind", "payment", "Payments"),
-            ("bank_binding_sources", "bank_reconciliation_flow", "debit_credit", "Debit / credit"),
+            ("bank_links", "bank_reconciliation_bank", "fio", "Fio banka"),
+            ("bank_sources", "bank_reconciliation_source_kind", "payment", "Payments"),
+            ("bank_sources", "bank_reconciliation_flow", "debit_credit", "Debit / credit"),
         ] {
             let mut field = semantic_field(kind);
             field.data_key = "Renamed choice".into();
@@ -206,11 +206,11 @@ mod tests {
 
         let mut field = semantic_field("text");
         field.data_key = "kind".into();
-        let mut form = FormState::new("sales".into(), "sales_bindings".into(), vec![field]);
+        let mut form = FormState::new("sales".into(), "sales_rules".into(), vec![field]);
         let tables = [("other", vec!["Wrong"]), ("sales", vec!["Offer", "order"])]
             .into_iter()
             .map(|(profile, values)| TableDetail {
-                name: "sales_bindings".into(),
+                name: "sales_rules".into(),
                 profile_name: profile.into(),
                 column_behaviors: HashMap::from([("kind".into(), ColumnBehavior {
                     option_value_aliases: values
@@ -248,7 +248,7 @@ mod tests {
     fn missing_sales_allowed_values_do_not_invent_workflow_choices() {
         let mut form = FormState::new(
             "sales".into(),
-            "sales_bindings".into(),
+            "sales_rules".into(),
             vec![semantic_field("sales_document_kind")],
         );
         form.set_catalog_suggestions(&[]);

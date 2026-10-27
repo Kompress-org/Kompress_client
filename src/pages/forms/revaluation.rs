@@ -2,7 +2,7 @@ use super::FormState;
 use common::field_type::{AccountingField, FieldType};
 use tui_pages::canvas::SuggestionItem;
 
-pub(crate) const TABLE: &str = "currency_revaluation_rules";
+pub(crate) const TABLE: &str = "fx_rules";
 
 pub(crate) fn has_choices(field_type: &FieldType) -> bool {
     matches!(
