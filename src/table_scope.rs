@@ -4,13 +4,15 @@ use std::fmt;
 /// System tables belong to the modules; the dynamic ones are the user's own.
 pub fn is_system_table(table: &Table) -> bool {
     use common::proto::komp_ac::table_definition::ManagedTableKind;
-    table.table_kind == i32::from(ManagedTableKind::System)
+    table.table_kind != i32::from(ManagedTableKind::Dynamic)
 }
 
 fn validate_table_kind(value: i32) -> anyhow::Result<()> {
     use common::proto::komp_ac::table_definition::ManagedTableKind;
     match ManagedTableKind::try_from(value) {
-        Ok(ManagedTableKind::Dynamic | ManagedTableKind::System) => Ok(()),
+        Ok(ManagedTableKind::Dynamic
+        | ManagedTableKind::SystemEditable
+        | ManagedTableKind::SystemLocked) => Ok(()),
         _ => anyhow::bail!("Invalid managed table kind: {value}"),
     }
 }
@@ -138,7 +140,11 @@ mod tests {
         use common::proto::komp_ac::table_definition::{
             GetProfileDetailsResponse, GetTableCatalogResponse, ManagedTableKind, TableDetail,
         };
-        for kind in [ManagedTableKind::Dynamic, ManagedTableKind::System] {
+        for kind in [
+            ManagedTableKind::Dynamic,
+            ManagedTableKind::SystemEditable,
+            ManagedTableKind::SystemLocked,
+        ] {
             let catalog = GetTableCatalogResponse {
                 tables: vec![Table {
                     name: "invoices".into(),
