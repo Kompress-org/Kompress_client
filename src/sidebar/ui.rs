@@ -11,8 +11,8 @@ use ratatui::{
 };
 use std::collections::BTreeSet;
 
-// Reduced sidebar width
-const SIDEBAR_WIDTH: u16 = 20;
+// Sidebar width
+const SIDEBAR_WIDTH: u16 = 26;
 
 // Icons
 const CONNECTION_COLORS: [Color; 4] = [Color::Cyan, Color::Yellow, Color::Magenta, Color::Green];
