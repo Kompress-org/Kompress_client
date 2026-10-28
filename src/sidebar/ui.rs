@@ -46,7 +46,7 @@ pub fn sidebar_table_targets(
                 .tables
                 .iter()
                 .filter(|table| !table.global)
-                .filter(|table| show_system_tables || !crate::table_scope::is_system_table(table))
+                .filter(|table| show_system_tables || !crate::table_scope::is_locked_system_table(table))
                 .map(|table| {
                     (
                         crate::table_scope::is_system_table(table),
@@ -72,7 +72,7 @@ pub fn sidebar_table_targets(
                     .flat_map(|profile| profile.tables.iter()),
             )
             .filter(|table| table.global)
-            .filter(|table| show_system_tables || !crate::table_scope::is_system_table(table))
+            .filter(|table| show_system_tables || !crate::table_scope::is_locked_system_table(table))
             .filter(|table| {
                 seen_global_tables.insert((table.profile_name.as_str(), table.name.as_str()))
             })

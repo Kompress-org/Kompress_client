@@ -7,6 +7,11 @@ pub fn is_system_table(table: &Table) -> bool {
     table.table_kind != i32::from(ManagedTableKind::Dynamic)
 }
 
+pub fn is_locked_system_table(table: &Table) -> bool {
+    use common::proto::komp_ac::table_definition::ManagedTableKind;
+    table.table_kind == i32::from(ManagedTableKind::SystemLocked)
+}
+
 fn validate_table_kind(value: i32) -> anyhow::Result<()> {
     use common::proto::komp_ac::table_definition::ManagedTableKind;
     match ManagedTableKind::try_from(value) {

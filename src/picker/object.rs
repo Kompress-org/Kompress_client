@@ -214,7 +214,7 @@ fn visible_tables(
     tables
         .iter()
         .filter(|table| {
-            app_state.ui.show_system_tables || !crate::table_scope::is_system_table(table)
+            app_state.ui.show_system_tables || !crate::table_scope::is_locked_system_table(table)
         })
         .cloned()
         .collect()

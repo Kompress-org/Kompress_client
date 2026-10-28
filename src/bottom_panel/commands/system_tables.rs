@@ -14,7 +14,7 @@ impl ContextualCommand for SystemTablesCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Show or hide system tables in the sidebar and table picker"
+        "Show or hide locked system tables in the sidebar and table picker"
     }
 
     fn arguments(&self) -> CommandArguments {
@@ -27,7 +27,7 @@ impl ContextualCommand for SystemTablesCommand {
         _context: &CommandCompletionContext<'_>,
     ) -> Vec<CompletionEntry> {
         let query = arguments.trim().to_lowercase();
-        [("on", "Show system tables"), ("off", "Hide system tables")]
+        [("on", "Show locked system tables"), ("off", "Hide locked system tables")]
             .into_iter()
             .filter(|(value, _)| value.starts_with(&query))
             .map(|(value, description)| {
@@ -53,9 +53,9 @@ impl ContextualCommand for SystemTablesCommand {
         context.state.ui.show_system_tables = show;
         context.state.interaction.pending_command_message = Some(
             if show {
-                "System tables shown"
+                "Locked system tables shown"
             } else {
-                "System tables hidden"
+                "Locked system tables hidden"
             }
             .to_string(),
         );
