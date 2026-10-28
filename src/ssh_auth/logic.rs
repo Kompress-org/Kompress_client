@@ -142,7 +142,10 @@ pub async fn poll(
     if !page.pending.as_ref().is_some_and(|task| task.is_finished()) {
         return false;
     }
-    let result = match page.pending.take().unwrap().await {
+    let Some(pending) = page.pending.take() else {
+        return false;
+    };
+    let result = match pending.await {
         Ok(result) => result,
         Err(error) => Err(error.into()),
     };

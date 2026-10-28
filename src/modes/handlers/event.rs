@@ -76,7 +76,7 @@ impl EventHandler {
         .canvas_textinput_widget(crate::focus_manager::GRID_INPUT)
         .canvas_textarea_widget(crate::focus_manager::SCRIPT_EDITOR)
         // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
-        .input_registry(actions::builtin_defaults())
+        .input_registry(actions::builtin_defaults()?)
         .action_registry(actions::action_registry())
         .action_macros_toml(action_macros_toml)
         .map_err(anyhow::Error::new)?

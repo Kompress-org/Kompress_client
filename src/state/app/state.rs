@@ -751,7 +751,10 @@ impl AppState {
             return false;
         };
 
-        let keys = Self::draft_keys_for_form(path, self.form_state_for_path_ref(path).unwrap());
+        let Some(form) = self.form_state_for_path_ref(path) else {
+            return false;
+        };
+        let keys = Self::draft_keys_for_form(path, form);
         let draft = keys
             .iter()
             .find_map(|key| self.form_drafts.get(key).filter(|draft| draft.id == id))

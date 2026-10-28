@@ -110,10 +110,11 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
 
     let target_path = target.path().to_string();
     let child_values = if let GoToDefinition::ChildRow { foreign_key, .. } = &target {
-        let parent = state
-            .form_state_for_path_ref(path)
-            .expect("resolved form exists");
-        let child_table = target_path.rsplit('/').next().unwrap();
+        let Some(parent) = state.form_state_for_path_ref(path) else {
+            state.interaction.command_message = crate::tr!("status-goto-definition-unavailable");
+            return RoutingOutcome::none();
+        };
+        let child_table = target_path.rsplit('/').next().unwrap_or_default();
         let fields = state
             .form_navigation
             .tables

@@ -43,7 +43,11 @@ pub fn apply_login_result(
 ) -> bool {
     match result {
         LoginResult::Success(response) => {
-            if crate::connection_management::locked_account().is_none() {
+            let locked_account = match crate::connection_management::locked_account() {
+                Ok(account) => account,
+                Err(error) => return apply_login_result(LoginResult::Failure(format!("{error:#}")), app_state, orchestrator),
+            };
+            if locked_account.is_none() {
                 app_state.accounting = Default::default();
                 app_state.preview = Default::default();
             }

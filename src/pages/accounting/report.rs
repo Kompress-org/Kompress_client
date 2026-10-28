@@ -257,7 +257,9 @@ fn wrap_cell(value: &str, width: u16) -> Vec<String> {
             used = 0;
         }
         if ch != '\n' {
-            lines.last_mut().unwrap().push(ch);
+            if let Some(line) = lines.last_mut() {
+                line.push(ch);
+            }
             used += length;
         }
     }

@@ -219,8 +219,11 @@ pub async fn run_ui() -> Result<()> {
     // INITIAL APP SETUP
     // ═══════════════════════════════════════════════════════════════════════
 
-    let requires_setup = crate::connection_management::session()
-        .is_ok_and(|session| session.view().requires_security_setup);
+    let requires_setup = if auto_logged_in {
+        crate::connection_management::session()?.view()?.requires_security_setup
+    } else {
+        false
+    };
     if auto_logged_in && !requires_setup {
         match UiService::initialize_app_state(&mut grpc_client, &mut app_state).await {
             Ok(()) => {}
@@ -245,7 +248,7 @@ pub async fn run_ui() -> Result<()> {
     }
 
     let initial_view = if needs_connection {
-        crate::connection_management::startup_view()
+        crate::connection_management::startup_view()?
     } else if auto_logged_in && requires_setup {
         AppView::Security
     } else {
@@ -304,8 +307,8 @@ pub async fn run_ui() -> Result<()> {
         if let Page::Welcome(page) = &mut router.current {
             let status = page.connection.status;
             if let Some(verified) = page.connection.poll().await {
-                let (remember, device_label) = crate::connection_management::login_options();
-                crate::connection_management::switch_to(verified, remember, device_label).await;
+                let (remember, device_label) = crate::connection_management::login_options()?;
+                crate::connection_management::switch_to(verified, remember, device_label).await?;
                 return Ok(());
             }
             needs_redraw |= status != page.connection.status;
@@ -337,7 +340,7 @@ pub async fn run_ui() -> Result<()> {
             match page.poll().await {
                 Ok(Some(verified)) => {
                     let (remember, device_label) = page.login_options();
-                    crate::connection_management::switch_to(verified, remember, device_label).await;
+                    crate::connection_management::switch_to(verified, remember, device_label).await?;
                     return Ok(());
                 }
                 Ok(None) => {}
@@ -347,9 +350,9 @@ pub async fn run_ui() -> Result<()> {
         }
         let position_before_event = get_current_position(&router, &mut app_state);
         if app_state.auth_state.auth_token.is_some() {
-            if let Some(message) = crate::connection_management::session_failure() {
+            if let Some(message) = crate::connection_management::session_failure()? {
                 if let Some(user) = &app_state.auth_state.user_id {
-                    crate::connection_management::preserve_account(user.clone());
+                    crate::connection_management::preserve_account(user.clone())?;
                 }
                 let saved_state = std::mem::replace(&mut app_state, fresh_state()?);
                 let saved_router = std::mem::replace(&mut router, Router::new());
@@ -379,7 +382,7 @@ pub async fn run_ui() -> Result<()> {
                 app_state = saved_state;
                 router = saved_router;
                 event_handler = saved_handler;
-                crate::connection_management::resumed_account();
+                crate::connection_management::resumed_account()?;
                 sync_navigation_access(
                     &mut router,
                     &mut event_handler.tui.buffer,
@@ -394,8 +397,7 @@ pub async fn run_ui() -> Result<()> {
             }
         }
         if app_state.auth_state.auth_token.is_some()
-            && crate::connection_management::session()
-                .is_ok_and(|session| session.view().requires_security_setup)
+            && crate::connection_management::session()?.view()?.requires_security_setup
             && !matches!(
                 &router.current,
                 crate::navigation::Page::Security(_)
@@ -749,7 +751,7 @@ pub async fn run_ui() -> Result<()> {
             };
 
             if can_display_next {
-                if let Some((new_message, is_error)) = pop_next_debug_message() {
+                if let Some((new_message, is_error)) = pop_next_debug_message()? {
                     app_state.debug_state = Some(DebugState {
                         displayed_message: new_message,
                         is_error,

@@ -118,7 +118,7 @@ async fn run(
             .cloned()
         {
             let previous = loader::predecessor(grpc, state, &period).await?;
-            let page = state.accounting.pages.get_mut(&profile).unwrap();
+            let page = state.accounting.pages.get_mut(&profile).context("Accounting page was closed")?;
             page.predecessor = previous;
             if page.mode == FormMode::Period {
                 page.show_period();
@@ -154,7 +154,7 @@ async fn run(
         }
         AccountingAction::Previous | AccountingAction::Next => {
             clean(&state.accounting.pages[&profile])?;
-            let page = state.accounting.pages.get_mut(&profile).unwrap();
+            let page = state.accounting.pages.get_mut(&profile).context("Accounting page was closed")?;
             let current = page
                 .periods
                 .iter()
@@ -170,7 +170,7 @@ async fn run(
             }
             if let Some(period) = state.accounting.pages[&profile].selected().cloned() {
                 let previous = loader::predecessor(grpc, state, &period).await?;
-                let page = state.accounting.pages.get_mut(&profile).unwrap();
+                let page = state.accounting.pages.get_mut(&profile).context("Accounting page was closed")?;
                 page.predecessor = previous;
                 page.show_period();
             }
@@ -180,7 +180,7 @@ async fn run(
             clean(&state.accounting.pages[&profile])?;
             require_manage(grpc).await?;
             loader::refresh(grpc, state, &profile).await?;
-            let page = state.accounting.pages.get_mut(&profile).unwrap();
+            let page = state.accounting.pages.get_mut(&profile).context("Accounting page was closed")?;
             ensure!(
                 !page.approval.approved,
                 "This profile is approved and final"
@@ -265,7 +265,7 @@ async fn run(
                 .accounting
                 .pages
                 .get_mut(&profile)
-                .unwrap()
+                .context("Accounting page was closed")?
                 .show_period();
             state.accounting.pending = None;
             focus(state, &profile, orchestrator);
@@ -343,7 +343,7 @@ pub async fn review_close(
         }
     };
     let document = report::close_document(&period, &balances, &blockers)?;
-    let page = state.accounting.pages.get_mut(profile).unwrap();
+    let page = state.accounting.pages.get_mut(profile).context("Accounting page was closed")?;
     page.mode = FormMode::CloseReview;
     page.review = Some(CloseReview {
         period,
@@ -383,7 +383,7 @@ async fn save(
                 previous.as_ref(),
             )?;
             let created = Period::try_from(grpc.configure_accounting_period(request).await?)?;
-            let page = state.accounting.pages.get_mut(profile).unwrap();
+            let page = state.accounting.pages.get_mut(profile).context("Accounting page was closed")?;
             page.periods.push(created.clone());
             page.periods.sort_by_key(|period| (period.start, period.id));
             page.select(created.id);

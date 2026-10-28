@@ -10,7 +10,7 @@ pub fn empty() -> InputRegistry<ResolvedAction> {
 }
 
 pub fn system_defaults() -> InputRegistry<ResolvedAction> {
-    actions::builtin_defaults()
+    actions::builtin_defaults().expect("built-in navigation preset should load")
 }
 
 pub fn load_from_config(config: &Config) -> InputRegistry<ResolvedAction> {
@@ -18,7 +18,7 @@ pub fn load_from_config(config: &Config) -> InputRegistry<ResolvedAction> {
         .keybinding_config()
         .expect("client keybinding configuration should build");
     let (_store, registry, _report) = BindingStore::with_user_config(
-        &actions::builtin_defaults(),
+        &actions::builtin_defaults().expect("built-in navigation preset should load"),
         &keybinding_config,
         &actions::action_registry(),
     )

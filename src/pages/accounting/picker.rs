@@ -231,9 +231,9 @@ pub fn activate(
                 let page = state.accounting.pages.get_mut(&context.profile).context("Accounting page was closed")?;
                 ensure!(!page.dirty(), "Save or revert the draft first");
                 ensure!(page.select(id), "Period no longer exists; refresh the list");
-                let period = page.selected().cloned().unwrap();
+                let period = page.selected().cloned().context("Selected period no longer exists")?;
                 let previous = loader::predecessor(grpc, state, &period).await?;
-                let page = state.accounting.pages.get_mut(&context.profile).unwrap();
+                let page = state.accounting.pages.get_mut(&context.profile).context("Accounting page was closed")?;
                 page.predecessor = previous;
                 page.show_period();
             }
@@ -242,7 +242,7 @@ pub fn activate(
                 ensure!(page.mode == FormMode::Create && page.periods.is_empty(), "Predecessor selection is no longer available");
                 page.predecessor = id.and_then(|id| context.predecessors.iter().find(|period| period.id == id).cloned());
                 let mut fields = page.editor.data_provider().fields.clone();
-                let field = fields.iter_mut().find(|field| field.key == FieldKey::Previous).unwrap();
+                let field = fields.iter_mut().find(|field| field.key == FieldKey::Previous).context("Predecessor field is missing")?;
                 field.value = page.predecessor.as_ref().map(Period::label).unwrap_or_else(|| "None".into());
                 let baseline = page.baseline.clone();
                 page.set_form(FormMode::Create, fields);

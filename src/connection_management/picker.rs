@@ -76,7 +76,7 @@ impl DataProvider for Fields {
 }
 
 pub(crate) struct State {
-    store: Store,
+    store: Option<Store>,
     registry: Registry,
     selected: Option<Uuid>,
     editor: FormEditor<Fields>,
@@ -98,7 +98,7 @@ impl State {
         let registry = store.load()?;
         let selected = registry.connections.first().map(|connection| connection.id);
         Ok(Self {
-            store,
+            store: Some(store),
             registry,
             selected,
             editor: FormEditor::new(Fields::default()),
@@ -109,7 +109,7 @@ impl State {
         })
     }
     fn reload(&mut self) -> Result<()> {
-        self.registry = self.store.load()?;
+        self.registry = self.store.as_ref().context("Connection storage is unavailable")?.load()?;
         if !self
             .registry
             .connections
@@ -144,7 +144,7 @@ impl State {
         };
         let connection = Connection::new(name.into(), &fields.endpoint)?;
         let id = connection.id;
-        self.store.update(|registry| {
+        self.store.as_ref().context("Connection storage is unavailable")?.update(|registry| {
             registry.connections.push(connection);
             Ok(())
         })?;
@@ -212,11 +212,12 @@ impl std::fmt::Debug for ConnectionPage {
 impl ConnectionPage {
     pub(crate) fn new() -> Self {
         let startup_request = super::startup_request();
-        let store = super::store().expect("client paths were initialized before navigation");
-        let mut state = State::for_management(store.clone()).unwrap_or_else(|error| {
+        let store = super::store();
+        let mut state = store.as_ref().map_err(|error| anyhow::anyhow!("{error:#}"))
+            .and_then(|store| State::for_management(store.clone())).unwrap_or_else(|error| {
             tracing::warn!("Could not load saved servers: {error:#}");
             State {
-                store,
+                store: store.ok(),
                 registry: Registry::default(),
                 selected: None,
                 editor: FormEditor::new(Fields::default()),
@@ -225,6 +226,10 @@ impl ConnectionPage {
                 detection_deadline: None,
                 message: format!("Could not load servers: {error}"),
             }
+        });
+        let startup_request = startup_request.unwrap_or_else(|error| {
+            state.message = format!("Could not read startup request: {error:#}");
+            None
         });
         let selected = super::selected_id().ok().or_else(|| {
             startup_request
@@ -236,7 +241,10 @@ impl ConnectionPage {
                 state.selected = Some(id);
             }
         }
-        let (remember, device_label) = super::login_options();
+        let (remember, device_label) = super::login_options().unwrap_or_else(|error| {
+            state.message = format!("Could not read login options: {error:#}");
+            (false, "Terminal".into())
+        });
         if state.selected.is_none() {
             state.selected = state
                 .registry
@@ -314,7 +322,7 @@ impl ConnectionPage {
 
     pub(crate) async fn poll(&mut self) -> Result<Option<VerifiedConnection>> {
         if let Some(operation) = self.state.pending.take() {
-            let store = self.state.store.clone();
+            let store = self.state.store.clone().context("Connection storage is unavailable")?;
             self.state.busy = true;
             self.state.detection_deadline = match operation {
                 Operation::Detect => Some(Instant::now() + Duration::from_secs(5)),
@@ -347,11 +355,10 @@ impl ConnectionPage {
             return Ok(None);
         }
         if self.task.0.as_ref().is_some_and(|task| task.is_finished()) {
-            let result = self
-                .task
-                .0
-                .take()
-                .expect("completed connection task")
+            let Some(task) = self.task.0.take() else {
+                return Ok(None);
+            };
+            let result = task
                 .await
                 .context("Connection worker stopped")
                 .and_then(|result| result);
@@ -722,7 +729,7 @@ mod tests {
     fn fixture() -> (Fixture, State) {
         let path = std::env::temp_dir().join(format!("komp-connection-page-{}", Uuid::new_v4()));
         let state = State {
-            store: Store::new(path.clone()),
+            store: Some(Store::new(path.clone())),
             registry: Registry::default(),
             selected: None,
             editor: FormEditor::new(Fields::default()),
@@ -843,8 +850,8 @@ mod tests {
                 }));
             } else {
                 drop(sender);
-                std::fs::create_dir_all(page.state.store.root()).unwrap();
-                std::fs::write(page.state.store.root().join("connections.json"), b"{").unwrap();
+                std::fs::create_dir_all(page.state.store.as_ref().unwrap().root()).unwrap();
+                std::fs::write(page.state.store.as_ref().unwrap().root().join("connections.json"), b"{").unwrap();
                 page.state.detection_deadline = Some(Instant::now() + Duration::from_secs(5));
                 let connection = Connection::new("Local".into(), "http://localhost:50051").unwrap();
                 page.task.0 = Some(tokio::spawn(async move {
@@ -922,7 +929,7 @@ mod tests {
         state.editor.data_provider_mut().endpoint = "https://offline.example:50051".into();
         state.save().unwrap();
         assert!(state.pending.is_none());
-        assert_eq!(state.store.load().unwrap().connections.len(), 1);
+        assert_eq!(state.store.as_ref().unwrap().load().unwrap().connections.len(), 1);
         assert_eq!(
             state.selected().unwrap().endpoint,
             "https://offline.example:50051"

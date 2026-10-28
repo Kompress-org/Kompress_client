@@ -661,7 +661,10 @@ pub async fn poll(
     if !page.pending.as_ref().is_some_and(|task| task.is_finished()) {
         return false;
     }
-    let result = match page.pending.take().unwrap().await {
+    let Some(pending) = page.pending.take() else {
+        return false;
+    };
+    let result = match pending.await {
         Ok(result) => result,
         Err(e) => Err(e.into()),
     };
@@ -743,9 +746,14 @@ pub async fn poll(
                     .into();
         }
         Ok(Outcome::Codes(codes)) => {
-            if crate::connection_management::session()
-                .is_ok_and(|session| !session.view().requires_security_setup)
-            {
+            let view = match crate::connection_management::session().and_then(|session| session.view()) {
+                Ok(view) => view,
+                Err(error) => {
+                    page.message = format!("{error:#}");
+                    return true;
+                }
+            };
+            if !view.requires_security_setup {
                 match crate::table_scope::load_profile_tree(grpc).await {
                     Ok(tree) => app.profile_tree = tree,
                     Err(error) => {

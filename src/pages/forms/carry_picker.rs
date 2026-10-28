@@ -306,7 +306,7 @@ impl CarryPicker {
         match &destination.kind {
             DestinationKind::Same => table.fields.clear(),
             DestinationKind::Child { foreign_key } => {
-                let child = destination.path.rsplit('/').next().unwrap();
+                let child = destination.path.rsplit('/').next().unwrap_or_default();
                 table.children.remove(&format!("{child}/{foreign_key}"));
             }
             _ => {}

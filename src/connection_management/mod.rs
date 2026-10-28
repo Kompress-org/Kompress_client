@@ -32,26 +32,24 @@ pub(crate) struct StartupRequest {
     pub device_label: String,
     pub manual: bool,
 }
-pub(crate) fn startup_request() -> Option<StartupRequest> {
-    STARTUP_REQUEST.lock().unwrap().clone()
+pub(crate) fn startup_request() -> Result<Option<StartupRequest>> {
+    Ok(STARTUP_REQUEST.lock().map_err(|_| anyhow::anyhow!("Startup request state lock poisoned"))?.clone())
 }
-pub(crate) fn startup_view() -> crate::buffer::AppView {
-    if startup_request().is_some_and(|request| request.manual) {
-        crate::buffer::AppView::Connections
+pub(crate) fn startup_view() -> Result<crate::buffer::AppView> {
+    if startup_request()?.is_some_and(|request| request.manual) {
+        Ok(crate::buffer::AppView::Connections)
     } else {
-        crate::buffer::AppView::Welcome
+        Ok(crate::buffer::AppView::Welcome)
     }
 }
-pub(crate) fn login_options() -> (bool, String) {
-    if let Some(request) = startup_request() {
-        return (request.remember, request.device_label);
+pub(crate) fn login_options() -> Result<(bool, String)> {
+    if let Some(request) = startup_request()? {
+        return Ok((request.remember, request.device_label));
     }
-    SELECTION
-        .lock()
-        .unwrap()
+    Ok(SELECTION.lock().map_err(|_| anyhow::anyhow!("Connection selection lock poisoned"))?
         .as_ref()
         .map(|selection| (selection.remember, selection.device_label.clone()))
-        .unwrap_or_else(|| (false, "Terminal".into()))
+        .unwrap_or_else(|| (false, "Terminal".into())))
 }
 static PREPARED: tokio::sync::Mutex<Option<VerifiedConnection>> =
     tokio::sync::Mutex::const_new(None);
@@ -61,17 +59,20 @@ static PENDING_LOGIN: tokio::sync::Mutex<
 > = tokio::sync::Mutex::const_new(None);
 static PROFILE: Mutex<Option<String>> = Mutex::new(None);
 static LOCKED_ACCOUNT: Mutex<Option<String>> = Mutex::new(None);
-pub fn locked_account() -> Option<String> {
-    LOCKED_ACCOUNT.lock().unwrap().clone()
+pub fn locked_account() -> Result<Option<String>> {
+    Ok(LOCKED_ACCOUNT.lock().map_err(|_| anyhow::anyhow!("Locked account state is poisoned"))?.clone())
 }
-pub fn preserve_account(user: String) {
-    *LOCKED_ACCOUNT.lock().unwrap() = Some(user);
+pub fn preserve_account(user: String) -> Result<()> {
+    *LOCKED_ACCOUNT.lock().map_err(|_| anyhow::anyhow!("Locked account state is poisoned"))? = Some(user);
+    Ok(())
 }
-pub fn resumed_account() {
-    *LOCKED_ACCOUNT.lock().unwrap() = None;
+pub fn resumed_account() -> Result<()> {
+    *LOCKED_ACCOUNT.lock().map_err(|_| anyhow::anyhow!("Locked account state is poisoned"))? = None;
+    Ok(())
 }
-pub fn session_failure() -> Option<String> {
-    session().ok().and_then(|session| session.failure())
+pub fn session_failure() -> Result<Option<String>> {
+    let session = SESSION.lock().map_err(|_| anyhow::anyhow!("Session state lock poisoned"))?.clone();
+    Ok(session.context("Authenticated session is unavailable")?.failure())
 }
 pub fn store() -> Result<Store> {
     Ok(Store::new(
@@ -81,7 +82,10 @@ pub fn store() -> Result<Store> {
     ))
 }
 pub fn default_remember() -> bool {
-    login_options().0
+    match login_options() {
+        Ok((remember, _)) => remember,
+        Err(error) => { tracing::error!("Could not read login options: {error:#}"); false }
+    }
 }
 pub fn remember_choice(value: &str) -> Result<bool> {
     match value.trim().to_ascii_lowercase().as_str() {
@@ -93,7 +97,7 @@ pub fn remember_choice(value: &str) -> Result<bool> {
 pub fn endpoint() -> Result<String> {
     Ok(SELECTION
         .lock()
-        .unwrap()
+        .map_err(|_| anyhow::anyhow!("Connection selection lock poisoned"))?
         .as_ref()
         .context("Choose a connection before opening the TUI")?
         .endpoint
@@ -102,7 +106,7 @@ pub fn endpoint() -> Result<String> {
 fn selected() -> Result<Uuid> {
     Ok(SELECTION
         .lock()
-        .unwrap()
+        .map_err(|_| anyhow::anyhow!("Connection selection lock poisoned"))?
         .as_ref()
         .context("Choose a connection before opening the TUI")?
         .id)
@@ -113,32 +117,34 @@ pub(crate) fn selected_id() -> Result<Uuid> {
 pub fn take_switch_requested() -> bool {
     SWITCH_REQUESTED.swap(false, Ordering::SeqCst)
 }
-pub(crate) async fn switch_to(verified: VerifiedConnection, remember: bool, device_label: String) {
+pub(crate) async fn switch_to(verified: VerifiedConnection, remember: bool, device_label: String) -> Result<()> {
     cancel_verification().await;
-    let previous = SESSION.lock().unwrap().take();
+    let previous = SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))?.take();
     if let Some(previous) = previous {
         previous.close().await;
     }
-    *PROFILE.lock().unwrap() = None;
-    *LOCKED_ACCOUNT.lock().unwrap() = None;
-    *SELECTION.lock().unwrap() = Some(Selection {
+    *PROFILE.lock().map_err(|_| anyhow::anyhow!("PROFILE state lock poisoned"))? = None;
+    *LOCKED_ACCOUNT.lock().map_err(|_| anyhow::anyhow!("LOCKED_ACCOUNT state lock poisoned"))? = None;
+    *SELECTION.lock().map_err(|_| anyhow::anyhow!("SELECTION state lock poisoned"))? = Some(Selection {
         id: verified.connection.id,
         endpoint: verified.connection.endpoint.clone(),
         remember,
         device_label,
     });
     *PREPARED.lock().await = Some(verified);
-    *STARTUP_REQUEST.lock().unwrap() = None;
+    *STARTUP_REQUEST.lock().map_err(|_| anyhow::anyhow!("STARTUP_REQUEST state lock poisoned"))? = None;
     SWITCH_REQUESTED.store(true, Ordering::SeqCst);
+    Ok(())
 }
 pub(crate) fn session() -> Result<Arc<ManagedSession>> {
-    SESSION.lock().unwrap().clone().context("Sign in first")
+    SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))?.clone().context("Sign in first")
 }
 pub(crate) async fn channel() -> Result<tonic::transport::Channel> {
     if let Some(verified) = PREPARED.lock().await.as_ref() {
         return Ok(verified.channel.clone());
     }
-    if let Ok(session) = session() {
+    let current = SESSION.lock().map_err(|_| anyhow::anyhow!("Session state lock poisoned"))?.clone();
+    if let Some(session) = current {
         return Ok(session.channel.clone());
     }
     komp_app::transport::connect_channel(&endpoint()?).await
@@ -175,7 +181,7 @@ pub async fn prepare() -> Result<bool> {
             _ => bail!("Use --connection ID [--remember], or connections help"),
         }
     }
-    *STARTUP_REQUEST.lock().unwrap() = Some(StartupRequest {
+    *STARTUP_REQUEST.lock().map_err(|_| anyhow::anyhow!("STARTUP_REQUEST state lock poisoned"))? = Some(StartupRequest {
         selected_id,
         remember,
         device_label,
@@ -346,13 +352,13 @@ pub async fn restore() -> Result<()> {
     };
     let restored = verified.restore().await?;
     if let Some(session) = &restored {
-        let view = session.view();
+        let view = session.view()?;
         let path = store()?.root().join(format!(
             "profile-{}-{}.json",
             session.server,
             Uuid::parse_str(&view.user_id)?
         ));
-        *PROFILE.lock().unwrap() = match std::fs::read(path) {
+        *PROFILE.lock().map_err(|_| anyhow::anyhow!("PROFILE state lock poisoned"))? = match std::fs::read(path) {
             Ok(bytes) => {
                 serde_json::from_slice(&bytes).context("Saved company selection is invalid")?
             }
@@ -360,7 +366,7 @@ pub async fn restore() -> Result<()> {
             Err(error) => return Err(error.into()),
         };
     }
-    *SESSION.lock().unwrap() = restored;
+    *SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))? = restored;
     Ok(())
 }
 pub async fn login(username: String, password: String, remember: bool) -> Result<LoginResponse> {
@@ -368,11 +374,11 @@ pub async fn login(username: String, password: String, remember: bool) -> Result
     ensure_selection_unchanged()?;
     let device_label = SELECTION
         .lock()
-        .unwrap()
+        .map_err(|_| anyhow::anyhow!("Connection selection lock poisoned"))?
         .as_ref()
         .map(|s| s.device_label.clone())
         .unwrap_or_else(|| "Terminal".into());
-    let previous = SESSION.lock().unwrap().take();
+    let previous = SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))?.take();
     if let Some(previous) = previous {
         previous.close().await;
     }
@@ -399,12 +405,12 @@ pub async fn ssh_login(
     ensure_selection_unchanged()?;
     let device_label = SELECTION
         .lock()
-        .unwrap()
+        .map_err(|_| anyhow::anyhow!("Connection selection lock poisoned"))?
         .as_ref()
         .context("Choose a connection first")?
         .device_label
         .clone();
-    let previous = SESSION.lock().unwrap().take();
+    let previous = SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))?.take();
     if let Some(previous) = previous {
         previous.close().await;
     }
@@ -465,8 +471,8 @@ pub async fn cancel_verification() {
     }
 }
 pub(crate) async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginResponse> {
-    let view = session.view();
-    if locked_account().is_some_and(|user| user != view.user_id) {
+    let view = session.view()?;
+    if locked_account()?.is_some_and(|user| user != view.user_id) {
         let _ = session.logout().await;
         session.close().await;
         bail!(
@@ -486,14 +492,14 @@ pub(crate) async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginRe
         authorization: Some(authorization),
         ..Default::default()
     };
-    *SESSION.lock().unwrap() = Some(session);
+    *SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))? = Some(session);
     Ok(result)
 }
 pub fn stored_auth() -> Result<Option<komp_app::session::StoredAuthData>> {
-    let Some(session) = SESSION.lock().unwrap().clone() else {
+    let Some(session) = SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))?.clone() else {
         return Ok(None);
     };
-    let v = session.view();
+    let v = session.view()?;
     Ok(Some(komp_app::session::StoredAuthData {
         access_token: session.handle.clone(),
         user_id: v.user_id,
@@ -501,12 +507,12 @@ pub fn stored_auth() -> Result<Option<komp_app::session::StoredAuthData>> {
         username: v.username,
         timezone: v.timezone,
         phone_country: v.phone_country,
-        selected_profile: PROFILE.lock().unwrap().clone(),
+        selected_profile: PROFILE.lock().map_err(|_| anyhow::anyhow!("PROFILE state lock poisoned"))?.clone(),
     }))
 }
 pub fn selected_profile(profile: Option<String>) -> Result<()> {
     let session = session()?;
-    let view = session.view();
+    let view = session.view()?;
     let store = store()?;
     let path = store.root().join(format!(
         "profile-{}-{}.json",
@@ -532,33 +538,36 @@ pub fn selected_profile(profile: Option<String>) -> Result<()> {
         let _ = std::fs::remove_file(temporary);
     }
     write?;
-    *PROFILE.lock().unwrap() = profile;
+    *PROFILE.lock().map_err(|_| anyhow::anyhow!("PROFILE state lock poisoned"))? = profile;
     Ok(())
 }
 pub async fn forget() -> Result<()> {
-    let current = SESSION.lock().unwrap().take();
+    let current = SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))?.take();
     if let Some(session) = current {
         let result = session.forget().await;
         session.close().await;
-        *PROFILE.lock().unwrap() = None;
+        *PROFILE.lock().map_err(|_| anyhow::anyhow!("PROFILE state lock poisoned"))? = None;
         result?;
     }
     Ok(())
 }
 pub fn activity() {
-    if let Ok(session) = session() {
-        tokio::spawn(async move {
-            let _ = session.touch().await;
-        });
+    match session() {
+        Ok(session) => {
+            tokio::spawn(async move {
+                let _ = session.touch().await;
+            });
+        }
+        Err(error) => tracing::error!("Could not record session activity: {error:#}"),
     }
 }
 
 pub async fn logout() -> Result<()> {
-    let current = SESSION.lock().unwrap().take();
+    let current = SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))?.take();
     if let Some(session) = current {
         let result = session.logout().await;
         session.close().await;
-        *PROFILE.lock().unwrap() = None;
+        *PROFILE.lock().map_err(|_| anyhow::anyhow!("PROFILE state lock poisoned"))? = None;
         result?;
     }
     Ok(())

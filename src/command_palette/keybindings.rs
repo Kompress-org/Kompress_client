@@ -114,7 +114,7 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
         .map_err(|error| error.to_string())?;
     let action_registry = crate::interaction::actions::action_registry();
     let (_store, effective_registry, _report) = tui_pages::BindingStore::with_user_config(
-        &crate::interaction::actions::builtin_defaults(),
+        &crate::interaction::actions::builtin_defaults().map_err(|error| error.to_string())?,
         &keybinding_config,
         &action_registry,
     )

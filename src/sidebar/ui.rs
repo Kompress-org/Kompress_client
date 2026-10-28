@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 // Reduced sidebar width
 const SIDEBAR_WIDTH: u16 = 20;
 
-// --- Icons ---
+// Icons
 const CONNECTION_COLORS: [Color; 4] = [Color::Cyan, Color::Yellow, Color::Magenta, Color::Green];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +46,9 @@ pub fn sidebar_table_targets(
                 .tables
                 .iter()
                 .filter(|table| !table.global)
-                .filter(|table| show_system_tables || !crate::table_scope::is_locked_system_table(table))
+                .filter(|table| {
+                    show_system_tables || !crate::table_scope::is_locked_system_table(table)
+                })
                 .map(|table| {
                     (
                         crate::table_scope::is_system_table(table),
@@ -72,7 +74,9 @@ pub fn sidebar_table_targets(
                     .flat_map(|profile| profile.tables.iter()),
             )
             .filter(|table| table.global)
-            .filter(|table| show_system_tables || !crate::table_scope::is_locked_system_table(table))
+            .filter(|table| {
+                show_system_tables || !crate::table_scope::is_locked_system_table(table)
+            })
             .filter(|table| {
                 seen_global_tables.insert((table.profile_name.as_str(), table.name.as_str()))
             })
@@ -167,8 +171,11 @@ pub fn render_sidebar(
         .as_deref()
         .filter(|profile| !profile.is_empty())
         .unwrap_or(&profile_tree.shared_profile_name);
-    let targets =
-        sidebar_table_targets(profile_tree, selected_profile.as_deref(), show_system_tables);
+    let targets = sidebar_table_targets(
+        profile_tree,
+        selected_profile.as_deref(),
+        show_system_tables,
+    );
     let current = current_table.and_then(|current| {
         targets.iter().position(|target| {
             target.table_name == current.table_name
@@ -208,16 +215,15 @@ pub fn render_sidebar(
     let row_for = |index| {
         rows.iter()
             .position(|(_, target)| *target == Some(index))
-            .unwrap()
     };
     let connections = current
         .map(|current| sidebar_connections(profile_tree, &targets, current))
         .unwrap_or_default();
     let visible = connections
         .iter()
-        .copied()
+        .filter_map(|(source, destination)| Some((row_for(*source)?, row_for(*destination)?)))
         .filter(|(source, destination)| {
-            row_for(*source) < area.height as usize && row_for(*destination) < area.height as usize
+            *source < area.height as usize && *destination < area.height as usize
         })
         .collect::<Vec<_>>();
     let draw_count = if area.width >= 12 {
@@ -278,21 +284,23 @@ pub fn render_sidebar(
             .collect::<Vec<_>>();
         let Some(top) = side_connections
             .iter()
-            .map(|(source, destination)| row_for(*source).min(row_for(*destination)))
+            .map(|(source, destination)| (*source).min(*destination))
             .min()
         else {
             continue;
         };
-        let bottom = side_connections
+        let Some(bottom) = side_connections
             .iter()
-            .map(|(source, destination)| row_for(*source).max(row_for(*destination)))
+            .map(|(source, destination)| (*source).max(*destination))
             .max()
-            .unwrap();
+        else {
+            continue;
+        };
         let right = side == 1;
         let lane = if right { area.right() - 2 } else { area.x };
         for row in top..=bottom {
             let endpoint = side_connections.iter().any(|(source, destination)| {
-                row_for(*source) == row || row_for(*destination) == row
+                *source == row || *destination == row
             });
             let symbol = if row == top {
                 if right { "┐" } else { "┌" }
@@ -333,13 +341,13 @@ pub fn render_sidebar(
                 })
                 .count() as u16;
             if right {
-                label_ends[row_for(table)] + slot
+                label_ends[table] + slot
             } else {
                 area.x + gutter - 1 - slot
             }
         };
-        let source_y = area.y + row_for(*source) as u16;
-        let destination_y = area.y + row_for(*destination) as u16;
+        let source_y = area.y + *source as u16;
+        let destination_y = area.y + *destination as u16;
         let style = theme
             .text
             .fg(CONNECTION_COLORS[index])

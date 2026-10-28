@@ -31,7 +31,7 @@ impl UiDebugWriter {
 
 impl io::Write for UiDebugWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let mut buffer = UI_DEBUG_BUFFER.lock().unwrap();
+        let mut buffer = UI_DEBUG_BUFFER.lock().map_err(|_| io::Error::other("UI debug buffer lock poisoned"))?;
         let message = String::from_utf8_lossy(buf).trim().to_string();
         let is_error = message.starts_with("ERROR");
 
@@ -47,8 +47,8 @@ impl io::Write for UiDebugWriter {
 }
 
 // A public function to pop the next message from the front of the queue.
-pub fn pop_next_debug_message() -> Option<(String, bool)> {
-    UI_DEBUG_BUFFER.lock().unwrap().pop_front()
+pub fn pop_next_debug_message() -> io::Result<Option<(String, bool)>> {
+    Ok(UI_DEBUG_BUFFER.lock().map_err(|_| io::Error::other("UI debug buffer lock poisoned"))?.pop_front())
 }
 
 /// spawn a background thread that keeps draining UI_DEBUG_BUFFER
@@ -61,9 +61,16 @@ pub fn spawn_file_logger(log_path: PathBuf) {
     thread::spawn(move || {
         loop {
             // pop one message if present
-            if let Some((msg, _)) = pop_next_debug_message() {
-                if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) {
-                    let _ = writeln!(file, "{msg}");
+            match pop_next_debug_message() {
+                Ok(Some((msg, _))) => {
+                    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) {
+                        let _ = writeln!(file, "{msg}");
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    eprintln!("UI debug logger stopped: {error}");
+                    break;
                 }
             }
             // small sleep to avoid burning CPU

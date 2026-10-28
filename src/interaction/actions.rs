@@ -416,7 +416,7 @@ fn bind(
 /// even with an empty `config.toml`. The library layers `[keymap.*]` config and
 /// runtime rebinds on top via `BindingStore`. Mirrors the old
 /// `system_defaults_for_keybinding_mode`.
-pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
+pub fn builtin_defaults() -> Result<InputRegistry<ResolvedAction>, tui_pages::keybindings::NavigationPresetError> {
     use KeybindAction as K;
     let nav = |d| ResolvedAction::Keybind(K::Navigation(d));
     let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
@@ -523,7 +523,7 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
         cmd(KeybindActionCommand::CommandAutocomplete),
     );
 
-    tui_pages::bind_helix_general_defaults(reg.map_mut("carry"));
+    tui_pages::bind_helix_general_defaults(reg.map_mut("carry"))?;
     bind(
         &mut reg,
         "carry",
@@ -555,7 +555,7 @@ pub fn builtin_defaults() -> InputRegistry<ResolvedAction> {
     reg.map_mut("ins");
     reg.map_mut("sel");
 
-    reg
+    Ok(reg)
 }
 
 #[cfg(test)]
@@ -576,7 +576,7 @@ mod tests {
             .keybinding_config()
             .expect("config.toml translates to tui-pages configuration");
         let (_store, _registry, report) =
-            BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
+            BindingStore::with_user_config(&builtin_defaults().unwrap(), &config, &action_registry())
                 .expect("binding store builds");
         let invalid: Vec<_> = report
             .notices
@@ -592,7 +592,7 @@ mod tests {
             "[keybindings.form_search]\ncancel_form_search = [\"ctrl+y\"]\n[keybindings.company_completion]\naccept_company_completion = [\"ctrl+t\"]\n",
         ).unwrap();
         let (_, registry, _) = BindingStore::with_user_config(
-            &builtin_defaults(),
+            &builtin_defaults().unwrap(),
             &config.keybinding_config().unwrap(),
             &action_registry(),
         )
@@ -628,7 +628,7 @@ mod tests {
         for source in ["", include_str!("../../default_config.toml")] {
             let config: crate::config::binds::config::Config = toml::from_str(source).unwrap();
             let (_, registry, _) = BindingStore::with_user_config(
-                &builtin_defaults(),
+                &builtin_defaults().unwrap(),
                 &config.keybinding_config().unwrap(),
                 &action_registry(),
             )
@@ -677,7 +677,7 @@ mod tests {
         let config: crate::config::binds::config::Config =
             toml::from_str("[keybindings.carry]\ncarry_rule = [\"x\"]\n").unwrap();
         let (_, registry, _) = BindingStore::with_user_config(
-            &builtin_defaults(),
+            &builtin_defaults().unwrap(),
             &config.keybinding_config().unwrap(),
             &action_registry(),
         )
@@ -763,7 +763,7 @@ enter_command_mode = [":"]
         .unwrap();
         let config = client_config.keybinding_config().unwrap();
         let (_store, registry, _report) =
-            BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
+            BindingStore::with_user_config(&builtin_defaults().unwrap(), &config, &action_registry())
                 .unwrap();
         let mut pipeline = InputPipeline::new(registry);
         let event = KeyEvent {
@@ -790,7 +790,7 @@ enter_command_mode = [":"]
             .keybinding_config()
             .expect("config.toml translates to tui-pages configuration");
         let (_store, registry, _report) =
-            BindingStore::with_user_config(&builtin_defaults(), &config, &action_registry())
+            BindingStore::with_user_config(&builtin_defaults().unwrap(), &config, &action_registry())
                 .expect("binding store builds");
         let mut pipeline = InputPipeline::new(registry);
         let cases = [

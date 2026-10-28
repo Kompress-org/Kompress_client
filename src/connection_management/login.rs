@@ -164,12 +164,13 @@ impl LoginConnection {
         let store = super::store()?;
         let registry = store.load()?;
         let active = super::selected_id().ok();
+        let startup_request = super::startup_request()?;
         let requested = self
             .connection
             .as_ref()
             .map(|connection| connection.id)
             .or(active)
-            .or_else(|| super::startup_request().and_then(|request| request.selected_id));
+            .or_else(|| startup_request.and_then(|request| request.selected_id));
         self.connection = select_server(&registry, requested, intent)?;
         let current = self.connection.as_ref().is_some_and(|connection| {
             active == Some(connection.id)
@@ -194,7 +195,7 @@ impl LoginConnection {
         self.task = Some(tokio::spawn(async move {
             if current {
                 komp_app::connection_management::runtime::probe(
-                    connection.as_ref().expect("selected server"),
+                    connection.as_ref().context("Selected server is unavailable")?,
                 )
                 .await?;
                 return Ok(None);
@@ -203,7 +204,7 @@ impl LoginConnection {
                 Some(id) => VerifiedConnection::open_detected(store, id).await.map(Some),
                 None => VerifiedConnection::discover(
                     store,
-                    endpoint.as_deref().expect("discovery address"),
+                    endpoint.as_deref().context("Discovery address is unavailable")?,
                 )
                 .await
                 .map(Some),
@@ -219,10 +220,10 @@ impl LoginConnection {
             }
         }
         if self.task.as_ref().is_some_and(|task| task.is_finished()) {
-            let result = self
-                .task
-                .take()
-                .expect("completed connection task")
+            let Some(task) = self.task.take() else {
+                return None;
+            };
+            let result = task
                 .await
                 .context("Connection worker stopped")
                 .and_then(|result| result);
