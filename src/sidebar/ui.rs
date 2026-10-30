@@ -376,6 +376,7 @@ mod tests {
         };
         ProfileTreeResponse {
             shared_profile_name: "shared".to_string(),
+            enabled_modules: Default::default(),
             profiles: vec![
                 Profile {
                     name: "shared".to_string(),

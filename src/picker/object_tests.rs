@@ -29,6 +29,7 @@ mod tests {
 
         app_state.profile_tree = ProfileTreeResponse {
             shared_profile_name: "backend-owned-shared-profile".to_string(),
+            enabled_modules: Default::default(),
             profiles: vec![
                 Profile {
                     name: "finance".to_string(),
