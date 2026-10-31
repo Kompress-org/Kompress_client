@@ -285,7 +285,7 @@ mod tests {
         form_state.set_table_scripts(vec![FormTableScript {
             id: 1,
             target_column: "output".to_string(),
-            target_column_type: "text".to_string(),
+            target_column_type: common::field_type::FieldType::Text,
             script: r#"(steel_get_column "table" "input")"#.to_string(),
             description: String::new(),
             dependencies: vec![FormScriptDependency {

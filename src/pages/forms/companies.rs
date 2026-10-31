@@ -412,6 +412,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
 mod tests {
     use super::*;
     use common::company_registry::DIRECTORY_TABLE;
+    use tui_pages::canvas::DataProvider;
 
     #[test]
     fn typed_ico_is_not_a_saved_link_and_cannot_be_saved_before_acceptance() {

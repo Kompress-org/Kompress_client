@@ -416,31 +416,21 @@ fn bind(
 /// even with an empty `config.toml`. The library layers `[keymap.*]` config and
 /// runtime rebinds on top via `BindingStore`. Mirrors the old
 /// `system_defaults_for_keybinding_mode`.
-pub fn builtin_defaults() -> Result<InputRegistry<ResolvedAction>, tui_pages::keybindings::NavigationPresetError> {
+pub fn builtin_defaults() -> anyhow::Result<InputRegistry<ResolvedAction>> {
     use KeybindAction as K;
-    let nav = |d| ResolvedAction::Keybind(K::Navigation(d));
-    let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
-    let intent = ResolvedAction::Intent;
     let mut reg = InputRegistry::empty();
-    bind(
-        &mut reg,
-        "company_completion",
-        "tab",
-        cmd(KeybindActionCommand::AcceptCompanyCompletion),
-    );
-    bind(
-        &mut reg,
-        "company_completion_end",
-        "right",
-        cmd(KeybindActionCommand::AcceptCompanyCompletion),
-    );
-    bind(
-        &mut reg,
-        "form_search",
-        "ctrl+g",
-        cmd(KeybindActionCommand::CancelFormSearch),
-    );
-
+    tui_pages::bind_helix_prompt_defaults(reg.map_mut("command"));
+    tui_pages::bind_helix_general_defaults(reg.map_mut("carry"))?;
+    let actions = action_registry();
+    for (mode, bindings) in komp_app::builtin_keys::load().map_err(anyhow::Error::msg)? {
+        for (name, keys) in bindings {
+            let action = actions.resolve(&name)
+                .ok_or_else(|| anyhow::anyhow!("Unknown built-in action: {mode}.{name}"))?;
+            for key in keys {
+                bind(&mut reg, &mode, &key, action.clone());
+            }
+        }
+    }
     for digit in 0..=9 {
         bind(
             &mut reg,
@@ -449,106 +439,6 @@ pub fn builtin_defaults() -> Result<InputRegistry<ResolvedAction>, tui_pages::ke
             ResolvedAction::Keybind(K::IntroTableDigit(digit)),
         );
     }
-    bind(
-        &mut reg,
-        "intro",
-        "backspace",
-        ResolvedAction::Keybind(K::IntroTableBackspace),
-    );
-
-    bind(
-        &mut reg,
-        "global",
-        "space+d+p",
-        cmd(KeybindActionCommand::FormSearch),
-    );
-
-    // General navigation.
-    bind(&mut reg, "general", "up", nav(KeybindDefaults::Up));
-    bind(&mut reg, "general", "down", nav(KeybindDefaults::Down));
-    bind(&mut reg, "general", "left", nav(KeybindDefaults::Left));
-    bind(&mut reg, "general", "right", nav(KeybindDefaults::Right));
-    bind(
-        &mut reg,
-        "general",
-        "enter",
-        intent(InteractionIntent::Select),
-    );
-    bind(&mut reg, "general", "esc", intent(InteractionIntent::Exit));
-    bind(
-        &mut reg,
-        "general",
-        "tab",
-        intent(InteractionIntent::Move(InteractionMovement::Next)),
-    );
-    bind(
-        &mut reg,
-        "general",
-        "shift+tab",
-        intent(InteractionIntent::Move(InteractionMovement::Previous)),
-    );
-
-    // Command mode.
-    bind(
-        &mut reg,
-        "command",
-        "backspace",
-        cmd(KeybindActionCommand::CommandBackspace),
-    );
-    tui_pages::bind_helix_prompt_defaults(reg.map_mut("command"));
-
-    // Palette overlay.
-    bind(
-        &mut reg,
-        "palette",
-        "tab",
-        cmd(KeybindActionCommand::CommandAutocomplete),
-    );
-    bind(&mut reg, "palette", "up", nav(KeybindDefaults::Up));
-    bind(&mut reg, "palette", "down", nav(KeybindDefaults::Down));
-
-    // Picker overlay.
-    bind(&mut reg, "picker", "up", nav(KeybindDefaults::Up));
-    bind(&mut reg, "picker", "down", nav(KeybindDefaults::Down));
-    bind(
-        &mut reg,
-        "picker",
-        "enter",
-        intent(InteractionIntent::Select),
-    );
-    bind(
-        &mut reg,
-        "picker",
-        "tab",
-        cmd(KeybindActionCommand::CommandAutocomplete),
-    );
-
-    tui_pages::bind_helix_general_defaults(reg.map_mut("carry"))?;
-    bind(
-        &mut reg,
-        "carry",
-        "ctrl+n",
-        cmd(KeybindActionCommand::CarryNextAction),
-    );
-    bind(
-        &mut reg,
-        "carry",
-        "ctrl+p",
-        cmd(KeybindActionCommand::CarryPreviousAction),
-    );
-    bind(&mut reg, "carry", "r", cmd(KeybindActionCommand::CarryRule));
-    bind(
-        &mut reg,
-        "carry",
-        "d",
-        cmd(KeybindActionCommand::CarryDeleteRule),
-    );
-    bind(
-        &mut reg,
-        "carry",
-        "/",
-        cmd(KeybindActionCommand::CarrySearch),
-    );
 
     // Canvas modal maps exist but stay empty: the canvas engine owns them.
     reg.map_mut("nor");
@@ -563,6 +453,88 @@ mod tests {
     use super::*;
     use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
     use tui_pages::{BindingNotice, BindingStore, InputPipeline, PipelineResponse};
+
+    #[test]
+    fn builtin_bindings_match_original_table() {
+        use KeybindAction as K;
+        let nav = |d| ResolvedAction::Keybind(K::Navigation(d));
+        let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
+        let intent = ResolvedAction::Intent;
+        let mut expected = InputRegistry::empty();
+        for (mode, key, action) in [
+            ("company_completion", "tab", cmd(KeybindActionCommand::AcceptCompanyCompletion)),
+            ("company_completion_end", "right", cmd(KeybindActionCommand::AcceptCompanyCompletion)),
+            ("form_search", "ctrl+g", cmd(KeybindActionCommand::CancelFormSearch)),
+            ("intro", "backspace", ResolvedAction::Keybind(K::IntroTableBackspace)),
+            ("global", "space+d+p", cmd(KeybindActionCommand::FormSearch)),
+            ("general", "up", nav(KeybindDefaults::Up)),
+            ("general", "down", nav(KeybindDefaults::Down)),
+            ("general", "left", nav(KeybindDefaults::Left)),
+            ("general", "right", nav(KeybindDefaults::Right)),
+            ("general", "enter", intent(InteractionIntent::Select)),
+            ("general", "esc", intent(InteractionIntent::Exit)),
+            ("general", "tab", intent(InteractionIntent::Move(InteractionMovement::Next))),
+            ("general", "shift+tab", intent(InteractionIntent::Move(InteractionMovement::Previous))),
+            ("command", "backspace", cmd(KeybindActionCommand::CommandBackspace)),
+            ("palette", "tab", cmd(KeybindActionCommand::CommandAutocomplete)),
+            ("palette", "up", nav(KeybindDefaults::Up)),
+            ("palette", "down", nav(KeybindDefaults::Down)),
+            ("picker", "up", nav(KeybindDefaults::Up)),
+            ("picker", "down", nav(KeybindDefaults::Down)),
+            ("picker", "enter", intent(InteractionIntent::Select)),
+            ("picker", "tab", cmd(KeybindActionCommand::CommandAutocomplete)),
+            ("carry", "ctrl+n", cmd(KeybindActionCommand::CarryNextAction)),
+            ("carry", "ctrl+p", cmd(KeybindActionCommand::CarryPreviousAction)),
+            ("carry", "r", cmd(KeybindActionCommand::CarryRule)),
+            ("carry", "d", cmd(KeybindActionCommand::CarryDeleteRule)),
+            ("carry", "/", cmd(KeybindActionCommand::CarrySearch)),
+            ("command", "ctrl+n", intent(InteractionIntent::Move(InteractionMovement::Next))),
+            ("command", "down", intent(InteractionIntent::Move(InteractionMovement::Next))),
+            ("command", "ctrl+p", intent(InteractionIntent::Move(InteractionMovement::Previous))),
+            ("command", "up", intent(InteractionIntent::Move(InteractionMovement::Previous))),
+            ("command", "tab", cmd(KeybindActionCommand::CommandAutocomplete)),
+            ("command", "shift+tab", cmd(KeybindActionCommand::CommandAutocompletePrevious)),
+            ("command", "backtab", cmd(KeybindActionCommand::CommandAutocompletePrevious)),
+            ("command", "enter", intent(InteractionIntent::Select)),
+            ("command", "esc", intent(InteractionIntent::Exit)),
+            ("command", "ctrl+c", intent(InteractionIntent::Exit)),
+            ("carry", "j", nav(KeybindDefaults::Down)),
+            ("carry", "down", nav(KeybindDefaults::Down)),
+            ("carry", "k", nav(KeybindDefaults::Up)),
+            ("carry", "up", nav(KeybindDefaults::Up)),
+            ("carry", "h", nav(KeybindDefaults::Left)),
+            ("carry", "left", nav(KeybindDefaults::Left)),
+            ("carry", "l", nav(KeybindDefaults::Right)),
+            ("carry", "right", nav(KeybindDefaults::Right)),
+            ("carry", "end", nav(KeybindDefaults::Next)),
+            ("carry", "tab", nav(KeybindDefaults::Next)),
+            ("carry", "home", nav(KeybindDefaults::Prev)),
+            ("carry", "shift+tab", nav(KeybindDefaults::Prev)),
+            ("carry", "backtab", nav(KeybindDefaults::Prev)),
+            ("carry", "enter", intent(InteractionIntent::Select)),
+            ("carry", "esc", intent(InteractionIntent::Exit)),
+            ("intro", "0", ResolvedAction::Keybind(K::IntroTableDigit(0))),
+            ("intro", "1", ResolvedAction::Keybind(K::IntroTableDigit(1))),
+            ("intro", "2", ResolvedAction::Keybind(K::IntroTableDigit(2))),
+            ("intro", "3", ResolvedAction::Keybind(K::IntroTableDigit(3))),
+            ("intro", "4", ResolvedAction::Keybind(K::IntroTableDigit(4))),
+            ("intro", "5", ResolvedAction::Keybind(K::IntroTableDigit(5))),
+            ("intro", "6", ResolvedAction::Keybind(K::IntroTableDigit(6))),
+            ("intro", "7", ResolvedAction::Keybind(K::IntroTableDigit(7))),
+            ("intro", "8", ResolvedAction::Keybind(K::IntroTableDigit(8))),
+            ("intro", "9", ResolvedAction::Keybind(K::IntroTableDigit(9))),
+        ] {
+            bind(&mut expected, mode, key, action);
+        }
+        for mode in ["nor", "ins", "sel"] {
+            expected.map_mut(mode);
+        }
+        let actual = builtin_defaults().unwrap();
+        assert_eq!(actual.maps.len(), expected.maps.len());
+        for (mode, map) in &expected.maps {
+            assert_eq!(actual.maps[mode].bindings, map.bindings, "{mode}");
+        }
+    }
 
     /// Every `[keymap.*]` action name in the shipped `config.toml` must resolve
     /// through [`action_registry`] — otherwise the binding is silently dropped at
