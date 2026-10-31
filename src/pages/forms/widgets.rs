@@ -183,16 +183,3 @@ pub fn company_completion_modes(app: &AppState, path: &str) -> Vec<tui_pages::Mo
     }
     vec![tui_pages::ModeId::borrowed("company_completion")]
 }
-
-pub fn accept_company_completion(app: &mut AppState, path: &str) {
-    if company_completion_modes(app, path).is_empty() {
-        return;
-    }
-    let changed_field = app.editor_for_path(path).and_then(|editor| {
-        let field = editor.current_field();
-        editor.apply_suggestion().map(|_| field)
-    });
-    if let Some(field) = changed_field {
-        super::logic::handle_form_content_changed(app, path, field);
-    }
-}

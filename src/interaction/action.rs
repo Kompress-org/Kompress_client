@@ -24,7 +24,6 @@ pub enum KeybindActionCommand {
     PickerToggleCurrent,
     FormSearch,
     CancelFormSearch,
-    AcceptCompanyCompletion,
     FormFilter,
     ToggleGridView,
     KeybindingsPicker,

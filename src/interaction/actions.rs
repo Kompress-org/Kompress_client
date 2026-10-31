@@ -22,6 +22,7 @@ use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, KeybindDefaults,
     ResolvedAction,
 };
+use komp_app::key_functions::{FUNCTIONS, KeyFunction};
 use tui_pages::keybindings::NavigationAction;
 use tui_pages::{
     BindableActionInfo, InputRegistry, InteractionIntent, InteractionMovement, KeyChord,
@@ -58,17 +59,105 @@ impl From<NavigationAction> for ResolvedAction {
     }
 }
 
-const GENERAL: &[&str] = &["general", "carry"];
-const INTRO: &[&str] = &["intro"];
-const COMMAND: &[&str] = &["command"];
-const NOR: &[&str] = &["nor"];
-const INTERACTION: &[&str] = &["general", "command", "palette", "picker", "carry"];
-
-/// The name ↔ action table for `[keymap.*]` resolution and export. Every name the
-/// old `resolve_action` understood is registered here. Where several names map to
-/// one action (`force_quit`/`quit`), the first entry wins for export, so
-/// list the canonical name first.
+/// The name ↔ action table for `[keymap.*]` resolution and export: the shared
+/// function list, mapped onto what each function does here. Where several names
+/// map to one action (`force_quit`/`quit`), the first entry wins for export.
 pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
+    let mut entries: Vec<_> = FUNCTIONS
+        .iter()
+        .filter_map(|info| {
+            let action = client_action(info.function)?;
+            Some(BindableActionInfo::new(action, info.name, info.description).modes(info.modes))
+        })
+        .collect();
+    entries.extend(tui_pages::canvas::canvas_bindable_actions());
+    tui_pages::ActionRegistry::from_entries(entries)
+}
+
+/// What a shared function does in the terminal client. `None` means the client
+/// does not implement it yet.
+fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
+    use crate::pages::accounting::AccountingAction;
+    use KeybindAction as K;
+    use KeybindActionCommand as C;
+    use KeyFunction as F;
+    let keybind = ResolvedAction::Keybind;
+    let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
+    let nav = |d| ResolvedAction::Keybind(K::Navigation(d));
+    let buf = |b| ResolvedAction::Keybind(K::Buffer(b));
+    let pane = |p| ResolvedAction::Keybind(K::Pane(p));
+    let intent = ResolvedAction::Intent;
+    Some(match function {
+        F::AccountingRefresh => cmd(C::Accounting(AccountingAction::Refresh)),
+        F::AccountingReopen => cmd(C::Accounting(AccountingAction::Reopen)),
+        F::AccountingClose => cmd(C::Accounting(AccountingAction::Close)),
+        F::AccountingPeriods => cmd(C::Accounting(AccountingAction::Periods)),
+        F::Accounting => cmd(C::Accounting(AccountingAction::Menu)),
+        F::FocusNext => nav(KeybindDefaults::Next),
+        F::FocusPrev => nav(KeybindDefaults::Prev),
+        F::CarryNextAction => cmd(C::CarryNextAction),
+        F::CarryPreviousAction => cmd(C::CarryPreviousAction),
+        F::CarryRule => cmd(C::CarryRule),
+        F::CarryDeleteRule => cmd(C::CarryDeleteRule),
+        F::CarrySearch => cmd(C::CarrySearch),
+        F::NavUp => nav(KeybindDefaults::Up),
+        F::NavDown => nav(KeybindDefaults::Down),
+        F::NavLeft => nav(KeybindDefaults::Left),
+        F::NavRight => nav(KeybindDefaults::Right),
+        F::MoveNext => intent(InteractionIntent::Move(InteractionMovement::Next)),
+        F::MovePrevious => intent(InteractionIntent::Move(InteractionMovement::Previous)),
+        F::Select => intent(InteractionIntent::Select),
+        F::Exit => intent(InteractionIntent::Exit),
+        F::ToggleSidebar => keybind(K::ToggleSidebar),
+        F::ToggleBufferList => keybind(K::ToggleBufferList),
+        F::Save => keybind(K::Save),
+        F::SaveAndNextEntry => keybind(K::SaveAndNextEntry),
+        F::ForceQuit | F::Quit => keybind(K::ForceQuit),
+        F::SaveAndQuit => keybind(K::SaveAndQuit),
+        F::Revert => keybind(K::Revert),
+        F::RevertAndPreviousEntry => keybind(K::RevertAndPreviousEntry),
+        F::PreviousEntry => keybind(K::PreviousEntry),
+        F::NextEntry => keybind(K::NextEntry),
+        F::DeleteEntry => keybind(K::DeleteEntry),
+        F::ArchiveEntry => keybind(K::ArchiveEntry),
+        F::GoToDefinition => keybind(K::GoToDefinition),
+        F::FindFilePaletteToggle => cmd(C::FindFilePaletteToggle),
+        F::PickerToggle => cmd(C::PickerToggle),
+        F::PickerToggleCurrent => cmd(C::PickerToggleCurrent),
+        F::FormSearch => cmd(C::FormSearch),
+        F::FormFilter => cmd(C::FormFilter),
+        F::ToggleGridView => cmd(C::ToggleGridView),
+        F::KeybindingsPicker => cmd(C::KeybindingsPicker),
+        F::Print => cmd(C::Print),
+        F::EnterCommandMode => cmd(C::EnterCommandMode),
+        F::CommandBackspace => cmd(C::CommandBackspace),
+        F::CommandAutocomplete => cmd(C::CommandAutocomplete),
+        F::CommandAutocompletePrevious => cmd(C::CommandAutocompletePrevious),
+        F::NextBuffer => buf(KeybindActionBuffer::NextBuffer),
+        F::PreviousBuffer => buf(KeybindActionBuffer::PreviousBuffer),
+        F::CloseBuffer => buf(KeybindActionBuffer::CloseBuffer),
+        F::SplitVertical => pane(KeybindActionPane::SplitVertical),
+        F::SplitHorizontal => pane(KeybindActionPane::SplitHorizontal),
+        F::ClosePane => pane(KeybindActionPane::ClosePane),
+        F::FocusNextPane => pane(KeybindActionPane::FocusNextPane),
+        F::FocusPrevPane => pane(KeybindActionPane::FocusPrevPane),
+        F::IntroTableDigit(digit) => keybind(K::IntroTableDigit(digit)),
+        F::IntroTableBackspace => keybind(K::IntroTableBackspace),
+        F::CancelFormSearch => cmd(C::CancelFormSearch),
+        F::NewEntry | F::Refresh | F::RecordPanel | F::EditField | F::ConfirmYes | F::ConfirmNo => {
+            return None;
+        }
+    })
+}
+
+/// The registry as it was written by hand, kept to prove the shared list rebuilds it exactly.
+#[cfg(test)]
+fn original_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
+    const GENERAL: &[&str] = &["general", "carry"];
+    const INTRO: &[&str] = &["intro"];
+    const COMMAND: &[&str] = &["command"];
+    const NOR: &[&str] = &["nor"];
+    const INTERACTION: &[&str] = &["general", "command", "palette", "picker", "carry"];
     use KeybindAction as K;
     let nav = |d| ResolvedAction::Keybind(K::Navigation(d));
     let cmd = |c| ResolvedAction::Keybind(K::CommandLine(c));
@@ -113,9 +202,9 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Open accounting actions",
         ),
         BindableActionInfo::new(nav(KeybindDefaults::Next), "focus_next", "Next field")
-            .modes(&["carry"]),
+            .modes(GENERAL),
         BindableActionInfo::new(nav(KeybindDefaults::Prev), "focus_prev", "Previous field")
-            .modes(&["carry"]),
+            .modes(GENERAL),
         BindableActionInfo::new(
             cmd(KeybindActionCommand::CarryNextAction),
             "carry_next_action",
@@ -388,14 +477,6 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         )
         .modes(&["form_search"]),
     );
-    entries.push(
-        BindableActionInfo::new(
-            cmd(KeybindActionCommand::AcceptCompanyCompletion),
-            "accept_company_completion",
-            "Accept the selected company suggestion",
-        )
-        .modes(&["company_completion"]),
-    );
     entries.extend(tui_pages::canvas::canvas_bindable_actions());
     tui_pages::ActionRegistry::from_entries(entries)
 }
@@ -412,15 +493,21 @@ fn bind(
     }
 }
 
-/// The built-in fallback keymap: the universal bindings that keep the app usable
-/// even with an empty `config.toml`. The library layers `[keymap.*]` config and
-/// runtime rebinds on top via `BindingStore`. Mirrors the old
-/// `system_defaults_for_keybinding_mode`.
-pub fn builtin_defaults() -> anyhow::Result<InputRegistry<ResolvedAction>> {
+/// The built-in fallback keymap: the chosen preset's keys plus the application's own,
+/// which keep the app usable even with an empty `config.toml`. The library layers
+/// `[keymap.*]` config and runtime rebinds on top via `BindingStore`. The application's
+/// keys are bound last, so they win where a preset wants the same key in that section.
+pub fn builtin_defaults(
+    preset: tui_pages::BuiltinNavigationPreset,
+) -> anyhow::Result<InputRegistry<ResolvedAction>> {
     use KeybindAction as K;
     let mut reg = InputRegistry::empty();
-    tui_pages::bind_helix_prompt_defaults(reg.map_mut("command"));
-    tui_pages::bind_helix_general_defaults(reg.map_mut("carry"))?;
+    for mode in ["command", "palette", "picker"] {
+        tui_pages::bind_prompt_defaults(preset, reg.map_mut(mode));
+    }
+    for mode in ["general", "carry"] {
+        tui_pages::bind_builtin_general_defaults(preset, reg.map_mut(mode))?;
+    }
     let actions = action_registry();
     for (mode, bindings) in komp_app::builtin_keys::load().map_err(anyhow::Error::msg)? {
         for (name, keys) in bindings {
@@ -455,6 +542,11 @@ mod tests {
     use tui_pages::{BindingNotice, BindingStore, InputPipeline, PipelineResponse};
 
     #[test]
+    fn shared_function_list_builds_the_original_registry() {
+        assert_eq!(action_registry(), original_registry());
+    }
+
+    #[test]
     fn builtin_bindings_match_original_table() {
         use KeybindAction as K;
         let nav = |d| ResolvedAction::Keybind(K::Navigation(d));
@@ -462,42 +554,32 @@ mod tests {
         let intent = ResolvedAction::Intent;
         let mut expected = InputRegistry::empty();
         for (mode, key, action) in [
-            ("company_completion", "tab", cmd(KeybindActionCommand::AcceptCompanyCompletion)),
             ("company_completion", "enter", intent(InteractionIntent::Select)),
+            ("company_completion", "tab", intent(InteractionIntent::Select)),
             ("form_search", "ctrl+g", cmd(KeybindActionCommand::CancelFormSearch)),
             ("intro", "backspace", ResolvedAction::Keybind(K::IntroTableBackspace)),
             ("global", "space+d+p", cmd(KeybindActionCommand::FormSearch)),
-            ("general", "up", nav(KeybindDefaults::Up)),
+            ("general", "j", nav(KeybindDefaults::Down)),
             ("general", "down", nav(KeybindDefaults::Down)),
+            ("general", "k", nav(KeybindDefaults::Up)),
+            ("general", "up", nav(KeybindDefaults::Up)),
+            ("general", "h", nav(KeybindDefaults::Left)),
             ("general", "left", nav(KeybindDefaults::Left)),
+            ("general", "l", nav(KeybindDefaults::Right)),
             ("general", "right", nav(KeybindDefaults::Right)),
+            ("general", "end", nav(KeybindDefaults::Next)),
+            ("general", "tab", nav(KeybindDefaults::Next)),
+            ("general", "home", nav(KeybindDefaults::Prev)),
+            ("general", "shift+tab", nav(KeybindDefaults::Prev)),
+            ("general", "backtab", nav(KeybindDefaults::Prev)),
             ("general", "enter", intent(InteractionIntent::Select)),
             ("general", "esc", intent(InteractionIntent::Exit)),
-            ("general", "tab", intent(InteractionIntent::Move(InteractionMovement::Next))),
-            ("general", "shift+tab", intent(InteractionIntent::Move(InteractionMovement::Previous))),
             ("command", "backspace", cmd(KeybindActionCommand::CommandBackspace)),
-            ("palette", "tab", cmd(KeybindActionCommand::CommandAutocomplete)),
-            ("palette", "up", nav(KeybindDefaults::Up)),
-            ("palette", "down", nav(KeybindDefaults::Down)),
-            ("picker", "up", nav(KeybindDefaults::Up)),
-            ("picker", "down", nav(KeybindDefaults::Down)),
-            ("picker", "enter", intent(InteractionIntent::Select)),
-            ("picker", "tab", cmd(KeybindActionCommand::CommandAutocomplete)),
             ("carry", "ctrl+n", cmd(KeybindActionCommand::CarryNextAction)),
             ("carry", "ctrl+p", cmd(KeybindActionCommand::CarryPreviousAction)),
             ("carry", "r", cmd(KeybindActionCommand::CarryRule)),
             ("carry", "d", cmd(KeybindActionCommand::CarryDeleteRule)),
             ("carry", "/", cmd(KeybindActionCommand::CarrySearch)),
-            ("command", "ctrl+n", intent(InteractionIntent::Move(InteractionMovement::Next))),
-            ("command", "down", intent(InteractionIntent::Move(InteractionMovement::Next))),
-            ("command", "ctrl+p", intent(InteractionIntent::Move(InteractionMovement::Previous))),
-            ("command", "up", intent(InteractionIntent::Move(InteractionMovement::Previous))),
-            ("command", "tab", cmd(KeybindActionCommand::CommandAutocomplete)),
-            ("command", "shift+tab", cmd(KeybindActionCommand::CommandAutocompletePrevious)),
-            ("command", "backtab", cmd(KeybindActionCommand::CommandAutocompletePrevious)),
-            ("command", "enter", intent(InteractionIntent::Select)),
-            ("command", "esc", intent(InteractionIntent::Exit)),
-            ("command", "ctrl+c", intent(InteractionIntent::Exit)),
             ("carry", "j", nav(KeybindDefaults::Down)),
             ("carry", "down", nav(KeybindDefaults::Down)),
             ("carry", "k", nav(KeybindDefaults::Up)),
@@ -526,10 +608,26 @@ mod tests {
         ] {
             bind(&mut expected, mode, key, action);
         }
+        for mode in ["command", "palette", "picker"] {
+            for (key, action) in [
+                ("ctrl+n", intent(InteractionIntent::Move(InteractionMovement::Next))),
+                ("down", intent(InteractionIntent::Move(InteractionMovement::Next))),
+                ("ctrl+p", intent(InteractionIntent::Move(InteractionMovement::Previous))),
+                ("up", intent(InteractionIntent::Move(InteractionMovement::Previous))),
+                ("tab", cmd(KeybindActionCommand::CommandAutocomplete)),
+                ("shift+tab", cmd(KeybindActionCommand::CommandAutocompletePrevious)),
+                ("backtab", cmd(KeybindActionCommand::CommandAutocompletePrevious)),
+                ("enter", intent(InteractionIntent::Select)),
+                ("esc", intent(InteractionIntent::Exit)),
+                ("ctrl+c", intent(InteractionIntent::Exit)),
+            ] {
+                bind(&mut expected, mode, key, action);
+            }
+        }
         for mode in ["nor", "ins", "sel"] {
             expected.map_mut(mode);
         }
-        let actual = builtin_defaults().unwrap();
+        let actual = builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap();
         assert_eq!(actual.maps.len(), expected.maps.len());
         for (mode, map) in &expected.maps {
             assert_eq!(actual.maps[mode].bindings, map.bindings, "{mode}");
@@ -548,7 +646,7 @@ mod tests {
             .keybinding_config()
             .expect("config.toml translates to tui-pages configuration");
         let (_store, _registry, report) =
-            BindingStore::with_user_config(&builtin_defaults().unwrap(), &config, &action_registry())
+            BindingStore::with_user_config(&builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(), &config, &action_registry())
                 .expect("binding store builds");
         let invalid: Vec<_> = report
             .notices
@@ -559,33 +657,24 @@ mod tests {
     }
 
     #[test]
-    fn search_cancellation_and_completion_use_scoped_remappable_bindings() {
+    fn search_cancellation_uses_a_scoped_remappable_binding() {
         let config: crate::config::binds::config::Config = toml::from_str(
-            "[keybindings.form_search]\ncancel_form_search = [\"ctrl+y\"]\n[keybindings.company_completion]\naccept_company_completion = [\"ctrl+t\"]\n",
+            "[keybindings.form_search]\ncancel_form_search = [\"ctrl+y\"]\n",
         ).unwrap();
         let (_, registry, _) = BindingStore::with_user_config(
-            &builtin_defaults().unwrap(),
+            &builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(),
             &config.keybinding_config().unwrap(),
             &action_registry(),
         )
         .unwrap();
         let mut pipeline = InputPipeline::new(registry);
-        for (mode, key, action) in [
-            ("form_search", 'y', KeybindActionCommand::CancelFormSearch),
-            (
-                "company_completion",
-                't',
-                KeybindActionCommand::AcceptCompanyCompletion,
-            ),
-        ] {
-            let event = KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL);
-            assert_eq!(
-                pipeline.process(event, &[mode], false),
-                PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    action
-                )))
-            );
-        }
+        let event = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
+        assert_eq!(
+            pipeline.process(event, &["form_search"], false),
+            PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::CancelFormSearch
+            )))
+        );
         let event = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL);
         assert!(!matches!(
             pipeline.process(event, &["global"], false),
@@ -599,21 +688,23 @@ mod tests {
     fn enter_selects_a_company_suggestion_and_can_be_remapped() {
         let modes = ["company_completion", "ins", "common", "global"];
         let (_, registry, _) = BindingStore::with_user_config(
-            &builtin_defaults().unwrap(),
+            &builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(),
             &toml::from_str::<crate::config::binds::config::Config>("").unwrap().keybinding_config().unwrap(),
             &action_registry(),
         )
         .unwrap();
         let mut pipeline = InputPipeline::new(registry);
-        assert_eq!(
-            pipeline.process(KeyEvent::new(KeyCode::Enter, KeyModifiers::empty()), &modes, true),
-            PipelineResponse::Execute(ResolvedAction::Intent(InteractionIntent::Select))
-        );
+        for code in [KeyCode::Enter, KeyCode::Tab] {
+            assert_eq!(
+                pipeline.process(KeyEvent::new(code, KeyModifiers::empty()), &modes, true),
+                PipelineResponse::Execute(ResolvedAction::Intent(InteractionIntent::Select))
+            );
+        }
 
         let config: crate::config::binds::config::Config =
             toml::from_str("[keybindings.company_completion]\nselect = [\"ctrl+t\"]\n").unwrap();
         let (_, registry, _) = BindingStore::with_user_config(
-            &builtin_defaults().unwrap(),
+            &builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(),
             &config.keybinding_config().unwrap(),
             &action_registry(),
         )
@@ -630,7 +721,7 @@ mod tests {
         for source in ["", include_str!("../../default_config.toml")] {
             let config: crate::config::binds::config::Config = toml::from_str(source).unwrap();
             let (_, registry, _) = BindingStore::with_user_config(
-                &builtin_defaults().unwrap(),
+                &builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(),
                 &config.keybinding_config().unwrap(),
                 &action_registry(),
             )
@@ -679,7 +770,7 @@ mod tests {
         let config: crate::config::binds::config::Config =
             toml::from_str("[keybindings.carry]\ncarry_rule = [\"x\"]\n").unwrap();
         let (_, registry, _) = BindingStore::with_user_config(
-            &builtin_defaults().unwrap(),
+            &builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(),
             &config.keybinding_config().unwrap(),
             &action_registry(),
         )
@@ -765,7 +856,7 @@ enter_command_mode = [":"]
         .unwrap();
         let config = client_config.keybinding_config().unwrap();
         let (_store, registry, _report) =
-            BindingStore::with_user_config(&builtin_defaults().unwrap(), &config, &action_registry())
+            BindingStore::with_user_config(&builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(), &config, &action_registry())
                 .unwrap();
         let mut pipeline = InputPipeline::new(registry);
         let event = KeyEvent {
@@ -784,6 +875,64 @@ enter_command_mode = [":"]
     }
 
     #[test]
+    fn shared_keys_come_from_the_chosen_preset() {
+        use tui_pages::BuiltinNavigationPreset as P;
+        let exit = ResolvedAction::Intent(InteractionIntent::Exit);
+        let press = |preset, code, modifiers, modes: &[&str], text| {
+            InputPipeline::new(builtin_defaults(preset).unwrap())
+                .process(KeyEvent::new(code, modifiers), modes, text)
+        };
+        let ctrl = KeyModifiers::CONTROL;
+        let none = KeyModifiers::empty();
+        assert_eq!(
+            press(P::Emacs, KeyCode::Char('g'), ctrl, &["picker"], true),
+            PipelineResponse::Execute(exit.clone())
+        );
+        assert_eq!(
+            press(P::Helix, KeyCode::Char('c'), ctrl, &["picker"], true),
+            PipelineResponse::Execute(exit.clone())
+        );
+        assert_ne!(
+            press(P::Vscode, KeyCode::Char('c'), ctrl, &["picker"], true),
+            PipelineResponse::Execute(exit.clone())
+        );
+        assert_eq!(
+            press(P::Emacs, KeyCode::Char('g'), ctrl, &["general"], false),
+            PipelineResponse::Execute(exit)
+        );
+        assert_eq!(
+            press(P::Vim, KeyCode::Char('h'), none, &["general"], false),
+            PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left)))
+        );
+        for preset in [P::Vim, P::Helix, P::Emacs, P::Vscode] {
+            assert!(
+                matches!(
+                    press(preset, KeyCode::Char('k'), none, &["picker", "general"], true),
+                    PipelineResponse::Type(_)
+                ),
+                "{preset}: letters are typed in a text section"
+            );
+            for (code, direction) in [
+                (KeyCode::Left, KeybindDefaults::Left),
+                (KeyCode::Right, KeybindDefaults::Right),
+            ] {
+                assert_eq!(
+                    press(preset, code, none, &["carry"], false),
+                    PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(direction))),
+                    "{preset}: carry switches step"
+                );
+            }
+        }
+        // Carry's own key wins over emacs wanting ctrl+n for next field.
+        assert_eq!(
+            press(P::Emacs, KeyCode::Char('n'), ctrl, &["carry"], false),
+            PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
+                KeybindActionCommand::CarryNextAction
+            )))
+        );
+    }
+
+    #[test]
     fn shipped_config_preserves_helix_prompt_bindings() {
         let raw = include_str!("../../default_config.toml");
         let client_config: crate::config::binds::config::Config =
@@ -792,7 +941,7 @@ enter_command_mode = [":"]
             .keybinding_config()
             .expect("config.toml translates to tui-pages configuration");
         let (_store, registry, _report) =
-            BindingStore::with_user_config(&builtin_defaults().unwrap(), &config, &action_registry())
+            BindingStore::with_user_config(&builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(), &config, &action_registry())
                 .expect("binding store builds");
         let mut pipeline = InputPipeline::new(registry);
         let cases = [

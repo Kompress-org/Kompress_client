@@ -183,8 +183,7 @@ impl ActionExecutor {
                             );
                             RoutingOutcome::none()
                         }
-                        KeybindActionCommand::AcceptCompanyCompletion
-                        | KeybindActionCommand::CommandBackspace
+                        KeybindActionCommand::CommandBackspace
                         | KeybindActionCommand::CommandAutocomplete
                         | KeybindActionCommand::CommandAutocompletePrevious
                         | KeybindActionCommand::CommandIncomplete

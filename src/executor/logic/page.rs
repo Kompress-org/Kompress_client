@@ -11,13 +11,6 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
-        if matches!(action, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::AcceptCompanyCompletion))) {
-            if let Page::Form(path) = &router.current {
-                crate::pages::forms::widgets::accept_company_completion(state, path);
-            }
-            return RoutingOutcome::none();
-        }
-
         if let Page::Accounting(profile) = &router.current {
             if let Some(action) = crate::pages::accounting::widgets::page_action(state, profile, &action) {
                 return RoutingOutcome::effect(AppAction::Accounting(action));

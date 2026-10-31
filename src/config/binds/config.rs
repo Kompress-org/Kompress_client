@@ -39,6 +39,17 @@ impl EditorKeybindingMode {
             }
         }
     }
+
+    pub fn navigation_preset(&self) -> tui_pages::BuiltinNavigationPreset {
+        match self {
+            EditorKeybindingMode::Default | EditorKeybindingMode::Vim => {
+                tui_pages::BuiltinNavigationPreset::Vim
+            }
+            EditorKeybindingMode::Helix => tui_pages::BuiltinNavigationPreset::Helix,
+            EditorKeybindingMode::Emacs => tui_pages::BuiltinNavigationPreset::Emacs,
+            EditorKeybindingMode::Vscode => tui_pages::BuiltinNavigationPreset::Vscode,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

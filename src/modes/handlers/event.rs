@@ -76,18 +76,14 @@ impl EventHandler {
         .canvas_textinput_widget(crate::focus_manager::GRID_INPUT)
         .canvas_textarea_widget(crate::focus_manager::SCRIPT_EDITOR)
         // Built-in fallback keymap; `[keymap.*]` config layers on top of it.
-        .input_registry(actions::builtin_defaults()?)
+        .input_registry(actions::builtin_defaults(
+            config.editor.keybinding_mode.navigation_preset(),
+        )?)
         .action_registry(actions::action_registry())
         .action_macros_toml(action_macros_toml)
         .map_err(anyhow::Error::new)?
         .inherit_keybinding(
             key_mode_id(KeyMode::Common),
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
-            key_mode_id(KeyMode::General),
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
-        )
-        .inherit_keybinding(
-            key_mode_id(KeyMode::Picker),
             ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
             key_mode_id(KeyMode::General),
             ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),

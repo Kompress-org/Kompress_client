@@ -29,16 +29,6 @@ keybindings_picker = ["space+?"]
 toggle_sidebar = ["ctrl+t"]
 toggle_buffer_list = ["ctrl+b"]
 
-[keybindings.general]
-nav_up = ["Up", "k"]
-nav_down = ["Down", "j"]
-nav_left = ["Left", "h"]
-nav_right = ["Right", "l"]
-move_next = ["Tab"]
-move_previous = ["Shift+Tab", "ctrl+p"]
-select = ["Enter"]
-exit = ["esc"]
-
 [keybindings.common]
 save = ["ctrl+s"]
 save_and_quit = ["ctrl+shift+s"]
@@ -61,11 +51,6 @@ record_panel = ["space+l"]
 
 [keybindings.command]
 command_backspace = ["backspace"]
-
-[keybindings.picker]
-nav_up = ["Up", "ctrl+p"]
-nav_down = ["Down", "ctrl+n"]
-command_autocomplete = ["tab"]
 
 # Command-line aliases (the words typed after `:`), not keybindings.
 [commands]

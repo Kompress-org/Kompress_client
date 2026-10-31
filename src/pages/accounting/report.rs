@@ -75,10 +75,12 @@ impl ReportDocument {
             | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right)) => {
                 (false, 1)
             }
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next))
+            | ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
                 tui_pages::InteractionMovement::Next,
             )) => (true, 1),
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
+            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Prev))
+            | ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
                 tui_pages::InteractionMovement::Previous,
             )) => (true, -1),
             _ => return false,
