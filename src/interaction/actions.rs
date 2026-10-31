@@ -169,7 +169,7 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "select",
             "Select in the active context",
         )
-        .modes(INTERACTION),
+        .modes(&["general", "command", "palette", "picker", "carry", "company_completion"]),
         BindableActionInfo::new(
             intent(InteractionIntent::Exit),
             "exit",
@@ -394,7 +394,7 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "accept_company_completion",
             "Accept the selected company suggestion",
         )
-        .modes(&["company_completion", "company_completion_end"]),
+        .modes(&["company_completion"]),
     );
     entries.extend(tui_pages::canvas::canvas_bindable_actions());
     tui_pages::ActionRegistry::from_entries(entries)
@@ -463,7 +463,7 @@ mod tests {
         let mut expected = InputRegistry::empty();
         for (mode, key, action) in [
             ("company_completion", "tab", cmd(KeybindActionCommand::AcceptCompanyCompletion)),
-            ("company_completion_end", "right", cmd(KeybindActionCommand::AcceptCompanyCompletion)),
+            ("company_completion", "enter", intent(InteractionIntent::Select)),
             ("form_search", "ctrl+g", cmd(KeybindActionCommand::CancelFormSearch)),
             ("intro", "backspace", ResolvedAction::Keybind(K::IntroTableBackspace)),
             ("global", "space+d+p", cmd(KeybindActionCommand::FormSearch)),
@@ -593,6 +593,36 @@ mod tests {
                 KeybindActionCommand::CancelFormSearch
             )))
         ));
+    }
+
+    #[test]
+    fn enter_selects_a_company_suggestion_and_can_be_remapped() {
+        let modes = ["company_completion", "ins", "common", "global"];
+        let (_, registry, _) = BindingStore::with_user_config(
+            &builtin_defaults().unwrap(),
+            &toml::from_str::<crate::config::binds::config::Config>("").unwrap().keybinding_config().unwrap(),
+            &action_registry(),
+        )
+        .unwrap();
+        let mut pipeline = InputPipeline::new(registry);
+        assert_eq!(
+            pipeline.process(KeyEvent::new(KeyCode::Enter, KeyModifiers::empty()), &modes, true),
+            PipelineResponse::Execute(ResolvedAction::Intent(InteractionIntent::Select))
+        );
+
+        let config: crate::config::binds::config::Config =
+            toml::from_str("[keybindings.company_completion]\nselect = [\"ctrl+t\"]\n").unwrap();
+        let (_, registry, _) = BindingStore::with_user_config(
+            &builtin_defaults().unwrap(),
+            &config.keybinding_config().unwrap(),
+            &action_registry(),
+        )
+        .unwrap();
+        let mut pipeline = InputPipeline::new(registry);
+        assert_eq!(
+            pipeline.process(KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL), &modes, true),
+            PipelineResponse::Execute(ResolvedAction::Intent(InteractionIntent::Select))
+        );
     }
 
     #[test]

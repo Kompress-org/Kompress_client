@@ -167,7 +167,7 @@ pub fn blocks_form_action(app_state: &AppState, path: &str, action: &ResolvedAct
 
 /// Expose completion bindings only while the company suggestions can accept them.
 pub fn company_completion_modes(app: &AppState, path: &str) -> Vec<tui_pages::ModeId> {
-    use tui_pages::canvas::{AppMode, DataProvider};
+    use tui_pages::canvas::AppMode;
     if app.form_grid_for_path_ref(path).is_some() {
         return Vec::new();
     }
@@ -181,12 +181,7 @@ pub fn company_completion_modes(app: &AppState, path: &str) -> Vec<tui_pages::Mo
     {
         return Vec::new();
     }
-    let mut modes = Vec::new();
-    if editor.cursor_position() == editor.data_provider().field_value(field).chars().count() {
-        modes.push(tui_pages::ModeId::borrowed("company_completion_end"));
-    }
-    modes.push(tui_pages::ModeId::borrowed("company_completion"));
-    modes
+    vec![tui_pages::ModeId::borrowed("company_completion")]
 }
 
 pub fn accept_company_completion(app: &mut AppState, path: &str) {
