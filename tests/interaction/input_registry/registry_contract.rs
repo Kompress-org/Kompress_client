@@ -321,11 +321,11 @@ mod mode_priority {
     fn match_action_respects_mode_order() {
         let mut config = make_config();
         // Add different actions in different modes
-        add_binding_to_mode(&mut config.keybindings, "general", "save", "Ctrl+S");
+        add_binding_to_mode(&mut config.keybindings, "general", "select", "Ctrl+S");
         add_binding_to_mode(
             &mut config.keybindings,
-            "common",
-            "toggle_sidebar",
+            "picker",
+            "exit",
             "Ctrl+S",
         );
 
@@ -334,12 +334,12 @@ mod mode_priority {
         let seq = vec![key_chord(KeyCode::Char('s'), KeyModifiers::CONTROL)];
 
         // First mode in the list should take priority
-        let result = reg.match_action(&seq, &["general", "common"]);
+        let result = reg.match_action(&seq, &["general", "picker"]);
         assert!(result.is_some());
         if let Some(action) = result {
             assert!(matches!(
                 action,
-                ResolvedAction::Keybind(KeybindAction::Save)
+                ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
             ));
         }
     }
@@ -347,11 +347,11 @@ mod mode_priority {
     #[test]
     fn match_action_falls_back_to_second_mode() {
         let mut config = make_config();
-        // Only add in common mode
+        // Only add in picker mode
         add_binding_to_mode(
             &mut config.keybindings,
-            "common",
-            "toggle_sidebar",
+            "picker",
+            "exit",
             "Ctrl+S",
         );
 
@@ -359,9 +359,9 @@ mod mode_priority {
 
         let seq = vec![key_chord(KeyCode::Char('s'), KeyModifiers::CONTROL)];
 
-        // Should find in common mode
-        let result = reg.match_action(&seq, &["general", "common"]);
-        assert!(result.is_some());
+        // Should find in picker mode
+        let result = reg.match_action(&seq, &["general", "picker"]);
+        assert!(matches!(result, Some(ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))));
     }
 
     #[test]

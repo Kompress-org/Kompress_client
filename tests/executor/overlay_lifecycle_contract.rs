@@ -146,7 +146,17 @@ fn command_bar_route_char_backspace_and_submit_use_command_input() {
     ));
     assert_eq!(state.interaction.command_input.text(), "");
 
-    state.interaction.command_input.push_char('q');
+    assert!(matches!(
+        route_char(
+            &FocusTarget::Overlay(client::focus_manager::Control::CommandBar),
+            'q',
+            &mut state,
+            &mut resolver,
+            &mut navigation
+        ),
+        OverlayInputResult::Consumed
+    ));
+    assert_eq!(state.interaction.command_input.text(), "q");
     assert!(matches!(
         route_submit(&FocusTarget::Overlay(client::focus_manager::Control::CommandBar), &mut state, &mut navigation),
         OverlayInputResult::Submit(OverlaySubmission::Command(command)) if command == "q"

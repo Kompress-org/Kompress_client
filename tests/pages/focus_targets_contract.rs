@@ -410,8 +410,7 @@ fn posting_templates_list_focus_targets_match_rows() {
     app.posting_templates.lists.insert(profile.clone(), ListState::new(vec![(7, "First".into()), (9, "Second".into())]));
     let mut router = Router::new();
     router.load(&AppView::PostingTemplates { profile_name: profile });
-    assert_eq!(router.current.page_spec(&app).focus_targets, vec![
-        FocusTarget::SectionItem { section: LIST_SECTION, item: 0 },
-        FocusTarget::SectionItem { section: LIST_SECTION, item: 1 },
-    ]);
+    let spec = router.current.page_spec(&app);
+    assert_eq!(spec.focus_targets, vec![FocusTarget::Section(LIST_SECTION)]);
+    assert_eq!(spec.section_item_count(LIST_SECTION), Some(2));
 }

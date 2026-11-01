@@ -42,7 +42,7 @@ fn navigate_to_page_updates_buffer_router_and_focus_together() {
 }
 
 #[test]
-fn navigate_to_form_updates_buffer_router_without_focus_registration() {
+fn navigate_to_unloaded_form_updates_buffer_router_and_clears_previous_focus() {
     let mut router = Router::new();
     let (mut buffer, mut pane_editors) = buffer_state(client::buffer::AppView::Intro);
     let mut orchestrator = crate::common::input_orchestrator();
@@ -72,12 +72,8 @@ fn navigate_to_form_updates_buffer_router_without_focus_registration() {
         Some(&AppView::Form("profile/table".to_string()))
     );
     assert!(matches!(router.current, Page::Form(ref path) if path == "profile/table"));
-    assert!(matches!(
-        orchestrator.current_target(),
-        Some(FocusTarget::Button(client::focus_manager::Control::Button(
-            client::focus_manager::PageButton::Login(client::pages::login::LoginButton::Login)
-        )))
-    ));
+    assert!(orchestrator.client_targets().is_empty());
+    assert_eq!(orchestrator.current_target(), None);
 }
 
 #[test]

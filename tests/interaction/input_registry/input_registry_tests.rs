@@ -3,7 +3,7 @@
 use crate::interaction::input_registry;
 use client::config::binds::config::{Config, EditorKeybindingMode};
 use client::interaction::action::{
-    KeybindAction, KeybindActionBuffer, KeybindActionCommand, ResolvedAction,
+    KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindDefaults, ResolvedAction,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use rstest::{fixture, rstest};
@@ -148,7 +148,7 @@ fn test_general_navigation_keys(test_config: Config, mut test_pipeline: InputPip
 fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipeline) {
     let modes = vec!["general".to_string()];
 
-    // Test contextual move next (Tab).
+    // Test next field focus (Tab).
     let response = TestProcess::process(
         &mut test_pipeline,
         key_event(KeyCode::Tab, KeyModifiers::empty()),
@@ -157,22 +157,22 @@ fn test_general_tab_navigation(test_config: Config, mut test_pipeline: InputPipe
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
-            tui_pages::InteractionMovement::Next
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
+            KeybindDefaults::Next
         )))
     ));
 
-    // Test contextual move previous.
+    // Test previous field focus (Shift+Tab).
     let response = TestProcess::process(
         &mut test_pipeline,
-        key_event(KeyCode::Char('p'), KeyModifiers::CONTROL),
+        key_event(KeyCode::BackTab, KeyModifiers::empty()),
         modes.clone(),
         &test_config,
     );
     assert!(matches!(
         response,
-        PipelineResponse::Execute(ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
-            tui_pages::InteractionMovement::Previous
+        PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::Navigation(
+            KeybindDefaults::Prev
         )))
     ));
 }
