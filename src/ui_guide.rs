@@ -78,7 +78,6 @@ impl TuiGuide {
             overlay: overlay_kind(focus, target.as_ref()),
             active_keys: active_keys(&self.keys, &modes),
             language: self.language,
-            last_error_key: None,
         };
         // Only the table name: the form path also holds the profile.
         snapshot.set_current_table(app_state.current_view_table_name.as_deref());
@@ -336,7 +335,6 @@ mod ui_guide_tests {
             overlay: OverlayKind::None,
             active_keys: Vec::new(),
             language: Language::English,
-            last_error_key: None,
         };
         snapshot.set_current_table(Some("orders"));
         assert!(snapshot.current_table.is_none());
