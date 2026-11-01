@@ -123,7 +123,7 @@ impl ActionExecutor {
                 let focus = orchestrator.current_target();
                 let focus_owns_exit = matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))
                     && !focus.as_ref().is_some_and(FocusTarget::is_canvas)
-                    && !matches!(router.current, Page::Connections(_));
+                    && !matches!(router.current, Page::Connections(_) | Page::Keybindings(_));
                 if focus.as_ref().is_some_and(FocusTarget::is_overlay) || focus_owns_exit {
                     RoutingOutcome::continue_routing()
                 } else {

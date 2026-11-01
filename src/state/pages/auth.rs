@@ -71,6 +71,7 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
         | AppView::Auth
         | AppView::Login
         | AppView::Register
+        | AppView::Keybindings
         | AppView::Scratch => view.clone(),
         AppView::Admin
         | AppView::AddValidation { .. }

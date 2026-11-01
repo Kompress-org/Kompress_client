@@ -291,6 +291,7 @@ intro-btn-auth = Authentication
 intro-btn-login = Login
 intro-btn-register = Register
 intro-btn-document-archive = Documents
+intro-btn-keybindings = Keybindings
 auth-title = Authentication
 
 # --- Intro / continue-profile dialogs (src/pages/intro) -------------------
@@ -703,3 +704,24 @@ forms-fx-destinations-distinct = Adjustment, gain and loss accounts must be dist
 forms-fx-policy-required = Choose Official published rates or Saved custom rates.
 forms-fx-period-invalid = Choose Year-end closing or Every period closing.
 forms-fx-clear-automatic = Clear adjustment, gain, loss, rate policy, provider and period fields before using Manual or Not applicable.
+
+# Keybindings page
+keybindings-page-title = Keybindings
+keybindings-page-details = Details
+keybindings-page-problems = Problems
+keybindings-page-notes = Notes
+keybindings-page-invalid-entry = Invalid entry
+keybindings-page-duplicate = In { $mode }, bound to both { $first } and { $second }.
+keybindings-page-override = In { $mode }, your config replaces { $default } with { $user }.
+keybindings-page-shadow = { $first } hides { $shadowed } in { $mode }.
+keybindings-page-overlap = In { $mode }, { $first } and the editor action { $second } share this key.
+keybindings-page-column-function = Function
+keybindings-page-column-keys = Keys
+keybindings-page-column-source = Source
+keybindings-page-no-problems = No problems
+keybindings-page-problem-count = Problems: { $count }
+keybindings-page-summary = Preset: { $preset }  ·  Functions: { $bindings }  ·  Notes: { $notes }
+keybindings-page-source-problem = Problem
+keybindings-page-source-note = Note
+keybindings-page-source-default = Default
+keybindings-page-source-config = Your config

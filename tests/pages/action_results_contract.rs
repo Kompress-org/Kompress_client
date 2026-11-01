@@ -50,6 +50,10 @@ fn intro_buttons_create_expected_actions() {
         ),
         Some(AppAction::OpenDocumentArchive)
     ));
+    assert!(matches!(
+        app_action(page.handle_button(IntroButton::Keybindings.into()).unwrap()),
+        Some(AppAction::Navigate(AppView::Keybindings))
+    ));
 }
 
 #[test]

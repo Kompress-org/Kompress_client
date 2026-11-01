@@ -84,6 +84,7 @@ impl ActionExecutor {
                 Page::Export(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
+                Page::Keybindings(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
                 Page::Form(_) | Page::Preview(_) | Page::Accounting(_) => Ok(PageOutcome::continue_routing()),
@@ -272,6 +273,11 @@ impl ActionExecutor {
                 &action,
             ),
             Page::Admin(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
+                &action,
+            ),
+            Page::Keybindings(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,

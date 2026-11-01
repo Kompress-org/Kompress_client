@@ -160,6 +160,7 @@ pub async fn run_ui() -> Result<()> {
         state.form_navigation = form_navigation.clone();
         state.configure_output_directory(&config)?;
         state.load_theme(&config.colors.theme)?;
+        state.keybindings = crate::pages::keybindings::KeybindingsReport::build(&config)?;
         Ok(state)
     };
     let mut app_state = fresh_state().context("Failed to create initial app state")?;

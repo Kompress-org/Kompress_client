@@ -176,6 +176,17 @@ pub fn render_ui(
             );
             None
         }
+        Page::Keybindings(state) => {
+            crate::pages::keybindings::render_keybindings(
+                f,
+                main_content_area,
+                theme,
+                &app_state.keybindings,
+                state,
+                &focus_query,
+            );
+            None
+        }
         Page::NonAdmin(state) => {
             crate::pages::admin::main::ui::render_non_admin_panel(
                 f,

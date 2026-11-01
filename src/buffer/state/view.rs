@@ -14,6 +14,7 @@ pub enum AppView {
     ResetPassword,
     Admin,
     NonAdmin,
+    Keybindings,
     Print {
         context: Option<PrintContext>,
     },
@@ -111,6 +112,7 @@ impl AppView {
             AppView::ResetPassword => "Reset Password",
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
+            AppView::Keybindings => "Keybindings",
             AppView::Print { .. } => "Print",
             AppView::PrintPreview { .. } => "Documents",
             AppView::AddValidation { .. } => "Add_Validation",

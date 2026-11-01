@@ -286,6 +286,7 @@ intro-btn-auth = Autentifikácia
 intro-btn-login = Prihlásenie
 intro-btn-register = Registrácia
 intro-btn-document-archive = Dokumenty
+intro-btn-keybindings = Klávesové skratky
 auth-title = Autentifikácia
 
 # --- Intro / continue-profile dialogs (src/pages/intro) -------------------
@@ -684,3 +685,24 @@ forms-fx-destinations-distinct = Účty rozdielu, zisku a straty musia byť odli
 forms-fx-policy-required = Vyberte oficiálne zverejnené alebo uložené vlastné kurzy.
 forms-fx-period-invalid = Vyberte ročnú uzávierku alebo uzavretie každého obdobia.
 forms-fx-clear-automatic = Pred použitím režimu Manuálne alebo Neuplatňuje sa vymažte účty rozdielu, zisku, straty, pravidlo kurzu, poskytovateľa a obdobie.
+
+# Keybindings page
+keybindings-page-title = Klávesové skratky
+keybindings-page-details = Podrobnosti
+keybindings-page-problems = Problémy
+keybindings-page-notes = Poznámky
+keybindings-page-invalid-entry = Neplatná položka
+keybindings-page-duplicate = V { $mode } priradené k { $first } aj { $second }.
+keybindings-page-override = V { $mode } vaša konfigurácia nahrádza { $default } za { $user }.
+keybindings-page-shadow = { $first } prekrýva { $shadowed } v { $mode }.
+keybindings-page-overlap = V { $mode } { $first } a akcia editora { $second } zdieľajú tento kláves.
+keybindings-page-column-function = Funkcia
+keybindings-page-column-keys = Klávesy
+keybindings-page-column-source = Zdroj
+keybindings-page-no-problems = Žiadne problémy
+keybindings-page-problem-count = Problémy: { $count }
+keybindings-page-summary = Predvoľba: { $preset }  ·  Funkcie: { $bindings }  ·  Poznámky: { $notes }
+keybindings-page-source-problem = Problém
+keybindings-page-source-note = Poznámka
+keybindings-page-source-default = Predvolené
+keybindings-page-source-config = Vaša konfig.

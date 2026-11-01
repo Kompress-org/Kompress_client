@@ -201,6 +201,10 @@ impl ActionExecutor {
                             CommandHandler::open_find_file(state, orchestrator, navigation_state);
                             RoutingOutcome::none()
                         }
+                        KeybindActionCommand::Keybindings => {
+                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            RoutingOutcome::effect(AppAction::Navigate(AppView::Keybindings))
+                        }
                         KeybindActionCommand::Print => {
                             let mut context = if let Page::Form(path) = &router.current {
                                 state

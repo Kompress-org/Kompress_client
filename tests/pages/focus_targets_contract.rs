@@ -46,6 +46,9 @@ fn intro_default_focus_targets_are_exact() {
             FocusTarget::Button(client::focus_manager::Control::Button(
                 (IntroButton::DocumentArchive).into()
             )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (IntroButton::Keybindings).into()
+            )),
         ]
     );
 }

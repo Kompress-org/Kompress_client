@@ -535,6 +535,35 @@ pub fn builtin_defaults(
     Ok(reg)
 }
 
+/// The `common` exit key follows the `general` one unless the config names its own.
+pub fn exit_inheritance() -> tui_pages::keybindings::KeybindingInheritance<ResolvedAction> {
+    let exit = ResolvedAction::Intent(InteractionIntent::Exit);
+    tui_pages::keybindings::KeybindingInheritance::new(
+        tui_pages::ModeId::borrowed("common"),
+        exit.clone(),
+        tui_pages::ModeId::borrowed("general"),
+        exit,
+    )
+}
+
+/// The same resolved keys the runtime builds from this config, for reading.
+pub fn binding_store(
+    config: &crate::config::binds::Config,
+    keybinding_config: &tui_pages::KeybindingConfig,
+    registry: &tui_pages::ActionRegistry<ResolvedAction>,
+) -> anyhow::Result<(
+    tui_pages::BindingStore<ResolvedAction>,
+    tui_pages::InputRegistry<ResolvedAction>,
+    tui_pages::KeybindingReport<ResolvedAction>,
+)> {
+    Ok(tui_pages::BindingStore::with_user_config_and_inheritances(
+        &builtin_defaults(config.editor.keybinding_mode.navigation_preset())?,
+        keybinding_config,
+        registry,
+        [exit_inheritance()],
+    )?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

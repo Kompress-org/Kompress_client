@@ -84,8 +84,7 @@ impl NavigationCoordinator {
         router.load(&resolved_view);
 
         // 3. Return focus intent for the new page (caller applies it)
-        let spec = router.current.page_spec(app);
-        let focus_intent = Some(crate::focus_manager::register_page(spec));
+        let focus_intent = Some(router.current.arrival_focus(app));
 
         (
             NavigationResult::Navigated { to: resolved_view },
@@ -152,8 +151,7 @@ impl NavigationCoordinator {
         router.load(&new_view);
 
         // 4. Return focus intent for new page (caller applies it)
-        let spec = router.current.page_spec(app);
-        let focus_intent = Some(crate::focus_manager::register_page(spec));
+        let focus_intent = Some(router.current.arrival_focus(app));
 
         (
             NavigationResult::Switched {
@@ -234,8 +232,7 @@ impl NavigationCoordinator {
         router.load(&new_view);
 
         // 4. Return focus intent (caller applies it)
-        let spec = router.current.page_spec(app);
-        let focus_intent = Some(crate::focus_manager::register_page(spec));
+        let focus_intent = Some(router.current.arrival_focus(app));
 
         (
             NavigationResult::Closed {

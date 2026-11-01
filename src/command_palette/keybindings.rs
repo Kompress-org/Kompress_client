@@ -3,7 +3,6 @@ use crate::interaction::action::ResolvedAction;
 use crate::picker::{
     ClientPickerExt, PickerData, PickerEntry, PickerField, PickerHead, client_field_weights,
 };
-use crossterm::event::{KeyCode, KeyModifiers};
 use tui_pages::KeyChord;
 use tui_pages::canvas::{ALL_CANVAS_KEY_ACTIONS, CanvasKeyAction};
 
@@ -113,15 +112,10 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
         .keybinding_config()
         .map_err(|error| error.to_string())?;
     let action_registry = crate::interaction::actions::action_registry();
-    let (_store, effective_registry, _report) = tui_pages::BindingStore::with_user_config(
-        &crate::interaction::actions::builtin_defaults(
-            config.editor.keybinding_mode.navigation_preset(),
-        )
-        .map_err(|error| error.to_string())?,
-        &keybinding_config,
-        &action_registry,
-    )
-    .map_err(|error| error.to_string())?;
+    let (_store, effective_registry, _report) =
+        crate::interaction::actions::binding_store(config, &keybinding_config, &action_registry)
+            .map_err(|error| error.to_string())?;
+    let catalog = tui_pages::BindingCatalog::from_registry(&effective_registry, tui_pages::BindingSource::Unknown);
 
     let mut seen_actions = Vec::<ResolvedAction>::new();
     let mut rows = Vec::<ActionRow>::new();
@@ -137,7 +131,7 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
         // layers have contributed. Filtering here would rebuild the ~29 actions
         // the canvas binds and the keymap only declares, losing their registry
         // identity — the modes they declare, and the fact that they resolve.
-        let bindings = keybindings_for_action(&effective_registry, &info.action);
+        let bindings = keybindings_for_action(&catalog, &info.action);
 
         rows.push(ActionRow {
             name: info.name,
@@ -218,7 +212,7 @@ fn canvas_bindings(
             .map(|entry| {
                 (
                     entry.mode.as_str().to_string(),
-                    format_key_sequence(&key_strokes_to_chords(&entry.sequence)),
+                    format_key_sequence(&crate::pages::keybindings::report::key_strokes_to_chords(&entry.sequence)),
                 )
             })
             .collect::<Vec<_>>();
@@ -231,13 +225,6 @@ fn canvas_bindings(
     }
 
     Ok(listed)
-}
-
-fn key_strokes_to_chords(sequence: &[tui_pages::canvas::KeyStroke]) -> Vec<KeyChord> {
-    sequence
-        .iter()
-        .map(|stroke| KeyChord::new(stroke.code, stroke.modifiers))
-        .collect()
 }
 
 /// The keymap action the selected row runs, if any.
@@ -261,17 +248,14 @@ pub fn selected_action(picker: &PickerData) -> Option<ResolvedAction> {
 }
 
 fn keybindings_for_action(
-    registry: &tui_pages::InputRegistry<ResolvedAction>,
+    catalog: &tui_pages::BindingCatalog<ResolvedAction>,
     action: &ResolvedAction,
 ) -> Vec<(String, String)> {
-    let mut bindings = Vec::new();
-    for map in registry.maps.values() {
-        for (sequence, bound_action) in &map.bindings {
-            if bound_action == action {
-                bindings.push((map.id.clone(), format_key_sequence(sequence)));
-            }
-        }
-    }
+    let mut bindings: Vec<_> = catalog
+        .bindings_for_action(action)
+        .into_iter()
+        .map(|binding| (binding.mode.clone(), format_key_sequence(&binding.sequence)))
+        .collect();
     bindings.sort();
     bindings
 }
@@ -279,39 +263,9 @@ fn keybindings_for_action(
 fn format_key_sequence(sequence: &[KeyChord]) -> String {
     sequence
         .iter()
-        .map(format_key_chord)
+        .map(KeyChord::display_string)
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn format_key_chord(chord: &KeyChord) -> String {
-    let mut out = String::new();
-    if chord.modifiers.contains(KeyModifiers::CONTROL) {
-        out.push_str("Ctrl+");
-    }
-    if chord.modifiers.contains(KeyModifiers::ALT) {
-        out.push_str("Alt+");
-    }
-    if chord.modifiers.contains(KeyModifiers::SHIFT) {
-        out.push_str("Shift+");
-    }
-
-    match chord.code {
-        KeyCode::Char(' ') => out.push_str("Space"),
-        KeyCode::Char(c) => out.push(c),
-        KeyCode::Enter => out.push_str("Enter"),
-        KeyCode::Tab => out.push_str("Tab"),
-        KeyCode::BackTab => out.push_str("BackTab"),
-        KeyCode::Backspace => out.push_str("Backspace"),
-        KeyCode::Esc => out.push_str("Esc"),
-        KeyCode::Up => out.push_str("Up"),
-        KeyCode::Down => out.push_str("Down"),
-        KeyCode::Left => out.push_str("Left"),
-        KeyCode::Right => out.push_str("Right"),
-        other => out.push_str(&format!("{other:?}")),
-    }
-
-    out
 }
 
 #[cfg(test)]

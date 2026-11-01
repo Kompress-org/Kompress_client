@@ -27,6 +27,7 @@ pub enum KeybindActionCommand {
     FormFilter,
     ToggleGridView,
     KeybindingsPicker,
+    Keybindings,
     Print,
     OpenPreview(String),
     Accounting(crate::pages::accounting::AccountingAction),

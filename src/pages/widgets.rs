@@ -477,6 +477,20 @@ pub fn canvas_mode_stack(
 }
 
 impl Page {
+    /// Focus for arriving on this page. A page that is nothing but one list
+    /// starts inside it, so the first key already moves the selection.
+    pub fn arrival_focus(&self, app: &AppState) -> crate::focus_manager::FocusIntent {
+        let spec = self.page_spec(app);
+        match self {
+            Page::Keybindings(page) => crate::focus_manager::register_page_and_enter_section(
+                spec,
+                crate::pages::keybindings::KEYBINDINGS_SECTION,
+                page.item,
+            ),
+            _ => crate::focus_manager::register_page(spec),
+        }
+    }
+
     pub fn page_spec(
         &self,
         app: &AppState,
@@ -492,6 +506,7 @@ impl Page {
             Page::Security(page) => page.page_spec(),
             Page::Admin(page) => page.page_spec(app),
             Page::NonAdmin(page) => page.page_spec(),
+            Page::Keybindings(page) => page.page_spec(app),
             Page::Print(page) => page.page_spec(),
             Page::PrintPreview(page) => page.page_spec(),
             Page::AddValidation(page) => page.page_spec(),

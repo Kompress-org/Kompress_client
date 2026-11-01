@@ -19,6 +19,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::ResetPassword
         | AppView::Admin
         | AppView::NonAdmin
+        | AppView::Keybindings
         | AppView::AddValidation { .. }
         | AppView::AddValidationSet { .. }
         | AppView::AddValidationRule { .. }
