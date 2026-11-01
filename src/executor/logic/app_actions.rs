@@ -10,6 +10,8 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
     ) -> Option<AppAction> {
         match action {
+            AppAction::PostingTemplate(key, action) => crate::pages::posting_templates::logic::handle(key, action, state, grpc, orchestrator),
+            AppAction::PostingTemplateApply(key, request) => crate::pages::posting_templates::logic::apply(key, request, state, grpc),
             AppAction::Accounting(action) => crate::pages::accounting::logic::handle(action, state, grpc, router, orchestrator, config),
             AppAction::AccountingMutation(mutation) => crate::pages::accounting::logic::mutate(mutation, state, grpc, orchestrator, config),
             AppAction::Security(operation) => {
@@ -316,6 +318,26 @@ impl ActionExecutor {
                     );
                 }
                 None
+            }
+            AppAction::OpenPostingTemplates => {
+                if let Some(profile) = crate::pages::posting_templates::state::selected_profile(state.selected_profile.as_deref()).map(str::to_owned) {
+                    let result = tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(crate::pages::posting_templates::picker::templates(grpc, &profile))
+                    });
+                    match result {
+                        Ok(list) => {
+                            state.posting_templates.lists.insert(profile.clone(), list);
+                            Some(AppAction::Navigate(AppView::PostingTemplates { profile_name: profile }))
+                        }
+                        Err(error) => {
+                            state.interaction.command_message = format!("{error:#}");
+                            None
+                        }
+                    }
+                } else {
+                    state.interaction.command_message = crate::tr!("posting-template-select-profile");
+                    None
+                }
             }
             AppAction::OpenDocumentArchive => {
                 let response = tokio::task::block_in_place(|| {

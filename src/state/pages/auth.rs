@@ -135,7 +135,7 @@ pub fn normalize_view_for_role(view: &AppView, role: Option<&UserRole>) -> AppVi
                 AppView::Login
             }
         }
-        AppView::Preview { .. } | AppView::Accounting { .. } => {
+        AppView::Preview { .. } | AppView::Accounting { .. } | AppView::PostingTemplates { .. } | AppView::PostingTemplate { .. } => {
             if role.is_some() {
                 view.clone()
             } else {

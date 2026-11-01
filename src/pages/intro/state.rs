@@ -12,6 +12,7 @@ define_buttons!(IntroButton {
     Admin,
     Auth,
     DocumentArchive,
+    PostingTemplates,
     Keybindings
 });
 
@@ -73,6 +74,7 @@ impl ActionHandler for IntroState {
             IntroButton::Admin => AppAction::Navigate(AppView::Admin),
             IntroButton::Auth => AppAction::Navigate(AppView::Auth),
             IntroButton::DocumentArchive => AppAction::OpenDocumentArchive,
+            IntroButton::PostingTemplates => AppAction::OpenPostingTemplates,
             IntroButton::Keybindings => AppAction::Navigate(AppView::Keybindings),
         };
         Ok(crate::executor::handler::app(action))
@@ -97,6 +99,10 @@ impl IntroState {
             .button(
                 IntroButton::DocumentArchive.into(),
                 ResolvedAction::Activate(IntroButton::DocumentArchive.into()),
+            )
+            .button(
+                IntroButton::PostingTemplates.into(),
+                ResolvedAction::Activate(IntroButton::PostingTemplates.into()),
             )
             .button(
                 IntroButton::Keybindings.into(),

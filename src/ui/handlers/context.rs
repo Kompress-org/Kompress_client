@@ -40,6 +40,8 @@ pub enum DialogPurpose {
     /// Intro's Continue could not reach the form page.
     ContinueFailed,
     ServerRequestFailed,
+    PostingTemplateApply,
+    DiscardPostingTemplate,
     AccountingMutation,
     DiscardAccountingDraft,
     // TODO in the future:

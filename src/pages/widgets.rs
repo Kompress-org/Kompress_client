@@ -151,6 +151,7 @@ impl PageCanvasWidgets for Page {
             Self::Form(path) => {
                 crate::pages::forms::widgets::canvas_form_editor_ref(app_state, path, id)
             }
+            Self::PostingTemplate(key) => crate::pages::posting_templates::widgets::editor_ref(app_state, key, id),
             Self::Accounting(profile) => {
                 crate::pages::accounting::widgets::editor_ref(app_state, profile, id)
             }
@@ -182,6 +183,7 @@ impl PageCanvasWidgets for Page {
             Self::Form(path) => {
                 crate::pages::forms::widgets::canvas_form_editor(app_state, path, id)
             }
+            Self::PostingTemplate(key) => crate::pages::posting_templates::widgets::editor(app_state, key, id),
             Self::Accounting(profile) => {
                 crate::pages::accounting::widgets::editor(app_state, profile, id)
             }
@@ -313,6 +315,7 @@ impl PageCanvasWidgets for Page {
             Self::Import(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::Export(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::PrintPreview(page) => page.handle_canvas_action(app_state, grpc, focus, action),
+            Self::PostingTemplate(key) => crate::pages::posting_templates::widgets::canvas_action(app_state, key, focus, action),
             Self::Accounting(profile) => {
                 crate::pages::accounting::widgets::canvas_action(app_state, profile, action)
             }
@@ -482,6 +485,11 @@ impl Page {
     pub fn arrival_focus(&self, app: &AppState) -> crate::focus_manager::FocusIntent {
         let spec = self.page_spec(app);
         match self {
+            Page::PostingTemplates(profile) => crate::focus_manager::register_page_and_enter_section(
+                spec,
+                crate::pages::posting_templates::state::LIST_SECTION,
+                app.posting_templates.lists.get(profile).map_or(0, |list| list.item),
+            ),
             Page::Keybindings(page) => crate::focus_manager::register_page_and_enter_section(
                 spec,
                 crate::pages::keybindings::KEYBINDINGS_SECTION,
@@ -522,6 +530,8 @@ impl Page {
             Page::Preview(_) => {
                 crate::focus_manager::ClientPageSpec::new().section(tui_pages::SectionId(0), 0)
             }
+            Page::PostingTemplates(profile) => app.posting_templates.lists.get(profile).map(|list| list.page_spec()).unwrap_or_default(),
+            Page::PostingTemplate(key) => crate::pages::posting_templates::widgets::page_spec(app, key),
             Page::Accounting(profile) => crate::pages::accounting::widgets::page_spec(app, profile),
         }
     }

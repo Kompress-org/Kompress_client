@@ -43,6 +43,8 @@ pub enum Page {
     Import(ImportPageState),
     Export(ExportPageState),
     Form(String),
+    PostingTemplates(String),
+    PostingTemplate(crate::pages::posting_templates::state::Key),
     Accounting(String),
     Preview(PreviewTarget),
 }
@@ -152,6 +154,8 @@ impl Router {
             } => self.go_to_export(profile_name.clone(), table_name.clone()),
             AppView::Form(path) | AppView::FormBuffer { path, .. } => self.go_to_form(path),
             AppView::Preview { target } => self.go_to_preview(target.clone()),
+            AppView::PostingTemplates { profile_name } => self.set_current(Page::PostingTemplates(profile_name.clone())),
+            AppView::PostingTemplate { profile_name, template_id } => self.set_current(Page::PostingTemplate((profile_name.clone(), *template_id))),
             AppView::Accounting { profile_name } => self.go_to_accounting(profile_name),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
@@ -429,6 +433,8 @@ impl Router {
                 table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
+            Page::PostingTemplates(profile_name) => AppView::PostingTemplates { profile_name: profile_name.clone() },
+            Page::PostingTemplate(key) => AppView::PostingTemplate { profile_name: key.0.clone(), template_id: key.1 },
             Page::Accounting(profile) => AppView::Accounting {
                 profile_name: profile.clone(),
             },

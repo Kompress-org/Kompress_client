@@ -51,6 +51,10 @@ fn intro_buttons_create_expected_actions() {
         Some(AppAction::OpenDocumentArchive)
     ));
     assert!(matches!(
+        app_action(page.handle_button(IntroButton::PostingTemplates.into()).unwrap()),
+        Some(AppAction::OpenPostingTemplates)
+    ));
+    assert!(matches!(
         app_action(page.handle_button(IntroButton::Keybindings.into()).unwrap()),
         Some(AppAction::Navigate(AppView::Keybindings))
     ));
@@ -277,3 +281,18 @@ fn add_logic_cancel_closes_current_buffer() {
 }
 
 use crate::common::PageOutcomeExt as _;
+
+#[test]
+fn posting_templates_use_configured_save_revert_and_picker_actions() {
+    use client::interaction::action::KeybindActionCommand;
+    use client::pages::posting_templates::{state::Action, widgets::page_action};
+    for (binding, expected) in [
+        (KeybindAction::Save, Action::Save),
+        (KeybindAction::SaveAndNextEntry, Action::Save),
+        (KeybindAction::Revert, Action::Revert),
+        (KeybindAction::CommandLine(KeybindActionCommand::PickerToggle), Action::PickField),
+    ] {
+        assert_eq!(page_action(&ResolvedAction::Keybind(binding)), Some(expected));
+    }
+    assert_eq!(page_action(&ResolvedAction::Keybind(KeybindAction::NextEntry)), None);
+}
