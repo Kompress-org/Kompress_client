@@ -10,7 +10,7 @@ use anyhow::{Result, anyhow};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
 use std::str::FromStr;
 use ui_guide::protocol::{ActionKeys, CommandWords};
-use ui_guide::snapshot::{ActiveAction, ActiveKey, UiSnapshot};
+use ui_guide::snapshot::{ActiveKey, ModeBinding, UiSnapshot, effective_keys, mode_kind};
 use ui_guide::types::{
     ActionId, ClientKind, CommandAlias, FocusKind, Language, ModeKind, OverlayKind, PageKind,
 };
@@ -125,25 +125,6 @@ pub(crate) fn page_kind(page: &Page) -> PageKind {
         Page::Accounting(_) => PageKind::Accounting,
         Page::Preview(_) => PageKind::Preview,
     }
-}
-
-/// Mode ids are strings in the keymap, parsed here at the edge. Page-specific modes such
-/// as company completion sit above the real one, so they name nothing.
-fn mode_kind(mode: &str) -> Option<ModeKind> {
-    Some(match mode {
-        "nor" => ModeKind::Normal,
-        "ins" => ModeKind::Insert,
-        "sel" => ModeKind::Select,
-        "command" => ModeKind::Command,
-        "form_search" => ModeKind::Search,
-        "picker" | "carry" => ModeKind::Picker,
-        "palette" => ModeKind::Palette,
-        "intro" => ModeKind::Intro,
-        "common" => ModeKind::Common,
-        "global" => ModeKind::Global,
-        "general" => ModeKind::General,
-        _ => return None,
-    })
 }
 
 fn focus_kind(target: Option<&FocusTarget>) -> FocusKind {
@@ -265,21 +246,18 @@ pub(crate) fn command_words(config: &Config) -> Vec<CommandWords> {
 }
 
 pub(crate) fn active_keys(rows: &[KeyRow], modes: &[String]) -> Vec<ActiveKey> {
-    rows.iter()
-        .filter_map(|row| {
-            let keys: Vec<String> = row
-                .bindings
-                .iter()
-                .filter(|(mode, _)| modes.contains(mode))
-                .map(|(_, key)| key.clone())
-                .collect();
-            (!keys.is_empty()).then(|| ActiveKey {
-                keys,
-                action: ActiveAction::Action(row.action),
-                description: row.description.clone(),
+    let bindings: Vec<ModeBinding> = rows
+        .iter()
+        .flat_map(|row| {
+            row.bindings.iter().map(|(mode, key)| ModeBinding {
+                mode,
+                key,
+                action: row.action,
+                description: &row.description,
             })
         })
-        .collect()
+        .collect();
+    effective_keys(modes, &bindings)
 }
 
 /// The page a guide destination is, as the client names its pages.
@@ -296,6 +274,7 @@ pub(crate) fn destination_page(id: ui_guide::types::DestinationId) -> PageKind {
 #[cfg(test)]
 mod ui_guide_tests {
     use super::*;
+    use ui_guide::snapshot::ActiveAction;
 
     fn row() -> KeyRow {
         KeyRow {
@@ -315,6 +294,19 @@ mod ui_guide_tests {
         assert_eq!(active.len(), 1);
         assert_eq!(active[0].keys, ["ctrl+s"]);
         assert!(active_keys(&[row()], &["palette".into()]).is_empty());
+    }
+
+    /// The dispatcher takes the first mode that binds a key, so only that action is listed.
+    #[test]
+    fn ui_guide_a_key_means_what_the_first_mode_says() {
+        let exit = KeyRow {
+            action: ActionId::Exit,
+            description: "Exit".into(),
+            bindings: vec![("common".into(), "ctrl+s".into())],
+        };
+        let active = active_keys(&[exit, row()], &["nor".into(), "common".into()]);
+        assert_eq!(active.len(), 1);
+        assert!(matches!(active[0].action, ActiveAction::Action(ActionId::Save)));
     }
 
     #[test]
