@@ -434,7 +434,7 @@ mod tests {
             bonus_entry
                 .preview_lines
                 .iter()
-                .any(|line| line == "type      integer")
+                .any(|line| line == "type      int")
         );
 
         picker

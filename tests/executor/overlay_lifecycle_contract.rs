@@ -28,7 +28,7 @@ fn command_resolver() -> CommandResolver {
         picker: Default::default(),
         key_menu: Default::default(),
         ledger: Default::default(),
-        carry: Default::default(),
+        ui_guide: Default::default(),
         commands: CommandAliases::default(),
         storage: Default::default(),
     };

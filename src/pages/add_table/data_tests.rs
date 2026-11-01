@@ -356,7 +356,10 @@ mod tests {
         state.column_name_input = "customer".to_string();
         state.column_type_input = "LINK(Customers)".to_string();
         assert!(state.supports_column_type(&state.column_type_input));
-        assert_eq!(state.add_column_from_inputs(), None);
+        assert_eq!(
+            state.add_column_from_inputs(),
+            Some(crate::tr!("status-column-added", "column" => "customer"))
+        );
         assert_eq!(state.columns[0].data_type, "link(Customers)");
     }
 

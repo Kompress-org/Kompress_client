@@ -759,7 +759,7 @@ fn sanitize_for_role_form_preserves_path_when_authenticated() {
         state
             .history
             .iter()
-            .any(|candidate| candidate == &AppView::Form(form_path))
+            .any(|candidate| matches!(candidate, AppView::Form(path) if path == &form_path))
     );
 }
 

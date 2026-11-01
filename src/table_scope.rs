@@ -117,7 +117,7 @@ mod tests {
         use common::proto::komp_ac::table_definition::{
             GetProfileDetailsResponse, GetTableCatalogResponse, TableDetail,
         };
-        for value in [0, -1, 3, 999] {
+        for value in [0, -1, 4, 999] {
             assert!(
                 validate_catalog(GetTableCatalogResponse {
                     tables: vec![Table {

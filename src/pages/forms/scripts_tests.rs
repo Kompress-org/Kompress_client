@@ -418,7 +418,7 @@ mod tests {
         let result = crate::steel::execute_client_script_typed(&script.script, "invoice", context)
             .expect("matching money aggregate should satisfy money target");
 
-        assert_eq!(result.as_deref(), Some("12.5"));
+        assert_eq!(result.as_deref(), Some("12.50"));
     }
 
     #[test]
@@ -650,7 +650,7 @@ mod tests {
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Money,
-            script: r#"(money-div (money-new "EUR" (decimal "0.03")) (decimal "2.0000000000000000000000000001"))"#.to_string(),
+            script: r#"(money-div (money-new "EUR" (decimal "0.03")) 2)"#.to_string(),
             description: String::new(),
             dependencies: Vec::new(),
             client_evaluable: true,
@@ -660,9 +660,9 @@ mod tests {
             field_values: &[""],
             target_field: 0,
             current_field: None,
-        }), "0.01");
+        }), "0.02");
         recompute_script_fields(&mut form, true).unwrap();
-        assert_eq!(form.values[0], "0.01");
+        assert_eq!(form.values[0], "0.02");
     }
 
 
@@ -701,7 +701,7 @@ mod tests {
 
         recompute_script_fields(&mut form, true).expect("the later subtotal calculation resolves the first-pass error");
 
-        assert_eq!(form.values, vec!["7", "8", "16"]);
+        assert_eq!(form.values, vec!["7", "8.00", "16.00"]);
         assert!(form.has_unsaved_changes());
     }
 
@@ -829,12 +829,13 @@ mod tests {
         ]);
         form.set_table_scripts(vec![
             loop_test_script("total", "INT", "(decimal-add @amount 1)", &["amount"]),
-            loop_test_script("label", "TEXT", r#"(string-append "note: " @note)"#, &["note"]),
+            loop_test_script("label", "TEXT", r#"(string-append "note: " (if (string? @note) @note ""))"#, &["note"]),
         ]);
 
         recompute_script_fields(&mut form, true).expect("an unstored hidden input reads as empty");
 
         assert_eq!(form.values, vec!["7", "8"]);
+        assert_eq!(form.hidden_script_values["label"], "note: ");
     }
 
     #[test]

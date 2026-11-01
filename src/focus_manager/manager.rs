@@ -156,8 +156,19 @@ impl FocusManagerExt for tui_pages::FocusManager<Control, OverlayPayload> {
         &mut self,
         intent: tui_pages::FocusIntent<Control, OverlayPayload>,
     ) {
+        let picker_selection = match &intent {
+            tui_pages::FocusIntent::ShowModal {
+                data: OverlayPayload::Picker(data),
+                ..
+            } => data.rows.selected_visible_index(),
+            _ => None,
+        };
         self.apply_focus_intent(intent);
-        sync_picker_selection_from_modal_index(self);
+        if let Some(index) = picker_selection {
+            self.with_picker_mut(|data| data.set_selected_filtered_index(Some(index)));
+        } else {
+            sync_picker_selection_from_modal_index(self);
+        }
     }
 
     fn is_inside_section(&self) -> bool {

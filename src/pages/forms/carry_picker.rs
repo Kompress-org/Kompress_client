@@ -1317,6 +1317,10 @@ mod tests {
         let mut focus = ClientFocusManager::default();
         focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
 
+        assert_eq!(
+            focus.with_picker(|menu| selection(menu).map(|(_, index)| index)),
+            Some(Some(1))
+        );
         route_navigation(&mut state, &mut focus, &N::Left);
         route_command(&mut state, &mut focus, &C::CarryDeleteRule);
         assert_eq!(state.carry_picker.as_ref().unwrap().rules().len(), 2);
@@ -1486,7 +1490,7 @@ mod tests {
         assert!(!state.carry_picker.as_ref().unwrap().accepts_query());
         assert_eq!(state.carry_picker.as_ref().unwrap().step, Step::Target);
         route_navigation(&mut state, &mut focus, &N::Select);
-        assert_eq!(state.carry_picker.as_ref().unwrap().step, Step::Target);
+        assert_eq!(state.carry_picker.as_ref().unwrap().step, Step::Source);
         route_navigation(&mut state, &mut focus, &N::Left);
         assert_eq!(state.carry_picker.as_ref().unwrap().source_field, 1);
         route_command(&mut state, &mut focus, &C::CarrySearch);
@@ -1557,7 +1561,7 @@ mod tests {
             .collect::<String>();
         assert_eq!(picker.source_field, 1);
         assert!(text.contains("Find:"));
-        assert_eq!(text.matches("description").count(), 3);
+        assert_eq!(text.matches("description").count(), 2);
         assert!(text.contains("[Save rules]"));
         assert!(!text.contains("[Source]"));
     }

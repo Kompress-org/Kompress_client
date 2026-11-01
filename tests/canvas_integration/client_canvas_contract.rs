@@ -12,7 +12,7 @@ fn field(name: &str) -> FieldDefinition {
         original_display_name: name.to_string(),
         display_name: name.to_string(),
         data_key: name.to_string(),
-        data_type: "text".to_string(),
+        field_type: common::field_type::FieldType::Text,
         is_link: false,
         is_computed: false,
         link_target_table: None,

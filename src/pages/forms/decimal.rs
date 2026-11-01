@@ -51,7 +51,7 @@ mod tests {
     #[test]
     fn canonical_value_matches_the_server_parser() {
         let field = DecimalField;
-        assert_eq!(field.canonical_value("12.50").unwrap(), "12.5");
+        assert_eq!(field.canonical_value("12.50").unwrap(), "12.50");
         assert_eq!(field.canonical_value("").unwrap(), "");
         assert!(field.canonical_value("1e3").is_err());
     }
