@@ -63,6 +63,28 @@ impl TerminalCore {
     }
 }
 
+#[cfg(test)]
+impl TerminalCore {
+    /// No terminal is touched, so tests can drive the real key handling.
+    pub(crate) fn headless() -> Result<Self> {
+        let input_session = CrosstermInputSession::install_with_options(
+            CrosstermInputOptions::default()
+                .with_raw_mode(false)
+                .with_bracketed_paste(false),
+        )?;
+        let terminal = Terminal::with_options(
+            CrosstermBackend::new(stdout()),
+            ratatui::TerminalOptions {
+                viewport: ratatui::Viewport::Fixed(ratatui::layout::Rect::new(0, 0, 80, 24)),
+            },
+        )?;
+        Ok(Self {
+            terminal,
+            input_session,
+        })
+    }
+}
+
 impl Drop for TerminalCore {
     fn drop(&mut self) {
         let _ = self.cleanup();

@@ -108,7 +108,25 @@ fn by_mode(bindings: &[(String, String)]) -> String {
         .join(", ")
 }
 
-pub fn build_picker(config: &Config) -> Result<PickerData, String> {
+/// One action and where the user's configuration binds it, in either layer.
+pub(crate) struct BoundAction {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub bindings: Vec<(String, String)>,
+}
+
+pub(crate) fn bound_actions(config: &Config) -> Result<Vec<BoundAction>, String> {
+    Ok(action_rows(config)?
+        .into_iter()
+        .map(|row| BoundAction {
+            name: row.name,
+            description: row.description,
+            bindings: row.keymap.into_iter().chain(row.editor).collect(),
+        })
+        .collect())
+}
+
+fn action_rows(config: &Config) -> Result<Vec<ActionRow>, String> {
     let keybinding_config = config
         .keybinding_config()
         .map_err(|error| error.to_string())?;
@@ -168,6 +186,11 @@ pub fn build_picker(config: &Config) -> Result<PickerData, String> {
 
     rows.retain(|row| !row.keymap.is_empty() || !row.editor.is_empty());
     rows.sort_by(|a, b| a.name.cmp(b.name));
+    Ok(rows)
+}
+
+pub fn build_picker(config: &Config) -> Result<PickerData, String> {
+    let rows = action_rows(config)?;
     let entries = rows.into_iter().map(ActionRow::into_entry).collect();
 
     let mut picker = PickerData::with_entries(entries)

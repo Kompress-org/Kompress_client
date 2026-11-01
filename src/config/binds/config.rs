@@ -267,6 +267,8 @@ pub struct Config {
     pub commands: CommandAliases,
     #[serde(default)]
     pub storage: StorageConfig,
+    #[serde(default)]
+    pub ui_guide: ui_guide::snapshot::UiGuideConfig,
 }
 
 #[derive(Debug, Deserialize, Serialize, Default)]

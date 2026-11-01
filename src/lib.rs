@@ -31,6 +31,9 @@ pub mod table_scope;
 pub mod text_template;
 pub mod tui;
 pub mod ui;
+pub mod ui_guide;
+#[cfg(test)]
+mod ui_guide_conformance;
 pub mod utils;
 
 pub use ui::run_ui;

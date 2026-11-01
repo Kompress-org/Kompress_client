@@ -254,6 +254,11 @@ pub async fn run_ui() -> Result<()> {
     } else {
         AppView::Intro
     };
+    // Guidance is optional, so a key table that cannot be read must not stop the app.
+    let ui_guide = crate::ui_guide::TuiGuide::start(&config).unwrap_or_else(|error| {
+        tracing::warn!("UI guide disabled: {error}");
+        None
+    });
     let mut event_handler =
         EventHandler::with_initial_view(&config, &action_macros_toml, initial_view.clone())
             .context("Failed to create event handler")?;
@@ -804,6 +809,9 @@ pub async fn run_ui() -> Result<()> {
             match semantic_data {
                 Some((title, rows)) => app_state.interaction.data_menu.set_automatic(title, rows),
                 None => app_state.interaction.data_menu.clear_automatic(),
+            }
+            if let Some(guide) = &ui_guide {
+                guide.publish(&router, &app_state, &event_handler.tui.focus, &grpc_client);
             }
             terminal
                 .draw(|f| {
