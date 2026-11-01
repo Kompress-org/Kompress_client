@@ -1,6 +1,7 @@
 // src/pages/mod.rs
 
 pub mod accounting;
+pub mod posting_templates;
 pub mod add_logic;
 pub mod add_table;
 pub mod add_validation;
@@ -13,6 +14,7 @@ pub mod change_password;
 pub mod forms;
 pub mod import_export;
 pub mod intro;
+pub mod keybindings;
 pub mod ledger;
 pub mod login;
 pub mod preview;

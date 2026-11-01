@@ -249,6 +249,16 @@ impl ActionExecutor {
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }
             AppAction::CloseCurrentBuffer => {
+                if let Page::PostingTemplate(key) = &router.current {
+                    if state.posting_templates.pages.get(key).is_some_and(|page| page.dirty()) {
+                        state.posting_templates.discard = Some(key.clone());
+                        orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(crate::dialog::state::DialogData::new(
+                            crate::tr!("posting-template-discard-title"), crate::tr!("posting-template-discard-message"),
+                            [crate::tr!("posting-template-keep-editing"), crate::tr!("posting-template-discard")], crate::ui::DialogPurpose::DiscardPostingTemplate,
+                        )));
+                        return;
+                    }
+                }
                 if let Page::Accounting(profile) = &router.current {
                     if state.accounting.pages.get(profile).is_some_and(|page| page.dirty()) {
                         state.accounting.pending_discard = Some(profile.clone());
@@ -628,7 +638,7 @@ impl ActionExecutor {
         router: &mut Router,
         orchestrator: &mut ClientFocusManager,
     ) {
-        if !matches!(router.current, Page::Form(_) | Page::Accounting(_) | Page::Preview(_)) {
+        if !matches!(router.current, Page::Form(_) | Page::Accounting(_) | Page::Preview(_) | Page::PostingTemplate(_)) {
             state.interaction.command_message = "Split a form, accounting page or preview buffer".into();
             return;
         }

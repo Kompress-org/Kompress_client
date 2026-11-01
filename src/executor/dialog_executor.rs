@@ -24,6 +24,8 @@ impl ActionExecutor {
         let (purpose, index) = match result {
             DialogResult::Selected { purpose, index } => (purpose, index),
             DialogResult::Dismissed => {
+                state.posting_templates.confirm = None;
+                state.posting_templates.discard = None;
                 state.accounting.pending = None;
                 state.accounting.pending_discard = None;
                 return None;
@@ -54,6 +56,18 @@ impl ActionExecutor {
                         orchestrator.apply_client_focus_intent(
                             crate::focus_manager::register_page(page.page_spec()),
                         );
+                    }
+                }
+            }
+            Some(DialogPurpose::PostingTemplateApply) => {
+                let pending = state.posting_templates.confirm.take();
+                if index == 1 { return pending.map(|(key, request)| AppAction::PostingTemplateApply(key, request)); }
+            }
+            Some(DialogPurpose::DiscardPostingTemplate) => {
+                if let Some(key) = state.posting_templates.discard.take() {
+                    if index == 1 && matches!(&router.current, Page::PostingTemplate(current) if current == &key) {
+                        if let Some(page) = state.posting_templates.pages.get_mut(&key) { page.reset(false); }
+                        return Some(AppAction::CloseCurrentBuffer);
                     }
                 }
             }

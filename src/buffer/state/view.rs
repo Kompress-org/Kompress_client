@@ -14,6 +14,7 @@ pub enum AppView {
     ResetPassword,
     Admin,
     NonAdmin,
+    Keybindings,
     Print {
         context: Option<PrintContext>,
     },
@@ -55,6 +56,8 @@ pub enum AppView {
         table_name: String,
     },
     Form(String),
+    PostingTemplates { profile_name: String },
+    PostingTemplate { profile_name: String, template_id: i64 },
     Accounting {
         profile_name: String,
     },
@@ -111,6 +114,7 @@ impl AppView {
             AppView::ResetPassword => "Reset Password",
             AppView::Admin => "Admin_Panel",
             AppView::NonAdmin => "NonAdmin_Panel",
+            AppView::Keybindings => "Keybindings",
             AppView::Print { .. } => "Print",
             AppView::PrintPreview { .. } => "Documents",
             AppView::AddValidation { .. } => "Add_Validation",
@@ -123,6 +127,8 @@ impl AppView {
             AppView::Export { .. } => "Export",
             AppView::Form(_) | AppView::FormBuffer { .. } => "Form",
             AppView::Preview { .. } => "Preview",
+            AppView::PostingTemplates { .. } => "Posting templates",
+            AppView::PostingTemplate { .. } => "Post from template",
             AppView::Accounting { .. } => "Accounting",
             AppView::Scratch => "*scratch*",
         }
@@ -131,6 +137,8 @@ impl AppView {
     /// Returns the display name with dynamic context (for Form buffers)
     pub fn display_name_with_context(&self, current_table_name: Option<&str>) -> String {
         match self {
+            AppView::PostingTemplates { profile_name } => format!("{profile_name} / {}", crate::tr!("intro-btn-posting-templates")),
+            AppView::PostingTemplate { profile_name, template_id } => format!("{profile_name} / {} #{template_id}", crate::tr!("intro-btn-posting-templates")),
             AppView::Accounting { profile_name } => format!("{profile_name} / periods"),
             AppView::Form(path) | AppView::FormBuffer { path, .. } => {
                 // Derive table name from "profile/table" path

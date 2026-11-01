@@ -123,7 +123,7 @@ impl ActionExecutor {
                 let focus = orchestrator.current_target();
                 let focus_owns_exit = matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))
                     && !focus.as_ref().is_some_and(FocusTarget::is_canvas)
-                    && !matches!(router.current, Page::Connections(_));
+                    && !matches!(router.current, Page::Connections(_) | Page::Keybindings(_) | Page::PostingTemplates(_));
                 if focus.as_ref().is_some_and(FocusTarget::is_overlay) || focus_owns_exit {
                     RoutingOutcome::continue_routing()
                 } else {
@@ -155,7 +155,7 @@ impl ActionExecutor {
         let mut effects = Vec::new();
         for event in outcome.effects {
             if let AppAction::Ui(effect) = event { effects.push(effect); continue; }
-            let event = if matches!(&event, AppAction::Accounting(_) | AppAction::AccountingMutation(_)) {
+            let event = if matches!(&event, AppAction::Accounting(_) | AppAction::AccountingMutation(_) | AppAction::PostingTemplate(..) | AppAction::PostingTemplateApply(..)) {
                 Self::handle_app_action(event, state, orchestrator, grpc, router, config, buffer, pane_editors)
             } else { Some(event) };
             if let Some(event) = event {

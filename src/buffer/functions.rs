@@ -19,6 +19,8 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         | AppView::ResetPassword
         | AppView::Admin
         | AppView::NonAdmin
+        | AppView::PostingTemplates { .. }
+        | AppView::Keybindings
         | AppView::AddValidation { .. }
         | AppView::AddValidationSet { .. }
         | AppView::AddValidationRule { .. }
@@ -34,6 +36,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         AppView::PrintPreview { .. } => 2,
         AppView::Form(_) | AppView::FormBuffer { .. } => 3,
         AppView::Preview { .. } => 3,
+        AppView::PostingTemplate { .. } => 3,
         AppView::Accounting { .. } => 3,
     }
 }

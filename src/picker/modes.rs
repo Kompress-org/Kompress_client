@@ -18,6 +18,7 @@ pub enum ClientPickerMode {
     /// through to a page's own picker handling.
     Keybindings,
     Carry,
+    PostingTemplates(crate::pages::posting_templates::picker::ContextData),
     Accounting(crate::pages::accounting::state::AccountingPicker),
     AdminObjects(AdminObjectPickerState),
     FormRows(FormPickerState),

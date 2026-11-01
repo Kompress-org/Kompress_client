@@ -181,6 +181,10 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
+        if orchestrator.with_picker(crate::pages::posting_templates::picker::is_posting_templates).unwrap_or(false) {
+            crate::pages::posting_templates::picker::activate(state, orchestrator, router);
+            return RoutingOutcome::none();
+        }
         if orchestrator.with_picker(crate::pages::accounting::picker::is_accounting).unwrap_or(false) {
             return crate::pages::accounting::picker::activate(state, grpc, orchestrator, router)
                 .map(RoutingOutcome::effect).unwrap_or_else(RoutingOutcome::none);

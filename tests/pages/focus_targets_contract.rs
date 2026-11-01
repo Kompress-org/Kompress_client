@@ -46,6 +46,12 @@ fn intro_default_focus_targets_are_exact() {
             FocusTarget::Button(client::focus_manager::Control::Button(
                 (IntroButton::DocumentArchive).into()
             )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (IntroButton::PostingTemplates).into()
+            )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (IntroButton::Keybindings).into()
+            )),
         ]
     );
 }
@@ -366,4 +372,46 @@ fn every_default_page_has_at_least_one_focus_target() {
     for targets in pages {
         assert_nonempty(&targets);
     }
+}
+
+#[test]
+fn posting_templates_focus_form_then_preview_and_preserve_buffer_identity() {
+    use client::{buffer::AppView, navigation::Router, pages::posting_templates::{state::PageState, widgets}};
+    use common::proto::komp_ac::posting_templates::PostingTemplateDescription;
+    let mut app = crate::common::app_state();
+    let key = ("company".to_string(), 7);
+    let description = PostingTemplateDescription { currency: "EUR".into(), ..Default::default() }.try_into().unwrap();
+    app.posting_templates.pages.insert(key.clone(), PageState::new(description, Some("Europe/Bratislava")));
+    assert_eq!(widgets::page_spec(&app, &key).focus_targets, vec![FocusTarget::Component(client::focus_manager::FORM_EDITOR)]);
+    let money = || Some(common::proto::komp_ac::common::Money { amount: "0".into(), currency: "EUR".into() });
+    let request = app.posting_templates.pages[&key].request(&key);
+    let preview = client::pages::posting_templates::model::preview(common::proto::komp_ac::posting_templates::PostingTemplatePreview {
+        currency: "EUR".into(), total_debit: money(), total_credit: money(), ..Default::default()
+    }).unwrap();
+    app.posting_templates.pages.get_mut(&key).unwrap().preview = Some((request, preview));
+    assert_eq!(widgets::page_spec(&app, &key).focus_targets, vec![
+        FocusTarget::Component(client::focus_manager::FORM_EDITOR), FocusTarget::Section(widgets::PREVIEW),
+    ]);
+    assert!(widgets::preview_focused(Some(&FocusTarget::SectionItem { section: widgets::PREVIEW, item: 0 })));
+    let mut router = Router::new();
+    let view = AppView::PostingTemplate { profile_name: key.0.clone(), template_id: key.1 };
+    router.load(&view);
+    assert_eq!(router.current_as_view(), view);
+    router.load(&AppView::Intro);
+    router.load(&view);
+    assert_eq!(router.current.page_spec(&app).focus_targets, widgets::page_spec(&app, &key).focus_targets);
+}
+
+#[test]
+fn posting_templates_list_focus_targets_match_rows() {
+    use client::{buffer::AppView, navigation::Router, pages::posting_templates::state::{ListState, LIST_SECTION}};
+    let mut app = crate::common::app_state();
+    let profile = "profile".to_string();
+    app.posting_templates.lists.insert(profile.clone(), ListState::new(vec![(7, "First".into()), (9, "Second".into())]));
+    let mut router = Router::new();
+    router.navigate_to_view(&AppView::PostingTemplates { profile_name: profile });
+    assert_eq!(router.current.page_spec(&app).focus_targets, vec![
+        FocusTarget::SectionItem { section: LIST_SECTION, item: 0 },
+        FocusTarget::SectionItem { section: LIST_SECTION, item: 1 },
+    ]);
 }

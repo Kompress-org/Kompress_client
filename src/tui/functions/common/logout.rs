@@ -32,6 +32,7 @@ pub async fn logout(
 
     // Clear auth state in memory
     app_state.auth_state.auth_token = None;
+    app_state.posting_templates = Default::default();
     app_state.accounting = Default::default();
     app_state.preview = Default::default();
     app_state.auth_state.user_id = None;

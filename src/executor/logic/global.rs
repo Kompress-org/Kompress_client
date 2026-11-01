@@ -201,6 +201,10 @@ impl ActionExecutor {
                             CommandHandler::open_find_file(state, orchestrator, navigation_state);
                             RoutingOutcome::none()
                         }
+                        KeybindActionCommand::Keybindings => {
+                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            RoutingOutcome::effect(AppAction::Navigate(AppView::Keybindings))
+                        }
                         KeybindActionCommand::Print => {
                             let mut context = if let Page::Form(path) = &router.current {
                                 state
@@ -287,6 +291,7 @@ impl ActionExecutor {
                             Self::show_keybindings_picker(state, orchestrator, config);
                             RoutingOutcome::none()
                         }
+                        KeybindActionCommand::Keys(_) => RoutingOutcome::none(),
                         KeybindActionCommand::ToggleBufferList
                         | KeybindActionCommand::CarryNextAction | KeybindActionCommand::CarryPreviousAction
                         | KeybindActionCommand::CarryRule | KeybindActionCommand::CarryDeleteRule | KeybindActionCommand::CarrySearch => RoutingOutcome::none(),

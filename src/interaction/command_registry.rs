@@ -156,6 +156,11 @@ pub fn system_defaults() -> CommandRegistry {
             )),
         ),
         (
+            "keybindings",
+            "keybindings",
+            ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::Keybindings)),
+        ),
+        (
             "print",
             "print",
             ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::Print)),

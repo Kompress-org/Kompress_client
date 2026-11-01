@@ -291,6 +291,7 @@ intro-btn-auth = Authentication
 intro-btn-login = Login
 intro-btn-register = Register
 intro-btn-document-archive = Documents
+intro-btn-keybindings = Keybindings
 auth-title = Authentication
 
 # --- Intro / continue-profile dialogs (src/pages/intro) -------------------
@@ -703,3 +704,89 @@ forms-fx-destinations-distinct = Adjustment, gain and loss accounts must be dist
 forms-fx-policy-required = Choose Official published rates or Saved custom rates.
 forms-fx-period-invalid = Choose Year-end closing or Every period closing.
 forms-fx-clear-automatic = Clear adjustment, gain, loss, rate policy, provider and period fields before using Manual or Not applicable.
+
+# Keybindings page
+keybindings-page-title-preset = Keybindings · { $preset }
+keybindings-page-invalid-group = Invalid config
+keybindings-page-invalid-entry = Invalid entry
+keybindings-page-invalid-error = { $error }
+keybindings-page-invalid-status = ⚠ invalid
+keybindings-page-conflict = ⚠ conflict
+keybindings-page-shadowed = shadowed
+keybindings-page-line = line { $line }
+keybindings-page-source-default = default
+keybindings-page-source-config = config
+keybindings-page-count = { $shown } of { $total }
+keybindings-page-problem-count = ⚠ { $count } { $count ->
+    [one] problem
+   *[other] problems
+    }
+keybindings-page-search-hint = { $key } search
+keybindings-page-query = / { $query }
+keybindings-page-empty = Nothing matches.
+keybindings-page-help-search = search
+keybindings-page-help-problems = problems
+keybindings-page-help-config = my config
+keybindings-page-help-mode = mode
+keybindings-page-help-clear = clear
+keybindings-page-help-press = press key
+keybindings-page-help-fold = fold
+keybindings-page-help-back = back
+keybindings-page-search-help = Type to search · ↑/↓ move · Enter list · Esc clear search
+keybindings-page-press-help = Press keys to look up · Esc leaves (Esc cannot be looked up)
+keybindings-page-lookup = Key: { $keys }
+keybindings-page-lookup-row = { $mode }  { $action }  { $keys }  { $source } { $prefix }
+keybindings-page-prefix = (starts with this key)
+keybindings-page-location = [{ $section }] line { $line }
+keybindings-page-also = Also bound to { $action } at { $location }.
+keybindings-page-also-default = Also bound to { $action } by default.
+keybindings-page-also-config = Also bound to { $action } in your config.
+keybindings-page-default-was = Default was { $keys }.
+keybindings-page-fix-conflict = Fix: remove one of the conflicting bindings, then restart the client.
+keybindings-page-fix-invalid = Fix: correct the config entry, then restart the client.
+keybindings-page-restart = Restart the client after changing the config.
+keybindings-page-suggestion = Did you mean { $action }?
+keybindings-page-macro = Action macro
+keybindings-page-shadow = { $first } in { $winner } hides { $shadowed } in { $mode }.
+keybindings-page-overlap = In { $mode }, { $first } and editor action { $second } share this key. Routing: { $routing }.
+keybindings-page-override = In { $mode }, your config replaces { $default } with { $user }.
+keybindings-page-keymap-first = application binding first
+keybindings-page-canvas-first = editor binding first
+keybindings-page-sticky-first = active editor sequence first
+
+posting-template-select = Choose a template
+posting-template-none = No active templates in this profile
+posting-template-search = Search
+posting-template-document = Document number
+posting-template-date = Tax point date
+posting-template-preview = Preview
+posting-template-post = Post rows
+posting-template-account = Account
+posting-template-side = Side
+posting-template-amount = Amount
+posting-template-values = Extra values
+posting-template-debit = Debit
+posting-template-credit = Credit
+posting-template-rows = Rows
+posting-template-totals = Totals
+posting-template-invalid-kind = Invalid template input kind
+posting-template-invalid-side = Invalid posting side
+posting-template-document-required = Enter a document number
+posting-template-invalid-date = Enter a valid date (YYYY-MM-DD)
+posting-template-required = Required value
+posting-template-invalid-record = Enter a positive row ID
+posting-template-missing-money = Missing monetary value
+posting-template-no-picker = no picker
+posting-template-table-missing = Linked table was not found
+posting-template-closed = Return to the template page
+posting-template-save-again = Preview ready. Save again to post.
+posting-template-stale = Preview is stale. Save to refresh it.
+posting-template-missing-preview = No preview. Save to preview the rows.
+posting-template-posted = Posted { $rows } rows to { $table }.
+posting-template-discard-title = Discard template draft?
+posting-template-discard-message = This posting form has unsaved changes.
+posting-template-keep-editing = Keep editing
+posting-template-discard = Discard
+
+intro-btn-posting-templates = Posting templates
+posting-template-select-profile = Select a profile to open posting templates.

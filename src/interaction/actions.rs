@@ -22,6 +22,7 @@ use crate::interaction::action::{
     KeybindAction, KeybindActionBuffer, KeybindActionCommand, KeybindActionPane, KeybindDefaults,
     ResolvedAction,
 };
+use crate::pages::keybindings::state::KeysAction;
 use komp_app::key_functions::{FUNCTIONS, KeyFunction};
 use tui_pages::keybindings::NavigationAction;
 use tui_pages::{
@@ -128,6 +129,12 @@ fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
         F::FormFilter => cmd(C::FormFilter),
         F::ToggleGridView => cmd(C::ToggleGridView),
         F::KeybindingsPicker => cmd(C::KeybindingsPicker),
+        F::KeysSearch => cmd(C::Keys(KeysAction::Search)),
+        F::KeysProblems => cmd(C::Keys(KeysAction::Problems)),
+        F::KeysConfig => cmd(C::Keys(KeysAction::Config)),
+        F::KeysMode => cmd(C::Keys(KeysAction::Mode)),
+        F::KeysClear => cmd(C::Keys(KeysAction::Clear)),
+        F::KeysPress => cmd(C::Keys(KeysAction::Press)),
         F::Print => cmd(C::Print),
         F::EnterCommandMode => cmd(C::EnterCommandMode),
         F::CommandBackspace => cmd(C::CommandBackspace),
@@ -374,6 +381,42 @@ fn original_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "keybindings_picker",
             "Show keybindings",
         ),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Keys(KeysAction::Search)),
+            "keys_search",
+            "Search bindings",
+        )
+        .modes(&["keybindings"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Keys(KeysAction::Problems)),
+            "keys_problems",
+            "Toggle problems",
+        )
+        .modes(&["keybindings"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Keys(KeysAction::Config)),
+            "keys_config",
+            "Toggle my config",
+        )
+        .modes(&["keybindings"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Keys(KeysAction::Mode)),
+            "keys_mode",
+            "Cycle mode",
+        )
+        .modes(&["keybindings"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Keys(KeysAction::Clear)),
+            "keys_clear",
+            "Clear filters",
+        )
+        .modes(&["keybindings"]),
+        BindableActionInfo::new(
+            cmd(KeybindActionCommand::Keys(KeysAction::Press)),
+            "keys_press",
+            "Press a key",
+        )
+        .modes(&["keybindings"]),
         BindableActionInfo::new(cmd(KeybindActionCommand::Print), "print", "Open print page"),
         BindableActionInfo::new(
             cmd(KeybindActionCommand::EnterCommandMode),
@@ -535,6 +578,35 @@ pub fn builtin_defaults(
     Ok(reg)
 }
 
+/// The `common` exit key follows the `general` one unless the config names its own.
+pub fn exit_inheritance() -> tui_pages::keybindings::KeybindingInheritance<ResolvedAction> {
+    let exit = ResolvedAction::Intent(InteractionIntent::Exit);
+    tui_pages::keybindings::KeybindingInheritance::new(
+        tui_pages::ModeId::borrowed("common"),
+        exit.clone(),
+        tui_pages::ModeId::borrowed("general"),
+        exit,
+    )
+}
+
+/// The same resolved keys the runtime builds from this config, for reading.
+pub fn binding_store(
+    config: &crate::config::binds::Config,
+    keybinding_config: &tui_pages::KeybindingConfig,
+    registry: &tui_pages::ActionRegistry<ResolvedAction>,
+) -> anyhow::Result<(
+    tui_pages::BindingStore<ResolvedAction>,
+    tui_pages::InputRegistry<ResolvedAction>,
+    tui_pages::KeybindingReport<ResolvedAction>,
+)> {
+    Ok(tui_pages::BindingStore::with_user_config_and_inheritances(
+        &builtin_defaults(config.editor.keybinding_mode.navigation_preset())?,
+        keybinding_config,
+        registry,
+        [exit_inheritance()],
+    )?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -554,6 +626,12 @@ mod tests {
         let intent = ResolvedAction::Intent;
         let mut expected = InputRegistry::empty();
         for (mode, key, action) in [
+            ("keybindings", "/", cmd(KeybindActionCommand::Keys(KeysAction::Search))),
+            ("keybindings", "p", cmd(KeybindActionCommand::Keys(KeysAction::Problems))),
+            ("keybindings", "c", cmd(KeybindActionCommand::Keys(KeysAction::Config))),
+            ("keybindings", "m", cmd(KeybindActionCommand::Keys(KeysAction::Mode))),
+            ("keybindings", "x", cmd(KeybindActionCommand::Keys(KeysAction::Clear))),
+            ("keybindings", "f", cmd(KeybindActionCommand::Keys(KeysAction::Press))),
             ("company_completion", "enter", intent(InteractionIntent::Select)),
             ("company_completion", "tab", intent(InteractionIntent::Select)),
             ("form_search", "ctrl+g", cmd(KeybindActionCommand::CancelFormSearch)),

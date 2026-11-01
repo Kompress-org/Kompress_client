@@ -158,6 +158,8 @@ pub fn render_intro(
             crate::tr!("intro-btn-document-archive"),
             IntroButton::DocumentArchive,
         ),
+        (crate::tr!("intro-btn-posting-templates"), IntroButton::PostingTemplates),
+        (crate::tr!("intro-btn-keybindings"), IntroButton::Keybindings),
     ];
 
     let button_areas = Layout::default()

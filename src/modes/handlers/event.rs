@@ -4,7 +4,7 @@ use crate::bottom_panel::commands::{
 use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::config::binds::Config;
 use crate::executor::logic::{ActionExecutor, ClientActionLayer};
-use crate::focus_manager::{Control, FocusManagerExt, FocusTarget, KeyMode, OverlayPayload};
+use crate::focus_manager::{Control, FocusManagerExt, FocusTarget, OverlayPayload};
 use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
 use crate::interaction::actions;
 use crate::interaction::command_registry;
@@ -65,6 +65,7 @@ impl EventHandler {
         // komp-app parses the application's keybindings; the client supplies
         // the TUI-only canvas preset before handing structured data to tui-pages.
         let keybinding_config = config.keybinding_config()?;
+        let exit_inheritance = actions::exit_inheritance();
 
         let mut builder = ClientTuiPages::builder(
             initial_view,
@@ -83,10 +84,10 @@ impl EventHandler {
         .action_macros_toml(action_macros_toml)
         .map_err(anyhow::Error::new)?
         .inherit_keybinding(
-            key_mode_id(KeyMode::Common),
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
-            key_mode_id(KeyMode::General),
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit),
+            exit_inheritance.target_mode,
+            exit_inheritance.target_action,
+            exit_inheritance.source_mode,
+            exit_inheritance.source_action,
         )
         .keybindings_config(keybinding_config)
         .map_err(anyhow::Error::new)?;
@@ -116,10 +117,6 @@ impl EventHandler {
             autocomplete_result_receiver: autocomplete_rx,
         })
     }
-}
-
-fn key_mode_id(mode: KeyMode) -> ModeId {
-    ModeId::borrowed(mode.as_str())
 }
 
 #[derive(Debug, Clone, Copy, Default)]

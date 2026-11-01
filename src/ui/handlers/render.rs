@@ -176,6 +176,23 @@ pub fn render_ui(
             );
             None
         }
+        Page::PostingTemplates(profile) => {
+            if let Some(list) = app_state.posting_templates.lists.get_mut(profile) {
+                crate::pages::posting_templates::ui::render_list(f, main_content_area, profile, list, theme, &focus_query);
+            }
+            None
+        }
+        Page::Keybindings(state) => {
+            crate::pages::keybindings::render_keybindings(
+                f,
+                main_content_area,
+                theme,
+                &app_state.keybindings,
+                state,
+                &focus_query,
+            );
+            None
+        }
         Page::NonAdmin(state) => {
             crate::pages::admin::main::ui::render_non_admin_panel(
                 f,
@@ -293,7 +310,7 @@ pub fn render_ui(
             state,
             &focus_query,
         ),
-        Page::Form(_) | Page::Preview(_) | Page::Accounting(_) => {
+        Page::Form(_) | Page::Preview(_) | Page::Accounting(_) | Page::PostingTemplate(_) => {
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
             if let Some(sidebar_rect) = sidebar_area {
@@ -719,6 +736,13 @@ fn render_split_pane(
             focused,
             draw_cursor,
         ),
+        AppView::PostingTemplate { profile_name, template_id } => {
+            let key = (profile_name.clone(), *template_id);
+            if let Some(page) = app_state.posting_templates.pages.get(&key) {
+                crate::pages::posting_templates::ui::render(f, area, &key, page, theme, draw_cursor);
+            }
+            None
+        }
         AppView::Accounting { profile_name } => {
             if let Some(page) = app_state.accounting.pages.get(profile_name) {
                 crate::pages::accounting::ui::render(f, area, page, theme, draw_cursor);

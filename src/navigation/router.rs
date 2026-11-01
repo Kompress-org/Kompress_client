@@ -31,6 +31,7 @@ pub enum Page {
     Security(crate::security::SecurityPage),
     Admin(AdminState),
     NonAdmin(NonAdminState),
+    Keybindings(crate::pages::keybindings::KeybindingsPageState),
     Print(PrintState),
     PrintPreview(PrintPreviewState),
     AddValidation(AddValidationPageState),
@@ -42,6 +43,8 @@ pub enum Page {
     Import(ImportPageState),
     Export(ExportPageState),
     Form(String),
+    PostingTemplates(String),
+    PostingTemplate(crate::pages::posting_templates::state::Key),
     Accounting(String),
     Preview(PreviewTarget),
 }
@@ -66,6 +69,8 @@ impl PaneLayoutOwner for Page {
 pub struct Router {
     pub current: Page,
     pub pane_layouts: PaneLayoutStore,
+    /// Where the Keybindings page was left, restored on coming back to it.
+    keybindings_page: crate::pages::keybindings::KeybindingsPageState,
 }
 
 impl Router {
@@ -73,6 +78,7 @@ impl Router {
         Self {
             current: Page::Intro(IntroState::default()),
             pane_layouts: PaneLayoutStore::default(),
+            keybindings_page: Default::default(),
         }
     }
 
@@ -98,6 +104,10 @@ impl Router {
             AppView::ResetPassword => self.go_to_reset_password(),
             AppView::Admin => self.go_to_admin(),
             AppView::NonAdmin => self.go_to_non_admin(),
+            AppView::Keybindings => {
+                let page = std::mem::take(&mut self.keybindings_page);
+                self.set_current(Page::Keybindings(page));
+            }
             AppView::Print { context } => self.go_to_print(context.clone()),
             AppView::PrintPreview { data } => self.go_to_print_preview(data.clone()),
             AppView::AddValidation {
@@ -144,6 +154,8 @@ impl Router {
             } => self.go_to_export(profile_name.clone(), table_name.clone()),
             AppView::Form(path) | AppView::FormBuffer { path, .. } => self.go_to_form(path),
             AppView::Preview { target } => self.go_to_preview(target.clone()),
+            AppView::PostingTemplates { profile_name } => self.set_current(Page::PostingTemplates(profile_name.clone())),
+            AppView::PostingTemplate { profile_name, template_id } => self.set_current(Page::PostingTemplate((profile_name.clone(), *template_id))),
             AppView::Accounting { profile_name } => self.go_to_accounting(profile_name),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
@@ -172,7 +184,9 @@ impl Router {
     }
 
     fn set_current(&mut self, page: Page) {
-        self.current = page;
+        if let Page::Keybindings(left) = std::mem::replace(&mut self.current, page) {
+            self.keybindings_page = left;
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -377,6 +391,7 @@ impl Router {
             Page::Security(page) => page.app_view(),
             Page::Admin(_) => AppView::Admin,
             Page::NonAdmin(_) => AppView::NonAdmin,
+            Page::Keybindings(_) => AppView::Keybindings,
             Page::Print(page) => AppView::Print {
                 context: page.context.clone(),
             },
@@ -418,6 +433,8 @@ impl Router {
                 table_name: page.state.target_table.clone(),
             },
             Page::Form(path) => AppView::Form(path.clone()),
+            Page::PostingTemplates(profile_name) => AppView::PostingTemplates { profile_name: profile_name.clone() },
+            Page::PostingTemplate(key) => AppView::PostingTemplate { profile_name: key.0.clone(), template_id: key.1 },
             Page::Accounting(profile) => AppView::Accounting {
                 profile_name: profile.clone(),
             },

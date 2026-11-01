@@ -27,6 +27,17 @@ pub enum EditorKeybindingMode {
 }
 
 impl EditorKeybindingMode {
+    /// The name this mode has in `[editor] keybinding_mode`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            EditorKeybindingMode::Default => "default",
+            EditorKeybindingMode::Vim => "vim",
+            EditorKeybindingMode::Helix => "helix",
+            EditorKeybindingMode::Emacs => "emacs",
+            EditorKeybindingMode::Vscode => "vscode",
+        }
+    }
+
     pub fn canvas_preset(&self) -> tui_pages::canvas::BuiltinCanvasKeybindingPreset {
         match self {
             EditorKeybindingMode::Default | EditorKeybindingMode::Vim => {

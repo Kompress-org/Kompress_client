@@ -48,6 +48,7 @@ pub fn apply_login_result(
                 Err(error) => return apply_login_result(LoginResult::Failure(format!("{error:#}")), app_state, orchestrator),
             };
             if locked_account.is_none() {
+                app_state.posting_templates = Default::default();
                 app_state.accounting = Default::default();
                 app_state.preview = Default::default();
             }

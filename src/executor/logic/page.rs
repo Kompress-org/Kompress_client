@@ -11,6 +11,39 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
+        if let Page::PostingTemplates(profile) = &router.current {
+            if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
+                if let Some(FocusTarget::SectionItem { section, item }) = focus.as_ref()
+                    && *section == crate::pages::posting_templates::state::LIST_SECTION
+                    && let Some(id) = state.posting_templates.lists.get(profile).and_then(|list| list.template_id(*item))
+                {
+                    let profile = profile.clone();
+                    let result = tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(crate::pages::posting_templates::logic::open_template(state, grpc, profile, id))
+                    });
+                    return match result {
+                        Ok(action) => RoutingOutcome::effect(action),
+                        Err(error) => {
+                            state.interaction.command_message = format!("{error:#}");
+                            RoutingOutcome::none()
+                        }
+                    };
+                }
+            }
+            if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)) {
+                return RoutingOutcome::effect(AppAction::CloseCurrentBuffer);
+            }
+        }
+        if let Page::PostingTemplate(key) = &router.current {
+            if let Some(action) = crate::pages::posting_templates::widgets::page_action(&action) {
+                return RoutingOutcome::effect(AppAction::PostingTemplate(key.clone(), action));
+            }
+            if crate::pages::posting_templates::widgets::preview_focused(focus.as_ref()) {
+                if let Some((_, preview)) = state.posting_templates.pages.get(key).and_then(|page| page.preview.as_ref()) {
+                    if preview.document.scroll(&action) { return RoutingOutcome::none(); }
+                }
+            }
+        }
         if let Page::Accounting(profile) = &router.current {
             if let Some(action) = crate::pages::accounting::widgets::page_action(state, profile, &action) {
                 return RoutingOutcome::effect(AppAction::Accounting(action));
@@ -84,9 +117,10 @@ impl ActionExecutor {
                 Page::Export(page) => page.handle_button(button_name),
                 Page::Admin(page) => page.handle_button(button_name),
                 Page::NonAdmin(page) => page.handle_button(button_name),
+                Page::Keybindings(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
-                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) => Ok(PageOutcome::continue_routing()),
+                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) | Page::PostingTemplates(_) | Page::PostingTemplate(_) => Ok(PageOutcome::continue_routing()),
             };
 
             return match result {
@@ -272,6 +306,11 @@ impl ActionExecutor {
                 &action,
             ),
             Page::Admin(page) => page.handle_action(
+                state,
+                focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
+                &action,
+            ),
+            Page::Keybindings(page) => page.handle_action(
                 state,
                 focus.as_ref().unwrap_or(&FocusTarget::Overlay(crate::focus_manager::Control::Sidebar)),
                 &action,
