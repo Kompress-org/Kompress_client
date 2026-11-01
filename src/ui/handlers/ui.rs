@@ -160,7 +160,8 @@ pub async fn run_ui() -> Result<()> {
         state.form_navigation = form_navigation.clone();
         state.configure_output_directory(&config)?;
         state.load_theme(&config.colors.theme)?;
-        state.keybindings = crate::pages::keybindings::KeybindingsReport::build(&config)?;
+        let config_source = Config::config_path().ok().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+        state.keybindings = crate::pages::keybindings::KeybindingsReport::build(&config, &config_source, &action_macros_toml);
         Ok(state)
     };
     let mut app_state = fresh_state().context("Failed to create initial app state")?;
@@ -512,6 +513,14 @@ pub async fn run_ui() -> Result<()> {
                     &event_handler.autocomplete_result_sender,
                 );
             } else if let crossterm_event::Event::Key(key_event) = event {
+                if let Page::Keybindings(page) = &mut router.current
+                    && page.captures_raw()
+                {
+                    page.capture(key_event, &app_state.keybindings);
+                    event_handler.tui.focus.apply_client_focus_intent(page.refresh(&app_state));
+                    needs_redraw = true;
+                    continue;
+                }
                 let output = {
                     let mut tui_state = ClientTuiState::new(
                         &mut app_state,

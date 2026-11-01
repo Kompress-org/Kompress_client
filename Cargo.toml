@@ -56,6 +56,9 @@ nucleo = { workspace = true }
 isocountry = "0.3.2"
 uuid = { version = "1.23.3", features = ["v4"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [features]
 default = ["validation", "validation-diagnostics"]
 text-template = []

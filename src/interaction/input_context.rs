@@ -64,6 +64,11 @@ pub(crate) fn mode_stack_for_focus(
             crate::pages::forms::widgets::company_completion_modes(app_state, path),
         );
     }
+    if matches!(router.current, crate::navigation::Page::Keybindings(_))
+        && !focus.is_some_and(FocusTarget::is_overlay)
+    {
+        modes.insert(0, ModeId::borrowed("keybindings"));
+    }
     if crate::pages::forms::search::active(app_state) {
         modes.insert(0, ModeId::borrowed("form_search"));
     }
