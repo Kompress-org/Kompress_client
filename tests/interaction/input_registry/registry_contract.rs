@@ -321,12 +321,12 @@ mod mode_priority {
     fn match_action_respects_mode_order() {
         let mut config = make_config();
         // Add different actions in different modes
-        add_binding_to_mode(&mut config.keybindings, "general", "select", "Ctrl+S");
+        add_binding_to_mode(&mut config.keybindings, "general", "select", "ctrl+s");
         add_binding_to_mode(
             &mut config.keybindings,
             "picker",
             "exit",
-            "Ctrl+S",
+            "ctrl+s",
         );
 
         let reg = input_registry::load_from_config(&config);
@@ -342,6 +342,10 @@ mod mode_priority {
                 ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
             ));
         }
+        assert!(matches!(
+            reg.match_action(&seq, &["picker", "general"]),
+            Some(ResolvedAction::Intent(tui_pages::InteractionIntent::Exit))
+        ));
     }
 
     #[test]
@@ -352,7 +356,7 @@ mod mode_priority {
             &mut config.keybindings,
             "picker",
             "exit",
-            "Ctrl+S",
+            "ctrl+s",
         );
 
         let reg = input_registry::load_from_config(&config);
