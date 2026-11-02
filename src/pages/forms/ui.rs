@@ -157,6 +157,7 @@ fn column_label_color(data_type: &FieldType, theme: &Theme) -> Option<ratatui::s
         FieldType::PhoneExtension => "constant.numeric.integer",
         FieldType::PhoneType => "type.enum.variant",
         FieldType::PhoneCountry => "constant",
+        FieldType::Currency => "constant",
         FieldType::PhoneCallingCode => "constant.numeric.integer",
         FieldType::Iban => "type",
         FieldType::IbanCountry => "constant",

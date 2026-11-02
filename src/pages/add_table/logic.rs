@@ -33,6 +33,7 @@ async fn handle_save_table_action(
             currency: column.currency.clone(),
             required: false,
             linked_value: None,
+            row_currency: None,
         })
         .collect();
     let indexes = add_table_state.selected_index_names();
