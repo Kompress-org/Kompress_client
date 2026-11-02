@@ -113,6 +113,7 @@ pub struct AddTableState {
     pub column_currency_input: String,
     pub column_required_input: String,
     pub column_convert_input: String,
+    pub conversion_target_input: String,
     pub conversion_name_input: String,
     pub conversion_date_input: String,
     pub(super) conversion_labels: [String; 5],
@@ -162,6 +163,7 @@ impl Default for AddTableState {
             column_currency_input: String::new(),
             column_required_input: "no".to_string(),
             column_convert_input: "no".to_string(),
+            conversion_target_input: String::new(),
             conversion_name_input: String::new(),
             conversion_date_input: String::new(),
             conversion_labels: ["conversion-required", "conversion-convert", "conversion-target", "conversion-name", "conversion-date"].map(crate::i18n::lookup),
@@ -219,7 +221,9 @@ impl AddTableState {
     }
 
     pub(super) fn conversion_target(&self) -> String {
-        if self.creating_new_profile {
+        if !self.conversion_target_input.is_empty() {
+            self.conversion_target_input.trim().to_ascii_uppercase()
+        } else if self.creating_new_profile {
             self.accounting_currency.to_ascii_uppercase()
         } else {
             self.profile_accounting_currency.clone()
@@ -422,6 +426,7 @@ impl AddTableState {
 
         self.column_required_input = "no".to_string();
         self.column_convert_input = "no".to_string();
+        self.conversion_target_input.clear();
         self.conversion_name_input.clear();
         self.conversion_date_input.clear();
         self.column_name_input.clear();

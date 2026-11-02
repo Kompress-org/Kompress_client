@@ -102,6 +102,8 @@ mod tests {
         assert_eq!(state.conversion_target(), "EUR");
         state.creating_new_profile = true;
         assert_eq!(state.conversion_target(), "CZK");
+        state.conversion_target_input = "usd".to_string();
+        assert_eq!(state.conversion_target(), "USD");
     }
 
     #[test]

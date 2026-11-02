@@ -394,9 +394,10 @@ mod tests {
         state.column_type_input = "money".into();
         state.column_currency_input = "USD".into();
         state.profile_accounting_currency = "EUR".into();
-        state.set_field_value(AddTableState::CONVERSION_TARGET_FIELD_INDEX, "GBP".into());
-        assert_eq!(state.profile_accounting_currency, "EUR");
         state.set_field_value(AddTableState::CONVERT_FIELD_INDEX, "yes".into());
+        assert_eq!(state.field_value(AddTableState::CONVERSION_TARGET_FIELD_INDEX), "EUR");
+        state.set_field_value(AddTableState::CONVERSION_TARGET_FIELD_INDEX, "czk".into());
+        assert_eq!(state.profile_accounting_currency, "EUR");
         state.conversion_date_input = "optional_date".into();
         state.add_column_from_inputs();
         assert_eq!(state.columns.len(), 3);
@@ -404,8 +405,9 @@ mod tests {
         state.add_column_from_inputs();
         let conversion = state.columns[3].conversion.as_ref().unwrap();
         assert_eq!(conversion.column, "");
-        assert_eq!(conversion.target_currency, "EUR");
+        assert_eq!(conversion.target_currency, "CZK");
         assert_eq!(conversion.date_column, "invoice_date");
+        assert_eq!(state.conversion_target_input, "");
         assert_eq!(state.column_convert_input, "no");
         assert_eq!(state.preview_column_row(4), 8);
         state.columns[2].selected = true;

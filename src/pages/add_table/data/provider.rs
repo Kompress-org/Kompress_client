@@ -28,11 +28,7 @@ impl DataProvider for AddTableState {
         match index {
             Self::REQUIRED_FIELD_INDEX => &self.column_required_input,
             Self::CONVERT_FIELD_INDEX => &self.column_convert_input,
-            Self::CONVERSION_TARGET_FIELD_INDEX => if self.creating_new_profile {
-                &self.accounting_currency
-            } else {
-                &self.profile_accounting_currency
-            },
+            Self::CONVERSION_TARGET_FIELD_INDEX => &self.conversion_target_input,
             Self::CONVERSION_NAME_FIELD_INDEX => &self.conversion_name_input,
             Self::CONVERSION_DATE_FIELD_INDEX => &self.conversion_date_input,
             Self::SCOPE_FIELD_INDEX => &self.scope_input,
@@ -58,8 +54,11 @@ impl DataProvider for AddTableState {
             Self::REQUIRED_FIELD_INDEX => self.column_required_input = value,
             Self::CONVERT_FIELD_INDEX => {
                 self.column_convert_input = if self.required_dates().next().is_some() { value } else { "no".to_string() };
+                if self.conversion_enabled() && self.conversion_target_input.is_empty() {
+                    self.conversion_target_input = self.conversion_target();
+                }
             }
-            Self::CONVERSION_TARGET_FIELD_INDEX => return,
+            Self::CONVERSION_TARGET_FIELD_INDEX => self.conversion_target_input = value,
             Self::CONVERSION_NAME_FIELD_INDEX => self.conversion_name_input = value,
             Self::CONVERSION_DATE_FIELD_INDEX => self.conversion_date_input = value,
             Self::SCOPE_FIELD_INDEX => self.scope_input = value,
@@ -122,16 +121,8 @@ impl DataProvider for AddTableState {
         }
     }
 
-    fn is_computed_field(&self, field_index: usize) -> bool {
-        field_index == Self::CONVERSION_TARGET_FIELD_INDEX
-    }
-
-    fn computed_field_value(&self, field_index: usize) -> Option<String> {
-        (field_index == Self::CONVERSION_TARGET_FIELD_INDEX).then(|| self.conversion_target())
-    }
-
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        if matches!(field_index, Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX) {
+        if matches!(field_index, Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX) {
             return true;
         }
         field_index == Self::SCOPE_FIELD_INDEX
@@ -148,7 +139,7 @@ impl DataProvider for AddTableState {
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
-        if matches!(field_index, Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX) {
+        if matches!(field_index, Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX) {
             return SuggestionTrigger::WhenFieldStarts;
         }
         if field_index == Self::SCOPE_FIELD_INDEX
@@ -173,6 +164,8 @@ impl DataProvider for AddTableState {
         if field_index == Self::CONVERSION_DATE_FIELD_INDEX {
             self.required_dates().filter(|column| column.name.to_lowercase().starts_with(&query.to_lowercase()))
                 .map(|column| SuggestionItem { display_text: column.name.clone(), value_to_store: column.name.clone() }).collect()
+        } else if field_index == Self::CONVERSION_TARGET_FIELD_INDEX {
+            currency_suggestions(query)
         } else if field_index == Self::REQUIRED_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if field_index == Self::CONVERT_FIELD_INDEX {
