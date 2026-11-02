@@ -768,3 +768,14 @@ posting-template-discard = Zahodiť
 
 intro-btn-posting-templates = Predkontácie
 posting-template-select-profile = Vyberte profil na otvorenie predkontácií.
+
+conversion-required = Povinný
+conversion-convert = Konvertovať
+conversion-target = Cieľová mena
+conversion-name = Názov vytvoreného stĺpca (voliteľný)
+conversion-date = Dátum zo stĺpca
+conversion-date-required = Najprv pridajte povinný stĺpec DATE; konverzia ho vyžaduje.
+conversion-date-in-use = Tento dátumový stĺpec sa používa na konverziu.
+conversion-read-only = Iba na čítanie
+conversion-amount = Prepočítaná suma
+conversion-proof = Doklad o konverzii

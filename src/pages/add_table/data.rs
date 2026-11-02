@@ -52,7 +52,7 @@ const ROUNDING_VALUES: &[&str] = &["none", "half-up"];
 const INDEXING_VALUES: &[&str] = &["no", "yes"];
 
 include!("data/suggestions.rs");
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ColumnDefinition {
     pub name: String,
     pub data_type: String,
@@ -62,6 +62,8 @@ pub struct ColumnDefinition {
     pub currency: String,
     /// Transient UI flag: column is marked with `[*]` for deletion.
     pub selected: bool,
+    pub required: bool,
+    pub conversion: Option<common::proto::komp_ac::table_definition::ConversionDefinition>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,10 +105,17 @@ pub struct AddTableState {
     /// Empty means rows are identified by their id alone.
     pub row_display_columns: Vec<String>,
     pub accounting_currency: String,
+    /// The accounting currency an existing profile already has, as loaded from the server.
+    pub profile_accounting_currency: String,
     pub rate_source_id: String,
     /// Comma-separated ISO codes enabled when a profile is created.
     pub initial_foreign_currencies: String,
     pub column_currency_input: String,
+    pub column_required_input: String,
+    pub column_convert_input: String,
+    pub conversion_name_input: String,
+    pub conversion_date_input: String,
+    pub(super) conversion_labels: [String; 5],
     pub column_name_input: String,
     pub column_type_input: String,
     pub temporal_type_input: String,
@@ -147,9 +156,15 @@ impl Default for AddTableState {
             table_name: String::new(),
             row_display_columns: Vec::new(),
             accounting_currency: String::new(),
+            profile_accounting_currency: String::new(),
             rate_source_id: String::new(),
             initial_foreign_currencies: String::new(),
             column_currency_input: String::new(),
+            column_required_input: "no".to_string(),
+            column_convert_input: "no".to_string(),
+            conversion_name_input: String::new(),
+            conversion_date_input: String::new(),
+            conversion_labels: ["conversion-required", "conversion-convert", "conversion-target", "conversion-name", "conversion-date"].map(crate::i18n::lookup),
             column_name_input: String::new(),
             column_type_input: String::new(),
             temporal_type_input: String::new(),
@@ -176,7 +191,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 14;
+    const FIELD_COUNT: usize = 19;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -191,6 +206,35 @@ impl AddTableState {
     const COLUMN_QUANTITY_LEDGER_FIELD_INDEX: usize = 11;
     const RATE_SOURCE_FIELD_INDEX: usize = 12;
     const INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX: usize = 13;
+
+    const REQUIRED_FIELD_INDEX: usize = 14;
+    const CONVERT_FIELD_INDEX: usize = 15;
+    const CONVERSION_TARGET_FIELD_INDEX: usize = 16;
+    const CONVERSION_NAME_FIELD_INDEX: usize = 17;
+    const CONVERSION_DATE_FIELD_INDEX: usize = 18;
+
+    fn conversion_enabled(&self) -> bool {
+        FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())
+            && self.column_convert_input == "yes"
+    }
+
+    pub(super) fn conversion_target(&self) -> String {
+        if self.creating_new_profile {
+            self.accounting_currency.to_ascii_uppercase()
+        } else {
+            self.profile_accounting_currency.clone()
+        }
+    }
+
+    fn required_dates(&self) -> impl Iterator<Item = &ColumnDefinition> {
+        self.columns.iter().filter(|column| column.required
+            && FieldType::parse(&column.data_type).is_ok_and(|kind| kind == FieldType::Date))
+    }
+
+    pub fn preview_column_row(&self, index: usize) -> usize {
+        self.preview_user_column_offset() + index
+            + self.columns.iter().take(index).filter(|column| column.conversion.is_some()).count() * 2
+    }
 
     pub fn is_global(&self) -> bool {
         self.scope_input.eq_ignore_ascii_case("global")
@@ -339,6 +383,18 @@ impl AddTableState {
         } else {
             String::new()
         };
+        let conversion = if self.conversion_enabled() {
+            if !self.required_dates().any(|column| column.name == self.conversion_date_input) {
+                return Some(crate::tr!("conversion-date-required"));
+            }
+            Some(common::proto::komp_ac::table_definition::ConversionDefinition {
+                column: self.conversion_name_input.trim().to_string(),
+                target_currency: self.conversion_target(),
+                date_column: self.conversion_date_input.clone(),
+            })
+        } else {
+            None
+        };
         self.columns.push(ColumnDefinition {
             name: column_name.clone(),
             data_type: column_type.clone(),
@@ -360,8 +416,14 @@ impl AddTableState {
             },
             currency,
             selected: false,
+            required: parsed_type == Some(FieldType::Date) && self.column_required_input == "yes",
+            conversion,
         });
 
+        self.column_required_input = "no".to_string();
+        self.column_convert_input = "no".to_string();
+        self.conversion_name_input.clear();
+        self.conversion_date_input.clear();
         self.column_name_input.clear();
         self.column_type_input.clear();
         self.temporal_type_input.clear();
@@ -402,6 +464,10 @@ impl AddTableState {
             .filter(|column| column.selected)
             .map(|column| column.name.clone())
             .collect::<Vec<_>>();
+        if self.columns.iter().any(|column| !column.selected && column.conversion.as_ref()
+            .is_some_and(|conversion| deleted_names.contains(&conversion.date_column))) {
+            return Err(crate::tr!("conversion-date-in-use"));
+        }
         self.columns.retain(|column| !column.selected);
         self.row_display_columns
             .retain(|display| !deleted_names.contains(display));

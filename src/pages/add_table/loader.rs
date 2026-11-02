@@ -97,6 +97,20 @@ pub async fn refresh_active_add_table_relations(
     }
 
     if needs_relations {
+        let existing = !global
+            && app_state.profile_tree.profiles.iter().any(|profile| profile.name == effective_profile);
+        page.state.profile_accounting_currency = if existing {
+            match grpc_client.get_profile_accounting_currency(effective_profile.clone()).await {
+                Ok(currency) => currency,
+                Err(error) => {
+                    *command_message = format!("Failed to load the accounting currency: {error}");
+                    page.sync_editor_from_state();
+                    return Ok(false);
+                }
+            }
+        } else {
+            String::new()
+        };
         let global_tables = match grpc_client
             .get_table_catalog(None)
             .await

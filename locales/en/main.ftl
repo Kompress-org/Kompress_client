@@ -790,3 +790,14 @@ posting-template-discard = Discard
 
 intro-btn-posting-templates = Posting templates
 posting-template-select-profile = Select a profile to open posting templates.
+
+conversion-required = Required
+conversion-convert = Convert
+conversion-target = Target currency
+conversion-name = Generated column name (optional)
+conversion-date = Date from
+conversion-date-required = Add a required DATE column first; conversion needs one.
+conversion-date-in-use = This date column is used by a conversion.
+conversion-read-only = Read-only
+conversion-amount = Converted amount
+conversion-proof = Conversion proof

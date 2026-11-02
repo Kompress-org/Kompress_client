@@ -243,6 +243,8 @@ fn add_table_selecting_columns_section_defers_to_declared_count() {
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
         currency: String::new(),
         selected: false,
+        required: false,
+        conversion: None,
     });
     let result = page
         .handle_action(
@@ -273,6 +275,8 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
         currency: String::new(),
         selected: false,
+        required: false,
+        conversion: None,
     });
 
     let result = page
@@ -304,6 +308,8 @@ fn add_table_selecting_preview_item_changes_display_columns() {
         money_mode: client::pages::add_table::data::MoneyMode::Exact,
         currency: String::new(),
         selected: false,
+        required: false,
+        conversion: None,
     });
     page.sync_editor_from_state();
 

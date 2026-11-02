@@ -768,3 +768,14 @@ posting-template-discard = Zahodit
 
 intro-btn-posting-templates = Předkontace
 posting-template-select-profile = Vyberte profil pro otevření předkontací.
+
+conversion-required = Povinný
+conversion-convert = Převést
+conversion-target = Cílová měna
+conversion-name = Název vytvořeného sloupce (volitelný)
+conversion-date = Datum ze sloupce
+conversion-date-required = Nejprve přidejte povinný sloupec DATE; převod jej vyžaduje.
+conversion-date-in-use = Tento sloupec s datem se používá pro převod.
+conversion-read-only = Pouze pro čtení
+conversion-amount = Přepočtená částka
+conversion-proof = Doklad o převodu

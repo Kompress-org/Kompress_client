@@ -31,10 +31,10 @@ async fn handle_save_table_action(
             quantity_ledger: column.quantity_ledger,
             boolean_ledger: 0,
             currency: column.currency.clone(),
-            required: false,
+            required: column.required,
             linked_value: None,
             row_currency: None,
-            conversion: None,
+            conversion: column.conversion.clone(),
         })
         .collect();
     let indexes = add_table_state.selected_index_names();

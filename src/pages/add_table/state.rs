@@ -134,7 +134,7 @@ impl AddTablePageState {
                 item,
             }) if *item < self.state.columns.len() => {
                 let table_selection = if self.state.step == AddTableStep::Columns {
-                    self.state.preview_user_column_offset() + *item
+                    self.state.preview_column_row(*item)
                 } else {
                     *item
                 };
@@ -154,7 +154,7 @@ impl AddTablePageState {
                 let preview_row = if *item == 0 {
                     0
                 } else {
-                    self.state.preview_user_column_offset() + *item - 1
+                    self.state.preview_column_row(*item - 1)
                 };
                 self.state.preview_table_state.select(Some(preview_row));
             }
@@ -162,10 +162,12 @@ impl AddTablePageState {
         }
     }
 
-    fn add_column(&mut self) {
+    fn add_column(&mut self) -> Option<String> {
         self.sync_from_editor();
-        self.state.add_column_from_inputs();
+        let previous_count = self.state.columns.len();
+        let message = self.state.add_column_from_inputs();
         self.sync_editor_from_state();
+        if self.state.columns.len() == previous_count { message } else { None }
     }
 
     fn delete_selected_columns(&mut self) -> PageOutcome {
@@ -397,8 +399,16 @@ impl ActionHandler for AddTablePageState {
                 Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
             }
             AddTableButton::AddColumn => {
-                self.add_column();
-                Ok(PageOutcome::none())
+                let message = self.add_column();
+                Ok(match message {
+                    Some(message) => crate::executor::handler::app(AppAction::ShowDialog {
+                        title: crate::tr!("add-table-title"),
+                        message,
+                        buttons: vec![crate::tr!("common-ok")],
+                        purpose: DialogPurpose::LoginFailed,
+                    }),
+                    None => PageOutcome::none(),
+                })
             }
             AddTableButton::Canvas => Ok(PageOutcome::none()),
         }
