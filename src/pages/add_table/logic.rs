@@ -34,6 +34,7 @@ async fn handle_save_table_action(
             required: false,
             linked_value: None,
             row_currency: None,
+            conversion: None,
         })
         .collect();
     let indexes = add_table_state.selected_index_names();

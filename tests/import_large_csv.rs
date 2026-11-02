@@ -79,6 +79,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
                 required: false,
                 linked_value: None,
                 row_currency: None,
+                conversion: None,
             }],
             indexes: Vec::new(),
             row_display_columns: Vec::new(),
