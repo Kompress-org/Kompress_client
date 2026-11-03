@@ -155,7 +155,7 @@ impl ActionExecutor {
         let mut effects = Vec::new();
         for event in outcome.effects {
             if let AppAction::Ui(effect) = event { effects.push(effect); continue; }
-            let event = if matches!(&event, AppAction::Accounting(_) | AppAction::AccountingMutation(_) | AppAction::PostingTemplate(..) | AppAction::PostingTemplateApply(..)) {
+            let event = if matches!(&event, AppAction::OpenRateChoice { .. } | AppAction::Accounting(_) | AppAction::AccountingMutation(_) | AppAction::PostingTemplate(..) | AppAction::PostingTemplateApply(..)) {
                 Self::handle_app_action(event, state, orchestrator, grpc, router, config, buffer, pane_editors)
             } else { Some(event) };
             if let Some(event) = event {

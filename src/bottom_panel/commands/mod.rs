@@ -4,6 +4,7 @@ mod cursor;
 mod exchange_rates;
 mod preview;
 mod profile;
+mod save_rate;
 mod server;
 mod shared;
 mod system_tables;
@@ -75,6 +76,7 @@ static COMMANDS: &[&dyn ContextualCommand] = &[
     &carry::CARRY_SAVE_COMMAND,
     &carry::CARRY_RESET_COMMAND,
     &exchange_rates::EXCHANGE_RATES_COMMAND,
+    &save_rate::SAVE_RATE_COMMAND,
     &server::MODULES_COMMAND,
     &server::TABLE_SETTINGS_COMMAND,
     &server::ERRORS_COMMAND,

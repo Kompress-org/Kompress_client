@@ -138,6 +138,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.hidden_linked_values.clear();
             form_state.related_row_cache = result.related_row_cache;
             form_state.script_dependency_cache = result.script_dependency_cache;
+            form_state.conversion_proofs = result.conversion_proofs;
             form_state.table_column_types = result.table_column_types;
             form_state.sync_baseline();
             saved_values = Some((

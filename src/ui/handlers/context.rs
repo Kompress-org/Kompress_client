@@ -42,6 +42,7 @@ pub enum DialogPurpose {
     ServerRequestFailed,
     PostingTemplateApply,
     DiscardPostingTemplate,
+    ChooseExchangeRate,
     AccountingMutation,
     DiscardAccountingDraft,
     // TODO in the future:

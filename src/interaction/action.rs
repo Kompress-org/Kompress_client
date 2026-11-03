@@ -92,6 +92,8 @@ pub enum KeybindAction {
     ArchiveEntry,
     #[strum(serialize = "go_to_definition")]
     GoToDefinition,
+    #[strum(serialize = "save_with_rate")]
+    SaveWithRate,
 
     // Buffer
     Buffer(KeybindActionBuffer),

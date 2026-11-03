@@ -86,6 +86,7 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
         });
     }
     if value.is_empty() {
+        if empty_conversion_proof(form_state, reference_field) { return None; }
         return Some(GoToDefinition::NewRow { path });
     }
 
@@ -96,9 +97,23 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
     Some(GoToDefinition::Row { path, record_id })
 }
 
+fn empty_conversion_proof(form: &FormState, index: usize) -> bool {
+    let Some(reference) = reference_field_for(form, index) else { return false; };
+    form.fields.get(reference).is_some_and(|field|
+        field.link_target_table.as_deref() == Some("conversions")
+            && field.is_computed)
+        && form.values.get(reference).is_some_and(|value| value.trim().is_empty())
+}
+
 /// Open the table the form's current reference field points at. A field holding
 /// a row id opens that row; an empty field opens a new row.
 pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppAction> {
+    if state.editor_for_path_ref(path).is_some_and(|editor|
+        empty_conversion_proof(editor.data_provider(), editor.current_field()))
+    {
+        state.interaction.command_message = crate::tr!("conversion-nothing-used");
+        return RoutingOutcome::none();
+    }
     let target = state
         .editor_for_path_ref(path)
         .and_then(|editor| resolve(editor.data_provider(), editor.current_field()));
@@ -315,6 +330,18 @@ mod tests {
             read_only_fields: vec![2],
         }]);
         form_state
+    }
+
+    #[test]
+    fn empty_generated_conversion_proof_does_not_create_a_row() {
+        let mut form = form_state();
+        form.fields[1].link_target_table = Some("conversions".into());
+        form.fields[1].is_computed = true;
+        assert_eq!(resolve(&form, 1), None);
+        form.values[1] = "42".into();
+        assert_eq!(resolve(&form, 1), Some(GoToDefinition::Row {
+            path: "profile/conversions".into(), record_id: 42,
+        }));
     }
 
     #[test]

@@ -19,6 +19,9 @@ impl FormState {
         &self,
         field_index: usize,
     ) -> Option<(String, Vec<(String, String)>)> {
+        if let Some(menu) = self.conversion_data_menu(field_index) {
+            return Some(menu);
+        }
         let field = self.fields.get(field_index)?;
         if self.table_name == "general_ledger" && field.data_key == "accounting_period_id" {
             let mut rows = vec![("Type".to_string(), "Accounting period".to_string())];
@@ -196,7 +199,10 @@ impl FormState {
             baseline_values: values.clone(),
             values,
             has_unsaved_changes: false,
+            conversions: Vec::new(),
+            conversion_proofs: HashMap::new(),
             pending_post_operation: None,
+            conversion_options: None,
             autocomplete_active: false,
             autocomplete_suggestions: Vec::new(),
             suggestion_catalog: Vec::new(),

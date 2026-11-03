@@ -10,6 +10,7 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
     ) -> Option<AppAction> {
         match action {
+            AppAction::OpenRateChoice { path } => crate::pages::rates::logic::open(state, grpc, path),
             AppAction::PostingTemplate(key, action) => crate::pages::posting_templates::logic::handle(key, action, state, grpc, orchestrator),
             AppAction::PostingTemplateApply(key, request) => crate::pages::posting_templates::logic::apply(key, request, state, grpc),
             AppAction::Accounting(action) => crate::pages::accounting::logic::handle(action, state, grpc, router, orchestrator, config),

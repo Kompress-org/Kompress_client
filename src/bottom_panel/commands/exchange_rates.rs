@@ -61,6 +61,13 @@ impl ContextualCommand for ExchangeRatesCommand {
                         .grpc
                         .get_profile_exchange_rate_settings((*profile_name).to_string())
                         .await?;
+                    let menu = &mut context.state.interaction.data_menu;
+                    menu.clear();
+                    menu.set_title(crate::tr!("rate-menu-title", "profile" => settings.profile_name.clone()));
+                    menu.push(crate::tr!("conversion-info-accounting-currency"), settings.accounting_currency.clone());
+                    for item in &settings.foreign_currencies {
+                        menu.push(item.currency.clone(), crate::tr!("rate-menu-default", "source" => item.default_source_id.clone()));
+                    }
                     let currencies = if settings.foreign_currencies.is_empty() {
                         "none".to_string()
                     } else {

@@ -310,7 +310,7 @@ pub fn render_ui(
             state,
             &focus_query,
         ),
-        Page::Form(_) | Page::Preview(_) | Page::Accounting(_) | Page::PostingTemplate(_) => {
+        Page::Form(_) | Page::Preview(_) | Page::Accounting(_) | Page::PostingTemplate(_) | Page::RateChoice(_) => {
             let (sidebar_area, form_actual_area) =
                 calculate_sidebar_layout(app_state.ui.show_sidebar, main_content_area);
             if let Some(sidebar_rect) = sidebar_area {
@@ -736,6 +736,12 @@ fn render_split_pane(
             focused,
             draw_cursor,
         ),
+        AppView::RateChoice { form_path } => {
+            if let Some(page) = app_state.rate_choices.pages.get(form_path) {
+                crate::pages::rates::ui::render(f, area, page, theme, draw_cursor);
+            }
+            None
+        }
         AppView::PostingTemplate { profile_name, template_id } => {
             let key = (profile_name.clone(), *template_id);
             if let Some(page) = app_state.posting_templates.pages.get(&key) {

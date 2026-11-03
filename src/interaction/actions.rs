@@ -122,6 +122,7 @@ fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
         F::DeleteEntry => keybind(K::DeleteEntry),
         F::ArchiveEntry => keybind(K::ArchiveEntry),
         F::GoToDefinition => keybind(K::GoToDefinition),
+        F::SaveWithRate => keybind(K::SaveWithRate),
         F::FindFilePaletteToggle => cmd(C::FindFilePaletteToggle),
         F::PickerToggle => cmd(C::PickerToggle),
         F::PickerToggleCurrent => cmd(C::PickerToggleCurrent),
@@ -340,6 +341,12 @@ fn original_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             ResolvedAction::Keybind(K::GoToDefinition),
             "go_to_definition",
             "Go to the table this reference field points at",
+        )
+        .modes(NOR),
+        BindableActionInfo::new(
+            ResolvedAction::Keybind(K::SaveWithRate),
+            "save_with_rate",
+            "Choose the exchange rate, then save this row",
         )
         .modes(NOR),
         // --- Command line / overlays ---

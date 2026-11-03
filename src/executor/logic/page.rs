@@ -34,6 +34,30 @@ impl ActionExecutor {
                 return RoutingOutcome::effect(AppAction::CloseCurrentBuffer);
             }
         }
+        if let Page::RateChoice(path) = &router.current {
+            let path = path.clone();
+            let page_action = crate::pages::rates::widgets::page_action(&action).or(matches!(
+                action,
+                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
+            ).then_some(crate::pages::rates::widgets::Action::Cancel));
+            if let Some(page_action) = page_action {
+                use crate::pages::rates::logic::Outcome;
+                return match crate::pages::rates::logic::handle(&path, page_action, state, grpc) {
+                    Outcome::Stay => RoutingOutcome::none(),
+                    Outcome::Cancelled => RoutingOutcome::effect(AppAction::CloseCurrentBuffer),
+                    Outcome::Confirmed => {
+                        let execution = crate::pages::forms::logic::handle_side_effect(
+                            state,
+                            grpc,
+                            orchestrator,
+                            AppAction::FormSave { path },
+                            action_ticket,
+                        );
+                        RoutingOutcome::effect(AppAction::CloseCurrentBuffer).with_execution(execution)
+                    }
+                };
+            }
+        }
         if let Page::PostingTemplate(key) = &router.current {
             if let Some(action) = crate::pages::posting_templates::widgets::page_action(&action) {
                 return RoutingOutcome::effect(AppAction::PostingTemplate(key.clone(), action));
@@ -120,7 +144,7 @@ impl ActionExecutor {
                 Page::Keybindings(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
-                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) | Page::PostingTemplates(_) | Page::PostingTemplate(_) => Ok(PageOutcome::continue_routing()),
+                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) | Page::PostingTemplates(_) | Page::PostingTemplate(_) | Page::RateChoice(_) => Ok(PageOutcome::continue_routing()),
             };
 
             return match result {

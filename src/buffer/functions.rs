@@ -37,6 +37,7 @@ pub fn get_view_layer(view: &AppView) -> u8 {
         AppView::Form(_) | AppView::FormBuffer { .. } => 3,
         AppView::Preview { .. } => 3,
         AppView::PostingTemplate { .. } => 3,
+        AppView::RateChoice { .. } => 3,
         AppView::Accounting { .. } => 3,
     }
 }

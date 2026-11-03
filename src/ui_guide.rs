@@ -123,6 +123,7 @@ pub(crate) fn page_kind(page: &Page) -> PageKind {
         Page::Import(_) => PageKind::Import,
         Page::Export(_) => PageKind::Export,
         Page::Form(_) => PageKind::TableForm,
+        Page::RateChoice(_) => PageKind::TableForm,
         Page::PostingTemplates(_) | Page::PostingTemplate(_) => PageKind::PostingTemplates,
         Page::Accounting(_) => PageKind::Accounting,
         Page::Preview(_) => PageKind::Preview,

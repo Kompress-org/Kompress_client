@@ -13,6 +13,7 @@ impl ActionExecutor {
         match action {
             AppAction::Ui(_) => unreachable!("UI effects are applied by the runtime"),
             AppAction::Navigate(view) => {
+                state.interaction.data_menu.clear();
                 Self::navigate_to_view(view, role, buffer, pane_editors, router, orchestrator, state);
                 Self::sync_active_editor_instance(state, buffer, pane_editors);
             }

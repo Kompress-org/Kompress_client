@@ -63,6 +63,11 @@ impl ActionExecutor {
                 let pending = state.posting_templates.confirm.take();
                 if index == 1 { return pending.map(|(key, request)| AppAction::PostingTemplateApply(key, request)); }
             }
+            Some(DialogPurpose::ChooseExchangeRate) => {
+                let path = state.pending_rate_choice_path.take();
+                if index == 0 { return path.map(|path| AppAction::OpenRateChoice { path }); }
+                state.interaction.command_message = crate::tr!("status-save-cancelled");
+            }
             Some(DialogPurpose::DiscardPostingTemplate) => {
                 if let Some(key) = state.posting_templates.discard.take() {
                     if index == 1 && matches!(&router.current, Page::PostingTemplate(current) if current == &key) {
