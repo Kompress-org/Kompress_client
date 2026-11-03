@@ -35,9 +35,8 @@ impl ActionExecutor {
         if matches!(current_focus, Some(FocusTarget::Overlay(crate::focus_manager::Control::Picker))) {
             if state.carry_picker.as_ref().is_some_and(|carry| !carry.accepts_query()) { return None; }
             orchestrator.with_picker_mut(|picker| {
-                let outcome = picker.input_mut().input(ev);
+                let outcome = input_picker_query(picker, ev);
                 if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
-                    picker.refresh_filter();
                     crate::picker::logic::refresh_add_logic_picker_after_query_change(
                         state, grpc, router, picker,
                     );
@@ -349,4 +348,43 @@ impl ActionExecutor {
         }
     }
 
+}
+
+fn input_picker_query(
+    picker: &mut crate::picker::PickerData,
+    event: KeyEvent,
+) -> tui_pages::canvas::TextInputEventOutcome {
+    let before = picker.input_ref().text();
+    let outcome = picker.input_mut().input(event);
+    if before != picker.input_ref().text() {
+        picker.refresh_filter();
+        picker.set_selected_filtered_index(Some(0));
+    }
+    outcome
+}
+
+#[cfg(test)]
+mod picker_query_tests {
+    use super::*;
+    use crate::picker::{PickerData, PickerEntry};
+
+    #[test]
+    fn picker_query_changes_select_first_match_but_cursor_moves_keep_selection() {
+        let mut picker = PickerData::with_entries(vec![
+            PickerEntry::new("tuitest_quotes", vec![]),
+            PickerEntry::new("stock_results", vec![]),
+        ]);
+        picker.set_selected_filtered_index(Some(1));
+        input_picker_query(&mut picker, KeyEvent::new(KeyCode::Left, crossterm::event::KeyModifiers::NONE));
+        assert_eq!(picker.selected_entry().unwrap().label, "stock_results");
+        input_picker_query(&mut picker, KeyEvent::new(KeyCode::Char('t'), crossterm::event::KeyModifiers::NONE));
+        assert_eq!(picker.selected_entry().unwrap().label, "tuitest_quotes");
+        picker.set_selected_filtered_index(Some(1));
+        input_picker_query(&mut picker, KeyEvent::new(KeyCode::Backspace, crossterm::event::KeyModifiers::NONE));
+        assert_eq!(picker.selected_entry().unwrap().label, "tuitest_quotes");
+        picker.input_mut().set_text("no_such_table");
+        picker.refresh_filter();
+        input_picker_query(&mut picker, KeyEvent::new(KeyCode::Char('z'), crossterm::event::KeyModifiers::NONE));
+        assert!(picker.selected_entry().is_none());
+    }
 }

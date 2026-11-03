@@ -65,7 +65,7 @@ impl ActionExecutor {
             }
             Some(DialogPurpose::ChooseExchangeRate) => {
                 let path = state.pending_rate_choice_path.take();
-                if index == 0 { return path.map(|path| AppAction::OpenRateChoice { path }); }
+                if index == 0 { return path.map(|path| AppAction::OpenRateChoice { path, origin: crate::pages::rates::logic::Origin::Posting }); }
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
             Some(DialogPurpose::DiscardPostingTemplate) => {

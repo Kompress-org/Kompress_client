@@ -2,9 +2,9 @@ pub mod accounting;
 pub mod carry;
 mod cursor;
 mod exchange_rates;
+mod healthcheck;
 mod preview;
 mod profile;
-mod save_rate;
 mod server;
 mod shared;
 mod system_tables;
@@ -54,6 +54,9 @@ pub enum CommandArguments {
 pub trait ContextualCommand: Sync {
     fn name(&self) -> &'static str;
     fn description(&self) -> &'static str;
+    fn completion_description(&self) -> String {
+        self.description().to_string()
+    }
     fn arguments(&self) -> CommandArguments;
     fn complete(
         &self,
@@ -76,7 +79,7 @@ static COMMANDS: &[&dyn ContextualCommand] = &[
     &carry::CARRY_SAVE_COMMAND,
     &carry::CARRY_RESET_COMMAND,
     &exchange_rates::EXCHANGE_RATES_COMMAND,
-    &save_rate::SAVE_RATE_COMMAND,
+    &healthcheck::HEALTHCHECK_COMMAND,
     &server::MODULES_COMMAND,
     &server::TABLE_SETTINGS_COMMAND,
     &server::ERRORS_COMMAND,
@@ -120,7 +123,7 @@ pub fn completions(
 
     for command in COMMANDS {
         if input.is_empty() || command.name().starts_with(input) {
-            entries.push(CompletionEntry::new(command.name(), command.description()));
+            entries.push(CompletionEntry::new(command.name(), command.completion_description()));
         }
     }
     entries.sort_by(|left, right| left.value.cmp(&right.value));

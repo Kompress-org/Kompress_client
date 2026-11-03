@@ -127,6 +127,8 @@ mod child_carry_tests {
                 stored_row_data: form.stored_row_data,
                 related_row_cache: form.related_row_cache,
                 script_dependency_cache: form.script_dependency_cache,
+                link_display_map: form.link_display_map,
+                resolved_links: form.resolved_links,
                 conversion_proofs: form.conversion_proofs,
                 table_column_types: form.table_column_types,
                 profile_name: "sales".to_string(),
@@ -138,6 +140,43 @@ mod child_carry_tests {
         app.replace_form_editor(PATH, child("43", "New value"));
         assert!(app.apply_form_draft_for_current_row(PATH));
         assert_eq!(app.form_state_for_path_ref(PATH).unwrap().values[1], "Other draft");
+    }
+
+    #[test]
+    fn a_save_brings_back_the_link_labels_it_refreshed() {
+        let mut app = app();
+        let mut form = child("42", "Saved");
+        form.id = 19;
+        form.link_display_map.insert(0, "100.00:1".to_string());
+        app.replace_form_editor(PATH, form);
+        let form = app.form_state_for_path_ref(PATH).unwrap().clone();
+
+        crate::pages::forms::event::apply_async_save_result(&mut app,
+            crate::pages::forms::logic::AsyncFormSaveResult {
+                path: PATH.to_string(),
+                draft_keys: Vec::new(),
+                editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),
+                outcome: crate::pages::forms::logic::SaveOutcome::UpdatedExisting,
+                edit_version: form.edit_version,
+                id: 19,
+                row_revision: 2,
+                total_count: 1,
+                current_position: 1,
+                values: form.values,
+                stored_row_data: form.stored_row_data,
+                related_row_cache: form.related_row_cache,
+                script_dependency_cache: form.script_dependency_cache,
+                link_display_map: HashMap::from([(0, "100.00:2".to_string())]),
+                resolved_links: form.resolved_links,
+                conversion_proofs: form.conversion_proofs,
+                table_column_types: form.table_column_types,
+                profile_name: "sales".to_string(),
+                previous_journal_id: None,
+                journal_id: None,
+            });
+
+        let form = app.form_state_for_path_ref(PATH).unwrap();
+        assert_eq!(form.link_display_map[&0], "100.00:2");
     }
 
     #[test]
@@ -169,6 +208,8 @@ mod child_carry_tests {
                 stored_row_data: saved_row.clone(),
                 related_row_cache: form.related_row_cache,
                 script_dependency_cache: form.script_dependency_cache,
+                link_display_map: form.link_display_map,
+                resolved_links: form.resolved_links,
                 conversion_proofs: form.conversion_proofs,
                 table_column_types: form.table_column_types,
                 profile_name: "sales".to_string(),

@@ -166,17 +166,23 @@ impl FormState {
                     conversion.target.as_str()
                 };
                 let currency = conversion.currency(self);
-                (currency != target).then(|| PendingConversion {
+                if currency == target {
+                    return None;
+                }
+                let basis_date = match (conversion.date, conversion.value(self, conversion.date)) {
+                    (Some(index), date) if !date.is_empty() => {
+                        self.canonical_server_value(index, date).ok()?
+                    }
+                    _ => jiff::Zoned::now().date().to_string(),
+                };
+                Some(PendingConversion {
                     label: conversion.amount_name.clone(),
                     original: Money {
                         amount: conversion.value(self, conversion.amount).to_string(),
                         currency: currency.to_string(),
                     },
                     target_currency: target.to_string(),
-                    basis_date: match conversion.value(self, conversion.date) {
-                        "" => jiff::Zoned::now().date().to_string(),
-                        date => date.to_string(),
-                    },
+                    basis_date,
                 })
             })
             .collect()
@@ -210,7 +216,11 @@ impl FormState {
                 || conversion.converted == Some(field_index)
                 || conversion.proof == Some(field_index)
         })?;
-        let rows = if conversion.amount == Some(field_index) {
+        let rows = if self.waiting_conversion(field_index) {
+            self.waiting_rows(conversion)
+        } else if self.proof_id(conversion).is_some() {
+            self.proof_rows(conversion)
+        } else if conversion.amount == Some(field_index) {
             self.amount_rows(conversion)
         } else {
             self.proof_rows(conversion)
@@ -218,13 +228,44 @@ impl FormState {
         Some((field.display_name.clone(), rows))
     }
 
-    fn amount_rows(&self, conversion: &FormConversion) -> Vec<(String, String)> {
-        let target = if conversion.target.is_empty() {
+    pub fn waiting_conversion(&self, field: usize) -> bool {
+        self.conversions.iter().any(|conversion| {
+            (conversion.amount == Some(field) || conversion.converted == Some(field))
+                && conversion.converted.is_some()
+                && conversion.value(self, conversion.converted).is_empty()
+                && conversion.status(self) == AmountStatus::WillConvert
+        })
+    }
+
+    /// What a saved amount without a rate is waiting for.
+    fn waiting_rows(&self, conversion: &FormConversion) -> Vec<(String, String)> {
+        let mut rows = vec![
+            (
+                crate::tr!("conversion-info-original"),
+                format!("{} {}", conversion.value(self, conversion.amount), conversion.currency(self)),
+            ),
+            (crate::tr!("conversion-info-converts-to"), self.target_label(conversion)),
+        ];
+        if let Some(index) = conversion.date {
+            let date = conversion.value(self, Some(index));
+            let date = self.canonical_server_value(index, date).unwrap_or_else(|_| date.to_string());
+            rows.push((crate::tr!("conversion-info-basis-date"), date));
+        }
+        rows.push((crate::tr!("conversion-info-converted"), crate::tr!("rate-waiting")));
+        rows.push((crate::tr!("conversion-info-next"), crate::tr!("rate-waiting-next")));
+        rows
+    }
+
+    fn target_label(&self, conversion: &FormConversion) -> String {
+        if conversion.target.is_empty() {
             crate::tr!("conversion-info-accounting-currency")
         } else {
             conversion.target.clone()
-        };
-        let mut rows = vec![(crate::tr!("conversion-info-converts-to"), target)];
+        }
+    }
+
+    fn amount_rows(&self, conversion: &FormConversion) -> Vec<(String, String)> {
+        let mut rows = vec![(crate::tr!("conversion-info-converts-to"), self.target_label(conversion))];
         if !conversion.date_name.is_empty() {
             rows.push((
                 crate::tr!("conversion-info-date-from"),
@@ -333,6 +374,19 @@ fn proof_rows(id: i64, proof: &ProofDetails) -> Vec<(String, String)> {
         .collect()
 }
 
+fn proof_conversion(
+    response: common::proto::komp_ac::tables_data::GetTableDataResponse,
+) -> HashMap<String, String> {
+    let mut conversion = response.data;
+    if let Some((_, name)) = response.row_display_columns.iter()
+        .zip(&response.row_display_values)
+        .find(|(column, name)| column.as_str() == "selected_by_user_id" && !name.is_empty())
+    {
+        conversion.insert("selected_by_user_id".to_string(), name.clone());
+    }
+    conversion
+}
+
 /// Read the proof rows of the current record. A proof the user may not read
 /// simply stays out of the cache and shows as unavailable.
 pub async fn hydrate_proofs(
@@ -347,7 +401,7 @@ pub async fn hydrate_proofs(
         else {
             continue;
         };
-        let conversion = response.data;
+        let conversion = proof_conversion(response);
         let evidence_id = conversion
             .get("metadata_id")
             .and_then(|value| value.parse::<i64>().ok());
@@ -417,9 +471,20 @@ mod tests {
     fn status_row(form: &FormState, field: usize) -> String {
         let (_, rows) = form.conversion_data_menu(field).unwrap();
         rows.iter()
-            .find(|(label, _)| *label == crate::tr!("conversion-info-status"))
+            .find(|(label, _)| *label == crate::tr!("conversion-info-status") || *label == crate::tr!("conversion-info-converted"))
             .map(|(_, value)| value.clone())
             .unwrap()
+    }
+
+    #[test]
+    fn a_date_typed_in_the_users_order_reaches_the_server_as_iso() {
+        let mut form = form();
+        form.fields[3].field_type = common::field_type::FieldType::Date;
+        form.set_jiff_date_order(tui_pages::canvas::JiffDateOrder::DayMonthYear);
+        form.values[0] = "100".to_string();
+        form.values[3] = "02112026".to_string();
+        form.values[4] = "CZK".to_string();
+        assert_eq!(form.pending_conversions("EUR")[0].basis_date, "2026-11-02");
     }
 
     #[test]
@@ -435,13 +500,42 @@ mod tests {
         form.values[3] = "2026-11-02".to_string();
         assert_eq!(
             status_row(&form, 0),
-            crate::tr!("conversion-info-will-convert")
+            crate::tr!("rate-waiting")
         );
+        let (_, rows) = form.conversion_data_menu(0).unwrap();
+        assert!(rows.contains(&(crate::tr!("conversion-info-original"), "100 CZK".to_string())));
+        assert!(rows.contains(&(crate::tr!("conversion-info-basis-date"), "2026-11-02".to_string())));
         let pending = form.pending_conversions("EUR");
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].original.currency, "CZK");
         assert_eq!(pending[0].target_currency, "EUR");
         assert_eq!(pending[0].basis_date, "2026-11-02");
+    }
+
+    #[test]
+    fn conversion_info_waiting_is_shown_on_both_amount_columns() {
+        let mut form = form();
+        form.id = 42;
+        form.has_unsaved_changes = false;
+        form.values[0] = "110.00".into();
+        form.values[4] = "USD".into();
+        form.values[3] = "2026-11-02".into();
+        for field in [0, 1] {
+            assert!(form.waiting_conversion(field));
+            assert!(form.conversion_data_menu(field).unwrap().1.contains(&(
+                crate::tr!("conversion-info-converted"), crate::tr!("rate-waiting"),
+            )));
+        }
+        assert_eq!(form.pending_conversions("EUR").len(), 1);
+        form.values[1] = "100.00".into();
+        assert!(!form.waiting_conversion(0));
+        assert!(!form.waiting_conversion(1));
+        form.values[1].clear();
+        form.values[3].clear();
+        assert!(!form.waiting_conversion(0));
+        form.values[3] = "2026-11-02".into();
+        form.values[4] = "EUR".into();
+        assert!(!form.waiting_conversion(0));
     }
 
     #[test]
@@ -457,6 +551,25 @@ mod tests {
         assert_eq!(form.pending_proof_ids(), [42]);
         let (_, rows) = form.conversion_data_menu(2).unwrap();
         assert_eq!(rows[0].1, crate::tr!("conversion-info-unavailable"));
+    }
+
+    #[test]
+    fn conversion_selector_menu_shows_name_or_missing_users_id() {
+        let id = "bd3a22cf-e055-4d88-8bf6-a34e29dc96dc";
+        for name in [Some("alice"), None] {
+            let response = common::proto::komp_ac::tables_data::GetTableDataResponse {
+                data: HashMap::from([("selected_by_user_id".into(), id.into())]),
+                row_display_columns: name.map(|_| vec!["selected_by_user_id".into()]).unwrap_or_default(),
+                row_display_values: name.map(|name| vec![name.into()]).unwrap_or_default(),
+                ..Default::default()
+            };
+            let proof = ProofDetails { conversion: proof_conversion(response), evidence: None };
+            let rows = proof_rows(42, &proof);
+            assert!(rows.contains(&(crate::tr!("conversion-info-by"), name.unwrap_or(id).into())));
+            if name.is_some() {
+                assert!(!rows.iter().any(|(_, value)| value.contains(id)));
+            }
+        }
     }
 
     #[test]
@@ -487,6 +600,7 @@ mod tests {
             },
         );
         let (_, rows) = form.conversion_data_menu(1).unwrap();
+        assert_eq!(form.conversion_data_menu(0).unwrap().1, rows);
         let value = |key: &str| {
             let label = crate::tr!(key);
             rows.iter()

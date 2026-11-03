@@ -46,6 +46,9 @@ pub struct AsyncFormSaveResult {
     pub stored_row_data: HashMap<String, String>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
+    /// Link labels refreshed after the save, e.g. a new conversion proof.
+    pub link_display_map: HashMap<usize, String>,
+    pub resolved_links: HashMap<String, common::proto::komp_ac::tables_data::ResolvedTableLink>,
     pub conversion_proofs: HashMap<i64, crate::pages::forms::conversion_info::ProofDetails>,
     pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     pub profile_name: String,
@@ -510,7 +513,7 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
             )
         })?;
 
-    let conversion_options = app_state.form_state_for_path(path).and_then(|form| form.conversion_options.take());
+    let conversion_options = app_state.form_state_for_path(path).and_then(|form| form.conversion_options.clone());
     Ok(Some(FormSaveRequest {
         conversion_options,
         path: path.to_string(),
@@ -556,6 +559,8 @@ pub async fn execute_save_request(
         stored_row_data: form_state.stored_row_data,
         related_row_cache: form_state.related_row_cache,
         script_dependency_cache: form_state.script_dependency_cache,
+        link_display_map: form_state.link_display_map,
+        resolved_links: form_state.resolved_links,
         conversion_proofs: form_state.conversion_proofs,
         table_column_types: form_state.table_column_types,
         profile_name: form_state.profile_name,
@@ -598,10 +603,11 @@ pub async fn save(
         .map(|form| AppState::draft_keys_for_form(path, form)).unwrap_or_default();
     let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
         let previous_journal_id = fs.journal_id;
-        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref(), None).await?;
+        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref(), fs.conversion_options.clone()).await?;
         let saved_row = if matches!(outcome, SaveOutcome::NoChange) {
             None
         } else {
+            fs.conversion_options = None;
             fs.journal_id = journal_id;
             fs.sync_baseline();
             Some((fs.id, previous_journal_id, journal_id))

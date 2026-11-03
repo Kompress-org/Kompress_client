@@ -127,6 +127,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.pending_post_operation = None;
         }
 
+        form_state.conversion_options = None;
         if unchanged_since_save {
             form_state.journal_id = result.journal_id;
             form_state.id = result.id;
@@ -138,6 +139,8 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.hidden_linked_values.clear();
             form_state.related_row_cache = result.related_row_cache;
             form_state.script_dependency_cache = result.script_dependency_cache;
+            form_state.link_display_map = result.link_display_map;
+            form_state.resolved_links = result.resolved_links;
             form_state.conversion_proofs = result.conversion_proofs;
             form_state.table_column_types = result.table_column_types;
             form_state.sync_baseline();

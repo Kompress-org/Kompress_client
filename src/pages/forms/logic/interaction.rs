@@ -176,9 +176,10 @@ pub fn handle_form_action_with_unsaved_state(
                 delta: -1,
             })
         }
-        ResolvedAction::Keybind(KeybindAction::SaveWithRate) => {
+        ResolvedAction::Keybind(KeybindAction::ChooseRate) => {
             Some(AppAction::OpenRateChoice {
                 path: path.to_string(),
+                origin: crate::pages::rates::logic::Origin::Field,
             })
         }
         ResolvedAction::Keybind(KeybindAction::GoToDefinition) => {

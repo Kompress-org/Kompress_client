@@ -181,6 +181,10 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
+        if orchestrator.with_picker(crate::pages::healthcheck::is_healthcheck).unwrap_or(false) {
+            return crate::pages::healthcheck::activate(state, orchestrator)
+                .map(RoutingOutcome::effect).unwrap_or_else(RoutingOutcome::none);
+        }
         if orchestrator.with_picker(crate::pages::posting_templates::picker::is_posting_templates).unwrap_or(false) {
             crate::pages::posting_templates::picker::activate(state, orchestrator, router);
             return RoutingOutcome::none();

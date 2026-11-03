@@ -122,7 +122,7 @@ fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
         F::DeleteEntry => keybind(K::DeleteEntry),
         F::ArchiveEntry => keybind(K::ArchiveEntry),
         F::GoToDefinition => keybind(K::GoToDefinition),
-        F::SaveWithRate => keybind(K::SaveWithRate),
+        F::ChooseRate => keybind(K::ChooseRate),
         F::FindFilePaletteToggle => cmd(C::FindFilePaletteToggle),
         F::PickerToggle => cmd(C::PickerToggle),
         F::PickerToggleCurrent => cmd(C::PickerToggleCurrent),
@@ -344,9 +344,9 @@ fn original_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         )
         .modes(NOR),
         BindableActionInfo::new(
-            ResolvedAction::Keybind(K::SaveWithRate),
-            "save_with_rate",
-            "Choose the exchange rate, then save this row",
+            ResolvedAction::Keybind(K::ChooseRate),
+            "choose_rate",
+            "Choose the exchange rate for this row",
         )
         .modes(NOR),
         // --- Command line / overlays ---

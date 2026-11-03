@@ -20,11 +20,15 @@ impl ContextualCommand for ExchangeRatesCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Inspect profile rates, or add a direct currency/source record"
+        "rate-command-description"
+    }
+
+    fn completion_description(&self) -> String {
+        crate::tr!(self.description())
     }
 
     fn arguments(&self) -> CommandArguments {
-        CommandArguments::Required
+        CommandArguments::Optional
     }
 
     fn complete(
@@ -40,7 +44,7 @@ impl ContextualCommand for ExchangeRatesCommand {
                 .iter()
                 .filter(|name| name.to_lowercase().starts_with(&query))
                 .map(|name| {
-                    CompletionEntry::new(name, "Inspect exchange-rate settings")
+                    CompletionEntry::new(name, crate::tr!("rate-command-inspect"))
                         .with_insert_text(format!("{} {name}", self.name()))
                 })
                 .collect();
@@ -53,7 +57,11 @@ impl ContextualCommand for ExchangeRatesCommand {
         arguments: &str,
         context: &mut CommandExecutionContext<'_>,
     ) -> CommandExecutionResult {
-        let parts = arguments.split_whitespace().collect::<Vec<_>>();
+        let selected_profile = context.state.selected_profile.clone();
+        let mut parts = arguments.split_whitespace().collect::<Vec<_>>();
+        if parts.is_empty() {
+            parts.extend(selected_profile.as_deref());
+        }
         let message = match parts.as_slice() {
             [profile_name] => tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current().block_on(async {
@@ -65,36 +73,17 @@ impl ContextualCommand for ExchangeRatesCommand {
                     menu.clear();
                     menu.set_title(crate::tr!("rate-menu-title", "profile" => settings.profile_name.clone()));
                     menu.push(crate::tr!("conversion-info-accounting-currency"), settings.accounting_currency.clone());
+                    menu.push(crate::tr!("rate-menu-enabled-sources"), settings.enabled_source_ids.join(", "));
                     for item in &settings.foreign_currencies {
                         menu.push(item.currency.clone(), crate::tr!("rate-menu-default", "source" => item.default_source_id.clone()));
                     }
-                    let currencies = if settings.foreign_currencies.is_empty() {
-                        "none".to_string()
-                    } else {
-                        settings
-                            .foreign_currencies
-                            .iter()
-                            .map(|item| {
-                                let sources = item.sources.iter().map(|source| format!(
-                                    "{}{} ({})",
-                                    source.source_id,
-                                    if source.source_id == item.default_source_id { "*" } else { "" },
-                                    if source.coverage_complete { "ready" } else { "backfill pending" }
-                                )).collect::<Vec<_>>().join("/");
-                                format!("{} [{}]", item.currency, sources)
-                            })
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    };
-                    anyhow::Ok(format!(
-                        "{}: accounting currency {} (immutable), enabled sources: {}, currency bindings: {}. Add with :exchange-rates {} CODE SOURCE [default]; edit or remove in table {}",
-                        settings.profile_name,
-                        settings.accounting_currency,
-                        settings.enabled_source_ids.join(", "),
-                        currencies,
-                        settings.profile_name,
-                        CURRENCY_SOURCES_TABLE
-                    ))
+                    for item in &settings.foreign_currencies {
+                        for source in &item.sources {
+                            menu.push(format!("{} / {}", item.currency, source.source_id),
+                                if source.coverage_complete { crate::tr!("rate-source-ready") } else { crate::tr!("rate-source-pending") });
+                        }
+                    }
+                    anyhow::Ok(crate::tr!("rate-command-shown"))
                 })
             }),
             [profile_name, currency, source_id]
@@ -129,19 +118,16 @@ impl ContextualCommand for ExchangeRatesCommand {
                         .find(|item| item.currency == currency)
                         .map(|item| item.default_source_id.as_str())
                         .unwrap_or_default();
-                    anyhow::Ok(format!(
-                        "Added {}/{} to {} (default source: {})",
-                        currency, source_id, profile_name, default_source
-                    ))
+                    anyhow::Ok(crate::tr!("rate-command-added",
+                        "currency" => currency, "source" => *source_id,
+                        "profile" => *profile_name, "default" => default_source))
                 })
             }),
-            _ => Err(anyhow::anyhow!(
-                "Usage: exchange-rates PROFILE [FOREIGN_CURRENCY SOURCE [default]]"
-            )),
+            _ => Err(anyhow::anyhow!(crate::tr!("rate-command-usage"))),
         };
         context.state.interaction.pending_command_message = Some(match message {
             Ok(message) => message,
-            Err(error) => format!("Exchange-rate settings failed: {error}"),
+            Err(error) => crate::tr!("rate-command-failed", "error" => error.to_string()),
         });
         CommandExecutionResult::Handled
     }

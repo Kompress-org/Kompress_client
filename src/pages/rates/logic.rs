@@ -1,4 +1,4 @@
-use super::state::{ConfirmedPreview, PendingConversion, RatePage, conversion_options};
+use super::state::{ConfirmedPreview, PendingConversion, RatePage, conversion_options, money_label};
 use super::widgets::Action;
 use crate::{
     buffer::AppView, executor::action::AppAction, services::grpc_client::GrpcClient,
@@ -16,15 +16,19 @@ pub enum Outcome {
     Confirmed,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum Origin { Field, Posting }
+
 /// Open the rate screen for the form's row, or say why there is nothing to choose.
-pub fn open(state: &mut AppState, grpc: &mut GrpcClient, path: String) -> Option<AppAction> {
+pub fn open(state: &mut AppState, grpc: &mut GrpcClient, path: String, origin: Origin) -> Option<AppAction> {
     let form = state.form_state_for_path_ref(&path)?;
     if form.conversions.is_empty() {
         state.interaction.command_message = crate::tr!("rate-not-available");
         return None;
     }
-    if !form.has_unsaved_changes {
-        state.interaction.command_message = crate::tr!("rate-no-changes");
+    let field = state.editor_for_path_ref(&path)?.current_field();
+    if matches!(origin, Origin::Field) && !form.conversions.iter().any(|conversion| conversion.amount == Some(field) || conversion.converted == Some(field)) {
+        state.interaction.command_message = crate::tr!("rate-select-amount");
         return None;
     }
     let profile = form.profile_name.clone();
@@ -42,33 +46,46 @@ pub fn open(state: &mut AppState, grpc: &mut GrpcClient, path: String) -> Option
     let pending = state
         .form_state_for_path_ref(&path)?
         .pending_conversions(&settings.accounting_currency);
+    if pending.is_empty() {
+        state.interaction.command_message = crate::tr!("rate-nothing-to-convert");
+        return None;
+    }
+    let date_order = state.form_state_for_path_ref(&path)?.jiff_date_order;
     let page = RatePage::new(
         path.clone(),
         profile,
         settings.accounting_currency,
         pending,
+        date_order,
     );
     state.rate_choices.pages.insert(path.clone(), page);
     Some(AppAction::Navigate(AppView::RateChoice { form_path: path }))
 }
 
-fn preview_line(item: &PendingConversion, result: &PreviewDirectConversionResponse) -> String {
-    let converted = result.converted.as_ref().map_or_else(String::new, |money| {
-        format!("{} {}", money.amount, money.currency)
-    });
-    let foreign = result.foreign_currency.as_deref().unwrap_or_default();
-    let rate = match (&result.accounting_units, &result.foreign_units) {
-        (Some(accounting), Some(units)) => format!(" · {accounting} = {units} {foreign}"),
-        _ => String::new(),
-    };
-    let date = result
-        .rate_date
-        .as_deref()
-        .map_or_else(String::new, |date| format!(" · {date}"));
-    format!(
-        "{}: {} {} → {converted}{rate} · {}{date}",
-        item.label, item.original.amount, item.original.currency, result.source_id
-    )
+fn preview_rows(
+    item: &PendingConversion,
+    result: &PreviewDirectConversionResponse,
+    accounting_currency: &str,
+) -> Vec<(String, String)> {
+    let mut rows = vec![
+        (item.label.clone(), money_label(&item.original)),
+        (crate::tr!("conversion-info-source"), result.source_id.clone()),
+        (crate::tr!("conversion-info-method"), result.determination_method.clone()),
+        (crate::tr!("conversion-info-basis-date"), item.basis_date.clone()),
+    ];
+    if let Some(converted) = &result.converted {
+        rows.push((crate::tr!("conversion-info-converted"), money_label(converted)));
+    }
+    if let (Some(accounting), Some(foreign)) = (&result.accounting_units, &result.foreign_units) {
+        rows.push((crate::tr!("conversion-info-rate"), format!(
+            "{accounting} {accounting_currency} = {foreign} {}",
+            result.foreign_currency.as_deref().unwrap_or_default()
+        )));
+    }
+    if let Some(date) = &result.rate_date {
+        rows.push((crate::tr!("conversion-info-rate-date"), date.clone()));
+    }
+    rows
 }
 
 async fn preview(
@@ -76,8 +93,9 @@ async fn preview(
     profile: &str,
     pending: &[PendingConversion],
     selection: &ExchangeRateSelection,
-) -> anyhow::Result<Vec<String>> {
-    let mut lines = Vec::with_capacity(pending.len());
+    accounting_currency: &str,
+) -> anyhow::Result<Vec<(String, String)>> {
+    let mut rows = Vec::with_capacity(pending.len());
     for item in pending {
         let result = grpc
             .preview_direct_conversion(PreviewDirectConversionRequest {
@@ -85,17 +103,21 @@ async fn preview(
                 conversion_basis_date: item.basis_date.clone(),
                 profile_name: profile.to_string(),
                 exchange_rate_selection: Some(selection.clone()),
+                target_currency: Some(item.target_currency.clone()),
             })
             .await?;
-        lines.push(preview_line(item, &result));
+        rows.extend(preview_rows(item, &result, accounting_currency));
     }
-    if lines.is_empty() {
-        lines.push(crate::tr!("rate-nothing-to-convert"));
+    if rows.is_empty() {
+        rows.push((crate::tr!("conversion-info-status"), crate::tr!("rate-nothing-to-convert")));
     }
-    Ok(lines)
+    if !selection.reason.is_empty() {
+        rows.push((crate::tr!("conversion-info-reason"), selection.reason.clone()));
+    }
+    Ok(rows)
 }
 
-/// The first save previews; saving again unchanged commits the row with that rate.
+/// The first save previews; saving again unchanged chooses the rate for a normal row save.
 pub fn handle(path: &str, action: Action, state: &mut AppState, grpc: &mut GrpcClient) -> Outcome {
     if action == Action::Cancel {
         state.rate_choices.pages.remove(path);
@@ -119,10 +141,11 @@ pub fn handle(path: &str, action: Action, state: &mut AppState, grpc: &mut GrpcC
                 &page.profile,
                 &page.pending,
                 &selection,
+                &page.accounting_currency,
             ))
         });
         match result {
-            Ok(lines) => page.preview = Some(ConfirmedPreview { selection, lines }),
+            Ok(rows) => page.preview = Some(ConfirmedPreview { selection, rows }),
             Err(error) => {
                 page.preview = None;
                 page.error = Some(format!("{error:#}"));
@@ -142,5 +165,42 @@ pub fn handle(path: &str, action: Action, state: &mut AppState, grpc: &mut GrpcC
         return Outcome::Cancelled;
     };
     form.conversion_options = Some(options);
+    form.has_unsaved_changes = true;
+    form.bump_edit_version();
     Outcome::Confirmed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::proto::komp_ac::common::Money;
+
+    #[test]
+    fn rates_preview_has_label_value_rows_for_each_detail() {
+        let item = PendingConversion {
+            label: "Amount".into(),
+            original: Money { amount: "2500".into(), currency: "CZK".into() },
+            target_currency: "EUR".into(),
+            basis_date: "2026-11-02".into(),
+        };
+        let result = PreviewDirectConversionResponse {
+            converted: Some(Money { amount: "100".into(), currency: "EUR".into() }),
+            source_id: "ecb".into(),
+            determination_method: "manual".into(),
+            rate_date: Some("2026-10-30".into()),
+            accounting_units: Some("1".into()),
+            foreign_units: Some("25".into()),
+            foreign_currency: Some("CZK".into()),
+            ..Default::default()
+        };
+        assert_eq!(preview_rows(&item, &result, "EUR"), vec![
+            ("Amount".into(), "2500.00 CZK".into()),
+            (crate::tr!("conversion-info-source"), "ecb".into()),
+            (crate::tr!("conversion-info-method"), "manual".into()),
+            (crate::tr!("conversion-info-basis-date"), "2026-11-02".into()),
+            (crate::tr!("conversion-info-converted"), "100.00 EUR".into()),
+            (crate::tr!("conversion-info-rate"), "1 EUR = 25 CZK".into()),
+            (crate::tr!("conversion-info-rate-date"), "2026-10-30".into()),
+        ]);
+    }
 }

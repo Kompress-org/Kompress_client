@@ -7,8 +7,8 @@ use common::proto::komp_ac::exchange_rates::{
 use rust_decimal::Decimal;
 use std::collections::HashMap;
 use tui_pages::canvas::{
-    DataProvider, FieldVisibility, FieldVisibilityContext, FormEditor, SuggestionItem,
-    SuggestionTrigger,
+    DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext, FormEditor, JiffDateOrder,
+    JiffField, JiffFieldType, SuggestionItem, SuggestionTrigger,
 };
 
 const REASON_MAX_CHARS: usize = 1000;
@@ -72,6 +72,13 @@ const FIELDS: [FieldKey; 5] = [
     FieldKey::Reason,
 ];
 
+pub(super) fn money_label(money: &Money) -> String {
+    match common::iso_money::money_from_proto(money) {
+        Ok(value) => format!("{} {}", common::iso_money::money_text(&value), money.currency),
+        Err(error) => error,
+    }
+}
+
 /// One amount in the row that this save will convert.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PendingConversion {
@@ -91,41 +98,49 @@ impl PendingConversion {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct RateForm {
     source: String,
+    source_kind: Option<Source>,
     date_rule: String,
+    date_kind: Option<DateRule>,
     specific_date: String,
     manual_rate: String,
     reason: String,
+    source_display: String,
+    date_display: String,
     rate_label: String,
     labels: Vec<String>,
+    /// The specific date is typed like every other date: in the user's order.
+    date_field: JiffField,
 }
 
 impl RateForm {
-    fn new(rate_label: String) -> Self {
+    fn new(rate_label: String, date_order: JiffDateOrder) -> Self {
         let mut form = Self {
-            source: Source::Official.label(),
-            date_rule: DateRule::PreviousPublication.label(),
+            source: "official".into(),
+            source_kind: Some(Source::Official),
+            date_rule: "previous".into(),
+            date_kind: Some(DateRule::PreviousPublication),
+            specific_date: String::new(),
+            manual_rate: String::new(),
+            reason: String::new(),
+            source_display: String::new(),
+            date_display: String::new(),
             rate_label,
-            ..Self::default()
+            labels: Vec::new(),
+            date_field: JiffFieldType::Date.with_date_order(date_order),
         };
         form.refresh_labels();
         form
     }
 
     fn parsed_source(&self) -> Result<Source, String> {
-        Source::ALL
-            .into_iter()
-            .find(|source| source.label() == self.source.trim())
-            .ok_or_else(|| crate::tr!("rate-error-source"))
+        self.source_kind.ok_or_else(|| crate::tr!("rate-error-source"))
     }
 
     fn parsed_date_rule(&self) -> Result<DateRule, String> {
-        DateRule::ALL
-            .into_iter()
-            .find(|rule| rule.label() == self.date_rule.trim())
-            .ok_or_else(|| crate::tr!("rate-error-date-rule"))
+        self.date_kind.ok_or_else(|| crate::tr!("rate-error-date-rule"))
     }
 
     fn manual(&self) -> bool {
@@ -146,6 +161,8 @@ impl RateForm {
     }
 
     fn refresh_labels(&mut self) {
+        self.source_display = self.source_kind.map(Source::label).unwrap_or_else(|| self.source.clone());
+        self.date_display = self.date_kind.map(DateRule::label).unwrap_or_else(|| self.date_rule.clone());
         let reason_required = self.needs_specific_date();
         self.labels = FIELDS
             .iter()
@@ -185,13 +202,14 @@ impl RateForm {
             return Err(crate::tr!("rate-error-reason-long"));
         }
         let specific_rate_date = if date_rule == DateRule::SpecificDate {
-            let date = self.specific_date.trim();
-            date.parse::<jiff::civil::Date>()
+            let date = self
+                .date_field
+                .canonical_value(self.specific_date.trim())
                 .map_err(|_| crate::tr!("rate-error-date"))?;
             if reason.is_empty() {
                 return Err(crate::tr!("rate-error-reason"));
             }
-            Some(date.to_string())
+            Some(date)
         } else {
             None
         };
@@ -252,13 +270,37 @@ impl DataProvider for RateForm {
         FIELDS.get(index).map_or("", |key| self.value(*key))
     }
 
+    fn display_value(&self, index: usize) -> Option<&str> {
+        match FIELDS.get(index)? {
+            FieldKey::Source => Some(&self.source_display),
+            FieldKey::DateRule => Some(&self.date_display),
+            _ => None,
+        }
+    }
+
     fn set_field_value(&mut self, index: usize, value: String) {
         let Some(key) = FIELDS.get(index).copied() else {
             return;
         };
         match key {
-            FieldKey::Source => self.source = value,
-            FieldKey::DateRule => self.date_rule = value,
+            FieldKey::Source => {
+                self.source_kind = match value.as_str() {
+                    "official" => Some(Source::Official),
+                    "saved" => Some(Source::SavedCustom),
+                    "manual" => Some(Source::Manual),
+                    _ => None,
+                };
+                self.source = value;
+            },
+            FieldKey::DateRule => {
+                self.date_kind = match value.as_str() {
+                    "previous" => Some(DateRule::PreviousPublication),
+                    "on-or-before" => Some(DateRule::OnOrBefore),
+                    "specific" => Some(DateRule::SpecificDate),
+                    _ => None,
+                };
+                self.date_rule = value;
+            },
             FieldKey::SpecificDate => self.specific_date = value,
             FieldKey::ManualRate => self.manual_rate = value,
             FieldKey::Reason => self.reason = value,
@@ -281,6 +323,11 @@ impl DataProvider for RateForm {
         }
     }
 
+    fn field_semantic(&self, field_index: usize) -> Option<&dyn FieldSemantic> {
+        matches!(FIELDS.get(field_index), Some(FieldKey::SpecificDate))
+            .then_some(&self.date_field as &dyn FieldSemantic)
+    }
+
     fn supports_suggestions(&self, field_index: usize) -> bool {
         matches!(
             FIELDS.get(field_index),
@@ -297,30 +344,26 @@ impl DataProvider for RateForm {
     }
 
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
-        let labels: Vec<String> = match FIELDS.get(field_index) {
-            Some(FieldKey::Source) => Source::ALL.iter().map(|item| item.label()).collect(),
-            Some(FieldKey::DateRule) => DateRule::ALL.iter().map(|item| item.label()).collect(),
+        let choices: Vec<(String, &str)> = match FIELDS.get(field_index) {
+            Some(FieldKey::Source) => Source::ALL.into_iter().zip(["official", "saved", "manual"])
+                .map(|(kind, value)| (kind.label(), value)).collect(),
+            Some(FieldKey::DateRule) => DateRule::ALL.into_iter().zip(["previous", "on-or-before", "specific"])
+                .map(|(kind, value)| (kind.label(), value)).collect(),
             _ => Vec::new(),
         };
         let query = query.trim().to_lowercase();
-        labels
-            .into_iter()
-            .filter(|label| {
-                *label == self.field_value(field_index) || label.to_lowercase().contains(&query)
-            })
-            .map(|label| SuggestionItem {
-                display_text: label.clone(),
-                value_to_store: label,
-            })
+        choices.into_iter()
+            .filter(|(label, value)| *value == self.field_value(field_index) || label.to_lowercase().contains(&query))
+            .map(|(label, value)| SuggestionItem::new(label, value))
             .collect()
     }
 }
 
-/// The preview lines a save was confirmed against.
+/// The preview rows a save was confirmed against.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfirmedPreview {
     pub selection: ExchangeRateSelection,
-    pub lines: Vec<String>,
+    pub rows: Vec<(String, String)>,
 }
 
 pub struct RatePage {
@@ -339,6 +382,7 @@ impl RatePage {
         profile: String,
         accounting_currency: String,
         pending: Vec<PendingConversion>,
+        date_order: JiffDateOrder,
     ) -> Self {
         let foreign = pending
             .first()
@@ -354,10 +398,30 @@ impl RatePage {
             profile,
             accounting_currency,
             pending,
-            editor: FormEditor::new(RateForm::new(rate_label)),
+            editor: FormEditor::new(RateForm::new(rate_label, date_order)),
             preview: None,
             error: None,
         }
+    }
+
+    pub fn data_menu(&self) -> (String, Vec<(String, String)>) {
+        let mut rows: Vec<(String, String)> = self.editor.data_provider().selection().ok()
+            .filter(|selection| self.fresh(selection))
+            .and_then(|_| self.preview.as_ref())
+            .map(|preview| preview.rows.clone())
+            .unwrap_or_else(|| self.pending.iter().flat_map(|item| [
+                (item.label.clone(), format!("{} → {}", money_label(&item.original), item.target_currency)),
+                (crate::tr!("conversion-info-basis-date"), item.basis_date.clone()),
+            ]).collect());
+        let status = if let Some(error) = &self.error {
+            error.clone()
+        } else if self.editor.data_provider().selection().is_ok_and(|selection| self.fresh(&selection)) {
+            crate::tr!("rate-page-save-again")
+        } else {
+            crate::tr!("rate-page-help")
+        };
+        rows.push((crate::tr!("conversion-info-status"), status));
+        (crate::tr!("rate-page-title"), rows)
     }
 
     /// A preview only stands for the choices it was made from.
@@ -378,7 +442,7 @@ mod tests {
     use super::*;
 
     fn form() -> RateForm {
-        RateForm::new("CZK per 1 EUR".to_string())
+        RateForm::new("CZK per 1 EUR".to_string(), JiffDateOrder::YearMonthDay)
     }
 
     #[test]
@@ -396,7 +460,7 @@ mod tests {
     #[test]
     fn manual_rate_shows_only_its_fields_and_requires_all_of_them() {
         let mut form = form();
-        form.set_field_value(0, Source::Manual.label());
+        form.set_field_value(0, "manual".into());
         assert!(!form.visible(FieldKey::DateRule));
         assert!(form.visible(FieldKey::SpecificDate));
         assert!(form.visible(FieldKey::ManualRate));
@@ -414,14 +478,60 @@ mod tests {
     }
 
     #[test]
+    fn the_specific_date_is_typed_in_the_users_order() {
+        let mut form = RateForm::new("CZK per 1 EUR".to_string(), JiffDateOrder::DayMonthYear);
+        form.set_field_value(0, "manual".into());
+        form.specific_date = "15102026".to_string();
+        form.manual_rate = "24.5".to_string();
+        form.reason = "Bank quote".to_string();
+        let selection = form.selection().unwrap();
+        assert_eq!(selection.specific_rate_date.as_deref(), Some("2026-10-15"));
+    }
+
+    #[test]
     fn specific_date_appears_only_for_that_rule() {
         let mut form = form();
         assert!(!form.visible(FieldKey::SpecificDate));
-        form.set_field_value(1, DateRule::SpecificDate.label());
+        form.set_field_value(1, "specific".into());
         assert!(form.visible(FieldKey::SpecificDate));
         form.specific_date = "not a date".to_string();
         form.reason = "x".to_string();
         assert!(form.selection().is_err());
+    }
+
+    #[test]
+    fn suggestions_store_stable_values_and_display_localized_labels() {
+        let mut form = form();
+        let manual = form.fetch_suggestions_sync(0, "").into_iter()
+            .find(|item| item.value_to_store == "manual").unwrap();
+        assert_eq!(manual.display_text, Source::Manual.label());
+        form.set_field_value(0, manual.value_to_store);
+        assert_eq!(form.source_kind, Some(Source::Manual));
+        assert_eq!(form.display_value(0), Some(Source::Manual.label().as_str()));
+        form.set_field_value(0, Source::Manual.label());
+        assert_eq!(form.source_kind, None);
+        assert!(form.selection().is_err());
+    }
+
+    #[test]
+    fn data_menu_uses_only_the_preview_for_the_current_selection() {
+        let mut page = RatePage::new("row".into(), "books".into(), "EUR".into(), vec![PendingConversion {
+            label: "Amount".into(),
+            original: Money { amount: "2500.00".into(), currency: "CZK".into() },
+            target_currency: "EUR".into(),
+            basis_date: "2026-11-02".into(),
+        }], JiffDateOrder::YearMonthDay);
+        let pending = page.data_menu().1;
+        assert_eq!(pending[0].1, "2500.00 CZK → EUR");
+        let selection = page.editor.data_provider().selection().unwrap();
+        let rows = vec![(crate::tr!("conversion-info-converted"), "100.00 EUR".into())];
+        page.preview = Some(ConfirmedPreview { selection, rows: rows.clone() });
+        assert_eq!(&page.data_menu().1[..rows.len()], rows.as_slice());
+        assert_eq!(page.data_menu().1.last().unwrap().1, crate::tr!("rate-page-save-again"));
+        page.editor.data_provider_mut().set_field_value(4, "Changed reason".into());
+        assert_eq!(page.data_menu().1, pending);
+        page.editor.data_provider_mut().set_field_value(0, "invalid".into());
+        assert_eq!(page.data_menu().1, pending);
     }
 
     #[test]

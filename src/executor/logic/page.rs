@@ -11,6 +11,13 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
+        if matches!(action, ResolvedAction::Keybind(KeybindAction::ChooseRate)) {
+            if let Page::Form(path) = &router.current {
+                return RoutingOutcome::effect(AppAction::OpenRateChoice { path: path.clone(), origin: crate::pages::rates::logic::Origin::Field });
+            }
+            state.interaction.command_message = crate::tr!("rate-open-a-form");
+            return RoutingOutcome::none();
+        }
         if let Page::PostingTemplates(profile) = &router.current {
             if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
                 if let Some(FocusTarget::SectionItem { section, item }) = focus.as_ref()
@@ -46,14 +53,8 @@ impl ActionExecutor {
                     Outcome::Stay => RoutingOutcome::none(),
                     Outcome::Cancelled => RoutingOutcome::effect(AppAction::CloseCurrentBuffer),
                     Outcome::Confirmed => {
-                        let execution = crate::pages::forms::logic::handle_side_effect(
-                            state,
-                            grpc,
-                            orchestrator,
-                            AppAction::FormSave { path },
-                            action_ticket,
-                        );
-                        RoutingOutcome::effect(AppAction::CloseCurrentBuffer).with_execution(execution)
+                        state.interaction.command_message = crate::tr!("rate-chosen");
+                        RoutingOutcome::effect(AppAction::CloseCurrentBuffer)
                     }
                 };
             }

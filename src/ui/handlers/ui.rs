@@ -43,10 +43,17 @@ fn active_semantic_data_menu(
     router: &mut Router,
     app_state: &AppState,
     focus: Option<&FocusTarget>,
+    healthcheck_data: Option<(String, Vec<(String, String)>)>,
 ) -> Option<(String, Vec<(String, String)>)> {
+    if healthcheck_data.is_some() {
+        return healthcheck_data;
+    }
     if let Page::Print(page) = &mut router.current {
         page.refresh_sources(app_state);
         return page.unresolved_target_data_menu();
+    }
+    if let Page::RateChoice(path) = &router.current {
+        return app_state.rate_choices.pages.get(path).map(|page| page.data_menu());
     }
     if !matches!(
         focus,
@@ -58,9 +65,16 @@ fn active_semantic_data_menu(
         return None;
     };
     let editor = app_state.editor_for_path_ref(path)?;
-    editor
-        .data_provider()
-        .semantic_data_menu(editor.current_field())
+    let form = editor.data_provider();
+    let field = editor.current_field();
+    let (title, mut rows) = form.semantic_data_menu(field)?;
+    if form.waiting_conversion(field) {
+        let keys = app_state.keybindings.rows.iter()
+            .filter(|row| row.name == "choose_rate" && !row.invalid)
+            .map(|row| row.keys()).collect::<Vec<_>>().join(", ");
+        rows.push((crate::tr!("rate-choose"), keys));
+    }
+    Some((title, rows))
 }
 
 #[cfg(feature = "ui-debug")]
@@ -310,6 +324,7 @@ pub async fn run_ui() -> Result<()> {
     // MAIN EVENT LOOP
     // ═══════════════════════════════════════════════════════════════════════
 
+    let mut data_menu_view = event_handler.tui.buffer.get_active_view().cloned();
     loop {
         if let Page::Welcome(page) = &mut router.current {
             let status = page.connection.status;
@@ -811,10 +826,17 @@ pub async fn run_ui() -> Result<()> {
                 update_default_cursor_style(cursor_behavior)
                     .context("Failed to update terminal cursor style")?;
             }
+            let active_view = event_handler.tui.buffer.get_active_view().cloned();
+            if active_view != data_menu_view {
+                app_state.interaction.data_menu.clear();
+                data_menu_view = active_view;
+            }
+            let healthcheck_data = event_handler.tui.focus.with_picker(crate::pages::healthcheck::data_menu).flatten();
             let semantic_data = active_semantic_data_menu(
                 &mut router,
                 &app_state,
                 event_handler.tui.focus.current_target().as_ref(),
+                healthcheck_data,
             );
             match semantic_data {
                 Some((title, rows)) => app_state.interaction.data_menu.set_automatic(title, rows),
