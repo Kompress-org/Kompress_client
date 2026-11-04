@@ -181,7 +181,7 @@ pub(super) fn journal_id_from_module_records(
 ) -> Option<i64> {
     records
         .iter()
-        .find(|record| record.module_id == "accounting" && record.table_name == "general_ledger")
+        .find(|record| record.module_id == "accounting" && record.table_name == "journal_books")
         .map(|record| record.record_id)
         .filter(|id| *id > 0)
 }

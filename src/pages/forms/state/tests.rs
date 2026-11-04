@@ -707,7 +707,7 @@ mod tests {
         use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
         let mut field = semantic_field("bigint");
         field.data_key = "accounting_period_id".into();
-        let mut state = FormState::new("rok_2017".into(), "general_ledger".into(), vec![field]);
+        let mut state = FormState::new("rok_2017".into(), "journal_books".into(), vec![field]);
         state.values[0] = "42".into();
         state.set_accounting_period_details(AccountingPeriod {
             id: 42, profile_name: "rok_2017".into(), period_start: "2017-12-01".into(),
@@ -733,7 +733,7 @@ mod tests {
         use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
         let mut field = semantic_field("bigint");
         field.data_key = "accounting_period_id".into();
-        let mut state = FormState::new("rok_2017".into(), "general_ledger".into(), vec![field.clone()]);
+        let mut state = FormState::new("rok_2017".into(), "journal_books".into(), vec![field.clone()]);
         state.values[0] = "42".into();
         let period = AccountingPeriod {
             id: 42, profile_name: "rok_2017".into(), period_start: "2017-12-01".into(),

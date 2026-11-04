@@ -23,7 +23,7 @@ impl FormState {
             return Some(menu);
         }
         let field = self.fields.get(field_index)?;
-        if self.table_name == "general_ledger" && field.data_key == "accounting_period_id" {
+        if self.table_name == "journal_books" && field.data_key == "accounting_period_id" {
             let mut rows = vec![("Type".to_string(), "Accounting period".to_string())];
             if let Some(id) = self.pending_accounting_period_id() {
                 rows.push(("ID".to_string(), id.to_string()));
@@ -138,7 +138,7 @@ impl FormState {
     }
 
     pub fn pending_accounting_period_id(&self) -> Option<i64> {
-        if self.table_name != "general_ledger" { return None; }
+        if self.table_name != "journal_books" { return None; }
         let index = self.fields.iter().position(|field| field.data_key == "accounting_period_id")?;
         self.values.get(index)?.parse::<i64>().ok().filter(|id| *id > 0)
     }
