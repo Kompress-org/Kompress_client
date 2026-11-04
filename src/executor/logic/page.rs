@@ -11,13 +11,6 @@ impl ActionExecutor {
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
         let focus = orchestrator.current_target();
-        if matches!(action, ResolvedAction::Keybind(KeybindAction::ChooseRate)) {
-            if let Page::Form(path) = &router.current {
-                return RoutingOutcome::effect(AppAction::OpenRateChoice { path: path.clone(), origin: crate::pages::rates::logic::Origin::Field });
-            }
-            state.interaction.command_message = crate::tr!("rate-open-a-form");
-            return RoutingOutcome::none();
-        }
         if let Page::PostingTemplates(profile) = &router.current {
             if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Select)) {
                 if let Some(FocusTarget::SectionItem { section, item }) = focus.as_ref()
@@ -39,24 +32,6 @@ impl ActionExecutor {
             }
             if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)) {
                 return RoutingOutcome::effect(AppAction::CloseCurrentBuffer);
-            }
-        }
-        if let Page::RateChoice(path) = &router.current {
-            let path = path.clone();
-            let page_action = crate::pages::rates::widgets::page_action(&action).or(matches!(
-                action,
-                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
-            ).then_some(crate::pages::rates::widgets::Action::Cancel));
-            if let Some(page_action) = page_action {
-                use crate::pages::rates::logic::Outcome;
-                return match crate::pages::rates::logic::handle(&path, page_action, state, grpc) {
-                    Outcome::Stay => RoutingOutcome::none(),
-                    Outcome::Cancelled => RoutingOutcome::effect(AppAction::CloseCurrentBuffer),
-                    Outcome::Confirmed => {
-                        state.interaction.command_message = crate::tr!("rate-chosen");
-                        RoutingOutcome::effect(AppAction::CloseCurrentBuffer)
-                    }
-                };
             }
         }
         if let Page::PostingTemplate(key) = &router.current {
@@ -145,7 +120,7 @@ impl ActionExecutor {
                 Page::Keybindings(page) => page.handle_button(button_name),
                 Page::Print(page) => page.handle_button(button_name),
                 Page::PrintPreview(page) => page.handle_button(button_name),
-                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) | Page::PostingTemplates(_) | Page::PostingTemplate(_) | Page::RateChoice(_) => Ok(PageOutcome::continue_routing()),
+                Page::Form(_) | Page::Preview(_) | Page::Accounting(_) | Page::PostingTemplates(_) | Page::PostingTemplate(_) => Ok(PageOutcome::continue_routing()),
             };
 
             return match result {

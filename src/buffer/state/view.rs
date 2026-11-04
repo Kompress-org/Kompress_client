@@ -58,7 +58,6 @@ pub enum AppView {
     Form(String),
     PostingTemplates { profile_name: String },
     PostingTemplate { profile_name: String, template_id: i64 },
-    RateChoice { form_path: String },
     Accounting {
         profile_name: String,
     },
@@ -130,7 +129,6 @@ impl AppView {
             AppView::Preview { .. } => "Preview",
             AppView::PostingTemplates { .. } => "Posting templates",
             AppView::PostingTemplate { .. } => "Post from template",
-            AppView::RateChoice { .. } => "Exchange rate",
             AppView::Accounting { .. } => "Accounting",
             AppView::Scratch => "*scratch*",
         }
@@ -141,7 +139,6 @@ impl AppView {
         match self {
             AppView::PostingTemplates { profile_name } => format!("{profile_name} / {}", crate::tr!("intro-btn-posting-templates")),
             AppView::PostingTemplate { profile_name, template_id } => format!("{profile_name} / {} #{template_id}", crate::tr!("intro-btn-posting-templates")),
-            AppView::RateChoice { form_path } => format!("Exchange rate: {form_path}"),
             AppView::Accounting { profile_name } => format!("{profile_name} / periods"),
             AppView::Form(path) | AppView::FormBuffer { path, .. } => {
                 // Derive table name from "profile/table" path

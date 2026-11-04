@@ -176,12 +176,6 @@ pub fn handle_form_action_with_unsaved_state(
                 delta: -1,
             })
         }
-        ResolvedAction::Keybind(KeybindAction::ChooseRate) => {
-            Some(AppAction::OpenRateChoice {
-                path: path.to_string(),
-                origin: crate::pages::rates::logic::Origin::Field,
-            })
-        }
         ResolvedAction::Keybind(KeybindAction::GoToDefinition) => {
             Some(AppAction::FormGoToDefinition {
                 path: path.to_string(),
@@ -331,6 +325,11 @@ pub fn handle_canvas_side_effects(
             return;
         };
 
+    if matches!(action, CanvasAction::NextField | CanvasAction::PrevField | CanvasAction::MoveUp
+        | CanvasAction::MoveDown | CanvasAction::ExitEditMode | CanvasAction::Intent(tui_pages::InteractionIntent::Select))
+    {
+        if let Some(form) = state.form_state_for_path(path) { form.conversion_preview_pending = true; }
+    }
     if should_full_refresh {
         let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
     } else if should_flush_debounce {
@@ -385,6 +384,7 @@ pub fn handle_form_editor_hook_change(
     }
 
     if field_changed {
+        if let Some(form) = state.form_state_for_path(path) { form.conversion_preview_pending = true; }
         if field_was_link {
             let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
         } else {
@@ -420,6 +420,9 @@ pub fn handle_key_side_effects(
             return;
         };
 
+    if should_full_refresh || should_flush_debounce {
+        if let Some(form) = state.form_state_for_path(path) { form.conversion_preview_pending = true; }
+    }
     if should_full_refresh {
         let _ = runtime::schedule_full_computed_refresh(grpc, state, path);
     } else if should_flush_debounce {

@@ -172,7 +172,14 @@ impl FormState {
                 )
             })
             .collect();
-        let values = vec![String::new(); fields.len()];
+        let values = fields.iter().map(|field| {
+            if field.field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode) {
+                common::field_type::RateMode::None.as_str().to_string()
+            } else { String::new() }
+        }).collect::<Vec<_>>();
+        let option_suggestions = fields.iter().enumerate().filter(|(_, field)| {
+            field.field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode)
+        }).map(|(index, field)| (index, super::revaluation::suggestions(&field.field_type, ""))).collect();
         let len = values.len();
         FormState {
             is_search: false,
@@ -201,12 +208,15 @@ impl FormState {
             has_unsaved_changes: false,
             conversions: Vec::new(),
             conversion_proofs: HashMap::new(),
+            conversion_previews: HashMap::new(),
+            conversion_preview_display: HashMap::new(),
+            conversion_preview_pending: true,
+            custom_rate_dates: HashMap::new(),
             pending_post_operation: None,
-            conversion_options: None,
             autocomplete_active: false,
             autocomplete_suggestions: Vec::new(),
             suggestion_catalog: Vec::new(),
-            option_suggestions: HashMap::new(),
+            option_suggestions,
             company_source_fields: HashMap::new(),
             company_autocomplete: Default::default(),
             selected_suggestion_index: None,
@@ -282,6 +292,9 @@ impl FormState {
     }
 
     pub fn canonical_server_value(&self, index: usize, raw: &str) -> Result<String, String> {
+        if !self.is_search && self.fields.get(index).is_some_and(|field| field.field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode)) {
+            return common::field_type::RateMode::parse(raw).map(|mode| mode.as_str().to_string()).map_err(str::to_string);
+        }
         let canonical = self
             .field_semantics
             .get(index)
@@ -341,6 +354,8 @@ impl FormState {
                 && !self.quantity_ledger_fields.contains(&index)
                 && !self.server_owned_fields.contains(&index)
                 && !self.read_only_fields.contains(&index)
+                && !self.conversions.iter().any(|conversion| conversion.rate_date == Some(index)
+                    && matches!(conversion.mode(self), Ok(common::field_type::RateMode::None | common::field_type::RateMode::Rate)))
         })
     }
 

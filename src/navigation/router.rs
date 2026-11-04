@@ -45,7 +45,6 @@ pub enum Page {
     Form(String),
     PostingTemplates(String),
     PostingTemplate(crate::pages::posting_templates::state::Key),
-    RateChoice(String),
     Accounting(String),
     Preview(PreviewTarget),
 }
@@ -157,7 +156,6 @@ impl Router {
             AppView::Preview { target } => self.go_to_preview(target.clone()),
             AppView::PostingTemplates { profile_name } => self.set_current(Page::PostingTemplates(profile_name.clone())),
             AppView::PostingTemplate { profile_name, template_id } => self.set_current(Page::PostingTemplate((profile_name.clone(), *template_id))),
-            AppView::RateChoice { form_path } => self.set_current(Page::RateChoice(form_path.clone())),
             AppView::Accounting { profile_name } => self.go_to_accounting(profile_name),
             AppView::Scratch => {} // Scratch is virtual, no page
         }
@@ -437,7 +435,6 @@ impl Router {
             Page::Form(path) => AppView::Form(path.clone()),
             Page::PostingTemplates(profile_name) => AppView::PostingTemplates { profile_name: profile_name.clone() },
             Page::PostingTemplate(key) => AppView::PostingTemplate { profile_name: key.0.clone(), template_id: key.1 },
-            Page::RateChoice(path) => AppView::RateChoice { form_path: path.clone() },
             Page::Accounting(profile) => AppView::Accounting {
                 profile_name: profile.clone(),
             },

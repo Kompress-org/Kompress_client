@@ -52,9 +52,6 @@ fn active_semantic_data_menu(
         page.refresh_sources(app_state);
         return page.unresolved_target_data_menu();
     }
-    if let Page::RateChoice(path) = &router.current {
-        return app_state.rate_choices.pages.get(path).map(|page| page.data_menu());
-    }
     if !matches!(
         focus,
         Some(FocusTarget::Component(_) | FocusTarget::InternalComponent(_))
@@ -67,13 +64,7 @@ fn active_semantic_data_menu(
     let editor = app_state.editor_for_path_ref(path)?;
     let form = editor.data_provider();
     let field = editor.current_field();
-    let (title, mut rows) = form.semantic_data_menu(field)?;
-    if form.waiting_conversion(field) {
-        let keys = app_state.keybindings.rows.iter()
-            .filter(|row| row.name == "choose_rate" && !row.invalid)
-            .map(|row| row.keys()).collect::<Vec<_>>().join(", ");
-        rows.push((crate::tr!("rate-choose"), keys));
-    }
+    let (title, rows) = form.semantic_data_menu(field)?;
     Some((title, rows))
 }
 

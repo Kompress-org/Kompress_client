@@ -28,7 +28,6 @@ pub struct FormSaveRequest {
     pub form_state: FormState,
     pub schema: Arc<TableStructureResponse>,
     pub edit_version: u64,
-    pub conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>,
 }
 
 #[derive(Debug, Clone)]
@@ -81,10 +80,6 @@ impl std::error::Error for ComputedPreparationError {}
 
 pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
     has_grpc_error_reason(error, common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON)
-}
-
-pub fn is_rate_selection_required(error: &anyhow::Error) -> bool {
-    has_grpc_error_reason(error, common::grpc_error::RATE_SELECTION_REQUIRED_REASON)
 }
 
 pub fn is_row_stale(error: &anyhow::Error) -> bool {
@@ -246,9 +241,8 @@ async fn persist_form_state(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
     schema: &TableStructureResponse,
-    options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>,
 ) -> Result<(SaveOutcome, Option<i64>)> {
-    if !form_state.has_unsaved_changes {
+    if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() {
         return Ok((SaveOutcome::NoChange, None));
     }
 
@@ -324,6 +318,7 @@ async fn persist_form_state(
     }
 
     super::companies::ensure_ready(form_state)?;
+    form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
     super::revaluation::validate(form_state).map_err(|error| anyhow!(error))?;
     #[cfg(feature = "validation")]
     validate_form_before_save(form_state)?;
@@ -346,18 +341,7 @@ async fn persist_form_state(
 
     let (outcome, journal_id) = if is_new_entry {
         let operation = form_state.post_operation();
-        let response = if let Some(options) = options {
-            let row = common::proto::komp_ac::tables_data::PostTableDataRequest {
-                profile_name: profile_name.clone(), table_name: table_name.clone(), data: converted_data,
-            };
-            if grpc_client.has_money_conversion(profile_name.clone(), table_name.clone()).await? {
-                grpc_client.post_converted_table_data(row, options, operation).await
-            } else {
-                grpc_client.post_accounting_table_data(row, options, operation).await
-            }
-        } else {
-            grpc_client.post_table_data(profile_name.clone(), table_name.clone(), converted_data, operation).await
-        }.context("Failed to post new table data")?;
+        let response = grpc_client.post_table_data(profile_name.clone(), table_name.clone(), converted_data, operation).await.context("Failed to post new table data")?;
 
         if response.success {
             form_state.pending_post_operation = None;
@@ -390,18 +374,7 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let update_result = if let Some(options) = options {
-            let update = common::proto::komp_ac::tables_data::PutTableDataRequest {
-                profile_name: profile_name.clone(), table_name: table_name.clone(),
-                id: form_state.id, data: converted_data, expected_revision: form_state.row_revision,
-            };
-            let affected = form_state.confirm_versioned_update.then(|| form_state.confirmed_affected_profiles.clone());
-            if grpc_client.has_money_conversion(profile_name.clone(), table_name.clone()).await? {
-                grpc_client.put_converted_table_data(update, options, affected).await
-            } else {
-                grpc_client.put_accounting_table_data(update, options, affected).await
-            }
-        } else if form_state.confirm_versioned_update {
+        let update_result = if form_state.confirm_versioned_update {
             grpc_client
                 .put_table_data_confirmed(
                     profile_name.clone(),
@@ -488,7 +461,8 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
 
         if form_state.is_search { return Ok(None); }
         super::companies::ensure_ready(form_state)?;
-        if !form_state.has_unsaved_changes {
+        form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
+        if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() {
             return Ok(None);
         }
         if is_new_entry(form_state) && form_state.pending_post_operation.is_none() {
@@ -513,9 +487,7 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
             )
         })?;
 
-    let conversion_options = app_state.form_state_for_path(path).and_then(|form| form.conversion_options.clone());
     Ok(Some(FormSaveRequest {
-        conversion_options,
         path: path.to_string(),
         editor_instance,
         form_state,
@@ -543,7 +515,7 @@ pub async fn execute_save_request(
     }
 
     let (outcome, journal_id) =
-        persist_form_state(grpc_client, &mut form_state, request.schema.as_ref(), request.conversion_options).await?;
+        persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
 
     Ok(AsyncFormSaveResult {
         path: request.path,
@@ -603,11 +575,10 @@ pub async fn save(
         .map(|form| AppState::draft_keys_for_form(path, form)).unwrap_or_default();
     let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
         let previous_journal_id = fs.journal_id;
-        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref(), fs.conversion_options.clone()).await?;
+        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
         let saved_row = if matches!(outcome, SaveOutcome::NoChange) {
             None
         } else {
-            fs.conversion_options = None;
             fs.journal_id = journal_id;
             fs.sync_baseline();
             Some((fs.id, previous_journal_id, journal_id))

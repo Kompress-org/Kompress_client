@@ -43,7 +43,8 @@ pub fn process_autocomplete_results(
                         Ok(hits) => {
                             let suggestions = {
                                 let form_state = editor.data_provider_mut();
-                                form_state.autocomplete_suggestions = hits;
+                                form_state.autocomplete_suggestions = hits.into_iter()
+                                    .filter(|hit| form_state.rate_hit_allowed(result.field_index, hit)).collect();
                                 form_state.autocomplete_loading = false;
                                 if let Some(companies) = result.companies {
                                     form_state.company_autocomplete.suggestions = companies;
@@ -214,6 +215,7 @@ pub fn schedule_form_reference_suggestions(
         return;
     }
 
+    let constraints = editor.data_provider().rate_picker_constraints(field_index);
     let mut grpc_client = grpc_client.clone();
     let sender = sender.clone();
     let path = path.clone();
@@ -223,7 +225,7 @@ pub fn schedule_form_reference_suggestions(
                 profile_name,
                 Some(table_name),
                 query.clone(),
-                Vec::new(),
+                constraints,
                 Some(25),
                 None,
                 None,

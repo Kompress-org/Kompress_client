@@ -81,8 +81,11 @@ pub struct FormState {
     pub baseline_values: Vec<String>,
     pub has_unsaved_changes: bool,
     pub pending_post_operation: Option<PostOperation>,
-    pub conversion_options: Option<common::proto::komp_ac::common::CurrencyConversionOptions>,
     pub conversions: Vec<super::conversion_info::FormConversion>,
+    pub conversion_previews: HashMap<usize, super::conversion_info::ConversionPreview>,
+    pub conversion_preview_display: HashMap<usize, String>,
+    pub conversion_preview_pending: bool,
+    pub custom_rate_dates: HashMap<i64, String>,
     pub conversion_proofs: HashMap<i64, super::conversion_info::ProofDetails>,
     pub autocomplete_active: bool,
     pub autocomplete_suggestions: Vec<Hit>,
@@ -297,6 +300,7 @@ impl DataProvider for FormState {
             self.link_display_map.remove(&index);
             return;
         }
+        if self.conversion_field_locked(index) { return; }
         if self
             .fields
             .get(index)
@@ -316,6 +320,7 @@ impl DataProvider for FormState {
             _ => false,
         };
         if changed {
+            self.conversion_input_changed(index);
             self.clear_company_for_source(index);
             if super::companies::is_company_field(self, index) {
                 self.company_autocomplete.edit(index);
@@ -343,7 +348,7 @@ impl DataProvider for FormState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        if self.is_filter_locked_field(field_index) {
+        if self.is_filter_locked_field(field_index) || self.conversion_field_locked(field_index) {
             return false;
         }
         self.fields
@@ -392,7 +397,8 @@ impl DataProvider for FormState {
         {
             return super::revaluation::suggestions(&field.field_type, query);
         }
-        self.suggestion_items_for_hits(&self.autocomplete_suggestions, query)
+        let hits = self.autocomplete_suggestions.iter().filter(|hit| self.rate_hit_allowed(field_index, hit)).cloned().collect::<Vec<_>>();
+        self.suggestion_items_for_hits(&hits, query)
     }
 
     fn suggestion_completion(
@@ -425,6 +431,16 @@ impl DataProvider for FormState {
             return self.values[field_index].chars().count();
         }
         let value = suggestion.value_to_store.clone();
+        if self.conversions.iter().any(|conversion| conversion.rate == Some(field_index)) {
+            if let Some(hit) = self.autocomplete_suggestions.iter().find(|hit| hit.id.to_string() == value) {
+                if !self.rate_hit_allowed(field_index, hit) { return self.values[field_index].chars().count(); }
+                if let Ok(data) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&hit.content_json)
+                    && let Some(date) = data.get("rate_date").and_then(serde_json::Value::as_str)
+                {
+                    self.custom_rate_dates.insert(hit.id, date.to_string());
+                }
+            }
+        }
         if self
             .fields
             .get(field_index)
@@ -451,8 +467,7 @@ impl DataProvider for FormState {
     }
 
     fn display_value(&self, index: usize) -> Option<&str> {
-        self.link_display_map
-            .get(&index)
+        self.conversion_preview_display.get(&index).or_else(|| self.link_display_map.get(&index))
             .map(|value| value.as_str())
             .or_else(|| {
                 self.catalog_suggestion_items(index)?
@@ -477,7 +492,7 @@ impl DataProvider for FormState {
     }
 
     fn is_computed_field(&self, field_index: usize) -> bool {
-        self.fields
+        self.conversion_field_locked(field_index) || self.fields
             .get(field_index)
             .map(|field| {
                 field.is_computed
@@ -489,6 +504,7 @@ impl DataProvider for FormState {
     }
 
     fn computed_field_value(&self, field_index: usize) -> Option<String> {
+        if let Some(value) = self.conversion_preview_display.get(&field_index) { return Some(value.clone()); }
         self.is_computed_field(field_index)
             .then(|| self.values.get(field_index).cloned())
             .flatten()

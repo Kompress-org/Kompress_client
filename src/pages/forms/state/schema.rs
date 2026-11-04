@@ -89,6 +89,11 @@ impl FormState {
                 }
             }
         }
+        for (index, field) in self.fields.iter().enumerate() {
+            if field.field_type == FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode) {
+                self.option_suggestions.insert(index, super::revaluation::suggestions(&field.field_type, ""));
+            }
+        }
     }
 
     fn has_catalog_suggestions(&self, index: usize) -> bool {
@@ -238,12 +243,17 @@ impl FormState {
             if let Some(source_value) = data.get(&source_column)
                 && field_index < self.values.len()
             {
+                let previous = self.values[field_index].clone();
                 self.values[field_index] = self
                     .editor_value_from_server(field_index, source_value)
                     .unwrap_or_else(|error| {
                         tracing::debug!("Could not display linked value '{source_column}': {error}");
                         source_value.clone()
                     });
+                if self.values[field_index] != previous {
+                    self.conversion_input_changed(field_index);
+                    self.conversion_preview_pending = true;
+                }
             }
         }
         if self.link_projection_fields.contains_key(&reference_field) {

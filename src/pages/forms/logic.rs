@@ -197,6 +197,48 @@ mod tests {
     }
 
     #[test]
+    fn save_retries_waiting_row_from_the_saving_editor() {
+        use crate::editor_instance::EditorInstanceId;
+        use crate::pages::forms::conversion_info::FormConversion;
+        use tui_pages::canvas::FormEditor;
+        let mut state = app_state();
+        let path = "profile/table";
+        state.replace_form_editor(path, form_state(1, 1));
+        let instance = EditorInstanceId::for_pane(path, tui_pages::PaneId(7));
+        let mut form = form_state(1, 1);
+        form.fields = ["amount", "converted", "proof", "date", "currency"].map(|key| FieldDefinition {
+            original_display_name: key.into(), display_name: key.into(), data_key: key.into(),
+            field_type: common::field_type::FieldType::Text, is_link: false, is_computed: false, link_target_table: None,
+        }).to_vec();
+        form.values = ["100", "", "", "2026-11-02", "CZK"].map(str::to_string).to_vec();
+        form.id = 42;
+        form.sync_baseline();
+        form.conversions = vec![FormConversion {
+            amount: Some(0), amount_name: "amount".into(), converted: Some(1), proof: Some(2),
+            date: Some(3), date_name: "date".into(), target: "EUR".into(), currency_field: Some(4),
+            ..Default::default()
+        }];
+        state.form_editor.insert(instance.clone(), FormEditor::new(form));
+        state.set_active_editor_instance(Some(instance.clone()));
+        state.schema_cache.insert("profile.table".into(), std::sync::Arc::new(Default::default()));
+        let request = super::build_save_request(&mut state, path).unwrap().unwrap();
+        assert_eq!(request.editor_instance, instance);
+        assert_eq!(request.form_state.id, 42);
+        assert!(!request.form_state.has_unsaved_changes);
+        let form = state.editor_for_instance(&instance).unwrap().data_provider_mut();
+        form.values[2] = "123".into();
+        assert!(super::build_save_request(&mut state, path).unwrap().is_none());
+        let form = state.editor_for_instance(&instance).unwrap().data_provider_mut();
+        form.values[2].clear();
+        form.values[3].clear();
+        assert!(super::build_save_request(&mut state, path).unwrap().is_none());
+        let form = state.editor_for_instance(&instance).unwrap().data_provider_mut();
+        form.values[3] = "2026-11-02".into();
+        form.values[4] = "EUR".into();
+        assert!(super::build_save_request(&mut state, path).unwrap().is_none());
+    }
+
+    #[test]
     fn archive_confirmation_describes_the_saved_row_not_unsaved_edits() {
         let mut form = form_state(1, 1);
         form.id = 42;

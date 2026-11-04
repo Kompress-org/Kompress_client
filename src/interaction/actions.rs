@@ -122,7 +122,6 @@ fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
         F::DeleteEntry => keybind(K::DeleteEntry),
         F::ArchiveEntry => keybind(K::ArchiveEntry),
         F::GoToDefinition => keybind(K::GoToDefinition),
-        F::ChooseRate => keybind(K::ChooseRate),
         F::FindFilePaletteToggle => cmd(C::FindFilePaletteToggle),
         F::PickerToggle => cmd(C::PickerToggle),
         F::PickerToggleCurrent => cmd(C::PickerToggleCurrent),
@@ -152,7 +151,7 @@ fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
         F::IntroTableDigit(digit) => keybind(K::IntroTableDigit(digit)),
         F::IntroTableBackspace => keybind(K::IntroTableBackspace),
         F::CancelFormSearch => cmd(C::CancelFormSearch),
-        F::NewEntry | F::Refresh | F::RecordPanel | F::EditField | F::ConfirmYes | F::ConfirmNo => {
+        F::ChooseRate | F::NewEntry | F::Refresh | F::RecordPanel | F::EditField | F::ConfirmYes | F::ConfirmNo => {
             return None;
         }
     })
@@ -341,12 +340,6 @@ fn original_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             ResolvedAction::Keybind(K::GoToDefinition),
             "go_to_definition",
             "Go to the table this reference field points at",
-        )
-        .modes(NOR),
-        BindableActionInfo::new(
-            ResolvedAction::Keybind(K::ChooseRate),
-            "choose_rate",
-            "Choose the exchange rate for this row",
         )
         .modes(NOR),
         // --- Command line / overlays ---

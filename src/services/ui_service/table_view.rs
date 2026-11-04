@@ -373,7 +373,16 @@ impl UiService {
             &form_state,
             &table_structure.columns,
             table_detail.map_or(&[], |table| table.columns.as_slice()),
-        );
+        ).map_err(anyhow::Error::msg)?;
+        if form_state.conversions.iter().any(|conversion| conversion.target.is_empty()) {
+            let settings = grpc_client.get_profile_exchange_rate_settings(profile_name.to_string()).await
+                .context("Failed to load accounting conversion currency")?;
+            for conversion in &mut form_state.conversions {
+                if conversion.target.is_empty() {
+                    conversion.target = settings.accounting_currency.clone();
+                }
+            }
+        }
         form_state.is_global = is_global;
         form_state.owner_profile = owner_profile;
         form_state.set_reference_displays(reference_displays);

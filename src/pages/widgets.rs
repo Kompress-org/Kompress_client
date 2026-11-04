@@ -152,7 +152,6 @@ impl PageCanvasWidgets for Page {
                 crate::pages::forms::widgets::canvas_form_editor_ref(app_state, path, id)
             }
             Self::PostingTemplate(key) => crate::pages::posting_templates::widgets::editor_ref(app_state, key, id),
-            Self::RateChoice(path) => crate::pages::rates::widgets::editor_ref(app_state, path, id),
             Self::Accounting(profile) => {
                 crate::pages::accounting::widgets::editor_ref(app_state, profile, id)
             }
@@ -185,7 +184,6 @@ impl PageCanvasWidgets for Page {
                 crate::pages::forms::widgets::canvas_form_editor(app_state, path, id)
             }
             Self::PostingTemplate(key) => crate::pages::posting_templates::widgets::editor(app_state, key, id),
-            Self::RateChoice(path) => crate::pages::rates::widgets::editor(app_state, path, id),
             Self::Accounting(profile) => {
                 crate::pages::accounting::widgets::editor(app_state, profile, id)
             }
@@ -318,7 +316,6 @@ impl PageCanvasWidgets for Page {
             Self::Export(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::PrintPreview(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::PostingTemplate(key) => crate::pages::posting_templates::widgets::canvas_action(app_state, key, focus, action),
-            Self::RateChoice(path) => crate::pages::rates::widgets::canvas_action(app_state, path, action),
             Self::Accounting(profile) => {
                 crate::pages::accounting::widgets::canvas_action(app_state, profile, action)
             }
@@ -535,7 +532,6 @@ impl Page {
             }
             Page::PostingTemplates(profile) => app.posting_templates.lists.get(profile).map(|list| list.page_spec()).unwrap_or_default(),
             Page::PostingTemplate(key) => crate::pages::posting_templates::widgets::page_spec(app, key),
-            Page::RateChoice(path) => crate::pages::rates::widgets::page_spec(app, path),
             Page::Accounting(profile) => crate::pages::accounting::widgets::page_spec(app, profile),
         }
     }

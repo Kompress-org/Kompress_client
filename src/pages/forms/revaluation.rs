@@ -1,5 +1,5 @@
 use super::FormState;
-use common::field_type::{AccountingField, FieldType};
+use common::field_type::{AccountingField, ExchangeRatesField, FieldType, RateMode};
 use tui_pages::canvas::SuggestionItem;
 
 pub(crate) const TABLE: &str = "fx_rules";
@@ -7,7 +7,7 @@ pub(crate) const TABLE: &str = "fx_rules";
 pub(crate) fn has_choices(field_type: &FieldType) -> bool {
     matches!(
         field_type,
-        FieldType::Accounting(
+        FieldType::ExchangeRates(ExchangeRatesField::RateMode) | FieldType::Accounting(
             AccountingField::AccountCurrency
                 | AccountingField::RevaluationMode
                 | AccountingField::RevaluationPolicy
@@ -21,6 +21,12 @@ pub(crate) fn suggestions(field_type: &FieldType, query: &str) -> Vec<Suggestion
         return crate::pages::add_table::data::currency_suggestions(query);
     }
     let options: &[(&str, &str)] = match field_type {
+        FieldType::ExchangeRates(ExchangeRatesField::RateMode) => &[
+            (RateMode::None.as_str(), "rate-mode-none"),
+            (RateMode::Date.as_str(), "rate-mode-date"),
+            (RateMode::Rate.as_str(), "rate-mode-rate"),
+            (RateMode::DateAndRate.as_str(), "rate-mode-date-and-rate"),
+        ],
         FieldType::Accounting(AccountingField::RevaluationMode) => &[
             ("manual", "forms-fx-mode-manual"),
             ("automatic", "forms-fx-mode-automatic"),

@@ -12,7 +12,6 @@ pub enum AppAction {
     Ui(tui_pages::TuiEffect<crate::modes::handlers::event::ClientTuiApplication>),
     Accounting(crate::pages::accounting::AccountingAction),
     PostingTemplate(crate::pages::posting_templates::state::Key, crate::pages::posting_templates::state::Action),
-    OpenRateChoice { path: String, origin: crate::pages::rates::logic::Origin },
     PostingTemplateApply(crate::pages::posting_templates::state::Key, common::proto::komp_ac::posting_templates::ApplyPostingTemplateRequest),
     AccountingMutation(crate::pages::accounting::state::Mutation),
     // LOGIN

@@ -387,16 +387,6 @@ pub fn process_form_save_result(
                             vec![crate::tr!("common-ok")],
                             DialogPurpose::ComputedValuesChanged,
                         );
-                    } else if crate::pages::forms::is_rate_selection_required(&failure.error) {
-                        app_state.pending_rate_choice_path =
-                            Some(failure.editor_instance.path().to_string());
-                        show_dialog(
-                            orchestrator,
-                            &crate::tr!("rate-needed-title"),
-                            &format!("{:#}", failure.error),
-                            vec![crate::tr!("rate-needed-choose"), crate::tr!("common-cancel")],
-                            DialogPurpose::ChooseExchangeRate,
-                        );
                     } else if crate::pages::forms::is_versioned_update_confirmation(&failure.error)
                     {
                         let affected_profiles =
