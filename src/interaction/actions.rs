@@ -151,7 +151,7 @@ fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
         F::IntroTableDigit(digit) => keybind(K::IntroTableDigit(digit)),
         F::IntroTableBackspace => keybind(K::IntroTableBackspace),
         F::CancelFormSearch => cmd(C::CancelFormSearch),
-        F::ChooseRate | F::NewEntry | F::Refresh | F::RecordPanel | F::EditField | F::ConfirmYes | F::ConfirmNo => {
+        F::ChooseRate | F::Refresh | F::RecordPanel | F::EditField | F::ConfirmYes | F::ConfirmNo => {
             return None;
         }
     })

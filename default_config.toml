@@ -45,7 +45,6 @@ revert_and_previous_entry = ["End"]
 
 # Commands only client-gui2 has so far. The TUI does not implement these yet.
 [keybindings.tauri]
-new_entry = ["n"]
 refresh = ["f5"]
 record_panel = ["space+l"]
 
