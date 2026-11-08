@@ -277,7 +277,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 version,
                 field,
                 form.values[field].clone(),
-                form.profile_name.clone(),
+                form.owner_profile.clone(),
                 company,
             ));
         }
