@@ -44,6 +44,53 @@ mod tests {
         .collect()
     }
 
+    fn enum_ledger_column_type() -> ColumnType {
+        ColumnType::try_from(ProtoColumnType {
+            spelling: ColumnTypeSpelling::Options.into(),
+            ..column_type("enum_ledger", "")
+        }).unwrap()
+    }
+
+    #[test]
+    fn enum_ledger_support_requires_a_declarable_options_entry() {
+        let mut state = AddTableState::default();
+        state.available_column_types = server_column_types();
+        assert!(!state.supports_column_type("enum_ledger(a, b)"));
+
+        state.available_column_types.push(enum_ledger_column_type());
+        assert!(state.supports_column_type("enum_ledger(a, b)"));
+        assert!(!state.supports_column_type("enum_ledger(a)"));
+        assert!(state.available_column_types.last().unwrap().field_type.is_none());
+
+        state.available_column_types.last_mut().unwrap().metadata.declarable = false;
+        assert!(!state.supports_column_type("enum_ledger(a, b)"));
+    }
+
+    #[test]
+    fn enum_ledger_suggestion_can_be_completed_and_stores_canonical_type() {
+        let mut state = AddTableState::default();
+        state.available_column_types = server_column_types();
+        assert!(column_type_suggestions_sync("enum", &state.available_column_types).is_empty());
+        state.available_column_types.push(enum_ledger_column_type());
+        let suggestions = column_type_suggestions_sync("enum", &state.available_column_types);
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].display_text, "enum_ledger");
+        assert_eq!(suggestions[0].value_to_store, "enum_ledger(");
+
+        state.set_field_value(5, suggestions[0].value_to_store.clone());
+        state.set_field_value(5, format!("{} Expected , Received)", state.column_type_input));
+        state.column_name_input = "status".to_string();
+        assert_eq!(state.canonical_column_type_input().as_deref(), Some("enum_ledger(Expected, Received)"));
+        state.column_quantity_ledger_input = "yes".to_string();
+        state.add_column_from_inputs();
+        assert!(state.columns.is_empty());
+
+        state.column_quantity_ledger_input = "no".to_string();
+        state.add_column_from_inputs();
+        assert_eq!(state.columns[0].data_type, "enum_ledger(Expected, Received)");
+        assert!(!state.columns[0].quantity_ledger);
+    }
+
     #[test]
     fn profile_suggestions_require_more_than_two_chars() {
         let profiles = vec!["billing".to_string(), "bookkeeping".to_string()];

@@ -24,7 +24,7 @@ impl TryFrom<ProtoColumnType> for ColumnType {
     type Error = common::field_type::ParseFieldTypeError;
 
     fn try_from(metadata: ProtoColumnType) -> Result<Self, Self::Error> {
-        let field_type = if metadata.spelling() == ColumnTypeSpelling::Link {
+        let field_type = if matches!(metadata.spelling(), ColumnTypeSpelling::Link | ColumnTypeSpelling::Options) {
             None
         } else {
             Some(FieldType::parse(&metadata.name)?)
@@ -318,8 +318,11 @@ impl AddTableState {
         };
         self.available_column_types.iter().any(|entry| {
             entry.declarable
-                && entry.spelling() == ColumnTypeSpelling::Bare
-                && entry.field_type.as_ref() == Some(&kind)
+                && match entry.spelling() {
+                    ColumnTypeSpelling::Options => matches!(kind, FieldType::EnumLedger(_)),
+                    ColumnTypeSpelling::Bare => entry.field_type.as_ref() == Some(&kind),
+                    _ => false,
+                }
         })
     }
 

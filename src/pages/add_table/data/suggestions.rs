@@ -7,7 +7,9 @@ fn column_type_suggestions_sync(
     let mut suggestions = available_column_types
         .iter()
         .filter(|column_type| {
-            column_type.declarable && column_type.spelling() == ColumnTypeSpelling::Bare
+            column_type.declarable && matches!(
+                column_type.spelling(), ColumnTypeSpelling::Bare | ColumnTypeSpelling::Options
+            )
         })
         .filter_map(|column_type| {
             let value = if column_type.group.is_empty() {
@@ -15,12 +17,17 @@ fn column_type_suggestions_sync(
             } else {
                 column_type.group.as_str()
             };
-            seen.insert(value.to_string()).then_some(value)
+            seen.insert(value.to_string())
+                .then_some((value, column_type.spelling()))
         })
-        .filter(|value| query.is_empty() || value.to_lowercase().starts_with(&query))
-        .map(|value| SuggestionItem {
+        .filter(|(value, _)| query.is_empty() || value.to_lowercase().starts_with(&query))
+        .map(|(value, spelling)| SuggestionItem {
             display_text: value.to_string(),
-            value_to_store: value.to_string(),
+            value_to_store: if spelling == ColumnTypeSpelling::Options {
+                format!("{}(", value)
+            } else {
+                value.to_string()
+            },
         })
         .collect::<Vec<_>>();
 
