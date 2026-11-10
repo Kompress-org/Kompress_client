@@ -113,14 +113,6 @@ pub fn schedule_form_reference_suggestions(
         _ => false,
     };
     if !changes_query {
-        if let Page::Form(path) = &router.current
-            && let Some(editor) = app_state.editor_for_path(path)
-            && editor.mode() == tui_pages::canvas::AppMode::Ins
-            && crate::pages::forms::companies::is_company_field(editor.data_provider(), editor.current_field())
-            && crate::pages::forms::companies::field_directory(editor.data_provider(), editor.current_field()).is_none()
-        {
-            app_state.interaction.command_message = "Choose the source first".into();
-        }
         return;
     }
 
@@ -167,12 +159,6 @@ pub fn schedule_form_reference_suggestions(
     let _ = editor.trigger_suggestions();
 
     if table_name == common::company_registry::DIRECTORY_TABLE {
-        let Some(directory) = crate::pages::forms::companies::field_directory(editor.data_provider(), field_index) else {
-            editor.data_provider_mut().autocomplete_loading = false;
-            editor.dismiss_suggestions();
-            app_state.interaction.command_message = "Choose the source first".into();
-            return;
-        };
         let company = &mut editor.data_provider_mut().company_autocomplete;
         let version = company.invalidate();
         company.unaccepted.insert(field_index);
@@ -195,7 +181,6 @@ pub fn schedule_form_reference_suggestions(
             let response = crate::pages::forms::companies::lookup(
                 &mut client,
                 owner_profile,
-                directory,
                 query.clone(),
             )
             .await;

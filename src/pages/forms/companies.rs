@@ -129,19 +129,6 @@ pub fn completion_suffix(typed: &str, display: &str) -> Option<String> {
     None
 }
 
-pub fn field_directory(form: &super::FormState, index: usize) -> Option<CompanyDirectory> {
-    if !is_company_field(form, index) { return None; }
-    let (source, options) = form.value_source_fields.iter().find_map(|(source, (link, options))| {
-        (*link == index).then_some((*source, options))
-    })?;
-    let value = form.values.get(source)?;
-    if value.is_empty() { return None; }
-    match options.get(value)? {
-        super::state::FormValueSource::Company(directory) => Some(*directory),
-        _ => None,
-    }
-}
-
 pub fn is_company_field(form: &super::FormState, index: usize) -> bool {
     form.fields.get(index).and_then(|field| field.link_target_table.as_deref()) == Some(DIRECTORY_TABLE)
 }
@@ -190,6 +177,22 @@ pub fn accept(form: &mut super::FormState, index: usize, suggestion: &Suggestion
 }
 
 pub async fn lookup(
+    client: &mut GrpcClient,
+    profile: String,
+    query: String,
+) -> Result<Vec<CompanySuggestion>, String> {
+    let directories = client.list_company_sources(ListCompanySourcesRequest {
+        profile_name: profile.clone(),
+    }).await.map_err(|error| error.to_string())?;
+    let mut suggestions = Vec::new();
+    for directory in directories {
+        suggestions = merge_suggestions(suggestions,
+            lookup_directory(client, profile.clone(), directory, query.clone()).await?);
+    }
+    Ok(suggestions)
+}
+
+async fn lookup_directory(
     client: &mut GrpcClient,
     profile: String,
     directory: CompanyDirectory,
@@ -269,7 +272,9 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 .field_versions
                 .get(&field)
                 .unwrap_or(&0);
-            let Some(directory) = field_directory(form, field) else {
+            let Some(directory) = company.key.as_ref()
+                .and_then(|key| CompanySource::try_from(key.source).ok())
+                .and_then(CompanyDirectory::from_source) else {
                 continue;
             };
             form.company_autocomplete.verifying.insert(field, version);
@@ -432,53 +437,11 @@ mod tests {
                 link_target_table: Some(DIRECTORY_TABLE.into()),
             }],
         );
-        form.fields.push(super::super::FieldDefinition {
-            original_display_name: "Origin".into(),
-            display_name: "Origin".into(),
-            data_key: "origin".into(),
-            field_type: common::field_type::FieldType::CompanySource,
-            is_link: false,
-            is_computed: false,
-            link_target_table: None,
-        });
-        form.values.push(String::new());
-        form.baseline_values.push(String::new());
-        use common::proto::komp_ac::table_definition::{ColumnBehavior, TableDetail, ValueSourceKind, ValueSourceOption};
-        form.set_catalog_suggestions(&[TableDetail {
-            name: "orders".into(), profile_name: "profile".into(),
-            column_behaviors: HashMap::from([
-                ("company".into(), ColumnBehavior { sourced_by: "origin".into(), ..Default::default() }),
-                ("origin".into(), ColumnBehavior {
-                    value_source_options: vec![
-                        ValueSourceOption {
-                            kind: ValueSourceKind::Company as i32, value: "Local registry".into(),
-                            directory: CompanyDirectory::SkCz as i32, ..Default::default()
-                        },
-                        ValueSourceOption {
-                            kind: ValueSourceKind::Company as i32, value: "Own records".into(),
-                            directory: CompanyDirectory::Manual as i32, ..Default::default()
-                        },
-                    ],
-                    ..Default::default()
-                }),
-            ]),
-            ..Default::default()
-        }]);
-        assert_eq!(field_directory(&form, 0), None);
-        form.set_field_value(1, "Local registry".into());
-        assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::SkCz));
+        assert!(is_company_field(&form, 0));
+        assert_eq!(form.fields.len(), 1);
         form.set_field_value(0, "00123456".into());
         assert!(form.pending_link_hydrations().is_empty());
         assert!(ensure_ready(&form).is_err());
-        form.company_autocomplete.pending.insert(0, CompanySuggestion::default());
-        form.link_display_map.insert(0, "Old company".into());
-        form.set_field_value(1, "Own records".into());
-        assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::Manual));
-        assert!(form.values[0].is_empty());
-        assert!(!form.link_display_map.contains_key(&0));
-        assert!(form.company_autocomplete.pending.is_empty());
-        form.set_field_value(1, "unknown".into());
-        assert_eq!(field_directory(&form, 0), None);
         form.set_field_value(0, String::new());
         assert!(ensure_ready(&form).is_ok());
     }

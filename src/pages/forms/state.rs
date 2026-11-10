@@ -32,7 +32,6 @@ use unicode_width::UnicodeWidthChar;
 pub(crate) enum FormValueSource {
     Table { link_column: String },
     Manual,
-    Company(common::proto::komp_ac::companies::CompanyDirectory),
 }
 
 #[derive(Debug, Clone)]

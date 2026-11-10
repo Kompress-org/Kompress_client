@@ -75,11 +75,6 @@ impl FormState {
                             ValueSourceKind::Table if !option.link_column.is_empty() =>
                                 FormValueSource::Table { link_column: option.link_column.clone() },
                             ValueSourceKind::Manual => FormValueSource::Manual,
-                            ValueSourceKind::Company => {
-                                let directory = common::proto::komp_ac::companies::CompanyDirectory::try_from(option.directory).ok()?;
-                                if directory == common::proto::komp_ac::companies::CompanyDirectory::Unspecified { return None; }
-                                FormValueSource::Company(directory)
-                            }
                             _ => return None,
                         };
                         Some((option.value.clone(), source))
