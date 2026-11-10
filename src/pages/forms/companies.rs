@@ -491,12 +491,12 @@ mod tests {
         form.values.push(String::new());
         form.baseline_values.push(String::new());
         form.company_source_fields.insert(1, (0, HashMap::from([
-            ("Local registry".into(), CompanyDirectory::SkCz),
+            ("Local registry".into(), CompanyDirectory::Sk),
             ("Own records".into(), CompanyDirectory::Manual),
         ])));
         assert_eq!(field_directory(&form, 0), None);
         form.set_field_value(1, "Local registry".into());
-        assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::SkCz));
+        assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::Sk));
         form.set_field_value(0, "00123456".into());
         assert!(form.pending_link_hydrations().is_empty());
         assert!(ensure_ready(&form).is_err());
