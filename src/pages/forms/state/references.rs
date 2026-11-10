@@ -1,4 +1,13 @@
 impl FormState {
+    fn clear_company_for_source(&mut self, source: usize) {
+        let Some((link, _)) = self.company_source_fields.get(&source) else { return; };
+        let link = *link;
+        self.company_autocomplete.edit(link);
+        self.company_autocomplete.unaccepted.remove(&link);
+        self.values[link].clear();
+        self.clear_reference_display(link);
+    }
+
     fn clear_sourced_dependents(&mut self, source: usize) {
         let Some((output, options)) = self.value_source_fields.get(&source) else { return; };
         let mut dependents = vec![*output];
@@ -85,7 +94,7 @@ impl FormState {
         };
         if changed {
             if mark_unsaved { self.conversion_input_changed(index); }
-            if mark_unsaved { self.clear_sourced_dependents(index); }
+            if mark_unsaved { self.clear_sourced_dependents(index); self.clear_company_for_source(index); }
             self.clear_reference_display(index);
             if mark_unsaved {
                 self.bump_edit_version();

@@ -77,7 +77,7 @@ impl CompanyAutocomplete {
                     CompanySource::SlovakRpo => "RPO",
                     CompanySource::CzechAres => "ARES",
                     CompanySource::Gleif => "GLEIF",
-                    CompanySource::Manual => "Manual",
+                    CompanySource::Manual => "Own",
                     CompanySource::Unspecified => return None,
                 };
                 let display = if key.source == CompanySource::Gleif as i32
@@ -127,6 +127,16 @@ pub fn completion_suffix(typed: &str, display: &str) -> Option<String> {
         }
     }
     None
+}
+
+pub fn field_directory(form: &super::FormState, index: usize) -> Option<CompanyDirectory> {
+    if !is_company_field(form, index) { return None; }
+    let (source, options) = form.company_source_fields.iter().find_map(|(source, (link, options))| {
+        (*link == index).then_some((*source, options))
+    })?;
+    let value = form.values.get(source)?;
+    if value.is_empty() { return None; }
+    options.get(value).copied()
 }
 
 pub fn is_company_field(form: &super::FormState, index: usize) -> bool {
@@ -179,11 +189,15 @@ pub fn accept(form: &mut super::FormState, index: usize, suggestion: &Suggestion
 pub async fn lookup(
     client: &mut GrpcClient,
     profile: String,
+    directory: Option<CompanyDirectory>,
     query: String,
 ) -> Result<Vec<CompanySuggestion>, String> {
-    let directories = client.list_company_sources(ListCompanySourcesRequest {
-        profile_name: profile.clone(),
-    }).await.map_err(|error| error.to_string())?;
+    let directories = match directory {
+        Some(directory) => vec![directory],
+        None => client.list_company_sources(ListCompanySourcesRequest {
+            profile_name: profile.clone(),
+        }).await.map_err(|error| error.to_string())?,
+    };
     // Directories are searched side by side; a slow or failing one must not hide the others.
     let mut searches = tokio::task::JoinSet::new();
     for (index, directory) in directories.into_iter().enumerate() {
@@ -465,11 +479,36 @@ mod tests {
                 link_target_table: Some(DIRECTORY_TABLE.into()),
             }],
         );
-        assert!(is_company_field(&form, 0));
-        assert_eq!(form.fields.len(), 1);
+        form.fields.push(super::super::FieldDefinition {
+            original_display_name: "Origin".into(),
+            display_name: "Origin".into(),
+            data_key: "origin".into(),
+            field_type: common::field_type::FieldType::CompanySource,
+            is_link: false,
+            is_computed: false,
+            link_target_table: None,
+        });
+        form.values.push(String::new());
+        form.baseline_values.push(String::new());
+        form.company_source_fields.insert(1, (0, HashMap::from([
+            ("Local registry".into(), CompanyDirectory::SkCz),
+            ("Own records".into(), CompanyDirectory::Manual),
+        ])));
+        assert_eq!(field_directory(&form, 0), None);
+        form.set_field_value(1, "Local registry".into());
+        assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::SkCz));
         form.set_field_value(0, "00123456".into());
         assert!(form.pending_link_hydrations().is_empty());
         assert!(ensure_ready(&form).is_err());
+        form.company_autocomplete.pending.insert(0, CompanySuggestion::default());
+        form.link_display_map.insert(0, "Old company".into());
+        form.set_field_value(1, "Own records".into());
+        assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::Manual));
+        assert!(form.values[0].is_empty());
+        assert!(!form.link_display_map.contains_key(&0));
+        assert!(form.company_autocomplete.pending.is_empty());
+        form.set_field_value(1, "unknown".into());
+        assert_eq!(field_directory(&form, 0), None);
         form.set_field_value(0, String::new());
         assert!(ensure_ready(&form).is_ok());
     }

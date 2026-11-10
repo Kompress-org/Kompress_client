@@ -170,6 +170,7 @@ pub fn schedule_form_reference_suggestions(
         let generation = company.generation.clone();
         // Companies are saved in the directory of the profile that owns the table.
         let owner_profile = editor.data_provider().owner_profile.clone();
+        let directory = crate::pages::forms::companies::field_directory(editor.data_provider(), field_index);
         let mut client = grpc_client.clone();
         let sender = sender.clone();
         let path = path.clone();
@@ -181,6 +182,7 @@ pub fn schedule_form_reference_suggestions(
             let response = crate::pages::forms::companies::lookup(
                 &mut client,
                 owner_profile,
+                directory,
                 query.clone(),
             )
             .await;
