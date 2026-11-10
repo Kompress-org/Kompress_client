@@ -184,12 +184,40 @@ pub async fn lookup(
     let directories = client.list_company_sources(ListCompanySourcesRequest {
         profile_name: profile.clone(),
     }).await.map_err(|error| error.to_string())?;
-    let mut suggestions = Vec::new();
-    for directory in directories {
-        suggestions = merge_suggestions(suggestions,
-            lookup_directory(client, profile.clone(), directory, query.clone()).await?);
+    // Directories are searched side by side; a slow or failing one must not hide the others.
+    let mut searches = tokio::task::JoinSet::new();
+    for (index, directory) in directories.into_iter().enumerate() {
+        let (mut client, profile, query) = (client.clone(), profile.clone(), query.clone());
+        searches.spawn(async move {
+            let result = tokio::time::timeout(Duration::from_secs(10), lookup_directory(&mut client, profile, directory, query))
+                .await
+                .unwrap_or_else(|_| Err("Company lookup timed out".to_string()));
+            (index, result)
+        });
     }
-    Ok(suggestions)
+    let mut results = Vec::new();
+    while let Some(joined) = searches.join_next().await {
+        results.push(joined.map_err(|error| error.to_string())?);
+    }
+    results.sort_by_key(|(index, _)| *index);
+    let mut suggestions = Vec::new();
+    let mut first_error = None;
+    let mut any_succeeded = false;
+    for (_, result) in results {
+        match result {
+            Ok(found) => {
+                any_succeeded = true;
+                suggestions = merge_suggestions(suggestions, found);
+            }
+            Err(error) => {
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    match (any_succeeded, first_error) {
+        (false, Some(error)) => Err(error),
+        _ => Ok(suggestions),
+    }
 }
 
 async fn lookup_directory(
