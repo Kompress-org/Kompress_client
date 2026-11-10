@@ -131,12 +131,15 @@ pub fn completion_suffix(typed: &str, display: &str) -> Option<String> {
 
 pub fn field_directory(form: &super::FormState, index: usize) -> Option<CompanyDirectory> {
     if !is_company_field(form, index) { return None; }
-    let (source, options) = form.company_source_fields.iter().find_map(|(source, (link, options))| {
+    let (source, options) = form.value_source_fields.iter().find_map(|(source, (link, options))| {
         (*link == index).then_some((*source, options))
     })?;
     let value = form.values.get(source)?;
     if value.is_empty() { return None; }
-    options.get(value).copied()
+    match options.get(value)? {
+        super::state::FormValueSource::Company(directory) => Some(*directory),
+        _ => None,
+    }
 }
 
 pub fn is_company_field(form: &super::FormState, index: usize) -> bool {
@@ -440,10 +443,27 @@ mod tests {
         });
         form.values.push(String::new());
         form.baseline_values.push(String::new());
-        form.company_source_fields.insert(1, (0, HashMap::from([
-            ("Local registry".into(), CompanyDirectory::SkCz),
-            ("Own records".into(), CompanyDirectory::Manual),
-        ])));
+        use common::proto::komp_ac::table_definition::{ColumnBehavior, TableDetail, ValueSourceKind, ValueSourceOption};
+        form.set_catalog_suggestions(&[TableDetail {
+            name: "orders".into(), profile_name: "profile".into(),
+            column_behaviors: HashMap::from([
+                ("company".into(), ColumnBehavior { sourced_by: "origin".into(), ..Default::default() }),
+                ("origin".into(), ColumnBehavior {
+                    value_source_options: vec![
+                        ValueSourceOption {
+                            kind: ValueSourceKind::Company as i32, value: "Local registry".into(),
+                            directory: CompanyDirectory::SkCz as i32, ..Default::default()
+                        },
+                        ValueSourceOption {
+                            kind: ValueSourceKind::Company as i32, value: "Own records".into(),
+                            directory: CompanyDirectory::Manual as i32, ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }),
+            ]),
+            ..Default::default()
+        }]);
         assert_eq!(field_directory(&form, 0), None);
         form.set_field_value(1, "Local registry".into());
         assert_eq!(field_directory(&form, 0), Some(CompanyDirectory::SkCz));
