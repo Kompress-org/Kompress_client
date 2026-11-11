@@ -779,6 +779,13 @@ conversion-date-in-use = Tento sloupec s datem se používá pro převod.
 conversion-read-only = Pouze pro čtení
 conversion-amount = Přepočtená částka
 conversion-proof = Doklad o převodu
+posting-link = Zapisovat přes propojení
+posting-target = Zapisovat do sloupce
+posting-date = Datum zápisu z
+posting-link-missing = Vyberte propojovací sloupec této tabulky, přes který se bude zapisovat.
+posting-target-missing = Zadejte sloupec knihy, do kterého se bude zapisovat.
+posting-date-required = Textový zápis potřebuje povinný sloupec DATE s datem.
+posting-column-in-use = Tento sloupec používá zápis do knihy.
 
 conversion-nothing-used = Není co přepočítat: pro tento řádek nebyl použit žádný kurz
 

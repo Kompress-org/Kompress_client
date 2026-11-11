@@ -64,6 +64,7 @@ pub struct ColumnDefinition {
     pub selected: bool,
     pub required: bool,
     pub conversion: Option<common::proto::komp_ac::table_definition::ConversionDefinition>,
+    pub ledger_posting: Option<common::proto::komp_ac::table_definition::LedgerPostingDefinition>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +118,10 @@ pub struct AddTableState {
     pub conversion_name_input: String,
     pub conversion_date_input: String,
     pub(super) conversion_labels: [String; 5],
+    pub posting_link_input: String,
+    pub posting_target_input: String,
+    pub posting_date_input: String,
+    pub(super) posting_labels: [String; 3],
     pub column_name_input: String,
     pub column_type_input: String,
     pub temporal_type_input: String,
@@ -167,6 +172,10 @@ impl Default for AddTableState {
             conversion_name_input: String::new(),
             conversion_date_input: String::new(),
             conversion_labels: ["conversion-required", "conversion-convert", "conversion-target", "conversion-name", "conversion-date"].map(crate::i18n::lookup),
+            posting_link_input: String::new(),
+            posting_target_input: String::new(),
+            posting_date_input: String::new(),
+            posting_labels: ["posting-link", "posting-target", "posting-date"].map(crate::i18n::lookup),
             column_name_input: String::new(),
             column_type_input: String::new(),
             temporal_type_input: String::new(),
@@ -193,7 +202,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 19;
+    const FIELD_COUNT: usize = 22;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -214,6 +223,9 @@ impl AddTableState {
     const CONVERSION_TARGET_FIELD_INDEX: usize = 16;
     const CONVERSION_NAME_FIELD_INDEX: usize = 17;
     const CONVERSION_DATE_FIELD_INDEX: usize = 18;
+    const POSTING_LINK_FIELD_INDEX: usize = 19;
+    const POSTING_TARGET_FIELD_INDEX: usize = 20;
+    const POSTING_DATE_FIELD_INDEX: usize = 21;
 
     fn conversion_enabled(&self) -> bool {
         FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())
@@ -228,6 +240,35 @@ impl AddTableState {
         } else {
             self.profile_accounting_currency.clone()
         }
+    }
+
+    /// Whether the column being added can post into a ledger: a number,
+    /// money, yes/no or text column that is no ledger itself, in a table
+    /// with a link to post through.
+    fn posting_available(&self) -> bool {
+        !self.is_global()
+            && self.column_quantity_ledger_input != "yes"
+            && self.canonical_column_type_input().is_some_and(|kind| {
+                FieldType::parse(&kind).is_ok_and(|kind| {
+                    kind.is_numeric() || matches!(kind, FieldType::Boolean | FieldType::Text)
+                })
+            })
+            && self.link_columns().next().is_some()
+    }
+
+    fn posting_enabled(&self) -> bool {
+        self.posting_available() && !self.posting_link_input.trim().is_empty()
+    }
+
+    fn posting_needs_date(&self) -> bool {
+        self.posting_enabled()
+            && FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind == FieldType::Text)
+    }
+
+    fn link_columns(&self) -> impl Iterator<Item = &ColumnDefinition> {
+        self.columns.iter().filter(|column| {
+            FieldType::parse(&column.data_type).is_ok_and(|kind| kind.link_target().is_some())
+        })
     }
 
     fn required_dates(&self) -> impl Iterator<Item = &ColumnDefinition> {
@@ -402,6 +443,30 @@ impl AddTableState {
         } else {
             None
         };
+        let ledger_posting = if self.posting_enabled() {
+            let link = self.posting_link_input.trim();
+            if !self.link_columns().any(|column| column.name == link) {
+                return Some(crate::tr!("posting-link-missing"));
+            }
+            if self.posting_target_input.trim().is_empty() {
+                return Some(crate::tr!("posting-target-missing"));
+            }
+            let date_column = if self.posting_needs_date() {
+                if !self.required_dates().any(|column| column.name == self.posting_date_input) {
+                    return Some(crate::tr!("posting-date-required"));
+                }
+                self.posting_date_input.clone()
+            } else {
+                String::new()
+            };
+            Some(common::proto::komp_ac::table_definition::LedgerPostingDefinition {
+                link_column: link.to_string(),
+                target_column: self.posting_target_input.trim().to_string(),
+                date_column,
+            })
+        } else {
+            None
+        };
         self.columns.push(ColumnDefinition {
             name: column_name.clone(),
             data_type: column_type.clone(),
@@ -425,9 +490,13 @@ impl AddTableState {
             selected: false,
             required: parsed_type == Some(FieldType::Date) && self.column_required_input == "yes",
             conversion,
+            ledger_posting,
         });
 
         self.column_required_input = "no".to_string();
+        self.posting_link_input.clear();
+        self.posting_target_input.clear();
+        self.posting_date_input.clear();
         self.column_convert_input = "no".to_string();
         self.conversion_target_input.clear();
         self.conversion_name_input.clear();
@@ -475,6 +544,11 @@ impl AddTableState {
         if self.columns.iter().any(|column| !column.selected && column.conversion.as_ref()
             .is_some_and(|conversion| deleted_names.contains(&conversion.date_column))) {
             return Err(crate::tr!("conversion-date-in-use"));
+        }
+        if self.columns.iter().any(|column| !column.selected && column.ledger_posting.as_ref()
+            .is_some_and(|posting| deleted_names.contains(&posting.link_column)
+                || deleted_names.contains(&posting.date_column))) {
+            return Err(crate::tr!("posting-column-in-use"));
         }
         self.columns.retain(|column| !column.selected);
         self.row_display_columns

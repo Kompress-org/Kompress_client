@@ -245,6 +245,7 @@ fn add_table_selecting_columns_section_defers_to_declared_count() {
         selected: false,
         required: false,
         conversion: None,
+        ledger_posting: None,
     });
     let result = page
         .handle_action(
@@ -277,6 +278,7 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
         selected: false,
         required: false,
         conversion: None,
+        ledger_posting: None,
     });
 
     let result = page
@@ -310,6 +312,7 @@ fn add_table_selecting_preview_item_changes_display_columns() {
         selected: false,
         required: false,
         conversion: None,
+        ledger_posting: None,
     });
     page.sync_editor_from_state();
 

@@ -801,6 +801,13 @@ conversion-date-in-use = This date column is used by a conversion.
 conversion-read-only = Read-only
 conversion-amount = Converted amount
 conversion-proof = Conversion proof
+posting-link = Post through link
+posting-target = Post into column
+posting-date = Post date from
+posting-link-missing = Choose a link column of this table to post through.
+posting-target-missing = Name the ledger column to post into.
+posting-date-required = Text posts need a required DATE column to date them.
+posting-column-in-use = This column is used by a ledger posting.
 
 conversion-nothing-used = Nothing to convert: no rate was used for this row
 

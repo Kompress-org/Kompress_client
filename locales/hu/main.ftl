@@ -9,6 +9,13 @@ conversion-date-in-use = Ezt a dátumoszlopot egy átváltás használja.
 conversion-read-only = Csak olvasható
 conversion-amount = Átváltott összeg
 conversion-proof = Átváltási bizonylat
+posting-link = Könyvelés kapcsolaton át
+posting-target = Könyvelés oszlopba
+posting-date = Könyvelés dátuma innen
+posting-link-missing = Válassza ki a tábla kapcsolat oszlopát, amelyen át könyvel.
+posting-target-missing = Adja meg a napló oszlopot, amelybe könyvel.
+posting-date-required = A szöveges könyveléshez kötelező DATE oszlop kell a dátumhoz.
+posting-column-in-use = Ezt az oszlopot egy naplókönyvelés használja.
 
 conversion-nothing-used = Nincs átváltandó összeg: ehhez a sorhoz nem használtak árfolyamot
 

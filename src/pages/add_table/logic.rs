@@ -35,6 +35,8 @@ async fn handle_save_table_action(
             linked_value: None,
             row_currency: None,
             conversion: column.conversion.clone(),
+            sourced_value: None,
+            ledger_posting: column.ledger_posting.clone(),
         })
         .collect();
     let indexes = add_table_state.selected_index_names();
