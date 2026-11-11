@@ -217,7 +217,6 @@ impl FormState {
             autocomplete_suggestions: Vec::new(),
             suggestion_catalog: Vec::new(),
             option_suggestions,
-            value_source_fields: HashMap::new(),
             company_source_fields: HashMap::new(),
             company_autocomplete: Default::default(),
             selected_suggestion_index: None,

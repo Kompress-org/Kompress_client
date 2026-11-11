@@ -35,7 +35,6 @@ async fn handle_save_table_action(
             linked_value: None,
             row_currency: None,
             conversion: column.conversion.clone(),
-            sourced_value: None,
             ledger_postings: column.ledger_postings.clone(),
         })
         .collect();

@@ -8,28 +8,6 @@ impl FormState {
         self.clear_reference_display(link);
     }
 
-    fn clear_sourced_dependents(&mut self, source: usize) {
-        let Some((output, options)) = self.value_source_fields.get(&source) else { return; };
-        let mut dependents = vec![*output];
-        for option in options.values() {
-            if let FormValueSource::Table { link_column } = option
-                && let Some(link) = self.fields.iter().position(|field| field.data_key == *link_column)
-            {
-                dependents.push(link);
-            }
-        }
-        dependents.sort_unstable();
-        dependents.dedup();
-        for dependent in dependents {
-            if super::companies::is_company_field(self, dependent) {
-                self.company_autocomplete.edit(dependent);
-                self.company_autocomplete.unaccepted.remove(&dependent);
-            }
-            self.values[dependent].clear();
-            self.clear_reference_display(dependent);
-        }
-    }
-
     pub fn is_link_field(&self, index: usize) -> bool {
         self.fields
             .get(index)
@@ -94,7 +72,7 @@ impl FormState {
         };
         if changed {
             if mark_unsaved { self.conversion_input_changed(index); }
-            if mark_unsaved { self.clear_sourced_dependents(index); self.clear_company_for_source(index); }
+            if mark_unsaved { self.clear_company_for_source(index); }
             self.clear_reference_display(index);
             if mark_unsaved {
                 self.bump_edit_version();

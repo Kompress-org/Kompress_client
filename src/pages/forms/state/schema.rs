@@ -58,7 +58,6 @@ impl FormState {
             })
             .collect();
         self.option_suggestions.clear();
-        self.value_source_fields.clear();
         self.company_source_fields.clear();
         if let Some(table) = tables.iter().find(|table| {
             table.name == self.table_name && table.profile_name == self.owner_profile
@@ -74,28 +73,6 @@ impl FormState {
                             .then(|| (option.value.clone(), directory))
                     }).collect();
                     self.company_source_fields.insert(index, (link, options));
-                }
-
-                if let Some(behavior) = table.column_behaviors.get(&field.data_key)
-                    && !behavior.value_source_options.is_empty()
-                    && let Some(output) = self.fields.iter().position(|field|
-                        table.column_behaviors.get(&field.data_key)
-                            .is_some_and(|output| output.sourced_by == self.fields[index].data_key))
-                {
-                    let options = behavior.value_source_options.iter().filter_map(|option| {
-                        use common::proto::komp_ac::table_definition::ValueSourceKind;
-                        let source = match ValueSourceKind::try_from(option.kind).ok()? {
-                            ValueSourceKind::Table if !option.link_column.is_empty() =>
-                                FormValueSource::Table { link_column: option.link_column.clone() },
-                            ValueSourceKind::Manual => FormValueSource::Manual,
-                            _ => return None,
-                        };
-                        Some((option.value.clone(), source))
-                    }).collect::<HashMap<_, _>>();
-                    self.option_suggestions.insert(index, behavior.value_source_options.iter()
-                        .filter(|option| options.contains_key(&option.value))
-                        .map(|option| SuggestionItem::new(option.value.clone(), option.value.clone())).collect());
-                    self.value_source_fields.insert(index, (output, options));
                 }
 
                 if let Some(behavior) = table.column_behaviors.get(&field.data_key)
