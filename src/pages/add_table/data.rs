@@ -64,7 +64,7 @@ pub struct ColumnDefinition {
     pub selected: bool,
     pub required: bool,
     pub conversion: Option<common::proto::komp_ac::table_definition::ConversionDefinition>,
-    pub ledger_posting: Option<common::proto::komp_ac::table_definition::LedgerPostingDefinition>,
+    pub ledger_postings: Vec<common::proto::komp_ac::table_definition::LedgerPostingDefinition>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -443,7 +443,7 @@ impl AddTableState {
         } else {
             None
         };
-        let ledger_posting = if self.posting_enabled() {
+        let ledger_postings = if self.posting_enabled() {
             let link = self.posting_link_input.trim();
             if !self.link_columns().any(|column| column.name == link) {
                 return Some(crate::tr!("posting-link-missing"));
@@ -459,13 +459,13 @@ impl AddTableState {
             } else {
                 String::new()
             };
-            Some(common::proto::komp_ac::table_definition::LedgerPostingDefinition {
+            vec![common::proto::komp_ac::table_definition::LedgerPostingDefinition {
                 link_column: link.to_string(),
                 target_column: self.posting_target_input.trim().to_string(),
                 date_column,
-            })
+            }]
         } else {
-            None
+            Vec::new()
         };
         self.columns.push(ColumnDefinition {
             name: column_name.clone(),
@@ -490,7 +490,7 @@ impl AddTableState {
             selected: false,
             required: parsed_type == Some(FieldType::Date) && self.column_required_input == "yes",
             conversion,
-            ledger_posting,
+            ledger_postings,
         });
 
         self.column_required_input = "no".to_string();
@@ -545,8 +545,8 @@ impl AddTableState {
             .is_some_and(|conversion| deleted_names.contains(&conversion.date_column))) {
             return Err(crate::tr!("conversion-date-in-use"));
         }
-        if self.columns.iter().any(|column| !column.selected && column.ledger_posting.as_ref()
-            .is_some_and(|posting| deleted_names.contains(&posting.link_column)
+        if self.columns.iter().any(|column| !column.selected && column.ledger_postings.iter()
+            .any(|posting| deleted_names.contains(&posting.link_column)
                 || deleted_names.contains(&posting.date_column))) {
             return Err(crate::tr!("posting-column-in-use"));
         }

@@ -388,7 +388,7 @@ mod tests {
             selected: false,
             required: false,
             conversion: None,
-            ledger_posting: None,
+            ledger_postings: Vec::new(),
         });
         assert!(state.supports_column_type("from(customer.name)"));
         assert!(!state.supports_column_type("from(supplier.name)"));

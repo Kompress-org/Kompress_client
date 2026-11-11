@@ -169,7 +169,7 @@ mod tests {
                 selected: false,
                 required: false,
                 conversion: None,
-                ledger_posting: None,
+                ledger_postings: Vec::new(),
             });
         page.sync_editor_from_state();
 
@@ -204,7 +204,7 @@ mod tests {
                 selected: false,
                 required: false,
                 conversion: None,
-                ledger_posting: None,
+                ledger_postings: Vec::new(),
             });
         page.sync_editor_from_state();
 
@@ -237,7 +237,7 @@ mod tests {
                 selected: false,
                 required: false,
                 conversion: None,
-                ledger_posting: None,
+                ledger_postings: Vec::new(),
             });
         page.sync_editor_from_state();
 
@@ -270,7 +270,7 @@ mod tests {
                     target_currency: "EUR".into(),
                     date_column: "date".into(),
                 }),
-                ledger_posting: None,
+                ledger_postings: Vec::new(),
             });
         }
         assert_eq!(page.state.preview_column_row(0), 2);

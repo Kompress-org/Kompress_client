@@ -450,13 +450,10 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 (false, true) => format!("{}, {}", column.currency, column.money_mode.label()),
                 (false, false) => String::new(),
             };
-            let option = match &column.ledger_posting {
-                Some(posting) => {
-                    let posts = format!("→ {}.{}", posting.link_column, posting.target_column);
-                    if option.is_empty() { posts } else { format!("{option}, {posts}") }
-                }
-                None => option,
-            };
+            let option = column.ledger_postings.iter().fold(option, |option, posting| {
+                let posts = format!("→ {}.{}", posting.link_column, posting.target_column);
+                if option.is_empty() { posts } else { format!("{option}, {posts}") }
+            });
             // Display columns are numbered, not ticked: the order they were
             // chosen in is the order they are shown in.
             let display_mark = state
