@@ -77,6 +77,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
                 rounding: 0,
                 currency: String::new(),
                 required: false,
+                unique: false,
                 linked_value: None,
                 row_currency: None,
                 conversion: None,

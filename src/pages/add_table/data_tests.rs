@@ -12,6 +12,7 @@ mod tests {
             creation_only: matches!(name, "account" | "accounting"),
             allows_quantity_ledger: matches!(name, "int" | "bigint" | "numeric" | "money"),
             allows_boolean_ledger: name == "boolean",
+            allows_unique: false,
             group: group.to_string(),
             generated_columns: Vec::new(),
         }
