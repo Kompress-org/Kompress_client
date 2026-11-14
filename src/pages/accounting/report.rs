@@ -635,6 +635,10 @@ pub fn carry_issue(
             format!("line {lines}: takes an amount from accounts that hold nothing")
         }
         CarryForwardIssueKind::MatchesNothing => format!("line {lines}: reads no account"),
+        CarryForwardIssueKind::Unbalanced => {
+            let amount = issue_amount(issue)?;
+            format!("carry-forward does not balance: difference {} {}", amount.amount, amount.currency)
+        }
         CarryForwardIssueKind::Unspecified => anyhow::bail!("Missing carry-forward issue kind"),
     })
 }

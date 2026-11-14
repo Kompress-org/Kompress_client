@@ -311,10 +311,24 @@ impl FormState {
             .and_then(Option::as_ref)
             .and_then(|validation| validation.display_mask.as_ref())
         {
-            return Ok(mask.apply_to_storage(&canonical));
+            return self.account_number_value(index, mask.apply_to_storage(&canonical));
         }
 
-        Ok(canonical)
+        self.account_number_value(index, canonical)
+    }
+
+    /// An account number goes to the server as digits, however it was typed.
+    fn account_number_value(&self, index: usize, value: String) -> Result<String, String> {
+        let account = !self.is_search
+            && !value.is_empty()
+            && self.fields.get(index).is_some_and(|field| {
+                common::account_number::is_account_number_type(&field.field_type)
+            });
+        if account {
+            common::account_number::normalize_account_number(&value)
+        } else {
+            Ok(value)
+        }
     }
 
     fn editor_value_from_server(&self, index: usize, stored: &str) -> Result<String, String> {

@@ -1178,10 +1178,10 @@ mod tests {
         form.accept_suggestion(5, 0, &choices[1], &SuggestionQuery::whole_field(""));
         assert_eq!(form.values[5], "date");
         form.conversion_preview_display.insert(1, "old preview".into());
-        form.update_from_response(super::super::LoadedFormRecord {
-            data: HashMap::from([("id".into(), "42".into()), ("mode".into(), "none".into())]),
-            resolved_links: HashMap::new(), position: 1, journal_id: None,
-        }).unwrap();
+        form.update_from_response(super::super::LoadedFormRecord::from_position_response(
+            HashMap::from([("id".into(), "42".into()), ("mode".into(), "none".into())]),
+            1,
+        )).unwrap();
         assert!(form.conversion_preview_display.is_empty());
         assert!(form.conversion_previews.is_empty());
         assert!(form.conversion_preview_pending);

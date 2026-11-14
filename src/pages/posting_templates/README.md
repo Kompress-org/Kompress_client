@@ -6,7 +6,7 @@ target table in that profile. Select a template to open its form page.
 
 Fill in Document, Date and the described inputs. Required fields have `*`;
 money fields show their currency. Dates use `YYYY-MM-DD`. The usual field picker
-selects account paths or linked records; values can also be typed directly.
+selects account numbers or linked records; values can also be typed directly.
 
 Save previews the generated rows and server totals. Focus the preview to scroll
 its rows and columns. Save again to confirm posting. Editing a field makes the

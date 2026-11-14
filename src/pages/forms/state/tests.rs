@@ -420,6 +420,27 @@ mod tests {
         assert_eq!(state.journal_id, None);
     }
 
+    #[test]
+    fn account_numbers_reach_the_server_as_digits() {
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "accounts".to_string(),
+            vec![
+                named_semantic_field("number", "account"),
+                named_semantic_field("name", "text"),
+            ],
+        );
+
+        assert_eq!(state.canonical_server_value(0, "311/40/2").unwrap(), "311402");
+        assert_eq!(state.canonical_server_value(0, "311402").unwrap(), "311402");
+        assert_eq!(state.canonical_server_value(0, "").unwrap(), "");
+        assert!(state.canonical_server_value(0, "311a").is_err());
+        assert_eq!(state.canonical_server_value(1, "A/B").unwrap(), "A/B");
+
+        state.is_search = true;
+        assert_eq!(state.canonical_server_value(0, "311/4").unwrap(), "311/4");
+    }
+
     #[cfg(feature = "validation")]
     #[test]
     fn formatted_mask_is_applied_only_at_server_boundary() {

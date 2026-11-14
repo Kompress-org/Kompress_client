@@ -247,74 +247,7 @@ async fn persist_form_state(
     }
 
     if form_state.table_name == "ledger_accounts" {
-        if !is_new_entry(form_state) {
-            return Err(anyhow!("Existing ledger accounts cannot be changed"));
-        }
-        let value = |data_key: &str| {
-            form_state
-                .fields
-                .iter()
-                .position(|field| field.data_key == data_key)
-                .and_then(|index| form_state.values.get(index))
-                .cloned()
-                .unwrap_or_default()
-        };
-        let account_path = value("account");
-        let currency = value("denomination_currency");
-        let account = grpc_client
-            .ensure_account(form_state.profile_name.clone(), account_path, currency)
-            .await
-            .context("Failed to create account")?;
-        let response = grpc_client
-            .get_table_data(
-                form_state.profile_name.clone(),
-                form_state.table_name.clone(),
-                account.id,
-            )
-            .await;
-        let refreshed_count = grpc_client
-            .get_table_data_count(
-                form_state.profile_name.clone(),
-                form_state.table_name.clone(),
-            )
-            .await
-            .unwrap_or_else(|_| form_state.total_count.saturating_add(1));
-        if form_state.uses_ordinal_navigation() {
-            form_state.total_count = refreshed_count;
-            form_state.current_position = refreshed_count.max(1);
-        } else {
-            let account_id =
-                u64::try_from(account.id).context("Server returned a negative account row id")?;
-            form_state.total_count = form_state.total_count.max(account_id);
-            form_state.current_position = account_id;
-        }
-        if let Ok(response) = response {
-            let loaded_position = form_state.current_position;
-            form_state
-                .update_from_response(super::LoadedFormRecord::from_table_response(
-                    response,
-                    loaded_position,
-                ))
-                .map_err(anyhow::Error::msg)?;
-        } else {
-            form_state.id = account.id;
-            form_state.row_revision = 0;
-            for (data_key, saved_value) in [
-                ("account", account.account),
-                ("denomination_currency", account.denomination_currency),
-            ] {
-                if let Some(index) = form_state
-                    .fields
-                    .iter()
-                    .position(|field| field.data_key == data_key)
-                    && let Some(value) = form_state.values.get_mut(index)
-                {
-                    *value = saved_value;
-                }
-            }
-            form_state.has_unsaved_changes = false;
-        }
-        return Ok((SaveOutcome::CreatedNew(account.id), None));
+        return Err(anyhow!("Ledger accounts are created as rows in the profile's account table"));
     }
 
     super::companies::ensure_ready(form_state)?;
