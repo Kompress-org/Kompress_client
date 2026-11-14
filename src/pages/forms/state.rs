@@ -70,6 +70,10 @@ pub struct FormState {
     /// Navigation/numbering model used when `active_filter` is absent.
     pub unfiltered_navigation: UnfilteredNavigationMode,
     pub fields: Vec<FieldDefinition>,
+    pub money_groups: Vec<common::money_layout::MoneyGroup>,
+    pub currency_source_links: HashMap<String, String>,
+    pub paired_currencies: HashMap<String, String>,
+    pub fixed_currencies: HashMap<String, String>,
     pub field_semantics: Vec<Option<ClientFieldSemantic>>,
     pub user_timezone: Option<String>,
     pub phone_country: Option<PhoneNumberCountry>,
@@ -320,6 +324,7 @@ impl DataProvider for FormState {
             _ => false,
         };
         if changed {
+            self.currency_source_changed(index);
             self.conversion_input_changed(index);
             self.clear_company_for_source(index);
             if super::companies::is_company_field(self, index) {

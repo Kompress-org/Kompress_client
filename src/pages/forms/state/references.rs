@@ -71,6 +71,7 @@ impl FormState {
             _ => false,
         };
         if changed {
+            self.currency_source_changed(index);
             if mark_unsaved { self.conversion_input_changed(index); }
             if mark_unsaved { self.clear_company_for_source(index); }
             self.clear_reference_display(index);
@@ -273,6 +274,14 @@ impl FormState {
         self.related_row_cache.clear();
         self.script_dependency_cache = ScriptDependencyCache::default();
         self.stored_row_data.clear();
+        self.currency_source_links.clear();
+        self.paired_currencies.clear();
+        for (index, field) in self.fields.iter().enumerate() {
+            if let Some(code) = self.fixed_currencies.get(&field.data_key) {
+                self.values[index] = code.clone();
+                self.baseline_values[index] = code.clone();
+            }
+        }
         self.hidden_linked_values.clear();
         self.link_projection_states.clear();
     }
@@ -337,6 +346,11 @@ impl FormState {
             .and_then(|revision| revision.parse::<i64>().ok())
             .unwrap_or(0);
         self.stored_row_data = response_data.clone();
+        self.currency_source_links.clear();
+        self.paired_currencies = self.money_groups.iter().filter_map(|group| {
+            let name = Self::currency_group_name(group)?;
+            Some((name.to_string(), response_data.get(name).cloned().unwrap_or_default()))
+        }).collect();
         self.hidden_linked_values.clear();
         self.mark_link_projections_loaded();
 

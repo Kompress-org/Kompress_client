@@ -66,6 +66,13 @@ struct AsyncConversionPreview {
     custom_rate_date: Option<(i64, String)>,
 }
 
+struct AsyncCurrencySources {
+    editor_instance: EditorInstanceId,
+    edit_version: u64,
+    before_values: Vec<String>,
+    result: std::result::Result<FormState, String>,
+}
+
 const LOCAL_RECOMPUTE_DEBOUNCE: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone)]
@@ -78,6 +85,8 @@ struct PendingLocalRecompute {
 }
 
 pub struct FormRuntime {
+    currency_sender: mpsc::UnboundedSender<AsyncCurrencySources>,
+    currency_receiver: mpsc::UnboundedReceiver<AsyncCurrencySources>,
     conversion_preview_sender: mpsc::UnboundedSender<AsyncConversionPreview>,
     conversion_preview_receiver: mpsc::UnboundedReceiver<AsyncConversionPreview>,
     pub(crate) company_sender: mpsc::UnboundedSender<super::companies::SelectionResult>,
@@ -104,6 +113,7 @@ pub struct FormRuntime {
 
 impl FormRuntime {
     pub fn new() -> Self {
+        let (currency_sender, currency_receiver) = mpsc::unbounded_channel();
         let (conversion_preview_sender, conversion_preview_receiver) = mpsc::unbounded_channel();
         let (company_sender, company_receiver) = mpsc::unbounded_channel();
         let (child_count_sender, child_count_receiver) = mpsc::unbounded_channel();
@@ -117,6 +127,8 @@ impl FormRuntime {
         let (picker_catalog_result_sender, picker_catalog_result_receiver) =
             mpsc::unbounded_channel();
         Self {
+            currency_sender,
+            currency_receiver,
             conversion_preview_sender,
             conversion_preview_receiver,
             company_sender,
@@ -533,6 +545,61 @@ pub fn process_pending_updates(
     let mut needs_redraw = super::companies::process(app_state, grpc_client);
     let mut errors = Vec::new();
     let mut hydration_retries = Vec::new();
+
+    for (editor_instance, editor) in &mut app_state.form_editor {
+        let form = editor.data_provider_mut();
+        if form.is_search || !form.currency_sources_pending() { continue; }
+        let mut snapshot = form.clone();
+        for group in &form.money_groups {
+            let Some(name) = FormState::currency_group_name(group) else { continue; };
+            let Some(link) = &group.source_link else { continue; };
+            if let Some(index) = form.fields.iter().position(|field| &field.data_key == link) {
+                form.currency_source_links.insert(name.to_string(), form.values[index].clone());
+            }
+        }
+        let editor_instance = editor_instance.clone();
+        let edit_version = form.edit_version;
+        let sender = app_state.forms_runtime.currency_sender.clone();
+        let mut client = grpc_client.clone();
+        app_state.forms_runtime.begin_job();
+        tokio::spawn(async move {
+            let before_values = snapshot.values.clone();
+            let result = snapshot.follow_currency_sources(&mut client).await
+                .map(|()| snapshot).map_err(|error| error.to_string());
+            let _ = sender.send(AsyncCurrencySources { editor_instance, edit_version, before_values, result });
+        });
+    }
+    let mut currency_refreshes = Vec::new();
+    while let Ok(update) = app_state.forms_runtime.currency_receiver.try_recv() {
+        app_state.forms_runtime.finish_job();
+        let Some(editor) = app_state.editor_for_instance(&update.editor_instance) else { continue; };
+        let form = editor.data_provider_mut();
+        if form.edit_version != update.edit_version {
+            form.currency_source_links.clear();
+            continue;
+        }
+        match update.result {
+            Ok(snapshot) => {
+                let changed = update.before_values.iter().zip(&snapshot.values).enumerate()
+                    .filter_map(|(index, (before, after))| (before != after).then_some(index)).collect::<Vec<_>>();
+                for &index in &changed { form.values[index] = snapshot.values[index].clone(); }
+                form.currency_source_links = snapshot.currency_source_links;
+                form.paired_currencies = snapshot.paired_currencies;
+                if !changed.is_empty() {
+                    for index in changed { form.conversion_input_changed(index); }
+                    form.bump_edit_version();
+                    form.recompute_unsaved_changes();
+                    form.conversion_preview_pending = true;
+                    currency_refreshes.push(update.editor_instance);
+                    needs_redraw = true;
+                }
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+    for editor_instance in currency_refreshes {
+        let _ = schedule_full_computed_refresh_for_instance(grpc_client, app_state, &editor_instance);
+    }
 
     for (editor_instance, editor) in &mut app_state.form_editor {
         let form = editor.data_provider_mut();

@@ -11,7 +11,7 @@ use common::proto::komp_ac::tables_data::{StageTableDataImportRequest, TableData
 use komp_app::import_export::{
     CSV_IMPORT_PREVIEW_ROW_LIMIT, ImportHeader, ImportTable, ResolvedImportTarget,
     column_header_row, load_import_tables_for_profile, profile_has_tables, profile_header_row,
-    resolve_import_target_from_reader as resolve_shared_import_target, row_to_table_data,
+    resolve_import_target_from_reader as resolve_shared_import_target, resolve_import_row_currencies, row_to_table_data,
     table_header_row,
 };
 use std::collections::hash_map::DefaultHasher;
@@ -450,10 +450,11 @@ async fn send_data_row_chunk(
 ) -> Result<()> {
     let row_count = rows.len();
     for table in tables {
-        let table_rows = rows
-            .iter()
-            .map(|row| row_to_table_data(table, header, row))
-            .collect::<Result<Vec<_>>>()?;
+        let mut table_rows = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let currencies = resolve_import_row_currencies(grpc, &state.target_profile, table, header, row).await?;
+            table_rows.push(row_to_table_data(table, header, row, &currencies)?);
+        }
         send_table_chunk(state, grpc, import_id, table, table_rows).await?;
     }
 

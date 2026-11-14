@@ -14,6 +14,102 @@ mod tests {
     use tui_pages::canvas::{DisplayMask, MaskStorageMode, ValidationConfigBuilder};
 
     #[test]
+    fn source_currency_is_loaded_and_used_for_money_without_being_written() {
+        use common::proto::komp_ac::common::{CellKind, CurrencyFill, cell_value::Kind};
+        use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
+        let columns = vec![
+            TableColumn {
+                name: "Debit".into(), field_type: "money".into(), cell_kind: CellKind::Money as i32,
+                currency_column: "Mena".into(), currency_fill: CurrencyFill::LockedToSource as i32,
+                currency_source_link: "Account".into(), ..Default::default()
+            },
+            TableColumn {
+                name: "Credit".into(), field_type: "money".into(), cell_kind: CellKind::Money as i32,
+                currency_column: "Mena".into(), currency_fill: CurrencyFill::LockedToSource as i32,
+                currency_source_link: "Account".into(), ..Default::default()
+            },
+            TableColumn {
+                name: "Account".into(), field_type: "text".into(), cell_kind: CellKind::Text as i32,
+                ..Default::default()
+            },
+        ];
+        let groups = common::money_layout::money_groups(&columns);
+        let mut fields = columns.iter().map(|column| FieldDefinition {
+            original_display_name: column.name.clone(), display_name: column.name.clone(),
+            data_key: column.name.clone(), field_type: common::field_type::FieldType::parse(&column.field_type).unwrap(),
+            is_link: false, is_computed: false, link_target_table: None,
+        }).collect();
+        let (indices, fixed) = FormState::lay_out_money_fields(&mut fields, &groups);
+        assert_eq!(indices, [2, 3, 0]);
+        let mut form = FormState::new("books".into(), "journal".into(), fields);
+        form.money_groups = groups;
+        form.fixed_currencies = fixed;
+        form.set_read_only_fields(vec![1]);
+        assert_eq!(form.fields.iter().map(|field| field.data_key.as_str()).collect::<Vec<_>>(),
+            ["Account", "Mena", "Debit", "Credit"]);
+        form.update_from_response(LoadedFormRecord::from_position_response(HashMap::from([
+            ("Account".into(), "123".into()), ("Mena".into(), "EUR".into()),
+            ("Debit".into(), "10.50".into()), ("Credit".into(), "0".into()),
+        ]), 1)).unwrap();
+        assert_eq!(form.values[1], "EUR");
+        form.set_field_value(1, "CZK".into());
+        assert_eq!(form.values[1], "EUR");
+        let schema = TableStructureResponse { columns, ..Default::default() };
+        let saved = form.convert_save_data(&form.canonical_row_data().unwrap(), &schema).unwrap();
+        assert!(!saved.contains_key("Mena"));
+        for name in ["Debit", "Credit"] {
+            let Some(Kind::Money(money)) = &saved[name].kind else { panic!("expected money"); };
+            assert_eq!(money.currency, "EUR");
+        }
+        let mut default_form = form.clone();
+        let mut default_group = default_form.money_groups[0].clone();
+        default_group.fill = CurrencyFill::DefaultFromSource;
+        default_group.currency = common::money_layout::CurrencyField::Column { name: "Mena".into(), editable: true };
+        default_form.money_groups = vec![default_group.clone()];
+        default_form.set_field_value(0, "456".into());
+        assert_eq!(default_form.values[1], "EUR");
+        let followed = common::money_layout::follow_source(default_group.fill, "EUR", true, "EUR", "456", Some("CZK"));
+        default_form.apply_followed_currency(&default_group, followed);
+        assert_eq!(&default_form.values[1..], ["EUR", "10.50", "0"]);
+        form.set_field_value(0, "123/".into());
+        assert_eq!(form.values[1], "");
+        assert_eq!(form.values[2], "10.50");
+        let group = form.money_groups[0].clone();
+        let followed = common::money_layout::follow_source(group.fill, "", true,
+            &form.paired_currencies["Mena"], "123/2", Some("CZK"));
+        form.apply_followed_currency(&group, followed);
+        assert_eq!(form.values[1], "CZK");
+        assert_eq!(&form.values[2..], ["", ""]);
+        form.values[2] = "5".into();
+        form.set_field_value(0, String::new());
+        assert_eq!(&form.values[1..], ["", "", ""]);
+    }
+
+    #[test]
+    fn fixed_currency_is_shown_but_never_written_or_passed_to_scripts() {
+        use common::proto::komp_ac::table_structure::TableColumn;
+        let columns = [TableColumn {
+            name: "Amount".into(), field_type: "money".into(), currency: "EUR".into(), ..Default::default()
+        }];
+        let groups = common::money_layout::money_groups(&columns);
+        let mut fields = vec![FieldDefinition {
+            original_display_name: "Amount".into(), display_name: "Amount".into(), data_key: "Amount".into(),
+            field_type: common::field_type::FieldType::Money,
+            is_link: false, is_computed: false, link_target_table: None,
+        }];
+        let (_, fixed) = FormState::lay_out_money_fields(&mut fields, &groups);
+        let mut form = FormState::new("books".into(), "journal".into(), fields);
+        form.fixed_currencies = fixed;
+        form.set_read_only_fields(vec![0]);
+        form.update_from_response(LoadedFormRecord::from_position_response(HashMap::new(), 1)).unwrap();
+        assert_eq!(form.values[0], "EUR");
+        assert!(!form.canonical_row_data().unwrap().contains_key("__fixed_currency_EUR"));
+        assert!(!form.script_row_data().unwrap().contains_key("__fixed_currency_EUR"));
+        form.reset_to_empty();
+        assert_eq!(form.values[0], "EUR");
+    }
+
+    #[test]
     fn sales_catalog_suggestions_follow_the_selected_table_and_store_stable_ids() {
         use common::proto::komp_ac::table_definition::{
             ColumnBehavior, ColumnDefinition, TableDetail,

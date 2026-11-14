@@ -11,7 +11,6 @@ use crate::pages::forms::scripts::ScriptDependencyCache;
 use crate::pages::forms::validation::validate_form_before_save;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use crate::utils::data_converter;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

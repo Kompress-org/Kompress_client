@@ -267,7 +267,7 @@ async fn persist_form_state(
     let mut saved_row = form_state.script_row_data().map_err(|error| anyhow!(error))?;
     saved_row.extend(form_state.hidden_script_values.clone());
 
-    let converted_data = data_converter::convert_and_validate_data(&data_map, schema)
+    let converted_data = form_state.convert_save_data(&data_map, schema)
         .map_err(|user_error| anyhow!(user_error))?;
 
     let is_new_entry = is_new_entry(form_state);
@@ -436,6 +436,8 @@ pub async fn execute_save_request(
     let mut form_state = request.form_state;
     let draft_keys = AppState::draft_keys_for_form(&request.path, &form_state);
     let previous_journal_id = form_state.journal_id;
+    form_state.currency_source_links.clear();
+    form_state.follow_currency_sources(grpc_client).await?;
     crate::pages::forms::logic::load_link_projections(grpc_client, &mut form_state)
         .await
         .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
@@ -499,6 +501,8 @@ pub async fn save(
     };
 
     if let Some(editor) = app_state.editor_for_path(path) {
+        editor.data_provider_mut().currency_source_links.clear();
+        editor.data_provider_mut().follow_currency_sources(grpc_client).await?;
         crate::pages::forms::logic::load_link_projections(grpc_client, editor.data_provider_mut())
             .await?;
         runtime::refresh_computed_form(grpc_client, editor, true).await?;

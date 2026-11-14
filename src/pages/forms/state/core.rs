@@ -1,4 +1,149 @@
 impl FormState {
+    pub fn convert_save_data(
+        &self,
+        data: &HashMap<String, String>,
+        schema: &common::proto::komp_ac::table_structure::TableStructureResponse,
+    ) -> Result<HashMap<String, common::proto::komp_ac::common::CellValue>, String> {
+        data.iter().map(|(field, raw)| {
+            let column = schema.columns.iter().find(|column| &column.name == field)
+                .ok_or_else(|| format!("Unknown column '{field}'"))?;
+            let field_type = common::field_type::FieldType::parse(&column.field_type).map_err(|error| error.to_string())?;
+            let currency = common::money_layout::row_currency(column, |name| {
+                self.fields.iter().position(|field| field.data_key == name)
+                    .and_then(|index| self.values.get(index))
+                    .or_else(|| self.stored_row_data.get(name)).map(String::as_str)
+            });
+            let kind = common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
+            komp_app::value::convert_input_value(raw, kind, &field_type, currency, field)
+                .map(|value| (field.clone(), value))
+        }).collect()
+    }
+
+    pub fn lay_out_money_fields(
+        fields: &mut Vec<FieldDefinition>,
+        groups: &[common::money_layout::MoneyGroup],
+    ) -> (Vec<usize>, HashMap<String, String>) {
+        use common::money_layout::LaidOutField;
+        let old = std::mem::take(fields);
+        let names = old.iter().map(|field| field.data_key.clone()).collect::<Vec<_>>();
+        let mut indices = vec![0; old.len()];
+        let mut fixed = HashMap::new();
+        for field in common::money_layout::lay_out_fields(&names, groups) {
+            let is_fixed = matches!(&field, LaidOutField::FixedCurrency(_));
+            match field {
+                LaidOutField::Column(name) => {
+                    let index = names.iter().position(|key| *key == name).unwrap();
+                    indices[index] = fields.len();
+                    fields.push(old[index].clone());
+                }
+                LaidOutField::FixedCurrency(name) | LaidOutField::SourceCurrency(name) => {
+                    let key = if is_fixed { format!("__fixed_currency_{name}") } else { name.clone() };
+                    if is_fixed { fixed.insert(key.clone(), name.clone()); }
+                    fields.push(FieldDefinition {
+                        original_display_name: name.clone(),
+                        display_name: name,
+                        data_key: key,
+                        field_type: common::field_type::FieldType::Currency,
+                        is_link: false,
+                        is_computed: true,
+                        link_target_table: None,
+                    });
+                }
+            }
+        }
+        (indices, fixed)
+    }
+
+    pub fn currency_group_name(group: &common::money_layout::MoneyGroup) -> Option<&str> {
+        match &group.currency {
+            common::money_layout::CurrencyField::Column { name, .. }
+                if group.fill == common::proto::komp_ac::common::CurrencyFill::DefaultFromSource => Some(name),
+            common::money_layout::CurrencyField::Source { name } => Some(name),
+            _ => None,
+        }
+    }
+
+    pub fn currency_sources_pending(&self) -> bool {
+        self.money_groups.iter().any(|group| {
+            let Some(name) = Self::currency_group_name(group) else { return false; };
+            if !self.fields.iter().any(|field| field.data_key == name) { return false; }
+            let Some(link) = &group.source_link else { return false; };
+            let Some(index) = self.fields.iter().position(|field| &field.data_key == link) else { return false; };
+            self.currency_source_links.get(name) != self.values.get(index)
+        })
+    }
+
+    pub fn currency_source_changed(&mut self, index: usize) {
+        for group in self.money_groups.clone() {
+            if group.source_link.as_deref() != Some(self.fields[index].data_key.as_str()) { continue; }
+            let Some(name) = Self::currency_group_name(&group) else { continue; };
+            let Some(currency) = self.fields.iter().position(|field| field.data_key == name) else { continue; };
+            let paired = self.paired_currencies.get(name).cloned().unwrap_or_else(|| self.values[currency].clone());
+            let followed = common::money_layout::follow_source(
+                group.fill, &self.values[currency], false, &paired, &self.values[index], None,
+            );
+            self.apply_followed_currency(&group, followed);
+            self.currency_source_links.remove(name);
+        }
+    }
+
+    pub fn apply_followed_currency(&mut self, group: &common::money_layout::MoneyGroup, followed: common::money_layout::FollowedCurrency) {
+        let Some(name) = Self::currency_group_name(group) else { return; };
+        if let Some(index) = self.fields.iter().position(|field| field.data_key == name) {
+            if self.values[index] != followed.currency {
+                self.values[index] = followed.currency;
+                self.conversion_input_changed(index);
+            }
+        }
+        self.paired_currencies.insert(name.to_string(), followed.paired);
+        if followed.clear_amounts {
+            for amount in &group.amounts {
+                if let Some(index) = self.fields.iter().position(|field| &field.data_key == amount) {
+                    if !self.values[index].is_empty() {
+                        self.values[index].clear();
+                        self.conversion_input_changed(index);
+                    }
+                }
+            }
+        }
+        if let Some(currency) = followed.notice {
+            tracing::warn!("Currency source for '{name}' uses {currency}; keeping the entered amounts and currency");
+        }
+        self.conversion_preview_pending = true;
+        self.recompute_unsaved_changes();
+    }
+
+    pub async fn follow_currency_sources(&mut self, client: &mut GrpcClient) -> anyhow::Result<()> {
+        for group in self.money_groups.clone() {
+            let Some(name) = Self::currency_group_name(&group) else { continue; };
+            let Some(link) = &group.source_link else { continue; };
+            let Some(source) = self.fields.iter().position(|field| &field.data_key == link) else { continue; };
+            let Some(currency) = self.fields.iter().position(|field| field.data_key == name) else { continue; };
+            if self.currency_source_links.get(name) == self.values.get(source) { continue; }
+            let held = group.amounts.iter().any(|amount| self.fields.iter().position(|field| &field.data_key == amount)
+                .is_some_and(|index| !self.values[index].trim().is_empty()));
+            let Ok(link_value) = self.canonical_server_value(source, &self.values[source]) else {
+                let followed = common::money_layout::follow_source(group.fill, &self.values[currency], held,
+                    self.paired_currencies.get(name).map_or(self.values[currency].as_str(), String::as_str),
+                    &self.values[source], None);
+                self.apply_followed_currency(&group, followed);
+                self.currency_source_links.insert(name.to_string(), self.values[source].clone());
+                continue;
+            };
+            let followed = client.follow_currency_source(
+                self.profile_name.clone(), self.table_name.clone(), name.to_string(), &link_value,
+                !self.fields[source].is_link,
+                self.stored_row_data.get(link).map_or("", String::as_str),
+                self.stored_row_data.get(name).map_or("", String::as_str),
+                self.paired_currencies.get(name).map_or(self.values[currency].as_str(), String::as_str),
+                group.fill, &self.values[currency], held,
+            ).await?;
+            self.apply_followed_currency(&group, followed);
+            self.currency_source_links.insert(name.to_string(), self.values[source].clone());
+        }
+        Ok(())
+    }
+
     pub fn deactivate_autocomplete(&mut self) {
         self.autocomplete_active = false;
         self.autocomplete_suggestions.clear();
@@ -199,6 +344,10 @@ impl FormState {
             active_filter: None,
             unfiltered_navigation: UnfilteredNavigationMode::default(),
             fields,
+            money_groups: Vec::new(),
+            currency_source_links: HashMap::new(),
+            paired_currencies: HashMap::new(),
+            fixed_currencies: HashMap::new(),
             field_semantics,
             user_timezone: None,
             phone_country: None,
@@ -332,6 +481,9 @@ impl FormState {
     }
 
     fn editor_value_from_server(&self, index: usize, stored: &str) -> Result<String, String> {
+        if let Some(currency) = self.fixed_currencies.get(&self.fields[index].data_key) {
+            return Ok(currency.clone());
+        }
         #[cfg(feature = "validation")]
         let raw = self
             .field_validations
@@ -357,6 +509,7 @@ impl FormState {
         row_data.extend(self.hidden_linked_values.clone());
         row_data.extend(self.canonical_values(|index| {
             !self.is_reference_display(index) && !self.is_child_reference(index)
+                && !self.fixed_currencies.contains_key(&self.fields[index].data_key)
         })?);
         Ok(row_data)
     }

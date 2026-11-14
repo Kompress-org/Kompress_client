@@ -767,6 +767,8 @@ mod tests {
                 _ => CompanionRole::Unspecified,
             } as i32,
             currency_column: if kind == "money" { "currency".into() } else { String::new() },
+            currency_fill: if kind == "money" { common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32 } else { 0 },
+            currency_source_link: if kind == "money" { "Renamed account".into() } else { String::new() },
             ..Default::default()
         });
         let mut form = FormState::new("books".into(), "journal".into(),

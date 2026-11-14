@@ -315,6 +315,17 @@ impl UiService {
             }
         }
 
+        let money_groups = common::money_layout::money_groups(&table_structure.columns);
+        let (field_indices, fixed_currencies) = FormState::lay_out_money_fields(&mut fields, &money_groups);
+        for display in &mut reference_displays {
+            display.reference_field = field_indices[display.reference_field];
+            for index in &mut display.read_only_fields { *index = field_indices[*index]; }
+        }
+        projection_fields = projection_fields.into_iter().map(|(index, mut owned)| {
+            for (index, _) in &mut owned { *index = field_indices[*index]; }
+            (field_indices[index], owned)
+        }).collect();
+
         // Reverse relationships are view-only and stay below all stored fields
         // and forward (parent) relationships.
         let child_references = app_state
@@ -368,6 +379,14 @@ impl UiService {
         }
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
+        form_state.money_groups = money_groups;
+        form_state.fixed_currencies = fixed_currencies;
+        for (index, field) in form_state.fields.iter().enumerate() {
+            if let Some(code) = form_state.fixed_currencies.get(&field.data_key) {
+                form_state.values[index] = code.clone();
+                form_state.baseline_values[index] = code.clone();
+            }
+        }
 
         form_state.conversions = crate::pages::forms::conversion_info::from_schema(
             &form_state,
@@ -394,7 +413,11 @@ impl UiService {
         form_state.set_read_only_fields(
             form_state.fields.iter().enumerate()
                 .filter(|(_, field)| table_structure.columns.iter()
-                    .any(|column| column.name == field.data_key && column.read_only))
+                    .any(|column| column.name == field.data_key && column.read_only)
+                    || form_state.fixed_currencies.contains_key(&field.data_key)
+                    || form_state.money_groups.iter().any(|group| matches!(
+                        &group.currency, common::money_layout::CurrencyField::Source { name } if name == &field.data_key
+                    )))
                 .map(|(index, _)| index).collect(),
         );
         form_state.set_child_references(child_references);
