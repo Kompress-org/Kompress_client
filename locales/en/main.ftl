@@ -865,3 +865,11 @@ rate-mode-date = Date only
 rate-mode-rate = Rate only
 rate-mode-date-and-rate = Date and rate
 rate-preview-review = Review the rate preview before saving.
+
+import-failure-error = error
+import-failure-file = file
+import-failure-database = database
+import-failure-help = help
+import-failure-row = row
+import-failure-column = column
+import-failure-empty = (empty)

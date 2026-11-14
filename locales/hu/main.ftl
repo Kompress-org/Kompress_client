@@ -73,3 +73,11 @@ rate-mode-date = Csak dátum
 rate-mode-rate = Csak árfolyam
 rate-mode-date-and-rate = Dátum és árfolyam
 rate-preview-review = Mentés előtt ellenőrizze az árfolyam előnézetét.
+
+import-failure-error = hiba
+import-failure-file = fájl
+import-failure-database = adatbázis
+import-failure-help = segítség
+import-failure-row = sor
+import-failure-column = oszlop
+import-failure-empty = (üres)

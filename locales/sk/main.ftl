@@ -843,3 +843,11 @@ rate-mode-date = Iba dátum
 rate-mode-rate = Iba kurz
 rate-mode-date-and-rate = Dátum a kurz
 rate-preview-review = Pred uložením skontrolujte náhľad kurzu.
+
+import-failure-error = chyba
+import-failure-file = súbor
+import-failure-database = databáza
+import-failure-help = pomoc
+import-failure-row = riadok
+import-failure-column = stĺpec
+import-failure-empty = (prázdne)

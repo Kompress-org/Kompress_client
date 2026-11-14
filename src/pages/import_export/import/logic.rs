@@ -5,7 +5,7 @@ use crate::pages::import_export::import::data::{CsvPreview, ImportData, ImportPr
 use crate::pages::import_export::import::state::ImportPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::tables_data::{StageTableDataImportRequest, TableDataImportRow};
 use komp_app::import_export::{
@@ -190,6 +190,7 @@ pub async fn import_csv(
     profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
 ) -> Result<String> {
+    state.failed_csv_row = None;
     validate_csv_path(state)?;
 
     let file = File::open(state.csv_path.trim())
@@ -218,6 +219,9 @@ pub async fn import_csv(
         .await?
         .import_id;
 
+    // Each batch is staged table by table; commit indexes include every table copy.
+    // CSV data records are numbered from 2, after the logical header.
+    let mut staged_csv_rows = Vec::new();
     let mut chunk = Vec::with_capacity(IMPORT_CHUNK_SIZE);
     loop {
         let row = match reader.next_record() {
@@ -235,6 +239,7 @@ pub async fn import_csv(
                 state,
                 grpc,
                 &mut progress,
+                &mut staged_csv_rows,
                 &import_id,
                 &resolved.tables,
                 &resolved.header,
@@ -253,6 +258,7 @@ pub async fn import_csv(
             state,
             grpc,
             &mut progress,
+            &mut staged_csv_rows,
             &import_id,
             &resolved.tables,
             &resolved.header,
@@ -268,6 +274,8 @@ pub async fn import_csv(
     let committed = match grpc.commit_table_data_import(import_id.clone()).await {
         Ok(committed) => committed,
         Err(error) => {
+            state.failed_csv_row = failed_row_index(&error)
+                .and_then(|index| staged_csv_rows.get(index).copied());
             let _ = grpc.abort_table_data_import(import_id).await;
             return Err(error);
         }
@@ -443,6 +451,7 @@ async fn send_data_row_chunk(
     state: &mut ImportData,
     grpc: &mut GrpcClient,
     progress: &mut ImportProgress,
+    staged_csv_rows: &mut Vec<usize>,
     import_id: &str,
     tables: &[ImportTable],
     header: &ImportHeader,
@@ -455,7 +464,14 @@ async fn send_data_row_chunk(
             let currencies = resolve_import_row_currencies(grpc, &state.target_profile, table, header, row).await?;
             table_rows.push(row_to_table_data(table, header, row, &currencies)?);
         }
-        send_table_chunk(state, grpc, import_id, table, table_rows).await?;
+        let csv_rows = (progress.rows_imported + 2..progress.rows_imported + row_count + 2)
+            .collect::<Vec<_>>();
+        if let Err(error) = send_table_chunk(grpc, import_id, table, table_rows).await {
+            state.failed_csv_row = failed_row_index(&error)
+                .and_then(|index| csv_rows.get(index).copied());
+            return Err(error);
+        }
+        staged_csv_rows.extend(csv_rows);
     }
 
     progress.rows_imported += row_count;
@@ -475,7 +491,6 @@ async fn send_data_row_chunk(
 }
 
 async fn send_table_chunk(
-    state: &mut ImportData,
     grpc: &mut GrpcClient,
     import_id: &str,
     table: &ImportTable,
@@ -488,18 +503,60 @@ async fn send_table_chunk(
         expected_table_revision: table.revision,
     };
 
-    match grpc.stage_table_data_import(request).await {
-        Ok(_) => Ok(()),
-        Err(error) => {
-            let message = format!("{error:#?}");
-            state.progress.last_error = message.clone();
-            state.status_message = format!(
-                "Import stopped while staging table '{}': {}",
-                table.name, message
-            );
-            Err(anyhow!(state.status_message.clone()))
+    grpc.stage_table_data_import(request).await?;
+    Ok(())
+}
+
+fn failed_row_index(error: &anyhow::Error) -> Option<usize> {
+    error.chain().find_map(|cause| {
+        cause.downcast_ref::<tonic::Status>()?
+            .metadata()
+            .get(common::grpc_error::IMPORT_FAILED_ROW_INDEX_METADATA_KEY)?
+            .to_str().ok()?
+            .parse().ok()
+    })
+}
+
+pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> String {
+    let status = error.chain().find_map(|cause| cause.downcast_ref::<tonic::Status>());
+    let problem = status.and_then(common::grpc_error::import_row_problem);
+    let title = problem.as_ref().map(|problem| problem.title.as_str())
+        .or_else(|| status.map(tonic::Status::message));
+    let fallback = error.to_string();
+    let labels = ["import-failure-error", "import-failure-file", "import-failure-database", "import-failure-help"]
+        .map(|key| format!("{}:", crate::tr!(key)));
+    let width = labels.iter().map(|label| label.chars().count()).max().unwrap_or(0) + 2;
+    let label = |index: usize| format!("{:<width$}", labels[index], width = width - 2);
+    let mut lines = vec![format!("{:<width$}{}", labels[0], title.unwrap_or(&fallback), width = width)];
+    let mut file = csv_row.map(|row| format!("{} {}", crate::tr!("import-failure-row"), row)).unwrap_or_default();
+    if let Some(problem) = &problem {
+        if !problem.column.is_empty() {
+            if !file.is_empty() {
+                file.push_str(", ");
+            }
+            file.push_str(&format!("{} {}", crate::tr!("import-failure-column"), problem.column));
+        }
+        if let Some(received) = &problem.received {
+            let value = if received.is_empty() {
+                crate::tr!("import-failure-empty")
+            } else {
+                format!("\"{}\"", received)
+            };
+            file.push_str(&format!(" = {}", value));
         }
     }
+    if !file.is_empty() {
+        lines.push(format!("  {}{}", label(1), file));
+    }
+    if let Some(problem) = &problem {
+        if !problem.database.is_empty() {
+            lines.push(format!("  {}{}", label(2), problem.database));
+        }
+        if !problem.help.is_empty() {
+            lines.push(format!("  {}{}", label(3), problem.help));
+        }
+    }
+    lines.join("\n")
 }
 
 fn validate_csv_path(state: &ImportData) -> Result<()> {
@@ -587,6 +644,64 @@ fn save_progress(progress: &ImportProgress) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn import_failure_preserves_problem_and_row_through_context() {
+        let problem = common::proto::komp_ac::tables_data::ImportRowProblem {
+            title: "linked record not found".to_string(),
+            column: "C.Zakazky".to_string(),
+            received: Some(" 1003 ".to_string()),
+            database: "table Zakazka: no matching row".to_string(),
+            help: "import Zakazka first".to_string(),
+        };
+        let mut status = common::grpc_error::with_import_row_problem(
+            tonic::Status::invalid_argument("fallback"), &problem,
+        );
+        status.metadata_mut().insert(
+            common::grpc_error::IMPORT_FAILED_ROW_INDEX_METADATA_KEY,
+            "1".parse().unwrap(),
+        );
+        let error = anyhow::Error::new(status).context("staging failed");
+        let rows = [10002, 10003];
+        let csv_row = failed_row_index(&error).and_then(|index| rows.get(index).copied());
+        let message = import_failure_message(&error, csv_row);
+
+        assert_eq!(csv_row, Some(10003));
+        assert!(message.contains("linked record not found"));
+        assert!(message.contains("10003"));
+        assert!(message.contains("C.Zakazky = \" 1003 \""));
+        assert!(message.contains(&problem.database));
+        assert!(message.contains(&problem.help));
+        assert!(!message.contains("staging failed"));
+    }
+
+    #[test]
+    fn import_failure_localizes_empty_cells_without_quotes() {
+        let problem = common::proto::komp_ac::tables_data::ImportRowProblem {
+            title: "value required".to_string(),
+            received: Some(String::new()),
+            ..Default::default()
+        };
+        let error = anyhow::Error::new(common::grpc_error::with_import_row_problem(
+            tonic::Status::invalid_argument("fallback"), &problem,
+        ));
+        let message = import_failure_message(&error, None);
+
+        assert_eq!(message.lines().count(), 2);
+        assert!(message.ends_with(&format!(" = {}", crate::tr!("import-failure-empty"))));
+        assert!(!message.contains('"'));
+    }
+
+    #[test]
+    fn import_failure_omits_unknown_details_and_uses_status_message() {
+        let error = anyhow::Error::new(tonic::Status::internal("import unavailable"))
+            .context("gRPC call failed");
+        let message = import_failure_message(&error, None);
+
+        assert_eq!(message.lines().count(), 1);
+        assert!(message.ends_with("import unavailable"));
+        assert_eq!(failed_row_index(&error), None);
+    }
 
     #[test]
     fn export_head_path_uses_csv_stem() {

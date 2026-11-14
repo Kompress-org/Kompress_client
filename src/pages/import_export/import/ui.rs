@@ -162,13 +162,13 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
 
 fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
     let progress = &page.state.progress;
-    let status = Paragraph::new(vec![
+    let mut lines = vec![
         Line::from(vec![
             Span::styled(
                 format!("{} ", crate::tr!("import-progress-status")),
                 theme.muted,
             ),
-            Span::styled(&page.state.status_message, theme.text),
+            Span::styled(page.state.status_message.lines().next().unwrap_or_default(), theme.text),
         ]),
         Line::from(vec![
             Span::styled(
@@ -190,16 +190,18 @@ fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSt
             ),
             Span::styled(&progress.last_source_primary_key, theme.text),
         ]),
-        Line::from(vec![
-            Span::styled(
-                format!("{} ", crate::tr!("import-progress-last-error")),
-                theme.muted,
-            ),
-            Span::styled(&progress.last_error, theme.text),
-        ]),
-    ])
-    .wrap(Wrap { trim: true })
-    .block(Pane::new(crate::tr!("import-progress-title")).block(theme));
+    ];
+    if !progress.last_error.is_empty() {
+        lines.push(Line::from(Span::styled(
+            crate::tr!("import-progress-last-error"), theme.muted,
+        )));
+        lines.extend(progress.last_error.lines().map(|line| {
+            Line::from(Span::styled(line, theme.text))
+        }));
+    }
+    let status = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(Pane::new(crate::tr!("import-progress-title")).block(theme));
     f.render_widget(status, area);
 }
 

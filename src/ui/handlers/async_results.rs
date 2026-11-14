@@ -500,8 +500,9 @@ pub fn process_import_result(
                     );
                 }
                 Err(error) => {
-                    let message =
-                        crate::tr!("status-import-failed", "error" => format!("{:#}", error));
+                    let message = crate::pages::import_export::import::logic::import_failure_message(
+                        &error, import_result.state.failed_csv_row,
+                    );
                     import_result.state.status_message = message.clone();
                     import_result.state.progress.last_error = message.clone();
                     if let Page::Import(page) = &mut router.current {
