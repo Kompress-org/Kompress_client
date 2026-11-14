@@ -19,6 +19,7 @@ mod tests {
                 mask: None,
                 required: true,
                 locked: false,
+                required_by: Vec::new(),
             }),
         }
     }
@@ -222,6 +223,7 @@ mod tests {
                 mask: None,
                 required: true,
                 locked: false,
+                required_by: Vec::new(),
             }],
         );
         page.state.validation_rules = vec![sample_rule("rule-a")];
@@ -253,6 +255,7 @@ mod tests {
                     mask: None,
                     required: true,
                     locked: false,
+                    required_by: Vec::new(),
                 },
                 FieldValidation {
                     data_key: "second".to_string(),
@@ -263,6 +266,7 @@ mod tests {
                     mask: None,
                     required: true,
                     locked: false,
+                    required_by: Vec::new(),
                 },
             ],
         );
@@ -304,6 +308,7 @@ mod tests {
                 mask: None,
                 required: true,
                 locked: false,
+                required_by: Vec::new(),
             }],
         );
         page.state.validation_rules = vec![sample_rule("rule-a")];
@@ -333,6 +338,7 @@ mod tests {
                 mask: None,
                 required: true,
                 locked: false,
+                required_by: Vec::new(),
             }],
         );
         page.state.validation_sets = vec![ValidationSetDefinition {
@@ -348,6 +354,7 @@ mod tests {
                 mask: None,
                 required: true,
                 locked: false,
+                required_by: Vec::new(),
             }),
         }];
 

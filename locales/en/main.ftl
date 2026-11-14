@@ -879,3 +879,5 @@ import-failure-aggregate = { $operation }({ $table }.{ $column }) over { $count 
 import-failure-row = row
 import-failure-column = column
 import-failure-empty = (empty)
+
+column-required-by = needed by { $columns }

@@ -475,6 +475,7 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
         mask,
         required,
         locked: false,
+        required_by: Vec::new(),
     })
 }
 

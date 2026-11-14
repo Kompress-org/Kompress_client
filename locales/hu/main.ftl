@@ -87,3 +87,5 @@ import-failure-aggregate = { $operation }({ $table }.{ $column }) összesen { $c
 import-failure-row = sor
 import-failure-column = oszlop
 import-failure-empty = (üres)
+
+column-required-by = szükséges ehhez: { $columns }

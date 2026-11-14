@@ -956,6 +956,7 @@ mod tests {
                     mask: None,
                     required: false,
                     locked: false,
+                    required_by: Vec::new(),
                 },
             )],
         );
@@ -1003,6 +1004,7 @@ mod tests {
                     }),
                     required: false,
                     locked: false,
+                    required_by: Vec::new(),
                 },
             )],
         );
@@ -1045,6 +1047,7 @@ mod tests {
                     mask: None,
                     required: false,
                     locked: false,
+                    required_by: Vec::new(),
                 },
             )],
         );

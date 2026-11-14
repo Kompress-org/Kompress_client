@@ -857,3 +857,5 @@ import-failure-aggregate = { $operation }({ $table }.{ $column }) cez { $count }
 import-failure-row = riadok
 import-failure-column = stĺpec
 import-failure-empty = (prázdne)
+
+column-required-by = potrebné pre { $columns }

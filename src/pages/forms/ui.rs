@@ -24,6 +24,15 @@ pub fn render_form_page(
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let help = super::revaluation::help(editor.data_provider(), editor.current_field());
+    #[cfg(feature = "validation")]
+    let help = {
+        let requirement = editor.data_provider().server_validation(editor.current_field())
+            .and_then(requirement_reason);
+        match (help, requirement) {
+            (Some(help), Some(reason)) => Some(format!("{help} · {reason}")),
+            (help, reason) => help.or(reason),
+        }
+    };
     let help_height = if help.is_some() && area.height > 5 {
         3
     } else {
@@ -199,5 +208,30 @@ mod tests {
     fn new_row_slots_remain_distinct_from_saved_rows() {
         assert_eq!(form_position_text(0, 1), "New Entry");
         assert_eq!(form_position_text(10, 11), "New Entry (11)");
+    }
+}
+
+
+#[cfg(feature = "validation")]
+fn requirement_reason(rule: &common::proto::komp_ac::table_validation::FieldValidation) -> Option<String> {
+    (!rule.required_by.is_empty())
+        .then(|| crate::tr!("column-required-by", "columns" => rule.required_by.join(", ")))
+}
+
+#[cfg(all(test, feature = "validation"))]
+mod requirement_tests {
+    use super::*;
+
+    #[test]
+    fn effective_requirement_reason_uses_server_display_names() {
+        let mut rule = common::proto::komp_ac::table_validation::FieldValidation {
+            required: true, required_by: vec!["Total".into(), "Tax".into()], ..Default::default()
+        };
+        assert_eq!(requirement_reason(&rule), Some(crate::tr!("column-required-by", "columns" => "Total, Tax")));
+        rule.required_by.clear();
+        assert_eq!(requirement_reason(&rule), None);
+        rule.required = false;
+        rule.required_by.push("Total".into());
+        assert_eq!(requirement_reason(&rule), Some(crate::tr!("column-required-by", "columns" => "Total")));
     }
 }

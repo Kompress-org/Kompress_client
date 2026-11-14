@@ -18,6 +18,18 @@ mod tests {
     }
 
     #[test]
+    fn inherited_requirement_marks_canvas_without_changing_explicit_rule() {
+        let set = build_form_validation_set(&[text_field("amount")], vec![FieldValidation {
+            data_key: "amount".into(),
+            required: false,
+            required_by: vec!["Total".into()],
+            ..Default::default()
+        }]);
+        assert!(!set.server[0].as_ref().unwrap().required);
+        assert!(set.canvas[0].as_ref().unwrap().validate_content("").is_error());
+    }
+
+    #[test]
     fn build_validation_set_maps_mask_and_pattern_rules() {
         let validation = FieldValidation {
             data_key: "code".to_string(),
@@ -72,6 +84,7 @@ mod tests {
             }),
             required: false,
             locked: false,
+            required_by: Vec::new(),
         };
 
         let set = build_form_validation_set(&[text_field("code")], vec![validation]);
@@ -109,6 +122,7 @@ mod tests {
             }),
             required: false,
             locked: false,
+            required_by: Vec::new(),
         };
 
         let set = build_form_validation_set(&[text_field("code")], vec![validation]);
@@ -135,6 +149,7 @@ mod tests {
             mask: None,
             required: false,
             locked: false,
+            required_by: Vec::new(),
         };
 
         let set = build_form_validation_set(&[text_field("code")], vec![validation]);
@@ -172,6 +187,7 @@ mod tests {
             }),
             required: false,
             locked: false,
+            required_by: Vec::new(),
         };
         let set = build_form_validation_set(&form_state.fields, vec![validation]);
         form_state.set_validation_rules(set.canvas, set.server);
@@ -250,6 +266,7 @@ mod tests {
             mask: None,
             required: false,
             locked: false,
+            required_by: Vec::new(),
         };
         let set = build_form_validation_set(&form_state.fields, vec![validation]);
         form_state.set_validation_rules(set.canvas, set.server);

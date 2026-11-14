@@ -92,8 +92,9 @@ pub fn validate_form_before_save(form_state: &FormState) -> Result<()> {
 }
 
 fn build_canvas_validation_config(validation: &FieldValidation) -> Option<ValidationConfig> {
-    let mut builder = ValidationConfigBuilder::new().with_required(validation.required);
-    let mut has_any = validation.required;
+    let required = validation.required || !validation.required_by.is_empty();
+    let mut builder = ValidationConfigBuilder::new().with_required(required);
+    let mut has_any = required;
 
     if let Some(limits) = build_canvas_character_limits(validation) {
         builder = builder.with_character_limits(limits);
@@ -106,7 +107,7 @@ fn build_canvas_validation_config(validation: &FieldValidation) -> Option<Valida
     }
 
     if let Some(allowed_values) = validation.allowed_values.as_ref() {
-        builder = build_allowed_values(builder, allowed_values, validation.required);
+        builder = build_allowed_values(builder, allowed_values, required);
         has_any = true;
     }
 

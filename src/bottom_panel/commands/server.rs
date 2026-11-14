@@ -266,10 +266,11 @@ impl ServerCommand {
                         .map(|column| {
                             let behavior = detail.column_behaviors.get(&column.name);
                             format!(
-                                "{}: {} (required={}, read_only={})",
+                                "{}: {} (required={}{}; read_only={})",
                                 behavior.map_or(0, |b| b.column_id),
                                 column.name,
                                 column.required,
+                                behavior.filter(|b| !b.required_by.is_empty()).map(|b| format!(", {}", crate::tr!("column-required-by", "columns" => b.required_by.join(", ")))).unwrap_or_default(),
                                 behavior.is_some_and(|b| b.read_only)
                             )
                         })

@@ -228,6 +228,7 @@ mod tests {
                             mask: None,
                             required: true,
                             locked: false,
+                            required_by: Vec::new(),
                         },
                     ),
                 ),
@@ -384,6 +385,7 @@ mod tests {
                     mask: None,
                     required: true,
                     locked: false,
+                    required_by: Vec::new(),
                 }),
             }]);
         page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
@@ -700,6 +702,7 @@ mod tests {
                         mask: None,
                         required: true,
                         locked: false,
+                        required_by: Vec::new(),
                     },
                 ),
             ),
@@ -736,6 +739,7 @@ mod tests {
                         mask: None,
                         required: true,
                         locked: false,
+                        required_by: Vec::new(),
                     },
                 ),
             ),
@@ -793,6 +797,7 @@ mod tests {
                             mask: None,
                             required: true,
                             locked: false,
+                            required_by: Vec::new(),
                         },
                     ),
                 ),
@@ -812,6 +817,7 @@ mod tests {
                             mask: None,
                             required: true,
                             locked: false,
+                            required_by: Vec::new(),
                         },
                     ),
                 ),
@@ -1059,6 +1065,7 @@ mod tests {
                     mask: None,
                     required: false,
                     locked: false,
+                    required_by: Vec::new(),
                 }),
             },
             ValidationRuleDefinition {
@@ -1079,6 +1086,7 @@ mod tests {
                     mask: None,
                     required: false,
                     locked: false,
+                    required_by: Vec::new(),
                 }),
             },
         ]);

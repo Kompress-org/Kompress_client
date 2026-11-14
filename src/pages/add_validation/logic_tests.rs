@@ -94,6 +94,7 @@ mod tests {
             mask: None,
             required: false,
             locked: false,
+            required_by: Vec::new(),
         };
 
         let mut state = base_state();
