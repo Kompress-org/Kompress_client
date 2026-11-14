@@ -872,6 +872,9 @@ import-failure-database = database
 import-failure-help = help
 import-failure-script = script
 import-failure-inputs = inputs
+import-failure-from = from
+import-failure-row-shown = { $table }:{ $id } shown as "{ $label }"
+import-failure-row-plain = { $table }:{ $id }
 import-failure-aggregate = { $operation }({ $table }.{ $column }) over { $count } rows = { $value }
 import-failure-row = row
 import-failure-column = column

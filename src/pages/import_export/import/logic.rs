@@ -523,9 +523,10 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
     let title = problem.as_ref().map(|problem| problem.title.as_str())
         .or_else(|| status.map(tonic::Status::message));
     let fallback = error.to_string();
-    let labels = ["import-failure-error", "import-failure-file", "import-failure-database", "import-failure-help", "import-failure-script", "import-failure-inputs"]
+    let labels = ["import-failure-error", "import-failure-file", "import-failure-database", "import-failure-help", "import-failure-script", "import-failure-inputs", "import-failure-from"]
         .map(|key| format!("{}:", crate::tr!(key)));
-    let width = labels.iter().map(|label| label.chars().count()).max().unwrap_or(0) + 2;
+    // Indented labels sit two columns in; the longest still keeps one space before its text.
+    let width = labels.iter().map(|label| label.chars().count()).max().unwrap_or(0) + 3;
     let label = |index: usize| format!("{:<width$}", labels[index], width = width - 2);
     let mut lines = vec![format!("{:<width$}{}", labels[0], title.unwrap_or(&fallback), width = width)];
     let mut file = csv_row.map(|row| format!("{} {}", crate::tr!("import-failure-row"), row)).unwrap_or_default();
@@ -550,10 +551,10 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
     }
     if let Some(problem) = &problem {
         if !problem.database.is_empty() {
-            let row = problem.database_row.as_ref().map(|row| format!(" ({} \"{}\" #{})", row.table, row.label, row.row_id)).unwrap_or_default();
-            lines.push(format!("  {}{}{}", label(2), problem.database, row));
-        } else if let Some(row) = &problem.database_row {
-            lines.push(format!("  {}{} \"{}\" #{}", label(2), row.table, row.label, row.row_id));
+            lines.push(format!("  {}{}", label(2), problem.database));
+        }
+        if !problem.database_source.is_empty() {
+            lines.push(format!("  {}{}", label(6), problem.database_source));
         }
         if !problem.script.is_empty() {
             lines.push(format!("  {}{}", label(4), problem.script));
@@ -562,8 +563,9 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
             let value = if !input.aggregate.is_empty() {
                 crate::tr!("import-failure-aggregate", "operation" => input.aggregate.as_str(), "table" => input.table.as_str(), "column" => input.column.as_str(), "count" => input.aggregated_rows, "value" => input.value.as_str())
             } else {
-                let row = input.row.as_ref().map(|row| format!("{} \"{}\" #{} → ", row.table, row.label, row.row_id)).unwrap_or_default();
-                format!("{}{} = {}", row, input.column, input.value)
+                let row = input.row.as_ref().map(|row| format!("{} → ", row_name(row))).unwrap_or_default();
+                let value = if input.value.is_empty() { crate::tr!("import-failure-empty") } else { input.value.clone() };
+                format!("{}{} = {}", row, input.column, value)
             };
             let input_label = if index == 0 { label(5) } else { " ".repeat(width - 2) };
             lines.push(format!("  {}{}", input_label, value));
@@ -573,6 +575,15 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
         }
     }
     lines.join("\n")
+}
+
+/// A stored row the way `Table:id` opens it, with what the row displays.
+fn row_name(row: &common::proto::komp_ac::tables_data::ImportRowReference) -> String {
+    if row.label.is_empty() {
+        crate::tr!("import-failure-row-plain", "table" => row.table.as_str(), "id" => row.row_id)
+    } else {
+        crate::tr!("import-failure-row-shown", "table" => row.table.as_str(), "id" => row.row_id, "label" => row.label.as_str())
+    }
 }
 
 fn validate_csv_path(state: &ImportData) -> Result<()> {
@@ -716,11 +727,11 @@ mod tests {
             tonic::Status::invalid_argument("fallback"), &problem,
         ));
         let message = import_failure_message(&error, Some(5));
-        assert!(message.contains("Skladova_karta \"Karta 12\" #12"));
         assert!(message.contains(&problem.script));
         assert!(message.contains("JPC = 4.13"));
         assert!(message.contains("PocetMJ = 3"));
-        assert!(message.contains("Skladova_karta \"Karta 12\" #12 → Nakupna_cena = 1.20"));
+        let shown = crate::tr!("import-failure-row-shown", "table" => "Skladova_karta", "id" => 12, "label" => "Karta 12");
+        assert!(message.contains(&format!("{shown} → Nakupna_cena = 1.20")));
         assert!(message.contains(&crate::tr!("import-failure-aggregate", "operation" => "sum", "table" => "Polozky", "column" => "PC", "count" => 3, "value" => "12.39")));
         assert!(message.contains("Input29 = 29"));
         let positions: Vec<_> = [problem.script.as_str(), "JPC = 4.13", "PocetMJ = 3", "Input29 = 29", problem.help.as_str()]
@@ -734,7 +745,8 @@ mod tests {
     #[test]
     fn import_failure_names_linked_database_row_without_script_details() {
         let problem = common::proto::komp_ac::tables_data::ImportRowProblem {
-            database: "Zakazka \"1003\" → Odberatel = \"Firma s.r.o.\"".into(),
+            database: "Odberatel = \"Firma s.r.o.\"".into(),
+            database_source: "Zakazka:9007199254740993 shown as \"1003\" → Odberatel, via C.Zakazky".into(),
             database_row: Some(common::proto::komp_ac::tables_data::ImportRowReference {
                 profile_name: "profile".into(), table: "Zakazka".into(), row_id: 9007199254740993,
                 label: "1003".into(), column: "Odberatel".into(),
@@ -745,9 +757,15 @@ mod tests {
             tonic::Status::invalid_argument("fallback"), &problem,
         ));
         let message = import_failure_message(&error, None);
-        assert!(message.contains(&problem.database));
-        assert!(message.contains("Zakazka \"1003\" #9007199254740993"));
-        assert_eq!(message.lines().count(), 2);
+        let lines: Vec<_> = message.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert!(lines[1].ends_with(&problem.database));
+        assert!(lines[2].ends_with(&problem.database_source));
+        // Every label keeps a space before its text, the longest included.
+        let starts: Vec<_> = lines.iter().map(|line| line.find(':').unwrap() + 1).collect();
+        assert!(lines.iter().zip(&starts).all(|(line, start)| line[*start..].starts_with(' ')));
+        let text_columns: Vec<_> = lines[1..].iter().map(|line| line.chars().count() - line[line.find(':').unwrap() + 1..].trim_start().chars().count()).collect();
+        assert!(text_columns.windows(2).all(|pair| pair[0] == pair[1]));
     }
 
     #[test]

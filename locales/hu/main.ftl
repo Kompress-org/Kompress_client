@@ -80,6 +80,9 @@ import-failure-database = adatbázis
 import-failure-help = segítség
 import-failure-script = szkript
 import-failure-inputs = bemenetek
+import-failure-from = forrás
+import-failure-row-shown = { $table }:{ $id }, megjelenítve: „{ $label }”
+import-failure-row-plain = { $table }:{ $id }
 import-failure-aggregate = { $operation }({ $table }.{ $column }) összesen { $count } soron = { $value }
 import-failure-row = sor
 import-failure-column = oszlop

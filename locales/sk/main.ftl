@@ -850,6 +850,9 @@ import-failure-database = databáza
 import-failure-help = pomoc
 import-failure-script = skript
 import-failure-inputs = vstupy
+import-failure-from = zdroj
+import-failure-row-shown = { $table }:{ $id } zobrazené ako „{ $label }“
+import-failure-row-plain = { $table }:{ $id }
 import-failure-aggregate = { $operation }({ $table }.{ $column }) cez { $count } riadkov = { $value }
 import-failure-row = riadok
 import-failure-column = stĺpec
