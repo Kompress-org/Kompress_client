@@ -523,7 +523,7 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
     let title = problem.as_ref().map(|problem| problem.title.as_str())
         .or_else(|| status.map(tonic::Status::message));
     let fallback = error.to_string();
-    let labels = ["import-failure-error", "import-failure-file", "import-failure-database", "import-failure-help"]
+    let labels = ["import-failure-error", "import-failure-file", "import-failure-database", "import-failure-help", "import-failure-script", "import-failure-inputs"]
         .map(|key| format!("{}:", crate::tr!(key)));
     let width = labels.iter().map(|label| label.chars().count()).max().unwrap_or(0) + 2;
     let label = |index: usize| format!("{:<width$}", labels[index], width = width - 2);
@@ -550,7 +550,23 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
     }
     if let Some(problem) = &problem {
         if !problem.database.is_empty() {
-            lines.push(format!("  {}{}", label(2), problem.database));
+            let row = problem.database_row.as_ref().map(|row| format!(" ({} \"{}\" #{})", row.table, row.label, row.row_id)).unwrap_or_default();
+            lines.push(format!("  {}{}{}", label(2), problem.database, row));
+        } else if let Some(row) = &problem.database_row {
+            lines.push(format!("  {}{} \"{}\" #{}", label(2), row.table, row.label, row.row_id));
+        }
+        if !problem.script.is_empty() {
+            lines.push(format!("  {}{}", label(4), problem.script));
+        }
+        for (index, input) in problem.script_inputs.iter().enumerate() {
+            let value = if !input.aggregate.is_empty() {
+                crate::tr!("import-failure-aggregate", "operation" => input.aggregate.as_str(), "table" => input.table.as_str(), "column" => input.column.as_str(), "count" => input.aggregated_rows, "value" => input.value.as_str())
+            } else {
+                let row = input.row.as_ref().map(|row| format!("{} \"{}\" #{} → ", row.table, row.label, row.row_id)).unwrap_or_default();
+                format!("{}{} = {}", row, input.column, input.value)
+            };
+            let input_label = if index == 0 { label(5) } else { " ".repeat(width - 2) };
+            lines.push(format!("  {}{}", input_label, value));
         }
         if !problem.help.is_empty() {
             lines.push(format!("  {}{}", label(3), problem.help));
@@ -653,6 +669,7 @@ mod tests {
             received: Some(" 1003 ".to_string()),
             database: "table Zakazka: no matching row".to_string(),
             help: "import Zakazka first".to_string(),
+            ..Default::default()
         };
         let mut status = common::grpc_error::with_import_row_problem(
             tonic::Status::invalid_argument("fallback"), &problem,
@@ -673,6 +690,64 @@ mod tests {
         assert!(message.contains(&problem.database));
         assert!(message.contains(&problem.help));
         assert!(!message.contains("staging failed"));
+    }
+
+    #[test]
+    fn import_failure_shows_script_reads_and_exact_database_row() {
+        use common::proto::komp_ac::tables_data::{ImportRowProblem, ImportRowReference, ImportScriptInput};
+        let row = ImportRowReference {
+            profile_name: "global".into(), table: "Skladova_karta".into(), row_id: 12,
+            label: "Karta 12".into(), column: "Nakupna_cena".into(),
+        };
+        let mut inputs = vec![
+            ImportScriptInput { column: "JPC".into(), value: "4.13".into(), ..Default::default() },
+            ImportScriptInput { column: "PocetMJ".into(), value: "3".into(), ..Default::default() },
+            ImportScriptInput { column: "Nakupna_cena".into(), value: "1.20".into(), row: Some(row.clone()), ..Default::default() },
+            ImportScriptInput { table: "Polozky".into(), column: "PC".into(), value: "12.39".into(), aggregate: "sum".into(), aggregated_rows: 3, ..Default::default() },
+        ];
+        inputs.extend((0..30).map(|index| ImportScriptInput { column: format!("Input{index}"), value: index.to_string(), ..Default::default() }));
+        let problem = ImportRowProblem {
+            title: "value differs from the calculated one".into(), column: "PC".into(),
+            database: "script for PC calculates \"12.39\"".into(), database_row: Some(row),
+            script: "(money-mul JPC PocetMJ)".into(), script_inputs: inputs,
+            help: "fix the value".into(), ..Default::default()
+        };
+        let error = anyhow::Error::new(common::grpc_error::with_import_row_problem(
+            tonic::Status::invalid_argument("fallback"), &problem,
+        ));
+        let message = import_failure_message(&error, Some(5));
+        assert!(message.contains("Skladova_karta \"Karta 12\" #12"));
+        assert!(message.contains(&problem.script));
+        assert!(message.contains("JPC = 4.13"));
+        assert!(message.contains("PocetMJ = 3"));
+        assert!(message.contains("Skladova_karta \"Karta 12\" #12 → Nakupna_cena = 1.20"));
+        assert!(message.contains(&crate::tr!("import-failure-aggregate", "operation" => "sum", "table" => "Polozky", "column" => "PC", "count" => 3, "value" => "12.39")));
+        assert!(message.contains("Input29 = 29"));
+        let positions: Vec<_> = [problem.script.as_str(), "JPC = 4.13", "PocetMJ = 3", "Input29 = 29", problem.help.as_str()]
+            .map(|text| message.find(text).unwrap()).into();
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+        let starts: Vec<_> = message.lines().skip(1).filter_map(|line| line.find("JPC =").or_else(|| line.find("PocetMJ ="))).collect();
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[0], starts[1]);
+    }
+
+    #[test]
+    fn import_failure_names_linked_database_row_without_script_details() {
+        let problem = common::proto::komp_ac::tables_data::ImportRowProblem {
+            database: "Zakazka \"1003\" → Odberatel = \"Firma s.r.o.\"".into(),
+            database_row: Some(common::proto::komp_ac::tables_data::ImportRowReference {
+                profile_name: "profile".into(), table: "Zakazka".into(), row_id: 9007199254740993,
+                label: "1003".into(), column: "Odberatel".into(),
+            }),
+            ..Default::default()
+        };
+        let error = anyhow::Error::new(common::grpc_error::with_import_row_problem(
+            tonic::Status::invalid_argument("fallback"), &problem,
+        ));
+        let message = import_failure_message(&error, None);
+        assert!(message.contains(&problem.database));
+        assert!(message.contains("Zakazka \"1003\" #9007199254740993"));
+        assert_eq!(message.lines().count(), 2);
     }
 
     #[test]

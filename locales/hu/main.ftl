@@ -78,6 +78,9 @@ import-failure-error = hiba
 import-failure-file = fájl
 import-failure-database = adatbázis
 import-failure-help = segítség
+import-failure-script = szkript
+import-failure-inputs = bemenetek
+import-failure-aggregate = { $operation }({ $table }.{ $column }) összesen { $count } soron = { $value }
 import-failure-row = sor
 import-failure-column = oszlop
 import-failure-empty = (üres)

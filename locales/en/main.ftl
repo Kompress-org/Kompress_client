@@ -870,6 +870,9 @@ import-failure-error = error
 import-failure-file = file
 import-failure-database = database
 import-failure-help = help
+import-failure-script = script
+import-failure-inputs = inputs
+import-failure-aggregate = { $operation }({ $table }.{ $column }) over { $count } rows = { $value }
 import-failure-row = row
 import-failure-column = column
 import-failure-empty = (empty)

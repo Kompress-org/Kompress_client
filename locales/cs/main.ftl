@@ -848,6 +848,9 @@ import-failure-error = chyba
 import-failure-file = soubor
 import-failure-database = databáze
 import-failure-help = nápověda
+import-failure-script = skript
+import-failure-inputs = vstupy
+import-failure-aggregate = { $operation }({ $table }.{ $column }) přes { $count } řádků = { $value }
 import-failure-row = řádek
 import-failure-column = sloupec
 import-failure-empty = (prázdné)
