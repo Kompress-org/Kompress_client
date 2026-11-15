@@ -141,12 +141,6 @@ fn change_position(state: &mut crate::state::app::state::AppState, path: &str, d
         let before = fs.current_position;
         if delta > 0 && fs.current_position <= fs.total_count {
             fs.current_position += 1;
-        } else if delta > 0
-            && fs.active_filter.is_some()
-            && fs.total_count > 0
-            && fs.current_position > fs.total_count
-        {
-            fs.current_position = 1;
         } else if delta < 0 && fs.current_position > 1 {
             fs.current_position -= 1;
         }

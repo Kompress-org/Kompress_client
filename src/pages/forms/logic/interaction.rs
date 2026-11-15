@@ -209,9 +209,6 @@ fn step_entry(form_state: &mut FormState, delta: i32, ideal_cursor_column: &mut 
         if form_state.current_position <= form_state.total_count {
             form_state.current_position += 1;
             *ideal_cursor_column = 0;
-        } else if form_state.active_filter.is_some() && form_state.total_count > 0 {
-            form_state.current_position = 1;
-            *ideal_cursor_column = 0;
         }
     } else if delta < 0 && form_state.current_position > 1 {
         form_state.current_position -= 1;
@@ -515,10 +512,6 @@ pub fn handle_side_effect(
         AppAction::FormChangePosition { path, delta } => {
             let will_change_position = state.form_state_for_path_ref(&path).is_some_and(|fs| {
                 delta > 0 && fs.current_position <= fs.total_count
-                    || delta > 0
-                        && fs.active_filter.is_some()
-                        && fs.total_count > 0
-                        && fs.current_position > fs.total_count
                     || delta < 0 && fs.current_position > 1
             });
             if will_change_position {
