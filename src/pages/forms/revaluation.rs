@@ -2,7 +2,7 @@ use super::FormState;
 use common::field_type::{AccountingField, ExchangeRatesField, FieldType, RateMode};
 use tui_pages::canvas::SuggestionItem;
 
-pub(crate) const TABLE: &str = "fx_rules";
+pub(crate) const TABLE: &str = common::fx_rule::TABLE;
 
 pub(crate) fn has_choices(field_type: &FieldType) -> bool {
     matches!(
@@ -117,43 +117,8 @@ pub(crate) fn validate(form: &FormState) -> Result<(), String> {
     if form.table_name != TABLE || form.is_search {
         return Ok(());
     }
-    let valid_link = |key| value(form, key).parse::<i64>().is_ok_and(|id| id > 0);
-    if !valid_link("account") {
-        return Err(crate::tr!("forms-fx-select-account"));
-    }
-    let mode = value(form, "mode");
-    match mode {
-        "manual" | "automatic" => {}
-        "not_applicable" if !value(form, "reason").trim().is_empty() => {}
-        "not_applicable" => return Err(crate::tr!("forms-fx-reason-required")),
-        _ => return Err(crate::tr!("forms-fx-mode-required")),
-    }
-    let destinations = ["adjustment_account", "gain_account", "loss_account"];
-    if mode == "automatic" {
-        if !destinations.iter().all(|key| valid_link(key)) {
-            return Err(crate::tr!("forms-fx-destinations-required"));
-        }
-        let [adjustment, gain, loss] = destinations.map(|key| value(form, key));
-        if adjustment.parse::<i64>().ok() == gain.parse::<i64>().ok()
-            || adjustment.parse::<i64>().ok() == loss.parse::<i64>().ok()
-            || gain.parse::<i64>().ok() == loss.parse::<i64>().ok()
-        {
-            return Err(crate::tr!("forms-fx-destinations-distinct"));
-        }
-        if !matches!(value(form, "policy"), "official" | "saved_custom") {
-            return Err(crate::tr!("forms-fx-policy-required"));
-        }
-        if !matches!(value(form, "period"), "" | "year" | "period") {
-            return Err(crate::tr!("forms-fx-period-invalid"));
-        }
-    } else if destinations
-        .into_iter()
-        .chain(["policy", "rate_source", "period"])
-        .any(|key| !value(form, key).is_empty())
-    {
-        return Err(crate::tr!("forms-fx-clear-automatic"));
-    }
-    Ok(())
+    common::fx_rule::validate(|key| value(form, key))
+        .map_err(|issue| crate::tr!(issue.message_key()))
 }
 
 #[cfg(test)]
