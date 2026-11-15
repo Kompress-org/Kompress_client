@@ -66,6 +66,8 @@ pub struct FormState {
     /// Navigation value of the row currently loaded in `values`. This remains
     /// stable while the UI changes `current_position` to request another row.
     pub loaded_position: u64,
+    pub last_filter: Option<FormFilter>,
+    pub filter_position: Option<u64>,
     pub active_filter: Option<FormFilter>,
     /// Navigation/numbering model used when `active_filter` is absent.
     pub unfiltered_navigation: UnfilteredNavigationMode,

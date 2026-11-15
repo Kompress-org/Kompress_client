@@ -139,7 +139,11 @@ fn delete_form_row(
 fn change_position(state: &mut crate::state::app::state::AppState, path: &str, delta: i32) {
     if let Some(fs) = state.form_state_for_path(path) {
         let before = fs.current_position;
-        if delta > 0 && fs.current_position <= fs.total_count {
+        if fs.active_filter.is_some() && fs.filter_position.is_none() {
+            // A row outside the matches enters them at the first (next) or last (previous) match.
+            fs.current_position = if delta > 0 { 1 } else { fs.total_count.max(1) };
+            fs.filter_position = Some(fs.current_position);
+        } else if delta > 0 && fs.current_position <= fs.total_count {
             fs.current_position += 1;
         } else if delta < 0 && fs.current_position > 1 {
             fs.current_position -= 1;

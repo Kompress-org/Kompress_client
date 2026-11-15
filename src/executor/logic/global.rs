@@ -280,7 +280,7 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::PickerToggle
                         | KeybindActionCommand::PickerToggleCurrent
-                        | KeybindActionCommand::FormSearch => {
+                        | KeybindActionCommand::ToggleFilter => {
                             // No page owns a picker to toggle; the command is
                             // recognized and consumed without an effect.
                             RoutingOutcome::none()

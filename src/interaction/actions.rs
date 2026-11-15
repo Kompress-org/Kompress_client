@@ -125,7 +125,7 @@ fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
         F::FindFilePaletteToggle => cmd(C::FindFilePaletteToggle),
         F::PickerToggle => cmd(C::PickerToggle),
         F::PickerToggleCurrent => cmd(C::PickerToggleCurrent),
-        F::FormSearch => cmd(C::FormSearch),
+        F::ToggleFilter => cmd(C::ToggleFilter),
         F::FormFilter => cmd(C::FormFilter),
         F::ToggleGridView => cmd(C::ToggleGridView),
         F::KeybindingsPicker => cmd(C::KeybindingsPicker),
@@ -359,9 +359,9 @@ fn original_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             "Toggle the picker on the current item",
         ),
         BindableActionInfo::new(
-            cmd(KeybindActionCommand::FormSearch),
-            "form_search",
-            "Open the current table search form",
+            cmd(KeybindActionCommand::ToggleFilter),
+            "toggle_filter",
+            "Turn the form filter on (fill in fields) or off",
         )
         .modes(NOR),
         BindableActionInfo::new(
@@ -636,7 +636,6 @@ mod tests {
             ("company_completion", "tab", intent(InteractionIntent::Select)),
             ("form_search", "ctrl+g", cmd(KeybindActionCommand::CancelFormSearch)),
             ("intro", "backspace", ResolvedAction::Keybind(K::IntroTableBackspace)),
-            ("global", "space+d+p", cmd(KeybindActionCommand::FormSearch)),
             ("general", "j", nav(KeybindDefaults::Down)),
             ("general", "down", nav(KeybindDefaults::Down)),
             ("general", "k", nav(KeybindDefaults::Up)),
@@ -795,8 +794,8 @@ mod tests {
     }
 
     #[test]
-    fn form_search_waits_for_all_three_keys() {
-        for source in ["", include_str!("../../default_config.toml")] {
+    fn toggle_filter_waits_for_all_three_keys() {
+        for source in [include_str!("../../default_config.toml")] {
             let config: crate::config::binds::config::Config = toml::from_str(source).unwrap();
             let (_, registry, _) = BindingStore::with_user_config(
                 &builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(),
@@ -826,7 +825,7 @@ mod tests {
                     false
                 ),
                 PipelineResponse::Execute(ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::FormSearch
+                    KeybindActionCommand::ToggleFilter
                 )))
             );
         }

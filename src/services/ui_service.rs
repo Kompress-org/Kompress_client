@@ -24,6 +24,8 @@ pub struct UiService;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FormFilterInitialPosition {
     Selected { record_id: i64, offset: u64 },
+    /// The first match; a filter without matches is refused.
+    First,
     NewEntry,
 }
 

@@ -60,6 +60,7 @@ pub fn active_filter_from_current_table_picker(
         &form_picker.available_columns,
     );
     let mut parsed = parse_form_picker_query(&picker.input_ref().text(), &context);
+    apply_picker_field_filters(&mut parsed, &form_picker.field_filters);
     apply_default_order(&mut parsed, form_picker.default_order_by.as_deref());
     if parsed.order_error.is_some()
         || parsed.target_column.is_some()

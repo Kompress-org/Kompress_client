@@ -22,7 +22,7 @@ pub enum KeybindActionCommand {
     FindFilePaletteToggle,
     PickerToggle,
     PickerToggleCurrent,
-    FormSearch,
+    ToggleFilter,
     CancelFormSearch,
     FormFilter,
     ToggleGridView,

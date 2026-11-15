@@ -390,7 +390,7 @@ pub fn select_picker_entry(
 
     state.cache_form_draft_for_path(&current_path);
     if let Some(form_state) = state.form_state_for_path(&current_path) {
-        form_state.active_filter = None;
+        form_state.filter_position = None;
     }
 
     let result = tokio::task::block_in_place(|| {
@@ -517,15 +517,15 @@ pub fn toggle_form_picker(
                 search_scope,
                 default_order_by,
             );
-            if form_state.is_search {
-                let filters = crate::pages::forms::search::constraints(&form_state);
+            if form_state.is_search || form_state.active_filter.is_some() {
+                let filters = if form_state.is_search { crate::pages::forms::search::constraints(&form_state) } else { form_state.active_filter.as_ref().unwrap().constraints.clone() };
                 let summary = filters
                     .iter()
                     .map(|filter| format!("{}: {}", filter.column, filter.query))
                     .collect::<Vec<_>>()
                     .join(" · ");
                 picker.title = Some(format!(
-                    "{}:search{}",
+                    "{}:filter{}",
                     form_state.table_name,
                     if summary.is_empty() {
                         String::new()
@@ -543,6 +543,10 @@ pub fn toggle_form_picker(
                     picker.input_mut().set_text(session.picker_text.clone());
                     picker.refresh_filter();
                 }
+            }
+            if let Some(filter) = &form_state.active_filter {
+                picker.input_mut().set_text(filter.free_query.clone());
+                picker.refresh_filter();
             }
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_picker(picker));
             orchestrator.with_picker_mut(|picker| {

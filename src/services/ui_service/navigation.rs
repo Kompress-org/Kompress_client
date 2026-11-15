@@ -148,16 +148,20 @@ impl UiService {
             )
             .await
             .context("Failed to count filtered form rows")?;
+        if matches!(initial_position, FormFilterInitialPosition::First) && total_count == 0 {
+            bail!("No matches");
+        }
         form_state.active_filter = Some(filter);
         form_state.total_count = total_count;
         form_state.current_position = match initial_position {
             FormFilterInitialPosition::Selected { offset, .. } if total_count > 0 => {
                 offset.saturating_add(1).min(total_count)
             }
-            FormFilterInitialPosition::Selected { .. } => 1,
+            FormFilterInitialPosition::Selected { .. } | FormFilterInitialPosition::First => 1,
             FormFilterInitialPosition::NewEntry if total_count > 0 => total_count + 1,
             FormFilterInitialPosition::NewEntry => 1,
         };
+        form_state.filter_position = Some(form_state.current_position);
         if let FormFilterInitialPosition::Selected { record_id, .. } = initial_position
             && total_count > 0
         {
@@ -246,6 +250,7 @@ impl UiService {
             bail!("Server returned invalid filtered form navigation metadata");
         }
         let position = navigation.current;
+        form_state.filter_position = Some(position);
         let total = navigation.total;
         form_state
             .update_from_response(LoadedFormRecord::from_table_response(response, position))
@@ -348,11 +353,16 @@ impl UiService {
             )
             .await
             .context("Failed to load form row by id")?;
+        let filtered_total = form_state.active_filter.as_ref().map(|_| form_state.total_count);
         apply_navigation(form_state, response.navigation.clone())?;
         let position = form_state.current_position;
         form_state
             .update_from_response(LoadedFormRecord::from_table_response(response, position))
             .map_err(anyhow::Error::msg)?;
+        if let Some(total) = filtered_total {
+            form_state.total_count = total;
+            form_state.filter_position = None;
+        }
         crate::pages::forms::logic::hydrate_link_display(grpc_client, form_state).await;
         form_state.queue_child_reference_counts();
         Ok(format!(

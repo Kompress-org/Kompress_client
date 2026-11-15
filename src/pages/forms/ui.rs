@@ -49,7 +49,9 @@ pub fn render_form_page(
 
     let is_search = editor.data_provider().is_search;
     let position_text = if is_search {
-        "Space+p: search · Ctrl+g: cancel".to_string()
+        "Filter fields → save applies · Ctrl+g cancels".to_string()
+    } else if editor.data_provider().active_filter.is_some() && editor.data_provider().filter_position.is_none() {
+        format!("—/{total_count}")
     } else {
         form_position_text(total_count, current_position)
     };

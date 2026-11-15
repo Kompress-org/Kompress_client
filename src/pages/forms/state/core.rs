@@ -341,6 +341,8 @@ impl FormState {
             total_count: 0,
             current_position: 1,
             loaded_position: 1,
+            last_filter: None,
+            filter_position: None,
             active_filter: None,
             unfiltered_navigation: UnfilteredNavigationMode::default(),
             fields,

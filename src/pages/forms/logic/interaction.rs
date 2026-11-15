@@ -205,6 +205,12 @@ pub fn handle_form_action_with_unsaved_state(
 }
 
 fn step_entry(form_state: &mut FormState, delta: i32, ideal_cursor_column: &mut usize) {
+    if form_state.active_filter.is_some() && form_state.filter_position.is_none() {
+        form_state.current_position = if delta > 0 { 1 } else { form_state.total_count.max(1) };
+        form_state.filter_position = Some(form_state.current_position);
+        *ideal_cursor_column = 0;
+        return;
+    }
     if delta > 0 {
         if form_state.current_position <= form_state.total_count {
             form_state.current_position += 1;
@@ -456,7 +462,7 @@ pub fn handle_side_effect(
         _ => None,
     };
     if path.is_some_and(|path| state.form_state_for_path_ref(path).is_some_and(|form| form.is_search)) {
-        state.interaction.command_message = "Search buffers only filter records; use Space+p.".to_string();
+        state.interaction.command_message = "Filter fields → save applies · Ctrl+g cancels".to_string();
         return tui_pages::ActionExecution::Completed;
     }
     match intent {
@@ -511,7 +517,8 @@ pub fn handle_side_effect(
         }
         AppAction::FormChangePosition { path, delta } => {
             let will_change_position = state.form_state_for_path_ref(&path).is_some_and(|fs| {
-                delta > 0 && fs.current_position <= fs.total_count
+                fs.active_filter.is_some() && fs.filter_position.is_none()
+                    || delta > 0 && fs.current_position <= fs.total_count
                     || delta < 0 && fs.current_position > 1
             });
             if will_change_position {

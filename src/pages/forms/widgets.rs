@@ -158,7 +158,7 @@ pub fn blocks_form_action(app_state: &AppState, path: &str, action: &ResolvedAct
                     | KeybindAction::CommandLine(
                         KeybindActionCommand::PickerToggle
                             | KeybindActionCommand::PickerToggleCurrent
-                            | KeybindActionCommand::FormSearch
+                            | KeybindActionCommand::ToggleFilter
                             | KeybindActionCommand::FormFilter
                     )
             )

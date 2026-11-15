@@ -231,10 +231,28 @@ impl ActionExecutor {
             return RoutingOutcome::none();
         }
 
-        if matches!(action, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::FormSearch))) {
+        if matches!(action, ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::ToggleFilter))) {
             if let Page::Form(path) = &router.current {
                 let path = path.clone();
-                crate::pages::forms::search::open(state, buffer, pane_editors, router, orchestrator, &path);
+                if let Some(mut form) = state.form_state_for_path_ref(&path).cloned()
+                    && form.active_filter.is_some()
+                {
+                    if form.has_unsaved_changes() {
+                        state.interaction.command_message = "Save or revert unsaved changes first".to_string();
+                        return RoutingOutcome::none();
+                    }
+                    form.last_filter = form.active_filter.take();
+                    form.filter_position = None;
+                    let id = form.id;
+                    let result = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(
+                        crate::services::ui_service::UiService::load_table_data_by_record_id(grpc, &mut form, id)));
+                    match result {
+                        Ok(_) => { *state.form_state_for_path(&path).unwrap() = form; }
+                        Err(error) => state.interaction.command_message = error.to_string(),
+                    }
+                } else {
+                    crate::pages::forms::search::open(state, buffer, pane_editors, router, orchestrator, &path);
+                }
             }
             return RoutingOutcome::none();
         }
@@ -426,6 +444,36 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
+        if matches!(&action, AppAction::FormSave { .. }) && crate::pages::forms::search::active(state) {
+            // Saving the filter-entry form applies its fields as the origin form's filter.
+            let Some(session) = state.form_search.clone() else { return RoutingOutcome::none(); };
+            let Some(entry) = state.form_editor.get(&session.editor) else { return RoutingOutcome::none(); };
+            let constraints = crate::pages::forms::search::constraints(entry.data_provider());
+            if constraints.is_empty() {
+                state.interaction.command_message = "Fill in filter fields first".to_string();
+                return RoutingOutcome::none();
+            }
+            let Some(origin) = state.form_editor.get(&session.origin_editor) else { return RoutingOutcome::none(); };
+            let mut form = origin.data_provider().clone();
+            let filter = crate::pages::forms::FormFilter { free_query: String::new(), constraints, order: None, locked_values: Default::default() };
+            let result = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(
+                crate::services::ui_service::UiService::apply_form_filter(grpc, &mut form, filter,
+                    crate::services::ui_service::FormFilterInitialPosition::First)));
+            match result {
+                Ok(()) => {
+                    form.last_filter = form.active_filter.clone();
+                    let path = format!("{}/{}", form.profile_name, form.table_name);
+                    if let Some(origin) = state.form_editor.get_mut(&session.origin_editor) {
+                        *origin.data_provider_mut() = form;
+                    }
+                    crate::pages::forms::search::finish(state, buffer, pane_editors, router, orchestrator);
+                    crate::pages::forms::cursor::apply_navigation_cursor(state, &path);
+                    let _ = crate::pages::forms::runtime::schedule_full_computed_refresh(grpc, state, &path);
+                }
+                Err(error) => state.interaction.command_message = error.to_string(),
+            }
+            return RoutingOutcome::none();
+        }
         match action {
             AppAction::Ui(_) => RoutingOutcome::effect(action),
             form_action @ (AppAction::FormSave { .. }
