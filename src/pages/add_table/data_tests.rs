@@ -380,6 +380,7 @@ mod tests {
         state.relation_tables.push("customers".to_string());
         assert!(state.supports_column_type("link(customers)"));
         state.columns.push(ColumnDefinition {
+            link_mode: 0,
             name: "customer".to_string(),
             data_type: "link(customers)".to_string(),
             indexed: false,

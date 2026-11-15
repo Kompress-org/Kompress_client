@@ -161,6 +161,7 @@ mod tests {
         page.state
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
+                link_mode: 0,
                 quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
@@ -196,6 +197,7 @@ mod tests {
         page.state
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
+                link_mode: 0,
                 quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
@@ -229,6 +231,7 @@ mod tests {
         page.state
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
+                link_mode: 0,
                 quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
@@ -258,6 +261,7 @@ mod tests {
         let mut page = AddTablePageState::new("books".into());
         for (name, conversion) in [("price", true), ("date", false)] {
             page.state.columns.push(ColumnDefinition {
+                link_mode: 0,
                 name: name.into(),
                 data_type: if conversion { "money" } else { "date" }.into(),
                 indexed: false,

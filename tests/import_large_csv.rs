@@ -70,6 +70,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
             profile_name: profile_name.clone(),
             table_name: table_name.clone(),
             columns: vec![ColumnDefinition {
+                link_mode: 0,
                 quantity_ledger: false,
                 boolean_ledger: 0,
                 name: "name".to_string(),

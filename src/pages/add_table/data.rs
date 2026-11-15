@@ -468,6 +468,7 @@ impl AddTableState {
             Vec::new()
         };
         self.columns.push(ColumnDefinition {
+            link_mode: 0,
             name: column_name.clone(),
             data_type: column_type.clone(),
             indexed: !compound
