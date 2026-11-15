@@ -5,7 +5,7 @@ use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Router};
 use crate::picker::{ClientPickerExt, PickerData};
 use crate::state::app::state::AppState;
-use common::proto::komp_ac::search::{ColumnConstraint, MatchMode};
+use common::proto::komp_ac::search::ColumnConstraint;
 use tui_pages::canvas::FormEditor;
 
 #[derive(Debug, Clone)]
@@ -49,15 +49,12 @@ pub fn constraints(form: &FormState) -> Vec<ColumnConstraint> {
         .iter()
         .zip(&form.values)
         .enumerate()
-        .filter(|(_, (_, value))| !value.trim().is_empty())
-        .map(|(index, (field, value))| ColumnConstraint {
-            column: field.data_key.clone(),
-            query: value.trim().to_string(),
-            mode: if field.is_link && form.link_display_map.contains_key(&index) {
-                MatchMode::Exact as i32
-            } else {
-                MatchMode::Fuzzy as i32
-            },
+        .filter_map(|(index, (field, value))| {
+            komp_app::picker_query::search_field_constraint(
+                &field.data_key,
+                value,
+                field.is_link && form.link_display_map.contains_key(&index),
+            )
         })
         .collect()
 }
@@ -187,6 +184,7 @@ pub fn discard(state: &mut AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use common::proto::komp_ac::search::MatchMode;
     use crate::pages::forms::FieldDefinition;
     use tui_pages::canvas::DataProvider;
 
