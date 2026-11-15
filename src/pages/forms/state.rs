@@ -8,7 +8,7 @@ use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
 use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
 use common::proto::komp_ac::search::search_response::Hit;
-use common::proto::komp_ac::search::{ColumnConstraint, SearchOrder};
+use common::proto::komp_ac::search::{ChildConstraint, ColumnConstraint, LinkedConstraint, SearchOrder};
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
 use common::proto::komp_ac::table_definition::MoneyRounding;
@@ -262,6 +262,8 @@ pub struct ChildReferenceField {
 pub struct FormFilter {
     pub free_query: String,
     pub constraints: Vec<ColumnConstraint>,
+    pub linked: Vec<LinkedConstraint>,
+    pub children: Vec<ChildConstraint>,
     pub order: Option<SearchOrder>,
     /// Values a relationship filter must apply to every new row in its scope.
     pub locked_values: HashMap<String, String>,
@@ -269,7 +271,7 @@ pub struct FormFilter {
 
 impl FormFilter {
     pub fn restricts_rows(&self) -> bool {
-        !self.free_query.trim().is_empty() || !self.constraints.is_empty()
+        !self.free_query.trim().is_empty() || !self.constraints.is_empty() || !self.linked.is_empty() || !self.children.is_empty()
     }
 }
 
@@ -303,6 +305,7 @@ impl DataProvider for FormState {
                 *field = value;
             }
             self.link_display_map.remove(&index);
+            super::search::repeat_child_slot(self, index);
             return;
         }
         if self.conversion_field_locked(index) { return; }

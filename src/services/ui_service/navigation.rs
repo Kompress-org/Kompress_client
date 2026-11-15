@@ -145,6 +145,8 @@ impl UiService {
                 form_state.table_name.clone(),
                 filter.free_query.clone(),
                 filter.constraints.clone(),
+                filter.linked.clone(),
+                filter.children.clone(),
             )
             .await
             .context("Failed to count filtered form rows")?;
@@ -196,6 +198,8 @@ impl UiService {
                     form_state.table_name.clone(),
                     filter.free_query.clone(),
                     filter.constraints.clone(),
+                    filter.linked.clone(),
+                    filter.children.clone(),
                 )
                 .await
                 .context("Failed to refresh filtered form count")?
@@ -236,6 +240,8 @@ impl UiService {
                 form_state.table_name.clone(),
                 filter.free_query.clone(),
                 filter.constraints.clone(),
+                filter.linked.clone(),
+                filter.children.clone(),
                 offset,
                 filter.order.clone(),
             )

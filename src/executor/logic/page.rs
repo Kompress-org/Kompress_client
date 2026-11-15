@@ -455,7 +455,7 @@ impl ActionExecutor {
             }
             let Some(origin) = state.form_editor.get(&session.origin_editor) else { return RoutingOutcome::none(); };
             let mut form = origin.data_provider().clone();
-            let filter = crate::pages::forms::FormFilter { free_query: String::new(), constraints, order: None, locked_values: Default::default() };
+            let filter = crate::pages::forms::FormFilter { free_query: String::new(), constraints: constraints.must, linked: constraints.linked, children: constraints.children, order: None, locked_values: Default::default() };
             let result = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(
                 crate::services::ui_service::UiService::apply_form_filter(grpc, &mut form, filter,
                     crate::services::ui_service::FormFilterInitialPosition::First)));

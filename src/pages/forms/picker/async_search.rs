@@ -11,6 +11,8 @@ pub fn schedule_active_form_picker_search(
     };
     let field_filters = form_picker.field_filters.clone();
     let available_columns = form_picker.available_columns.clone();
+    let linked = form_picker.linked.clone();
+    let children = form_picker.children.clone();
     let path = form_picker.path.clone();
     let profile_name = form_picker.profile_name.clone();
     let current_table_name = form_picker.table_name.clone();
@@ -147,9 +149,10 @@ pub fn schedule_active_form_picker_search(
     let position_order = parsed_query.order.is_position_order();
     let order_value = parsed_query.order.query_value();
     let order = parsed_query.order.clone().into_proto();
-    let position_query = if field_filters.is_empty() { parse_form_row_command(&query, false) } else { None };
+    let position_query = if field_filters.is_empty() && linked.is_empty() && children.is_empty() { parse_form_row_command(&query, false) } else { None };
     let query_has_input =
-        !parsed_query.free_query.trim().is_empty() || !parsed_query.must.is_empty();
+        !parsed_query.free_query.trim().is_empty() || !parsed_query.must.is_empty()
+            || !linked.is_empty() || !children.is_empty();
     let latest_rows_page = position_query.is_none()
         && !query_has_input
         && matches!(search_scope, FormPickerSearchScope::CurrentTable);
@@ -176,6 +179,8 @@ pub fn schedule_active_form_picker_search(
                 profile_name,
                 effective_table_filter,
                 parsed_query,
+                linked,
+                children,
                 requested_limit,
                 Some(0),
                 order,
@@ -225,6 +230,8 @@ pub fn schedule_form_picker_fetch_more_if_needed(
         return;
     }
 
+    let linked = form_picker.linked.clone();
+    let children = form_picker.children.clone();
     let path = form_picker.path.clone();
     let profile_name = form_picker.profile_name.clone();
     let table_name = form_picker.table_name.clone();
@@ -251,7 +258,8 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     }
 
     let query_has_input =
-        !parsed_query.free_query.trim().is_empty() || !parsed_query.must.is_empty();
+        !parsed_query.free_query.trim().is_empty() || !parsed_query.must.is_empty()
+            || !linked.is_empty() || !children.is_empty();
     if query_has_text && !query_has_input && !parsed_query.order_explicit {
         return;
     }
@@ -311,6 +319,8 @@ pub fn schedule_form_picker_fetch_more_if_needed(
             profile_name,
             effective_table_filter,
             parsed_query,
+            linked,
+            children,
             requested_limit,
             Some(offset),
             order,

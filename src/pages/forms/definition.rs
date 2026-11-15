@@ -169,6 +169,8 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
                     state,
                     target_path.clone(),
                     crate::pages::forms::FormFilter {
+                        linked: Vec::new(),
+                        children: Vec::new(),
                         free_query: String::new(),
                         constraints: vec![ColumnConstraint {
                             column: foreign_key.clone(),

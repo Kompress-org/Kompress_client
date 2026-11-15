@@ -1621,6 +1621,8 @@ mod tests {
             }],
         );
         state.active_filter = Some(FormFilter {
+            linked: Vec::new(),
+            children: Vec::new(),
             free_query: String::new(),
             constraints: vec![ColumnConstraint {
                 column: "orders_id".to_string(),
@@ -1665,6 +1667,8 @@ mod tests {
     fn begin_new_row_restores_filter_locked_values_as_unsaved() {
         let mut state = new_row_fixture();
         state.active_filter = Some(FormFilter {
+            linked: Vec::new(),
+            children: Vec::new(),
             free_query: String::new(),
             constraints: Vec::new(),
             order: None,
@@ -1853,6 +1857,8 @@ mod tests {
             .carry_rules
             .insert("document_number".to_string(), FieldBehaviour::Copy);
         state.active_filter = Some(FormFilter {
+            linked: Vec::new(),
+            children: Vec::new(),
             free_query: String::new(),
             constraints: Vec::new(),
             order: None,
@@ -1925,6 +1931,8 @@ mod tests {
     fn child_carry_cannot_overwrite_the_parent_filter() {
         let mut state = invoice_lines_fixture();
         state.active_filter = Some(FormFilter {
+            linked: Vec::new(),
+            children: Vec::new(),
             free_query: String::new(),
             constraints: Vec::new(),
             order: None,

@@ -284,6 +284,8 @@ mod tests {
     fn next_from_filtered_new_entry_wraps_to_first_match() {
         let mut form_state = form_state(3, 4);
         form_state.active_filter = Some(FormFilter {
+            linked: Vec::new(),
+            children: Vec::new(),
             free_query: "customer".to_string(),
             constraints: Vec::new(),
             order: None,

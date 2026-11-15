@@ -215,6 +215,8 @@ pub fn schedule_form_reference_suggestions(
                 Some(table_name),
                 query.clone(),
                 constraints,
+                Vec::new(),
+                Vec::new(),
                 Some(25),
                 None,
                 None,

@@ -32,6 +32,8 @@ mod child_carry_tests {
         let mut form = FormState::new("sales".to_string(), "items".to_string(), fields);
         form.total_count = 2;
         form.active_filter = Some(FormFilter {
+            linked: Vec::new(),
+            children: Vec::new(),
             free_query: String::new(),
             constraints: Vec::new(),
             order: None,

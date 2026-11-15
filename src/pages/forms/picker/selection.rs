@@ -69,11 +69,14 @@ pub fn active_filter_from_current_table_picker(
             .as_deref()
             .is_some_and(|table| table != form_picker.table_name)
         || parsed.free_query.trim().is_empty() && parsed.must.is_empty()
+            && form_picker.linked.is_empty() && form_picker.children.is_empty()
     {
         return None;
     }
 
     Some(crate::pages::forms::FormFilter {
+        linked: form_picker.linked.clone(),
+        children: form_picker.children.clone(),
         free_query: parsed.free_query,
         constraints: parsed.must,
         order: Some(parsed.order.into_proto()),

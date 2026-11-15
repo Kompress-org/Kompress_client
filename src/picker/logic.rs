@@ -518,12 +518,15 @@ pub fn toggle_form_picker(
                 default_order_by,
             );
             if form_state.is_search || form_state.active_filter.is_some() {
-                let filters = if form_state.is_search { crate::pages::forms::search::constraints(&form_state) } else { form_state.active_filter.as_ref().unwrap().constraints.clone() };
-                let summary = filters
-                    .iter()
-                    .map(|filter| format!("{}: {}", filter.column, filter.query))
-                    .collect::<Vec<_>>()
-                    .join(" · ");
+                let filters = if form_state.is_search {
+                    crate::pages::forms::search::constraints(&form_state)
+                } else {
+                    let filter = form_state.active_filter.as_ref().unwrap();
+                    crate::pages::forms::search::FilterConditions {
+                        must: filter.constraints.clone(), linked: filter.linked.clone(), children: filter.children.clone(),
+                    }
+                };
+                let summary = filters.summary();
                 picker.title = Some(format!(
                     "{}:filter{}",
                     form_state.table_name,
@@ -534,7 +537,9 @@ pub fn toggle_form_picker(
                     }
                 ));
                 if let Some(mode) = picker.form_mode_mut() {
-                    mode.field_filters = filters
+                    mode.linked = filters.linked;
+                    mode.children = filters.children;
+                    mode.field_filters = filters.must
                         .into_iter()
                         .map(|filter| (filter.column, filter.query, filter.mode))
                         .collect();
