@@ -137,12 +137,15 @@ impl FormState {
                     field_index: index,
                     table_name: field.link_target_table.clone()?,
                     id: self.values.get(index)?.trim().parse::<i64>().ok()?,
-                    version: self
-                        .resolved_links
-                        .get(&field.data_key)
-                        .and_then(|link| link.saved.as_ref())
-                        .map(|saved| saved.version)
-                        .unwrap_or(0),
+                    version: if self.link_modes.get(&field.data_key) == Some(&LinkMode::Copied) {
+                        self.resolved_links.get(&field.data_key)
+                            .filter(|link| Some(link.id) == self.values.get(index).and_then(|value| value.trim().parse::<i64>().ok()))
+                            .and_then(|link| link.saved.as_ref())
+                            .map(|saved| saved.version)
+                            .unwrap_or(0)
+                    } else {
+                        0
+                    },
                 })
             })
             .collect()

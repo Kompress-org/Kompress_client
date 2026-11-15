@@ -379,6 +379,15 @@ impl UiService {
         }
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
+        form_state.link_modes = table_structure.columns.iter()
+            .filter(|column| current_column_types.get(&column.name)
+                .is_some_and(|kind| kind.link_target().is_some()))
+            .map(|column| {
+                common::proto::komp_ac::table_definition::LinkMode::try_from(column.link_mode)
+                    .map(|mode| (column.name.clone(), mode))
+                    .with_context(|| format!("Invalid link mode for column '{}'", column.name))
+            })
+            .collect::<Result<std::collections::HashMap<_, _>>>()?;
         form_state.money_groups = money_groups;
         form_state.fixed_currencies = fixed_currencies;
         for (index, field) in form_state.fields.iter().enumerate() {

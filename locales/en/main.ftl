@@ -807,6 +807,7 @@ posting-date = Post date from
 posting-link-missing = Choose a link column of this table to post through.
 posting-target-missing = Name the ledger column to post into.
 posting-date-required = Text posts need a required DATE column to date them.
+link-mode-invalid = Link mode must be LOOKUP or COPIED.
 posting-column-in-use = This column is used by a ledger posting.
 
 conversion-nothing-used = Nothing to convert: no rate was used for this row

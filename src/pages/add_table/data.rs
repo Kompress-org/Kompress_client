@@ -1,6 +1,6 @@
 use common::field_type::{AccountingField, FieldType};
 use common::proto::komp_ac::table_definition::{
-    ColumnTypeSpelling, list_column_types_response::ColumnType as ProtoColumnType,
+    ColumnTypeSpelling, LinkMode, list_column_types_response::ColumnType as ProtoColumnType,
 };
 use ratatui::widgets::TableState;
 use tui_pages::canvas::{
@@ -56,6 +56,7 @@ include!("data/suggestions.rs");
 pub struct ColumnDefinition {
     pub name: String,
     pub data_type: String,
+    pub link_mode: LinkMode,
     pub indexed: bool,
     pub quantity_ledger: bool,
     pub money_mode: MoneyMode,
@@ -124,6 +125,7 @@ pub struct AddTableState {
     pub(super) posting_labels: [String; 3],
     pub column_name_input: String,
     pub column_type_input: String,
+    pub column_link_mode_input: String,
     pub temporal_type_input: String,
     pub gtin_type_input: String,
     pub column_indexing_input: String,
@@ -178,6 +180,7 @@ impl Default for AddTableState {
             posting_labels: ["posting-link", "posting-target", "posting-date"].map(crate::i18n::lookup),
             column_name_input: String::new(),
             column_type_input: String::new(),
+            column_link_mode_input: "LOOKUP".to_string(),
             temporal_type_input: String::new(),
             gtin_type_input: String::new(),
             column_indexing_input: "no".to_string(),
@@ -202,7 +205,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 22;
+    const FIELD_COUNT: usize = 23;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -226,6 +229,7 @@ impl AddTableState {
     const POSTING_LINK_FIELD_INDEX: usize = 19;
     const POSTING_TARGET_FIELD_INDEX: usize = 20;
     const POSTING_DATE_FIELD_INDEX: usize = 21;
+    const LINK_MODE_FIELD_INDEX: usize = 22;
 
     fn conversion_enabled(&self) -> bool {
         FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())
@@ -467,8 +471,17 @@ impl AddTableState {
         } else {
             Vec::new()
         };
+        let link_mode = if parsed_type.as_ref().is_some_and(|kind| kind.link_target().is_some()) {
+            match self.column_link_mode_input.trim() {
+                "LOOKUP" => LinkMode::Lookup,
+                "COPIED" => LinkMode::Copied,
+                _ => return Some(crate::tr!("link-mode-invalid")),
+            }
+        } else {
+            LinkMode::Lookup
+        };
         self.columns.push(ColumnDefinition {
-            link_mode: 0,
+            link_mode,
             name: column_name.clone(),
             data_type: column_type.clone(),
             indexed: !compound
@@ -504,6 +517,7 @@ impl AddTableState {
         self.conversion_date_input.clear();
         self.column_name_input.clear();
         self.column_type_input.clear();
+        self.column_link_mode_input = "LOOKUP".to_string();
         self.temporal_type_input.clear();
         self.gtin_type_input.clear();
         self.column_indexing_input = "no".to_string();

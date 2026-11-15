@@ -105,7 +105,7 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 19);
+        assert_eq!(state.field_count(), 23);
         assert_eq!(state.input_field_count(), 6);
         assert_eq!(state.field_name(10), "Indexing");
         assert_eq!(state.field_value(10), "no");
@@ -118,7 +118,7 @@ mod tests {
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 19);
+        assert_eq!(state.field_count(), 23);
         assert_eq!(state.input_field_count(), 9);
         assert_eq!(state.field_name(8), "Rounding");
         assert_eq!(state.field_value(8), "none");
@@ -380,7 +380,7 @@ mod tests {
         state.relation_tables.push("customers".to_string());
         assert!(state.supports_column_type("link(customers)"));
         state.columns.push(ColumnDefinition {
-            link_mode: 0,
+            link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
             name: "customer".to_string(),
             data_type: "link(customers)".to_string(),
             indexed: false,
@@ -413,6 +413,43 @@ mod tests {
             Some(crate::tr!("status-column-added", "column" => "customer"))
         );
         assert_eq!(state.columns[0].data_type, "link(Customers)");
+    }
+
+    #[test]
+    fn link_mode_choice_is_visible_only_for_links_and_resets_after_creation() {
+        let mut state = AddTableState::default();
+        let field = AddTableState::LINK_MODE_FIELD_INDEX;
+        assert_eq!(state.field_visibility(field, FieldVisibilityContext::new(None)), FieldVisibility::Hidden);
+        state.column_type_input = "link(customers)".into();
+        state.column_name_input = "customer".into();
+        assert_eq!(state.field_visibility(field, FieldVisibilityContext::new(None)), FieldVisibility::Visible);
+        assert_eq!(state.field_value(field), "LOOKUP");
+        assert!(matches!(state.suggestion_trigger(field), SuggestionTrigger::WhenFieldStarts));
+        let suggestions = state.fetch_suggestions_sync(field, "cop");
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].value_to_store, "COPIED");
+        state.set_field_value(field, "COPIED".into());
+        state.add_column_from_inputs();
+        assert_eq!(state.columns[0].link_mode, LinkMode::Copied);
+        assert_eq!(state.field_value(field), "LOOKUP");
+        state.column_type_input = "link(customers)".into();
+        state.column_name_input = "other".into();
+        state.add_column_from_inputs();
+        assert_eq!(state.columns[1].link_mode, LinkMode::Lookup);
+    }
+
+    #[test]
+    fn invalid_link_mode_is_rejected_and_non_links_always_use_lookup() {
+        let mut state = AddTableState::default();
+        state.column_type_input = "link(customers)".into();
+        state.column_name_input = "customer".into();
+        state.column_link_mode_input = "unknown".into();
+        state.add_column_from_inputs();
+        assert!(state.columns.is_empty());
+        state.column_type_input = "text".into();
+        state.column_link_mode_input = "COPIED".into();
+        state.add_column_from_inputs();
+        assert_eq!(state.columns[0].link_mode, LinkMode::Lookup);
     }
 
     #[test]

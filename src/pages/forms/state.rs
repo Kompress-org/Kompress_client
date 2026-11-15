@@ -11,7 +11,7 @@ use common::proto::komp_ac::search::search_response::Hit;
 use common::proto::komp_ac::search::{ChildConstraint, ColumnConstraint, LinkedConstraint, SearchOrder};
 #[cfg(feature = "validation")]
 use common::proto::komp_ac::table_validation::FieldValidation;
-use common::proto::komp_ac::table_definition::MoneyRounding;
+use common::proto::komp_ac::table_definition::{LinkMode, MoneyRounding};
 use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
@@ -102,6 +102,7 @@ pub struct FormState {
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
     pub resolved_links: HashMap<String, ResolvedTableLink>,
+    pub link_modes: HashMap<String, LinkMode>,
     pub(crate) accounting_period_details: Option<AccountingPeriodDetails>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub child_references: HashMap<usize, ChildReferenceField>,

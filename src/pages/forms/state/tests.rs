@@ -1,7 +1,7 @@
 mod tests {
     use super::{
         ClientFieldSemantic, FieldBehaviour, FieldDefinition, FormFilter, FormState,
-        LoadedFormRecord, ReferenceDisplayFields,
+        LinkMode, LoadedFormRecord, ReferenceDisplayFields,
     };
     use crate::services::grpc_client::PostOperation;
     use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
@@ -745,6 +745,9 @@ mod tests {
                 link_target_table: Some("customers".to_string()),
             }],
         );
+        state.link_modes.insert("customer".to_string(), LinkMode::Copied);
+        let (_, rows) = state.semantic_data_menu(0).expect("unresolved link data menu");
+        assert!(rows.contains(&("Link mode".to_string(), "COPIED".to_string())));
         state.resolved_links.insert(
             "customer".to_string(),
             common::proto::komp_ac::tables_data::ResolvedTableLink {
@@ -774,6 +777,15 @@ mod tests {
         assert!(rows.contains(&("Saved version".to_string(), "2".to_string())));
         assert!(rows.contains(&("Current version".to_string(), "7".to_string())));
         assert!(rows.contains(&("vat changed".to_string(), "123 → 456".to_string())));
+
+        state.link_modes.insert("customer".to_string(), LinkMode::Lookup);
+        let (_, lookup_rows) = state.semantic_data_menu(0).expect("lookup data menu");
+        assert!(lookup_rows.contains(&("Link mode".to_string(), "LOOKUP".to_string())));
+        assert!(lookup_rows.contains(&("vat".to_string(), "123".to_string())));
+        assert!(!lookup_rows.iter().any(|(label, value)|
+            label == "Saved version" || label == "Current version" || label == "vat changed"
+                || value == "Newer version available"));
+        state.link_modes.insert("customer".to_string(), LinkMode::Copied);
 
         let link = state.resolved_links.get_mut("customer").unwrap();
         link.status = common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Deleted as i32;
@@ -1341,6 +1353,13 @@ mod tests {
         assert_eq!(state.field_value(1), "123");
         assert_eq!(state.get_display_value_for_field(0), "Acme:42");
         assert!(state.pending_link_hydrations().is_empty());
+
+        state.link_modes.insert("customer_id".to_string(), LinkMode::Copied);
+        state.link_display_map.clear();
+        assert_eq!(state.pending_link_hydrations()[0].version, 2);
+        state.link_modes.insert("customer_id".to_string(), LinkMode::Lookup);
+        assert_eq!(state.pending_link_hydrations()[0].version, 0);
+        state.link_modes.insert("customer_id".to_string(), LinkMode::Copied);
 
         state.set_field_value(0, "43".to_string());
         state.apply_link_hydration(0, &["Other".to_string()], 43);

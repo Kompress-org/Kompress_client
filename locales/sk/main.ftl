@@ -785,6 +785,7 @@ posting-date = Dátum zápisu z
 posting-link-missing = Vyberte prepojovací stĺpec tejto tabuľky, cez ktorý sa bude zapisovať.
 posting-target-missing = Zadajte stĺpec knihy, do ktorého sa bude zapisovať.
 posting-date-required = Textový zápis potrebuje povinný stĺpec DATE s dátumom.
+link-mode-invalid = Režim odkazu musí byť LOOKUP alebo COPIED.
 posting-column-in-use = Tento stĺpec používa zápis do knihy.
 
 conversion-nothing-used = Nie je čo prepočítať: pre tento riadok nebol použitý žiadny kurz

@@ -450,6 +450,16 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 (false, true) => format!("{}, {}", column.currency, column.money_mode.label()),
                 (false, false) => String::new(),
             };
+            let option = if common::field_type::FieldType::parse(&column.data_type)
+                .is_ok_and(|kind| kind.link_target().is_some()) {
+                let mode = match column.link_mode {
+                    common::proto::komp_ac::table_definition::LinkMode::Lookup => "LOOKUP",
+                    common::proto::komp_ac::table_definition::LinkMode::Copied => "COPIED",
+                };
+                if option.is_empty() { mode.to_string() } else { format!("{option}, {mode}") }
+            } else {
+                option
+            };
             let option = column.ledger_postings.iter().fold(option, |option, posting| {
                 let posts = format!("→ {}.{}", posting.link_column, posting.target_column);
                 if option.is_empty() { posts } else { format!("{option}, {posts}") }
@@ -482,7 +492,7 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 };
                 let read_only = crate::tr!("conversion-read-only");
                 rows.push(preview_row(theme, "", &name, "money", &read_only, &crate::tr!("conversion-amount")));
-                rows.push(preview_row(theme, "", &format!("{name} conversion"), "link(conversions)", &read_only, &crate::tr!("conversion-proof")));
+                rows.push(preview_row(theme, "", &format!("{name} conversion"), "link(conversions)", &format!("{read_only}, COPIED"), &crate::tr!("conversion-proof")));
             }
         }
     }

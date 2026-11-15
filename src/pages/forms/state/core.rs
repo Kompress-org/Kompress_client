@@ -186,20 +186,31 @@ impl FormState {
             }
             return Some((field.display_name.clone(), rows));
         }
-        if field.is_link {
+        if field.is_link || self.link_modes.contains_key(&field.data_key) {
             let mut rows = vec![("Type".to_string(), field.field_type.to_string())];
-            if let Some(link) = self.resolved_links.get(&field.data_key) {
-                let saved = link.saved.as_ref()?;
-                rows.push(("Saved version".to_string(), saved.version.to_string()));
+            let copied = self.link_modes.get(&field.data_key) == Some(&LinkMode::Copied);
+            if let Some(mode) = self.link_modes.get(&field.data_key) {
+                rows.push(("Link mode".to_string(), match mode {
+                    LinkMode::Lookup => "LOOKUP",
+                    LinkMode::Copied => "COPIED",
+                }.to_string()));
+            }
+            if let Some(link) = self.resolved_links.get(&field.data_key)
+                && let Some(saved) = link.saved.as_ref()
+            {
+                if copied {
+                    rows.push(("Saved version".to_string(), saved.version.to_string()));
+                }
                 let status = ResolvedTableLinkStatus::try_from(link.status)
                     .unwrap_or(ResolvedTableLinkStatus::Unavailable);
                 rows.push((
                     "Status".to_string(),
                     match status {
                         ResolvedTableLinkStatus::Current => "Current".to_string(),
-                        ResolvedTableLinkStatus::Superseded => {
+                        ResolvedTableLinkStatus::Superseded if copied => {
                             "Newer version available".to_string()
                         }
+                        ResolvedTableLinkStatus::Superseded => "Current".to_string(),
                         ResolvedTableLinkStatus::Unavailable => {
                             "Current row unavailable".to_string()
                         }
@@ -210,7 +221,7 @@ impl FormState {
                     },
                 ));
 
-                let newer = link.newer.as_ref();
+                let newer = if copied { link.newer.as_ref() } else { None };
                 if let Some(newer) = newer {
                     rows.push(("Current version".to_string(), newer.version.to_string()));
                 }
@@ -373,6 +384,7 @@ impl FormState {
             autocomplete_loading: false,
             link_display_map: HashMap::new(),
             resolved_links: HashMap::new(),
+            link_modes: HashMap::new(),
             accounting_period_details: None,
             reference_displays: HashMap::new(),
             child_references: HashMap::new(),

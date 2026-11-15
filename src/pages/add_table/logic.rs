@@ -7,23 +7,14 @@ use common::proto::komp_ac::table_definition::{
     ColumnDefinition as ProtoColumnDefinition, MoneyRounding, PostTableDefinitionRequest,
 };
 
-async fn handle_save_table_action(
-    grpc_client: &mut GrpcClient,
-    add_table_state: &AddTableState,
-) -> Result<String> {
-    if add_table_state.table_name.is_empty() {
-        return Err(anyhow!(crate::tr!("error-table-name-empty")));
-    }
-    if add_table_state.columns.is_empty() {
-        return Err(anyhow!(crate::tr!("error-table-needs-column")));
-    }
-
-    let columns = add_table_state
+fn table_columns(add_table_state: &AddTableState) -> Vec<ProtoColumnDefinition> {
+    add_table_state
         .columns
         .iter()
         .map(|column| ProtoColumnDefinition {
             name: column.name.clone(),
             field_type: column.data_type.clone(),
+            link_mode: column.link_mode as i32,
             rounding: match column.money_mode {
                 MoneyMode::Rounded => MoneyRounding::HalfUp.into(),
                 MoneyMode::Exact => MoneyRounding::None.into(),
@@ -38,7 +29,21 @@ async fn handle_save_table_action(
             conversion: column.conversion.clone(),
             ledger_postings: column.ledger_postings.clone(),
         })
-        .collect();
+        .collect()
+}
+
+async fn handle_save_table_action(
+    grpc_client: &mut GrpcClient,
+    add_table_state: &AddTableState,
+) -> Result<String> {
+    if add_table_state.table_name.is_empty() {
+        return Err(anyhow!(crate::tr!("error-table-name-empty")));
+    }
+    if add_table_state.columns.is_empty() {
+        return Err(anyhow!(crate::tr!("error-table-needs-column")));
+    }
+
+    let columns = table_columns(add_table_state);
     let indexes = add_table_state.selected_index_names();
 
     let request = PostTableDefinitionRequest {
@@ -105,4 +110,25 @@ pub fn handle_save_side_effect(
         let result = handle_save_table_action(&mut grpc_client, &draft).await;
         let _ = sender.send(result).await;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::proto::komp_ac::table_definition::LinkMode;
+
+    #[test]
+    fn table_request_preserves_selected_link_modes() {
+        let mut state = AddTableState::default();
+        for (name, mode) in [("customer", "LOOKUP"), ("invoice", "COPIED")] {
+            state.column_name_input = name.into();
+            state.column_type_input = "link(customers)".into();
+            state.column_link_mode_input = mode.into();
+            state.add_column_from_inputs();
+        }
+        let columns = table_columns(&state);
+        assert_eq!(columns.len(), 2);
+        assert_eq!(columns[0].link_mode, LinkMode::Lookup as i32);
+        assert_eq!(columns[1].link_mode, LinkMode::Copied as i32);
+    }
 }
