@@ -4,13 +4,18 @@ use crate::pages::forms::runtime;
 use crate::picker::{
     ClientPickerExt, FormPickerSearchScope, FormPickerState, PickerData, PickerEntry, PickerField,
     PickerScope, client_field_weights,
-    query::{PickerCommandArgument, PickerCommandSpec, parse_picker_command_query_with_specs},
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{AppState, PendingFormPickerSelection, PendingFormTarget};
 use anyhow::{Context, Result};
-use common::proto::komp_ac::search::{
-    ColumnConstraint, MatchMode, SearchOrder, SearchOrderDirection, search_response::Hit,
+use common::proto::komp_ac::search::{SearchOrder, search_response::Hit};
+use komp_app::picker_query::{
+    FormPickerColumnOption, FormPickerQueryContext, FormPickerTargetLink, PICKER_IGNORED_KEYS,
+    ParsedFormPickerQuery, active_target_column_display_names, apply_default_order,
+    apply_picker_field_filters, column_options_from_schema, order_by_columns,
+    order_by_scope_needs_options, parse_form_picker_command_query, parse_form_picker_query,
+    parse_form_row_command, resolve_target_link, target_column_scope_needs_options,
+    target_column_scope_suggestion_only, target_scope_is_active, target_value_from_query,
 };
 use serde_json::Value as JsonValue;
 use std::collections::{HashMap, HashSet};
@@ -24,7 +29,6 @@ const FORM_PICKER_DB_PAGE_LIMIT: u32 = 200;
 const FORM_PICKER_SEARCH_RESULT_LIMIT: u32 = 60;
 const FORM_PICKER_DB_FETCH_MORE_THRESHOLD: usize = 50;
 const FORM_PICKER_SEARCH_FETCH_MORE_THRESHOLD: usize = 20;
-const PICKER_IGNORED_KEYS: &[&str] = &["id", "deleted", "created_at"];
 const FORM_PICKER_COMPLETION_MAX_CHARS: usize = 30;
 const FORM_PICKER_COMPLETION_ELLIPSIS: &str = "...";
 
@@ -43,76 +47,6 @@ pub struct AsyncFormPickerResult {
     pub position_order: bool,
     pub order_value: String,
     pub result: Result<Vec<Hit>, String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct FormPickerOrder {
-    column: String,
-    direction: SearchOrderDirection,
-}
-
-impl Default for FormPickerOrder {
-    fn default() -> Self {
-        Self {
-            column: "position".to_string(),
-            direction: SearchOrderDirection::Desc,
-        }
-    }
-}
-
-impl FormPickerOrder {
-    fn is_position_order(&self) -> bool {
-        self.column.eq_ignore_ascii_case("position")
-    }
-
-    fn into_proto(self) -> SearchOrder {
-        SearchOrder {
-            column: self.column,
-            direction: self.direction as i32,
-        }
-    }
-
-    fn query_value(&self) -> String {
-        let direction = match self.direction {
-            SearchOrderDirection::Asc => "asc",
-            SearchOrderDirection::Desc => "desc",
-            SearchOrderDirection::Unspecified => unreachable!("form picker order is validated"),
-        };
-        format!("{} {}", self.column, direction)
-    }
-}
-
-#[derive(Debug, Clone)]
-struct ParsedFormPickerQuery {
-    free_query: String,
-    must: Vec<ColumnConstraint>,
-    table_filter: Option<String>,
-    target_column: Option<String>,
-    target_id_query: bool,
-    column_filters: Vec<String>,
-    order: FormPickerOrder,
-    order_error: Option<String>,
-    order_explicit: bool,
-}
-
-#[derive(Debug, Clone, Default)]
-struct FormPickerQueryContext {
-    available_columns: Vec<String>,
-    target_links: Vec<FormPickerTargetLink>,
-    columns_by_table: HashMap<String, Vec<FormPickerColumnOption>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct FormPickerColumnOption {
-    display_name: String,
-    search_name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct FormPickerTargetLink {
-    column_name: String,
-    display_name: String,
-    target_table: String,
 }
 
 pub fn build_form_picker(
@@ -230,43 +164,11 @@ fn form_picker_column_suggestion_scopes() -> Vec<PickerScope> {
     vec![form_picker_column_scope()]
 }
 
-fn order_by_scope_needs_options(query: &str) -> bool {
-    parse_form_picker_command_query(query)
-        .clauses()
-        .iter()
-        .find(|clause| clause.is_command(&["order_by"]))
-        .is_some_and(|clause| clause.terms().len() < 2)
-}
-
 fn build_order_by_picker_entries(
     query: &str,
     context: &FormPickerQueryContext,
 ) -> Vec<PickerEntry> {
-    let mut columns = vec![
-        "position".to_string(),
-        "row_display_columns".to_string(),
-        "id".to_string(),
-        "created_at".to_string(),
-    ];
-    let active_table = target_value_from_query(query)
-        .and_then(|target| resolve_target_link(&target, context))
-        .map(|link| link.target_table.as_str());
-    if let Some(active_table) = active_table {
-        columns.extend(
-            context
-                .columns_by_table
-                .get(active_table)
-                .into_iter()
-                .flatten()
-                .map(|column| column.display_name.clone()),
-        );
-    } else {
-        columns.extend(context.available_columns.iter().cloned());
-    }
-    let mut seen = HashSet::new();
-    columns.retain(|column| seen.insert(column.to_ascii_lowercase()));
-
-    columns
+    order_by_columns(query, context)
         .into_iter()
         .flat_map(|column| {
             ["asc", "desc"].into_iter().map(move |direction| {
@@ -296,24 +198,6 @@ include!("picker/selection.rs");
 include!("picker/entries.rs");
 
 include!("picker/query.rs");
-
-fn apply_picker_field_filters(
-    parsed: &mut ParsedFormPickerQuery,
-    filters: &[(String, String, i32)],
-) {
-    if parsed.target_column.is_some() {
-        return;
-    }
-    parsed.must.extend(
-        filters
-            .iter()
-            .map(|(column, query, mode)| ColumnConstraint {
-                column: column.clone(),
-                query: query.clone(),
-                mode: *mode,
-            }),
-    );
-}
 
 pub fn form_picker_preview(
     app_state: &AppState,

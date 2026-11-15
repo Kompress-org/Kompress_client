@@ -35,24 +35,6 @@ mod tests {
     }
 
     #[test]
-    fn search_buffer_filters_combine_with_picker_text_and_preserve_multiword_values() {
-        let mut parsed = parse_form_picker_query("invoice %order_by position asc", &query_context());
-        apply_picker_field_filters(&mut parsed, &[
-            ("city".to_string(), "New York".to_string(), MatchMode::Fuzzy as i32),
-            ("customer_id".to_string(), "42".to_string(), MatchMode::Exact as i32),
-        ]);
-        assert_eq!(parsed.free_query, "invoice");
-        assert_eq!(parsed.must.len(), 2);
-        assert_eq!(parsed.must[0].query, "New York");
-        assert_eq!(parsed.must[1].mode, MatchMode::Exact as i32);
-        assert_eq!(parsed.order.direction, SearchOrderDirection::Asc);
-
-        let mut target = parse_form_picker_query("%target customer_id Acme", &query_context());
-        apply_picker_field_filters(&mut target, &[("invoice_number".to_string(), "INV".to_string(), MatchMode::Fuzzy as i32)]);
-        assert!(target.must.is_empty());
-    }
-
-    #[test]
     fn configured_default_order_keeps_current_table_picker_query_empty() {
         let form_state = FormState::new("finance".to_string(), "invoice".to_string(), Vec::new());
         let picker = build_form_picker(
@@ -83,61 +65,6 @@ mod tests {
     }
 
     #[test]
-    fn form_picker_defaults_to_position_descending() {
-        let parsed = parse_form_picker_query("", &query_context());
-
-        assert_eq!(parsed.order.column, "position");
-        assert_eq!(parsed.order.direction, SearchOrderDirection::Desc);
-        assert!(parsed.order_error.is_none());
-    }
-
-    #[test]
-    fn configured_default_order_is_applied_without_becoming_explicit() {
-        let mut parsed = parse_form_picker_query("", &query_context());
-
-        apply_default_order(&mut parsed, Some("row_display_columns asc"));
-
-        assert_eq!(parsed.order.column, "row_display_columns");
-        assert_eq!(parsed.order.direction, SearchOrderDirection::Asc);
-        assert!(!parsed.order_explicit);
-    }
-
-    #[test]
-    fn explicit_order_overrides_configured_default() {
-        let mut parsed = parse_form_picker_query("%order_by created_at desc", &query_context());
-
-        apply_default_order(&mut parsed, Some("row_display_columns asc"));
-
-        assert_eq!(parsed.order.column, "created_at");
-        assert_eq!(parsed.order.direction, SearchOrderDirection::Desc);
-        assert!(parsed.order_explicit);
-    }
-
-    #[test]
-    fn order_by_is_parsed_without_leaking_into_search_text() {
-        let parsed = parse_form_picker_query(
-            "%data acme %order_by row_display_columns asc",
-            &query_context(),
-        );
-
-        assert_eq!(parsed.free_query, "acme");
-        assert_eq!(parsed.order.column, "row_display_columns");
-        assert_eq!(parsed.order.direction, SearchOrderDirection::Asc);
-        assert!(parsed.order_error.is_none());
-    }
-
-    #[test]
-    fn order_by_rejects_unknown_direction() {
-        let parsed = parse_form_picker_query("%order_by created_at sideways", &query_context());
-
-        assert!(
-            parsed
-                .order_error
-                .is_some_and(|error| error.contains("asc or desc"))
-        );
-    }
-
-    #[test]
     fn order_by_options_include_columns_and_both_directions() {
         let entries = build_order_by_picker_entries("", &query_context());
 
@@ -160,106 +87,6 @@ mod tests {
             complete_order_by_query("%data acme %order_by na %column city", "name asc"),
             "%data acme %order_by name asc %column city "
         );
-    }
-
-    #[test]
-    fn target_scope_switches_search_to_referenced_table() {
-        let parsed = parse_form_picker_query("%target customer_id", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert_eq!(parsed.target_column.as_deref(), Some("customer_id"));
-        assert!(parsed.must.is_empty());
-        assert!(parsed.free_query.is_empty());
-    }
-
-    #[test]
-    fn target_column_scope_builds_backend_constraint() {
-        let parsed = parse_form_picker_query("%target customer_id %name acme", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "name");
-        assert_eq!(parsed.must[0].query, "acme");
-        assert_eq!(parsed.must[0].mode, MatchMode::Fuzzy as i32);
-    }
-
-    #[test]
-    fn target_mode_column_data_scope_uses_target_table_columns() {
-        let parsed = parse_form_picker_query(
-            "%target customer_id %column city bratislava",
-            &query_context(),
-        );
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "city");
-        assert_eq!(parsed.must[0].query, "bratislava");
-        assert_eq!(parsed.must[0].mode, MatchMode::Fuzzy as i32);
-        assert_eq!(parsed.column_filters, vec!["city"]);
-        assert!(parsed.free_query.is_empty());
-    }
-
-    #[test]
-    fn target_mode_data_scope_searches_target_table_free_text() {
-        let parsed = parse_form_picker_query("%target customer_id %data acme", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert!(parsed.must.is_empty());
-        assert_eq!(parsed.free_query, "acme");
-    }
-
-    #[test]
-    fn target_mode_numeric_data_scope_searches_all_target_table_text() {
-        let parsed = parse_form_picker_query("%target customer_id %data 42", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert!(parsed.must.is_empty());
-        assert_eq!(parsed.free_query, "42");
-        assert!(!parsed.target_id_query);
-    }
-
-    #[test]
-    fn table_mode_numeric_data_scope_searches_all_table_text() {
-        let parsed = parse_form_picker_query("%table customer %data 42", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert!(parsed.must.is_empty());
-        assert_eq!(parsed.free_query, "42");
-        assert!(!parsed.target_id_query);
-    }
-
-    #[test]
-    fn colon_number_searches_row_id_without_explicit_scope() {
-        let parsed = parse_form_picker_query(":42", &query_context());
-
-        assert!(parsed.free_query.is_empty());
-        assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "id");
-        assert_eq!(parsed.must[0].query, "42");
-        assert_eq!(parsed.must[0].mode, MatchMode::Exact as i32);
-        assert!(parsed.target_id_query);
-    }
-
-    #[test]
-    fn colon_number_in_table_mode_searches_row_id() {
-        let parsed = parse_form_picker_query("%table customer :42", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert!(parsed.free_query.is_empty());
-        assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "id");
-        assert_eq!(parsed.must[0].query, "42");
-        assert_eq!(parsed.must[0].mode, MatchMode::Exact as i32);
-        assert!(parsed.target_id_query);
-    }
-
-    #[test]
-    fn data_scope_keeps_colon_number_as_freeform_search_text() {
-        let parsed = parse_form_picker_query("%data :42", &query_context());
-
-        assert!(parsed.must.is_empty());
-        assert_eq!(parsed.free_query, ":42");
-        assert!(!parsed.target_id_query);
     }
 
     #[test]
@@ -291,55 +118,6 @@ mod tests {
             TextInputEventOutcome::Ignored
         );
         assert_eq!(picker.input_ref().text(), "%data Ac");
-    }
-
-    #[test]
-    fn target_mode_plain_text_searches_target_table_free_text() {
-        let parsed = parse_form_picker_query("%target customer_id acme", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert!(parsed.must.is_empty());
-        assert_eq!(parsed.free_query, "acme");
-    }
-
-    #[test]
-    fn target_column_scope_requests_options_before_search_value() {
-        assert!(target_column_scope_needs_options(
-            "%target customer_id %column"
-        ));
-        assert!(target_column_scope_needs_options(
-            "%target customer_id %column name"
-        ));
-        assert!(!target_column_scope_needs_options(
-            "%target customer_id %column name "
-        ));
-        assert!(!target_column_scope_needs_options(
-            "%target customer_id %column name acme"
-        ));
-    }
-
-    #[test]
-    fn target_column_scope_after_column_space_is_row_search() {
-        let parsed = parse_form_picker_query("%target customer_id %column city ", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert!(parsed.must.is_empty());
-        assert_eq!(parsed.column_filters, vec!["city"]);
-        assert!(!target_column_scope_needs_options(
-            "%target customer_id %column city "
-        ));
-    }
-
-    #[test]
-    fn bare_number_in_target_mode_searches_target_id() {
-        let parsed = parse_form_picker_query("%target customer_id 42", &query_context());
-
-        assert_eq!(parsed.table_filter.as_deref(), Some("customer"));
-        assert!(parsed.free_query.is_empty());
-        assert_eq!(parsed.must.len(), 1);
-        assert_eq!(parsed.must[0].column, "id");
-        assert_eq!(parsed.must[0].query, "42");
-        assert_eq!(parsed.must[0].mode, MatchMode::Exact as i32);
     }
 
     #[test]

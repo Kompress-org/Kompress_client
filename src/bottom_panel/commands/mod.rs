@@ -163,7 +163,7 @@ fn single_argument(arguments: &str) -> Option<&str> {
 }
 
 fn execute_form_row_command(input: &str, context: &mut CommandExecutionContext<'_>) -> bool {
-    let Some(record_id) = crate::pages::forms::picker::parse_form_row_command(input, true) else {
+    let Some(record_id) = komp_app::picker_query::parse_form_row_command(input, true) else {
         return false;
     };
     let Page::Form(path) = context.current_page else {

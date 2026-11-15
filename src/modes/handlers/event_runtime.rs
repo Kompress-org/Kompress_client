@@ -37,50 +37,6 @@ mod tests {
         assert_eq!(handler.tui.keys_for_macro("saveandexit"), vec!["Ctrl+x"]);
     }
 
-    #[test]
-    fn parse_form_row_command_accepts_bare_number() {
-        assert_eq!(
-            crate::pages::forms::picker::parse_form_row_command("5000", true),
-            Some(5000)
-        );
-    }
-
-    #[test]
-    fn parse_form_row_command_accepts_optional_colon_prefix() {
-        assert_eq!(
-            crate::pages::forms::picker::parse_form_row_command(":5000", true),
-            Some(5000)
-        );
-    }
-
-    #[test]
-    fn parse_form_row_command_rejects_non_numeric_commands() {
-        assert_eq!(
-            crate::pages::forms::picker::parse_form_row_command("w", true),
-            None
-        );
-        assert_eq!(
-            crate::pages::forms::picker::parse_form_row_command("5000 extra", true),
-            None
-        );
-        assert_eq!(
-            crate::pages::forms::picker::parse_form_row_command("", true),
-            None
-        );
-    }
-
-    #[test]
-    fn parse_form_row_command_requires_colon_when_bare_numbers_are_disabled() {
-        assert_eq!(
-            crate::pages::forms::picker::parse_form_row_command("5000", false),
-            None
-        );
-        assert_eq!(
-            crate::pages::forms::picker::parse_form_row_command(":5000", false),
-            Some(5000)
-        );
-    }
-
 }
 
 impl CanvasWidgetState for ClientTuiState<'_> {

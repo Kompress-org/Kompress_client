@@ -1,8 +1,4 @@
-#[derive(Debug, Clone)]
-struct AdminRowSearchQuery {
-    column_query: Option<String>,
-    data_query: String,
-}
+use komp_app::picker_query::{AdminRowSearchQuery, parse_admin_row_search_query};
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
 struct ColumnSearchTarget {
@@ -225,53 +221,6 @@ async fn perform_admin_row_search(
     rows.sort_by(|left, right| right.hit.score.total_cmp(&left.hit.score));
     rows.truncate(ADMIN_PICKER_ROW_RESULT_LIMIT as usize);
     Ok(rows)
-}
-
-fn parse_admin_row_search_query(query: &str) -> Option<AdminRowSearchQuery> {
-    let parsed = parse_picker_command_query_with_specs(
-        query,
-        &[
-            PickerCommandSpec::new("column", PickerCommandArgument::Required).with_aliases(["col"]),
-            PickerCommandSpec::new("data", PickerCommandArgument::None),
-        ],
-    );
-    let mut column_query = None;
-    let mut data_tokens: Vec<String> = Vec::new();
-    let mut default_tokens: Vec<String> = Vec::new();
-
-    for clause in parsed.clauses() {
-        if clause.is_command(&["column", "col"]) {
-            if let Some(column) = clause.argument() {
-                column_query = Some(column.to_string());
-                data_tokens.extend(clause.selection_query().iter().cloned());
-            }
-            continue;
-        }
-
-        if clause.is_command(&["data"]) {
-            data_tokens.extend(clause.terms().into_iter().map(str::to_string));
-            continue;
-        }
-
-        if let Some(command) = clause.command() {
-            default_tokens.push(format!("%{}", command));
-        }
-        default_tokens.extend(clause.terms().into_iter().map(str::to_string));
-    }
-
-    if data_tokens.is_empty() && column_query.is_some() {
-        data_tokens.extend(default_tokens);
-    }
-
-    let data_query = data_tokens.join(" ").trim().to_string();
-    if data_query.is_empty() {
-        return None;
-    }
-
-    Some(AdminRowSearchQuery {
-        column_query,
-        data_query,
-    })
 }
 
 fn resolve_column_search_targets(
