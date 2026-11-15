@@ -79,14 +79,7 @@ pub fn open(
         state.interaction.command_message = "Save or revert unsaved changes first".to_string();
         return;
     }
-    let mut form = search_form(source);
-    if let Some(filter) = &source.last_filter {
-        for (field, value) in form.fields.iter().zip(&mut form.values) {
-            if let Some(constraint) = filter.constraints.iter().find(|constraint| constraint.column == field.data_key) {
-                *value = constraint.query.clone();
-            }
-        }
-    }
+    let form = search_form(source);
     let origin_editor = state.editor_instance_for_path(path);
     let origin = buffer
         .get_active_view()

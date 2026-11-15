@@ -241,7 +241,7 @@ impl ActionExecutor {
                         state.interaction.command_message = "Save or revert unsaved changes first".to_string();
                         return RoutingOutcome::none();
                     }
-                    form.last_filter = form.active_filter.take();
+                    form.active_filter = None;
                     form.filter_position = None;
                     let id = form.id;
                     let result = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(
@@ -461,7 +461,6 @@ impl ActionExecutor {
                     crate::services::ui_service::FormFilterInitialPosition::First)));
             match result {
                 Ok(()) => {
-                    form.last_filter = form.active_filter.clone();
                     let path = format!("{}/{}", form.profile_name, form.table_name);
                     if let Some(origin) = state.form_editor.get_mut(&session.origin_editor) {
                         *origin.data_provider_mut() = form;
