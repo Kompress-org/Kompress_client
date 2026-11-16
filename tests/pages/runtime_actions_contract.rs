@@ -236,7 +236,7 @@ fn form_close_buffer_without_unsaved_changes_closes_current_buffer() {
 fn add_table_selecting_columns_section_defers_to_declared_count() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state.columns.push(ColumnDefinition {
-        link_mode: 0,
+        link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
         data_type: "text".to_string(),
@@ -270,7 +270,7 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state.step = AddTableStep::Options;
     page.state.columns.push(ColumnDefinition {
-        link_mode: 0,
+        link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
         data_type: "text".to_string(),
@@ -305,7 +305,7 @@ fn add_table_selecting_preview_item_changes_display_columns() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state.step = AddTableStep::Options;
     page.state.columns.push(ColumnDefinition {
-        link_mode: 0,
+        link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
         data_type: "text".to_string(),
