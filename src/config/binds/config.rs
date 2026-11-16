@@ -277,6 +277,8 @@ pub struct Config {
     #[serde(default)]
     pub commands: CommandAliases,
     #[serde(default)]
+    pub date_words: komp_app::date_words::DateWords,
+    #[serde(default)]
     pub storage: StorageConfig,
     #[serde(default)]
     pub ui_guide: ui_guide::snapshot::UiGuideConfig,

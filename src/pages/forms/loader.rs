@@ -45,6 +45,7 @@ pub async fn ensure_form_loaded_and_count(
             tui_pages::canvas::JiffDateOrder::DayMonthYear
         }
     });
+    form_state.set_date_words(config.date_words.clone());
     form_state.carry_rules = app_state
         .form_navigation
         .fields_for_table(&form_state.navigation_path())

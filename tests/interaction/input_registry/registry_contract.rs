@@ -27,6 +27,7 @@ fn make_config() -> Config {
         ledger: Default::default(),
         ui_guide: Default::default(),
         commands: CommandAliases::default(),
+        date_words: Default::default(),
         storage: Default::default(),
     }
 }

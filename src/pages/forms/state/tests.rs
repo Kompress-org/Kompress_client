@@ -803,6 +803,8 @@ mod tests {
     fn client_instant_has_fixed_compact_and_formatted_capacities() {
         let semantic = ClientFieldSemantic::Jiff(
             JiffFieldType::Instant { precision: 3 }.with_date_order(JiffDateOrder::YearMonthDay),
+            Default::default(),
+            None,
         );
 
         assert!(
@@ -829,6 +831,45 @@ mod tests {
                 .unwrap()
                 .is_exceeded()
         );
+    }
+
+    #[test]
+    fn configured_today_word_in_a_date_field_becomes_today_only_with_a_known_timezone() {
+        let words = komp_app::date_words::DateWords::from_config(
+            "[date_words]\ntoday = [\"today\", \"dnes\"]",
+        )
+        .unwrap();
+        let date = JiffFieldType::Date.with_date_order(JiffDateOrder::DayMonthYear);
+        let known = ClientFieldSemantic::Jiff(date, words.clone(), Some("UTC".to_string()));
+        let today = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date();
+        let shown = date.presentation_value(&today.to_string()).unwrap();
+        for word in ["dnes", "today"] {
+            assert_eq!(
+                known.normalize_value(word, word.len()),
+                Some((shown.clone(), shown.chars().count()))
+            );
+        }
+
+        let unconfigured =
+            ClientFieldSemantic::Jiff(date, Default::default(), Some("UTC".to_string()));
+        assert_eq!(unconfigured.normalize_value("dnes", 4), None);
+
+        let unknown = ClientFieldSemantic::Jiff(date, words.clone(), None);
+        assert_eq!(unknown.normalize_value("dnes", 4), None);
+        assert_eq!(unknown.display_value("dnes"), "dnes");
+        let hints = unknown
+            .diagnostics("dnes")
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect::<Vec<_>>();
+        assert_eq!(hints, [komp_app::date_words::TODAY_WORD_HINT]);
+
+        let instant = ClientFieldSemantic::Jiff(
+            JiffFieldType::Instant { precision: 0 }.with_date_order(JiffDateOrder::DayMonthYear),
+            words,
+            Some("UTC".to_string()),
+        );
+        assert_eq!(instant.normalize_value("dnes", 4), None);
     }
 
     #[test]

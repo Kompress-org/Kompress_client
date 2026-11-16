@@ -30,6 +30,7 @@ fn command_resolver() -> CommandResolver {
         ledger: Default::default(),
         ui_guide: Default::default(),
         commands: CommandAliases::default(),
+        date_words: Default::default(),
         storage: Default::default(),
     };
     command_registry::build_resolver(&config, 1000)

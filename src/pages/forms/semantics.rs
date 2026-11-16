@@ -1,6 +1,8 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClientFieldSemantic {
-    Jiff(JiffField),
+    /// The configured date words and the user's timezone ride along so a date
+    /// field can read a word like `dnes` as today.
+    Jiff(JiffField, komp_app::date_words::DateWords, Option<String>),
     Phone(PhoneNumberField),
     Iban(IbanField),
     EmailAddress(EmailAddressField),
@@ -15,6 +17,8 @@ impl ClientFieldSemantic {
         logical_type: &common::field_type::FieldType,
         phone_country: Option<PhoneNumberCountry>,
         jiff_date_order: JiffDateOrder,
+        date_words: &komp_app::date_words::DateWords,
+        timezone: Option<&str>,
     ) -> Option<Self> {
         use common::field_type::FieldType;
         let temporal = match logical_type {
@@ -31,7 +35,11 @@ impl ClientFieldSemantic {
             _ => None,
         };
         if let Some(semantic) = temporal {
-            return Some(Self::Jiff(semantic.with_date_order(jiff_date_order)));
+            return Some(Self::Jiff(
+                semantic.with_date_order(jiff_date_order),
+                date_words.clone(),
+                timezone.map(str::to_owned),
+            ));
         }
         match logical_type {
             FieldType::PhoneExtension => Some(Self::PhoneExtension(PhoneNumberExtensionField)),
@@ -49,9 +57,9 @@ impl ClientFieldSemantic {
         }
     }
 
-    fn data_facts(self, raw: &str) -> Vec<(String, String)> {
-        match self {
-            Self::Jiff(semantic) => jiff_data_facts(semantic, raw),
+    fn data_facts(&self, raw: &str) -> Vec<(String, String)> {
+        match *self {
+            Self::Jiff(semantic, ..) => jiff_data_facts(semantic, raw),
             Self::Phone(semantic) => phone::data_facts(semantic, raw),
             Self::Iban(_) => iban_data_facts(raw),
             Self::EmailAddress(_) => email_data_facts(raw),
@@ -64,7 +72,7 @@ impl ClientFieldSemantic {
 
     fn semantic(&self) -> &dyn FieldSemantic {
         match self {
-            Self::Jiff(semantic) => semantic,
+            Self::Jiff(semantic, ..) => semantic,
             Self::Phone(semantic) => semantic,
             Self::Iban(semantic) => semantic,
             Self::EmailAddress(semantic) => semantic,
@@ -75,9 +83,9 @@ impl ClientFieldSemantic {
         }
     }
 
-    fn canonical_value(self, raw: &str) -> Result<String, String> {
+    fn canonical_value(&self, raw: &str) -> Result<String, String> {
         match self {
-            Self::Jiff(semantic) => semantic
+            Self::Jiff(semantic, ..) => semantic
                 .canonical_value(raw)
                 .map_err(|error| error.to_string()),
             Self::Decimal(semantic) => semantic.canonical_value(raw),
@@ -85,12 +93,33 @@ impl ClientFieldSemantic {
         }
     }
 
+    /// Whether this is a date field and `raw` is one of its today words.
+    fn holds_today_word(&self, raw: &str) -> bool {
+        matches!(self, Self::Jiff(field, words, _)
+            if matches!(field.field_type(), JiffFieldType::Date) && words.is_today(raw))
+    }
+
+    /// Today written the way this field displays it, when `raw` is a today word
+    /// and the user's timezone is known.
+    fn today_from_word(&self, raw: &str) -> Option<String> {
+        let Self::Jiff(_, words, timezone) = self else {
+            return None;
+        };
+        if !self.holds_today_word(raw) {
+            return None;
+        }
+        let today = words
+            .today(raw, timezone.as_deref(), jiff::Timestamp::now())?
+            .ok()?;
+        Some(self.presentation_value(&today.to_string()))
+    }
+
     /// Decimals are shown exactly as the server stored them: the scale it wrote
     /// is information about the value, and any rounding was already applied
     /// server-side against the column's policy.
-    fn presentation_value(self, canonical: &str) -> String {
+    fn presentation_value(&self, canonical: &str) -> String {
         match self {
-            Self::Jiff(semantic) => semantic
+            Self::Jiff(semantic, ..) => semantic
                 .presentation_value(canonical)
                 .unwrap_or_else(|_| canonical.to_string()),
             _ => canonical.to_string(),
@@ -196,14 +225,24 @@ fn gtin_repair_fact(semantic: GtinField, raw: &str) -> Option<(String, String)> 
 
 impl FieldSemantic for ClientFieldSemantic {
     fn normalize_value(&self, raw: &str, raw_position: usize) -> Option<(String, usize)> {
+        if let Some(today) = self.today_from_word(raw) {
+            let end = today.chars().count();
+            return Some((today, end));
+        }
         self.semantic().normalize_value(raw, raw_position)
     }
 
     fn display_value(&self, raw: &str) -> String {
+        if self.holds_today_word(raw) {
+            return raw.to_string();
+        }
         self.semantic().display_value(raw)
     }
 
     fn display_position(&self, raw: &str, raw_position: usize) -> usize {
+        if self.holds_today_word(raw) {
+            return raw_position;
+        }
         self.semantic().display_position(raw, raw_position)
     }
 
@@ -212,7 +251,7 @@ impl FieldSemantic for ClientFieldSemantic {
     }
 
     fn input_capacity(&self, value: &str) -> Option<FieldSemanticInputCapacity> {
-        if let Self::Jiff(field) = self
+        if let Self::Jiff(field, ..) = self
             && let JiffFieldType::Instant { precision } = field.field_type()
         {
             let has_separators = value
@@ -233,6 +272,12 @@ impl FieldSemantic for ClientFieldSemantic {
     }
 
     fn diagnostics(&self, raw: &str) -> Vec<FieldSemanticDiagnostic> {
+        // A today word only stays in the field when today could not be known.
+        if self.holds_today_word(raw) {
+            return vec![FieldSemanticDiagnostic::error(
+                komp_app::date_words::TODAY_WORD_HINT,
+            )];
+        }
         self.semantic().diagnostics(raw)
     }
 

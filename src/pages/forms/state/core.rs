@@ -253,7 +253,7 @@ impl FormState {
             return Some((field.display_name.clone(), rows));
         }
         let raw = self.values.get(field_index)?.as_str();
-        let semantic = self.field_semantics.get(field_index)?.as_ref().copied();
+        let semantic = self.field_semantics.get(field_index)?.as_ref();
         let Some(semantic) = semantic else {
             return Some((
                 field.display_name.clone(),
@@ -267,7 +267,7 @@ impl FormState {
         if !raw.trim().is_empty() && diagnostics.is_empty() {
             if matches!(
                 semantic,
-                ClientFieldSemantic::Jiff(field)
+                ClientFieldSemantic::Jiff(field, ..)
                     if field.field_type().requires_authenticated_user_timezone()
             ) {
                 rows.push((
@@ -280,7 +280,7 @@ impl FormState {
             rows.extend(semantic.data_facts(raw));
         } else if !raw.trim().is_empty() {
             if let ClientFieldSemantic::Gtin(gtin) = semantic {
-                if let Some(repair) = gtin_repair_fact(gtin, raw) {
+                if let Some(repair) = gtin_repair_fact(*gtin, raw) {
                     rows.push(repair);
                 }
             }
@@ -325,6 +325,8 @@ impl FormState {
                     &field.field_type,
                     None,
                     JiffDateOrder::YearMonthDay,
+                    &komp_app::date_words::DateWords::default(),
+                    None,
                 )
             })
             .collect();
@@ -364,6 +366,7 @@ impl FormState {
             user_timezone: None,
             phone_country: None,
             jiff_date_order: JiffDateOrder::YearMonthDay,
+            date_words: komp_app::date_words::DateWords::default(),
             baseline_values: values.clone(),
             values,
             has_unsaved_changes: false,
@@ -439,6 +442,11 @@ impl FormState {
         self.rebuild_field_semantics();
     }
 
+    pub fn set_date_words(&mut self, date_words: komp_app::date_words::DateWords) {
+        self.date_words = date_words;
+        self.rebuild_field_semantics();
+    }
+
     fn rebuild_field_semantics(&mut self) {
         self.field_semantics = self
             .fields
@@ -448,6 +456,8 @@ impl FormState {
                     &field.field_type,
                     self.phone_country,
                     self.jiff_date_order,
+                    &self.date_words,
+                    self.user_timezone.as_deref(),
                 )
             })
             .collect();
@@ -460,7 +470,7 @@ impl FormState {
         let canonical = self
             .field_semantics
             .get(index)
-            .and_then(|semantic| *semantic)
+            .and_then(Option::as_ref)
             .map_or_else(
                 || Ok(raw.to_string()),
                 |semantic| semantic.canonical_value(raw),
@@ -510,7 +520,7 @@ impl FormState {
         Ok(self
             .field_semantics
             .get(index)
-            .and_then(|semantic| *semantic)
+            .and_then(Option::as_ref)
             .map_or(raw.clone(), |semantic| semantic.presentation_value(&raw)))
     }
 

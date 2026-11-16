@@ -79,6 +79,8 @@ pub struct FormState {
     pub user_timezone: Option<String>,
     pub phone_country: Option<PhoneNumberCountry>,
     pub jiff_date_order: JiffDateOrder,
+    /// `[date_words]` from config.toml: words a date field reads as a date.
+    pub date_words: komp_app::date_words::DateWords,
     pub values: Vec<String>,
     /// Snapshot of `values` as of the last load/save. The unsaved marker is
     /// derived by comparing `values` against this, so reverting an edit back

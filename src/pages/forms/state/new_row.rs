@@ -199,11 +199,11 @@ impl FormState {
         let Some(semantic) = self
             .field_semantics
             .get(index)
-            .and_then(|semantic| *semantic)
+            .and_then(Option::as_ref)
         else {
             return today.to_string();
         };
-        let ClientFieldSemantic::Jiff(jiff) = semantic else {
+        let ClientFieldSemantic::Jiff(jiff, ..) = semantic else {
             return today.to_string();
         };
         let canonical = match jiff.field_type() {
