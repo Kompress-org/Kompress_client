@@ -83,6 +83,16 @@ impl ContextualCommand for CarryCommand {
             set_message(context, format!("Editable form field not found: {field}"));
             return CommandExecutionResult::Handled;
         }
+        if let Some(rule) = rule.filter(|rule| {
+            !context
+                .state
+                .form_state_for_path_ref(&paths.raw)
+                .and_then(|form| form.fields.iter().find(|definition| definition.data_key == field))
+                .is_some_and(|definition| rule.fits(&definition.field_type))
+        }) {
+            set_message(context, format!("The {} rule does not fit {field}", rule.as_str()));
+            return CommandExecutionResult::Handled;
+        }
         context
             .state
             .form_navigation

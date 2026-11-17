@@ -1860,7 +1860,7 @@ mod tests {
     }
 
     #[test]
-    fn today_lands_on_a_datetime_field_at_the_start_of_the_day() {
+    fn today_leaves_a_datetime_field_alone() {
         let mut state = FormState::new(
             "sales".to_string(),
             "invoice_lines".to_string(),
@@ -1873,7 +1873,7 @@ mod tests {
 
         state.begin_new_row();
 
-        assert_eq!(state.field_value(0), format!("{}000000", today_compact()));
+        assert_eq!(state.field_value(0), "");
     }
 
     #[test]

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use toml_edit::{DocumentMut, InlineTable, Item, Table, Value, value};
 
+pub use komp_app::field_behaviour::FieldBehaviour;
 pub use komp_app::navigation::UnfilteredNavigationMode;
 
 /// Behaviour of a form page when a row changes: where the cursor lands, and
@@ -110,27 +111,6 @@ impl Default for FormCursorColumnPlacement {
     fn default() -> Self {
         Self::Keyword(FormCursorColumnKeyword::default())
     }
-}
-
-/// What one field is filled with when a new row appears.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
-pub enum FieldBehaviour {
-    /// Nothing. Spelled out so a table can opt a field out of a rule it would
-    /// otherwise inherit.
-    Unset,
-    /// The value from the row that was left.
-    Copy,
-    /// The value last typed into this field, whichever row that was.
-    Sticky,
-    /// The value from the row that was left, with its trailing number raised by
-    /// one and its width kept: `2026/0417` becomes `2026/0418`.
-    #[serde(rename = "+1")]
-    Increment,
-    /// Today's date.
-    Today,
-    /// Empty, even where a new row would otherwise install a default.
-    Clear,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -468,54 +448,6 @@ impl FormCursorColumnPlacement {
             Self::Column(column) => column.to_string(),
         }
     }
-}
-
-impl FieldBehaviour {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Unset => "unset",
-            Self::Copy => "copy",
-            Self::Sticky => "sticky",
-            Self::Increment => "+1",
-            Self::Today => "today",
-            Self::Clear => "clear",
-        }
-    }
-
-    /// What the rule does, phrased for the reader of a completion list. Kept in
-    /// step with the comments at the top of `form_navigation.toml`, so the two
-    /// places a user meets these words say the same thing.
-    pub fn description(&self) -> &'static str {
-        match self {
-            Self::Unset => "nothing — opt the field out of a rule",
-            Self::Copy => "the value from the last saved row",
-            Self::Sticky => "the value you last typed in this field, on any row",
-            Self::Increment => "the copied value, trailing number raised by one",
-            Self::Today => "today's date, written the way the field displays it",
-            Self::Clear => "empty, even where a new row installs a default",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "unset" => Some(Self::Unset),
-            "copy" => Some(Self::Copy),
-            "sticky" => Some(Self::Sticky),
-            "+1" => Some(Self::Increment),
-            "today" => Some(Self::Today),
-            "clear" => Some(Self::Clear),
-            _ => None,
-        }
-    }
-
-    pub const ALL: [Self; 6] = [
-        Self::Unset,
-        Self::Copy,
-        Self::Sticky,
-        Self::Increment,
-        Self::Today,
-        Self::Clear,
-    ];
 }
 
 fn implicit_table() -> Table {

@@ -281,6 +281,12 @@ impl CarryPicker {
             self.rule == RULES.len() - 1 || target.is_carry_writable(self.target_field),
             "This destination is locked or computed"
         );
+        anyhow::ensure!(
+            self.rule == RULES.len() - 1
+                || RULES[self.rule].fits(&target.fields[self.target_field].field_type),
+            "The {} rule does not fit {key}",
+            RULES[self.rule].as_str()
+        );
         let mut rules = self.rules();
         if self.rule == RULES.len() - 1 {
             rules.remove(&key);
@@ -601,10 +607,18 @@ impl CarryPicker {
                 "Destination table"
             }
             Step::Rule => {
+                let field_type = self
+                    .target
+                    .as_ref()
+                    .and_then(|target| target.fields.get(self.target_field))
+                    .map(|field| &field.field_type);
                 entries.extend(
                     RULE_NAMES
                         .iter()
                         .enumerate()
+                        .filter(|(index, _)| {
+                            field_type.is_none_or(|field_type| RULES[*index].fits(field_type))
+                        })
                         .map(|(index, name)| entry(name.to_string(), "mapping", index)),
                 );
                 entries.push(entry("Back".to_string(), "back", 0));

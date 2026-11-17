@@ -79,7 +79,11 @@ impl FormState {
                 .carry_rules
                 .get(self.fields[index].data_key.as_str())
                 .copied();
-            // The resolver works in plain text; a temporal field needs today
+            if let Some(rule) = rule.filter(|rule| !rule.fits(&self.fields[index].field_type)) {
+                tracing::warn!("The {} rule does not fit {}", rule.as_str(), self.fields[index].data_key);
+                continue;
+            }
+            // The resolver works in plain text; a date field needs today
             // written the way it displays it.
             let value = match rule {
                 Some(FieldBehaviour::Today) => self.today_for_field(index, today),
@@ -139,6 +143,9 @@ impl FormState {
             if !next.is_carry_writable(index) {
                 return Err(format!("Carry destination is locked or computed: {key}"));
             }
+            if !mapping.rule.fits(&next.fields[index].field_type) {
+                return Err(format!("The {} rule does not fit {key}", mapping.rule.as_str()));
+            }
             let source = mapping.source.as_ref().and_then(|source| sources.get(source));
             let value = match mapping.rule {
                 FieldBehaviour::Copy => source.cloned(),
@@ -192,26 +199,12 @@ impl FormState {
             .date()
     }
 
-    /// Today written the way this field displays it: a date field takes the
-    /// date, a date-and-time field the start of the day, a time-only field
-    /// nothing at all.
+    /// Today written the way this date field displays it.
     fn today_for_field(&self, index: usize, today: civil::Date) -> String {
-        let Some(semantic) = self
-            .field_semantics
-            .get(index)
-            .and_then(Option::as_ref)
-        else {
-            return today.to_string();
-        };
-        let ClientFieldSemantic::Jiff(jiff, ..) = semantic else {
-            return today.to_string();
-        };
-        let canonical = match jiff.field_type() {
-            JiffFieldType::Date => today.to_string(),
-            JiffFieldType::Time { .. } => return String::new(),
-            _ => today.to_datetime(civil::Time::midnight()).to_string(),
-        };
-        semantic.presentation_value(&canonical)
+        match self.field_semantics.get(index).and_then(Option::as_ref) {
+            Some(semantic) => semantic.presentation_value(&today.to_string()),
+            None => today.to_string(),
+        }
     }
 
     pub fn is_filter_locked_field(&self, field_index: usize) -> bool {
