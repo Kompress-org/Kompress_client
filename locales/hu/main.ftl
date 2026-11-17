@@ -16,6 +16,7 @@ posting-link-missing = Válassza ki a tábla kapcsolat oszlopát, amelyen át k�
 posting-target-missing = Adja meg a napló oszlopot, amelybe könyvel.
 posting-date-required = A szöveges könyveléshez kötelező DATE oszlop kell a dátumhoz.
 link-mode-invalid = A hivatkozás módja LOOKUP vagy COPIED lehet.
+linked-value-mode-needs-copied = A(z) { $link } hivatkozás COPIED, ezért a rajta át olvasott értékeknek is COPIED típusúnak kell lenniük.
 posting-column-in-use = Ezt az oszlopot egy naplókönyvelés használja.
 
 conversion-nothing-used = Nincs átváltandó összeg: ehhez a sorhoz nem használtak árfolyamot

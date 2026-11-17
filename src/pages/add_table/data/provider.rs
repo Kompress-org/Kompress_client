@@ -180,7 +180,7 @@ impl DataProvider for AddTableState {
 
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
         if field_index == Self::LINK_MODE_FIELD_INDEX {
-            fixed_suggestions(query, &["LOOKUP", "COPIED"])
+            fixed_suggestions(query, &LinkMode::ALL.map(LinkMode::label))
         } else if field_index == Self::POSTING_LINK_FIELD_INDEX {
             self.link_columns().filter(|column| column.name.to_lowercase().starts_with(&query.to_lowercase()))
                 .map(|column| SuggestionItem { display_text: column.name.clone(), value_to_store: column.name.clone() }).collect()

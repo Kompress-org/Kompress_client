@@ -786,6 +786,7 @@ posting-link-missing = Vyberte propojovací sloupec této tabulky, přes který 
 posting-target-missing = Zadejte sloupec knihy, do kterého se bude zapisovat.
 posting-date-required = Textový zápis potřebuje povinný sloupec DATE s datem.
 link-mode-invalid = Režim odkazu musí být LOOKUP nebo COPIED.
+linked-value-mode-needs-copied = Odkaz { $link } je COPIED, proto hodnoty čtené přes něj musí být také COPIED.
 posting-column-in-use = Tento sloupec používá zápis do knihy.
 
 conversion-nothing-used = Není co přepočítat: pro tento řádek nebyl použit žádný kurz

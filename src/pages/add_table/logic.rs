@@ -173,4 +173,22 @@ mod tests {
         assert!(columns[2..].iter().all(|column| column.field_type.is_empty()
             && column.link_mode == LinkMode::Lookup as i32));
     }
+
+    #[test]
+    fn copied_links_refuse_lookup_linked_values() {
+        let mut state = AddTableState::default();
+        let mut add = |name: &str, field_type: &str, mode: LinkMode| {
+            state.column_name_input = name.into();
+            state.column_type_input = field_type.into();
+            state.column_link_mode_input = mode.label().into();
+            state.add_column_from_inputs()
+        };
+        add("C", "link(Zakazka)", LinkMode::Copied);
+        assert_eq!(
+            add("Nazov", "from(C.Nazov)", LinkMode::Lookup),
+            Some(crate::tr!("linked-value-mode-needs-copied", "link" => "C"))
+        );
+        add("Nazov", "from(C.Nazov)", LinkMode::Copied);
+        assert_eq!(state.columns.len(), 2);
+    }
 }

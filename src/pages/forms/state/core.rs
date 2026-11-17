@@ -190,10 +190,7 @@ impl FormState {
             let mut rows = vec![("Type".to_string(), field.field_type.to_string())];
             let copied = self.link_modes.get(&field.data_key) == Some(&LinkMode::Copied);
             if let Some(mode) = self.link_modes.get(&field.data_key) {
-                rows.push(("Link mode".to_string(), match mode {
-                    LinkMode::Lookup => "LOOKUP",
-                    LinkMode::Copied => "COPIED",
-                }.to_string()));
+                rows.push(("Link mode".to_string(), mode.label().to_string()));
             }
             if let Some(link) = self.resolved_links.get(&field.data_key)
                 && let Some(saved) = link.saved.as_ref()

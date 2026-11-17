@@ -180,7 +180,7 @@ impl Default for AddTableState {
             posting_labels: ["posting-link", "posting-target", "posting-date"].map(crate::i18n::lookup),
             column_name_input: String::new(),
             column_type_input: String::new(),
-            column_link_mode_input: "LOOKUP".to_string(),
+            column_link_mode_input: LinkMode::Lookup.label().to_string(),
             temporal_type_input: String::new(),
             gtin_type_input: String::new(),
             column_indexing_input: "no".to_string(),
@@ -489,14 +489,18 @@ impl AddTableState {
         let reads_through_link = parsed_type.as_ref().is_some_and(|kind| kind.link_target().is_some())
             || parse_projection_type(&column_type).is_some();
         let link_mode = if reads_through_link {
-            match self.column_link_mode_input.trim() {
-                "LOOKUP" => LinkMode::Lookup,
-                "COPIED" => LinkMode::Copied,
-                _ => return Some(crate::tr!("link-mode-invalid")),
+            match LinkMode::from_label(&self.column_link_mode_input) {
+                Some(mode) => mode,
+                None => return Some(crate::tr!("link-mode-invalid")),
             }
         } else {
             LinkMode::Lookup
         };
+        if let Some((link, _)) = self.projection_source(&column_type)
+            && !self.columns.iter().any(|column| column.name == link && column.link_mode.carries(link_mode))
+        {
+            return Some(crate::tr!("linked-value-mode-needs-copied", "link" => link));
+        }
         self.columns.push(ColumnDefinition {
             link_mode,
             name: column_name.clone(),
@@ -534,7 +538,7 @@ impl AddTableState {
         self.conversion_date_input.clear();
         self.column_name_input.clear();
         self.column_type_input.clear();
-        self.column_link_mode_input = "LOOKUP".to_string();
+        self.column_link_mode_input = LinkMode::Lookup.label().to_string();
         self.temporal_type_input.clear();
         self.gtin_type_input.clear();
         self.column_indexing_input = "no".to_string();
