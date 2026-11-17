@@ -269,6 +269,26 @@ impl AddTableState {
             && FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind == FieldType::Text)
     }
 
+    /// The staged link a `from(<link>.<source>)` type reads through and its
+    /// source column. Link names may contain dots, so the longest staged link
+    /// name that prefixes the path wins.
+    pub(crate) fn projection_source(&self, field_type: &str) -> Option<(String, String)> {
+        let field_type = field_type.trim();
+        let path = field_type
+            .get(..5)
+            .filter(|prefix| prefix.eq_ignore_ascii_case("from("))
+            .and_then(|_| field_type[5..].strip_suffix(')'))?;
+        self.link_columns()
+            .filter_map(|column| {
+                let source = path
+                    .get(..column.name.len())
+                    .filter(|link| link.eq_ignore_ascii_case(&column.name))
+                    .and_then(|_| path[column.name.len()..].strip_prefix('.'))?;
+                (!source.is_empty()).then(|| (column.name.clone(), source.to_string()))
+            })
+            .max_by_key(|(link, _)| link.len())
+    }
+
     fn link_columns(&self) -> impl Iterator<Item = &ColumnDefinition> {
         self.columns.iter().filter(|column| {
             FieldType::parse(&column.data_type).is_ok_and(|kind| kind.link_target().is_some())
@@ -350,13 +370,8 @@ impl AddTableState {
         if let Ok(FieldType::Link(target)) = FieldType::parse(normalized) {
             return self.relation_tables.iter().any(|table| table == &target);
         }
-        if let Some((link, source)) = parse_projection_type(&normalized) {
-            return !source.is_empty()
-                && self.columns.iter().any(|column| {
-                    column.name == link
-                        && FieldType::parse(&column.data_type)
-                            .is_ok_and(|kind| kind.link_target().is_some())
-                });
+        if parse_projection_type(normalized).is_some() {
+            return self.projection_source(normalized).is_some();
         }
         let Ok(kind) = FieldType::parse(field_type) else {
             return false;
@@ -471,7 +486,9 @@ impl AddTableState {
         } else {
             Vec::new()
         };
-        let link_mode = if parsed_type.as_ref().is_some_and(|kind| kind.link_target().is_some()) {
+        let reads_through_link = parsed_type.as_ref().is_some_and(|kind| kind.link_target().is_some())
+            || parse_projection_type(&column_type).is_some();
+        let link_mode = if reads_through_link {
             match self.column_link_mode_input.trim() {
                 "LOOKUP" => LinkMode::Lookup,
                 "COPIED" => LinkMode::Copied,

@@ -106,7 +106,8 @@ impl DataProvider for AddTableState {
     ) -> FieldVisibility {
         match field_index {
             Self::LINK_MODE_FIELD_INDEX => FieldVisibility::when(
-                FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.link_target().is_some())),
+                FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.link_target().is_some())
+                    || parse_projection_type(&self.column_type_input).is_some()),
             Self::REQUIRED_FIELD_INDEX => FieldVisibility::when(
                 self.canonical_column_type_input().is_some_and(|kind|
                     FieldType::parse(&kind).is_ok_and(|kind| kind == FieldType::Date))),

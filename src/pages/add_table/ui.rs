@@ -451,7 +451,8 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 (false, false) => String::new(),
             };
             let option = if common::field_type::FieldType::parse(&column.data_type)
-                .is_ok_and(|kind| kind.link_target().is_some()) {
+                .is_ok_and(|kind| kind.link_target().is_some())
+                || super::data::parse_projection_type(&column.data_type).is_some() {
                 let mode = match column.link_mode {
                     common::proto::komp_ac::table_definition::LinkMode::Lookup => "LOOKUP",
                     common::proto::komp_ac::table_definition::LinkMode::Copied => "COPIED",

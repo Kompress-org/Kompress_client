@@ -4,30 +4,45 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use common::proto::komp_ac::table_definition::{
-    ColumnDefinition as ProtoColumnDefinition, MoneyRounding, PostTableDefinitionRequest,
+    ColumnDefinition as ProtoColumnDefinition, LinkMode, LinkedValueDefinition, MoneyRounding,
+    PostTableDefinitionRequest,
 };
 
 fn table_columns(add_table_state: &AddTableState) -> Vec<ProtoColumnDefinition> {
     add_table_state
         .columns
         .iter()
-        .map(|column| ProtoColumnDefinition {
-            name: column.name.clone(),
-            field_type: column.data_type.clone(),
-            link_mode: column.link_mode as i32,
-            rounding: match column.money_mode {
-                MoneyMode::Rounded => MoneyRounding::HalfUp.into(),
-                MoneyMode::Exact => MoneyRounding::None.into(),
+        .map(|column| match add_table_state.projection_source(&column.data_type) {
+            // A linked value takes its type from the source; its mode says how it reads.
+            Some((link_column, source_column)) => ProtoColumnDefinition {
+                name: column.name.clone(),
+                link_mode: LinkMode::Lookup as i32,
+                required: column.required,
+                linked_value: Some(LinkedValueDefinition {
+                    link_column,
+                    source_column,
+                    mode: column.link_mode as i32,
+                }),
+                ..Default::default()
             },
-            quantity_ledger: column.quantity_ledger,
-            boolean_ledger: 0,
-            currency: column.currency.clone(),
-            required: column.required,
-            unique: false,
-            linked_value: None,
-            row_currency: None,
-            conversion: column.conversion.clone(),
-            ledger_postings: column.ledger_postings.clone(),
+            None => ProtoColumnDefinition {
+                name: column.name.clone(),
+                field_type: column.data_type.clone(),
+                link_mode: column.link_mode as i32,
+                rounding: match column.money_mode {
+                    MoneyMode::Rounded => MoneyRounding::HalfUp.into(),
+                    MoneyMode::Exact => MoneyRounding::None.into(),
+                },
+                quantity_ledger: column.quantity_ledger,
+                boolean_ledger: 0,
+                currency: column.currency.clone(),
+                required: column.required,
+                unique: false,
+                linked_value: None,
+                row_currency: None,
+                conversion: column.conversion.clone(),
+                ledger_postings: column.ledger_postings.clone(),
+            },
         })
         .collect()
 }
@@ -130,5 +145,32 @@ mod tests {
         assert_eq!(columns.len(), 2);
         assert_eq!(columns[0].link_mode, LinkMode::Lookup as i32);
         assert_eq!(columns[1].link_mode, LinkMode::Copied as i32);
+    }
+
+    #[test]
+    fn linked_values_are_sent_with_their_mode_through_dotted_link_names() {
+        let mut state = AddTableState::default();
+        for (name, field_type, mode) in [
+            ("C", "link(Zakazka)", "LOOKUP"),
+            ("C.Karty", "link(Skladova_karta)", "LOOKUP"),
+            ("JNC", "from(c.karty.Nakupna_cena)", "COPIED"),
+            ("Balenie", "from(C.Karty.Balenie)", "LOOKUP"),
+        ] {
+            state.column_name_input = name.into();
+            state.column_type_input = field_type.into();
+            state.column_link_mode_input = mode.into();
+            state.add_column_from_inputs();
+        }
+        assert_eq!(state.columns.len(), 4);
+        let columns = table_columns(&state);
+        let linked = |link: &str, source: &str, mode: LinkMode| Some(LinkedValueDefinition {
+            link_column: link.into(),
+            source_column: source.into(),
+            mode: mode as i32,
+        });
+        assert_eq!(columns[2].linked_value, linked("C.Karty", "Nakupna_cena", LinkMode::Copied));
+        assert_eq!(columns[3].linked_value, linked("C.Karty", "Balenie", LinkMode::Lookup));
+        assert!(columns[2..].iter().all(|column| column.field_type.is_empty()
+            && column.link_mode == LinkMode::Lookup as i32));
     }
 }
