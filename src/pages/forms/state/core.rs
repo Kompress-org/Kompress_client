@@ -257,7 +257,7 @@ impl FormState {
                 vec![("Type".to_string(), field.field_type.to_string())],
             ));
         };
-        let diagnostics = semantic.semantic().diagnostics(raw);
+        let diagnostics = FieldSemantic::diagnostics(semantic, raw);
 
         let mut rows = vec![("Type".to_string(), field.field_type.to_string())];
 
@@ -324,6 +324,7 @@ impl FormState {
                     JiffDateOrder::YearMonthDay,
                     &komp_app::date_words::DateWords::default(),
                     None,
+                    None,
                 )
             })
             .collect();
@@ -364,6 +365,7 @@ impl FormState {
             phone_country: None,
             jiff_date_order: JiffDateOrder::YearMonthDay,
             date_words: komp_app::date_words::DateWords::default(),
+            accounting_year: None,
             baseline_values: values.clone(),
             values,
             has_unsaved_changes: false,
@@ -444,6 +446,11 @@ impl FormState {
         self.rebuild_field_semantics();
     }
 
+    pub fn set_accounting_year(&mut self, year: Option<komp_app::short_date::AccountingYear>) {
+        self.accounting_year = year;
+        self.rebuild_field_semantics();
+    }
+
     fn rebuild_field_semantics(&mut self) {
         self.field_semantics = self
             .fields
@@ -455,6 +462,7 @@ impl FormState {
                     self.jiff_date_order,
                     &self.date_words,
                     self.user_timezone.as_deref(),
+                    self.accounting_year,
                 )
             })
             .collect();

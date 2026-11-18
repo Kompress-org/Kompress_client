@@ -210,6 +210,9 @@ impl CarryPicker {
             .unfiltered_navigation_for_table(&target.navigation_path());
         target.set_jiff_date_order(self.source.jiff_date_order);
         target.set_date_words(self.source.date_words.clone());
+        if target.profile_name == self.source.profile_name {
+            target.set_accounting_year(self.source.accounting_year);
+        }
         if self.destination().kind != DestinationKind::Same && target.active_filter.is_none() {
             UiService::load_last_table_data(grpc, &mut target).await?;
         }

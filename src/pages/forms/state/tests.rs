@@ -805,6 +805,7 @@ mod tests {
             JiffFieldType::Instant { precision: 3 }.with_date_order(JiffDateOrder::YearMonthDay),
             Default::default(),
             None,
+            None,
         );
 
         assert!(
@@ -840,7 +841,7 @@ mod tests {
         )
         .unwrap();
         let date = JiffFieldType::Date.with_date_order(JiffDateOrder::DayMonthYear);
-        let known = ClientFieldSemantic::Jiff(date, words.clone(), Some("UTC".to_string()));
+        let known = ClientFieldSemantic::Jiff(date, words.clone(), Some("UTC".to_string()), None);
         let today = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date();
         let shown = date.presentation_value(&today.to_string()).unwrap();
         for word in ["dnes", "today"] {
@@ -851,10 +852,10 @@ mod tests {
         }
 
         let unconfigured =
-            ClientFieldSemantic::Jiff(date, Default::default(), Some("UTC".to_string()));
+            ClientFieldSemantic::Jiff(date, Default::default(), Some("UTC".to_string()), None);
         assert_eq!(unconfigured.normalize_value("dnes", 4), None);
 
-        let unknown = ClientFieldSemantic::Jiff(date, words.clone(), None);
+        let unknown = ClientFieldSemantic::Jiff(date, words.clone(), None, None);
         assert_eq!(unknown.normalize_value("dnes", 4), None);
         assert_eq!(unknown.display_value("dnes"), "dnes");
         let hints = unknown
@@ -868,8 +869,40 @@ mod tests {
             JiffFieldType::Instant { precision: 0 }.with_date_order(JiffDateOrder::DayMonthYear),
             words,
             Some("UTC".to_string()),
+            None,
         );
         assert_eq!(instant.normalize_value("dnes", 4), None);
+    }
+
+    #[test]
+    fn a_day_and_month_take_the_year_of_the_accounting_period() {
+        let business = komp_app::short_date::AccountingYear::new(
+            "2025-07-01".parse().unwrap(),
+            "2026-06-30".parse().unwrap(),
+        );
+        let date = JiffFieldType::Date.with_date_order(JiffDateOrder::DayMonthYear);
+        let field = ClientFieldSemantic::Jiff(date, Default::default(), None, business);
+        assert_eq!(field.display_value("0101"), "01-01-2026");
+        assert!(field.diagnostics("0101").is_empty());
+        assert_eq!(field.canonical_value("0101").unwrap(), "2026-01-01");
+        assert_eq!(field.canonical_value("0108").unwrap(), "2025-08-01");
+        assert_eq!(field.canonical_value("01012012").unwrap(), "2012-01-01");
+
+        let hints = field
+            .diagnostics("2902")
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect::<Vec<_>>();
+        assert_eq!(hints, [komp_app::short_date::NOT_IN_PERIOD_HINT]);
+        assert!(field.canonical_value("2902").is_err());
+
+        let month_first = JiffFieldType::Date.with_date_order(JiffDateOrder::YearMonthDay);
+        let field = ClientFieldSemantic::Jiff(month_first, Default::default(), None, business);
+        assert_eq!(field.canonical_value("0801").unwrap(), "2025-08-01");
+
+        let without_period = ClientFieldSemantic::Jiff(date, Default::default(), None, None);
+        assert!(without_period.canonical_value("0101").is_err());
+        assert!(!without_period.diagnostics("0101").is_empty());
     }
 
     #[test]

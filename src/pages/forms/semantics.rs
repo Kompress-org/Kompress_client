@@ -1,8 +1,14 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClientFieldSemantic {
     /// The configured date words and the user's timezone ride along so a date
-    /// field can read a word like `dnes` as today.
-    Jiff(JiffField, komp_app::date_words::DateWords, Option<String>),
+    /// field can read a word like `dnes` as today. The profile's accounting
+    /// period completes a date typed as only its day and month.
+    Jiff(
+        JiffField,
+        komp_app::date_words::DateWords,
+        Option<String>,
+        Option<komp_app::short_date::AccountingYear>,
+    ),
     Phone(PhoneNumberField),
     Iban(IbanField),
     EmailAddress(EmailAddressField),
@@ -19,6 +25,7 @@ impl ClientFieldSemantic {
         jiff_date_order: JiffDateOrder,
         date_words: &komp_app::date_words::DateWords,
         timezone: Option<&str>,
+        accounting_year: Option<komp_app::short_date::AccountingYear>,
     ) -> Option<Self> {
         use common::field_type::FieldType;
         let temporal = match logical_type {
@@ -39,6 +46,7 @@ impl ClientFieldSemantic {
                 semantic.with_date_order(jiff_date_order),
                 date_words.clone(),
                 timezone.map(str::to_owned),
+                accounting_year,
             ));
         }
         match logical_type {
@@ -59,7 +67,10 @@ impl ClientFieldSemantic {
 
     fn data_facts(&self, raw: &str) -> Vec<(String, String)> {
         match *self {
-            Self::Jiff(semantic, ..) => jiff_data_facts(semantic, raw),
+            Self::Jiff(semantic, ..) => match self.short_date(raw) {
+                Some(Ok(date)) => jiff_data_facts(semantic, &date.to_string()),
+                _ => jiff_data_facts(semantic, raw),
+            },
             Self::Phone(semantic) => phone::data_facts(semantic, raw),
             Self::Iban(_) => iban_data_facts(raw),
             Self::EmailAddress(_) => email_data_facts(raw),
@@ -84,6 +95,9 @@ impl ClientFieldSemantic {
     }
 
     fn canonical_value(&self, raw: &str) -> Result<String, String> {
+        if let Some(date) = self.short_date(raw) {
+            return date.map(|date| date.to_string()).map_err(str::to_string);
+        }
         match self {
             Self::Jiff(semantic, ..) => semantic
                 .canonical_value(raw)
@@ -95,14 +109,30 @@ impl ClientFieldSemantic {
 
     /// Whether this is a date field and `raw` is one of its today words.
     fn holds_today_word(&self, raw: &str) -> bool {
-        matches!(self, Self::Jiff(field, words, _)
+        matches!(self, Self::Jiff(field, words, ..)
             if matches!(field.field_type(), JiffFieldType::Date) && words.is_today(raw))
+    }
+
+    /// A date field's day and month alone (`0101`), completed with the year
+    /// of the profile's accounting period. `None` when that does not apply.
+    fn short_date(&self, raw: &str) -> Option<Result<civil::Date, &'static str>> {
+        let Self::Jiff(field, _, _, Some(year)) = self else {
+            return None;
+        };
+        if !matches!(field.field_type(), JiffFieldType::Date) {
+            return None;
+        }
+        let order = match field.date_order() {
+            JiffDateOrder::DayMonthYear => komp_app::short_date::ShortDateOrder::DayMonth,
+            JiffDateOrder::YearMonthDay => komp_app::short_date::ShortDateOrder::MonthDay,
+        };
+        year.complete(raw, order)
     }
 
     /// Today written the way this field displays it, when `raw` is a today word
     /// and the user's timezone is known.
     fn today_from_word(&self, raw: &str) -> Option<String> {
-        let Self::Jiff(_, words, timezone) = self else {
+        let Self::Jiff(_, words, timezone, _) = self else {
             return None;
         };
         if !self.holds_today_word(raw) {
@@ -236,6 +266,12 @@ impl FieldSemantic for ClientFieldSemantic {
         if self.holds_today_word(raw) {
             return raw.to_string();
         }
+        // `0101` already shows the year it will be saved with.
+        if let Some(Ok(date)) = self.short_date(raw) {
+            return self
+                .semantic()
+                .display_value(&self.presentation_value(&date.to_string()));
+        }
         self.semantic().display_value(raw)
     }
 
@@ -277,6 +313,11 @@ impl FieldSemantic for ClientFieldSemantic {
             return vec![FieldSemanticDiagnostic::error(
                 komp_app::date_words::TODAY_WORD_HINT,
             )];
+        }
+        match self.short_date(raw) {
+            Some(Ok(_)) => return Vec::new(),
+            Some(Err(hint)) => return vec![FieldSemanticDiagnostic::error(hint)],
+            None => {}
         }
         self.semantic().diagnostics(raw)
     }

@@ -46,6 +46,9 @@ pub async fn ensure_form_loaded_and_count(
         }
     });
     form_state.set_date_words(config.date_words.clone());
+    if form_state.fields.iter().any(|field| field.field_type == common::field_type::FieldType::Date) {
+        form_state.set_accounting_year(accounting_year(grpc_client, &profile).await);
+    }
     form_state.carry_rules = app_state
         .form_navigation
         .fields_for_table(&form_state.navigation_path())
@@ -116,6 +119,28 @@ pub async fn ensure_form_loaded_and_count(
     let _ = runtime::schedule_profile_schema_hydration(grpc_client, app_state, &profile);
 
     Ok(())
+}
+
+/// The profile's accounting period, which completes a date typed as `0101`.
+/// Without accounting, a period, or the right to read it, dates are typed in full.
+async fn accounting_year(
+    grpc_client: &mut GrpcClient,
+    profile: &str,
+) -> Option<komp_app::short_date::AccountingYear> {
+    let periods = match grpc_client.list_accounting_periods(profile.to_string()).await {
+        Ok(response) => response.periods,
+        Err(error) => {
+            info!("No accounting period for short dates in {profile}: {error:#}");
+            return None;
+        }
+    };
+    let [period] = periods.as_slice() else {
+        return None;
+    };
+    komp_app::short_date::AccountingYear::new(
+        period.period_start.parse().ok()?,
+        period.period_end.parse().ok()?,
+    )
 }
 
 pub async fn refresh_selected_profile_references(

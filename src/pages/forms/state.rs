@@ -81,6 +81,8 @@ pub struct FormState {
     pub jiff_date_order: JiffDateOrder,
     /// `[date_words]` from config.toml: words a date field reads as a date.
     pub date_words: komp_app::date_words::DateWords,
+    /// The profile's accounting period, which completes a date typed as `0101`.
+    pub accounting_year: Option<komp_app::short_date::AccountingYear>,
     pub values: Vec<String>,
     /// Snapshot of `values` as of the last load/save. The unsaved marker is
     /// derived by comparing `values` against this, so reverting an edit back
