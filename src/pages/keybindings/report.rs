@@ -618,7 +618,7 @@ pub fn format_sequence(sequence: &[KeyChord]) -> String {
 }
 
 pub fn key_strokes_to_chords(sequence: &[KeyStroke]) -> Vec<KeyChord> {
-    sequence.iter().map(|stroke| KeyChord::new(stroke.code, stroke.modifiers)).collect()
+    sequence.iter().map(|stroke| KeyChord::new(stroke.code.to_crossterm(), stroke.modifiers.to_crossterm())).collect()
 }
 
 /// Which of two modes wins when they are really active together: `(winner, loser)`.
