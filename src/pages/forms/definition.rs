@@ -11,11 +11,10 @@
 use crate::buffer::AppView;
 use crate::executor::action::AppAction;
 use crate::pages::forms::FormState;
-use crate::state::app::state::AppState;
-use common::proto::komp_ac::search::{
-    ColumnConstraint, MatchMode, SearchOrder, SearchOrderDirection,
-};
-use std::collections::HashMap;
+use crate::pages::forms::behaviour::carry_fields;
+use crate::pages::forms::carry_picker::{child_filter, source_values};
+use crate::state::app::state::{AppState, PendingFormPickerSelection, PendingFormTarget};
+use common::carry::CarryDestination;
 use tui_pages::RoutingOutcome;
 
 /// Where a go-to-definition on the current form field leads.
@@ -37,13 +36,6 @@ impl GoToDefinition {
     pub fn path(&self) -> &str {
         match self {
             Self::Row { path, .. } | Self::NewRow { path } | Self::ChildRow { path, .. } => path,
-        }
-    }
-
-    pub fn record_id(&self) -> Option<i64> {
-        match self {
-            Self::Row { record_id, .. } => Some(*record_id),
-            Self::NewRow { .. } | Self::ChildRow { .. } => None,
         }
     }
 }
@@ -108,179 +100,74 @@ fn empty_conversion_proof(form: &FormState, index: usize) -> bool {
 /// Open the table the form's current reference field points at. A field holding
 /// a row id opens that row; an empty field opens a new row.
 pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppAction> {
-    if state.editor_for_path_ref(path).is_some_and(|editor|
-        empty_conversion_proof(editor.data_provider(), editor.current_field()))
-    {
+    let Some(editor) = state.editor_for_path_ref(path) else {
+        state.interaction.command_message = crate::tr!("status-goto-definition-unavailable");
+        return RoutingOutcome::none();
+    };
+    let source = editor.data_provider();
+    let field = editor.current_field();
+    if empty_conversion_proof(source, field) {
         state.interaction.command_message = crate::tr!("conversion-nothing-used");
         return RoutingOutcome::none();
     }
-    let target = state
-        .editor_for_path_ref(path)
-        .and_then(|editor| resolve(editor.data_provider(), editor.current_field()));
-
-    let Some(target) = target else {
+    let Some(target) = resolve(source, field) else {
         state.interaction.command_message = crate::tr!("status-goto-definition-unavailable");
         return RoutingOutcome::none();
     };
 
     let target_path = target.path().to_string();
-    let child_values = if let GoToDefinition::ChildRow { foreign_key, .. } = &target {
-        let Some(parent) = state.form_state_for_path_ref(path) else {
-            state.interaction.command_message = crate::tr!("status-goto-definition-unavailable");
-            return RoutingOutcome::none();
-        };
-        let child_table = target_path.rsplit('/').next().unwrap_or_default();
-        let fields = state
-            .form_navigation
-            .tables
-            .get(&parent.navigation_path())
-            .and_then(|table| table.children.get(&format!("{child_table}/{foreign_key}")));
-        match child_carry_values(parent, fields) {
-            Ok(values) => values,
-            Err(error) => {
-                state.interaction.command_message = error;
-                return RoutingOutcome::none();
-            }
-        }
-    } else {
-        HashMap::new()
-    };
-    state.interaction.command_message = match target.record_id() {
-        Some(record_id) => {
+    let (destination, filter) = match target {
+        GoToDefinition::Row { record_id, .. } => {
             crate::pages::forms::picker::set_pending_selection(
                 state,
                 target_path.clone(),
                 record_id,
             );
-            crate::tr!(
+            state.interaction.command_message = crate::tr!(
                 "status-goto-definition-row",
                 "table" => target_path.clone(),
                 "id" => record_id.to_string()
-            )
+            );
+            return RoutingOutcome::effect(AppAction::Navigate(AppView::Form(target_path)));
         }
-        None => {
-            if let GoToDefinition::ChildRow {
-                foreign_key,
-                parent_id,
-                ..
-            } = &target
-            {
-                crate::pages::forms::picker::set_pending_filtered_new_entry(
-                    state,
-                    target_path.clone(),
-                    crate::pages::forms::FormFilter {
-                        linked: Vec::new(),
-                        children: Vec::new(),
-                        free_query: String::new(),
-                        constraints: vec![ColumnConstraint {
-                            column: foreign_key.clone(),
-                            query: parent_id.to_string(),
-                            mode: MatchMode::Exact as i32,
-                        }],
-                        order: Some(SearchOrder {
-                            column: "position".to_string(),
-                            direction: SearchOrderDirection::Asc as i32,
-                        }),
-                        locked_values: HashMap::from([(
-                            foreign_key.clone(),
-                            parent_id.to_string(),
-                        )]),
-                    },
-                    child_values,
-                );
-            } else {
-                crate::pages::forms::picker::set_pending_new_entry(state, target_path.clone());
-            }
-            crate::tr!("status-goto-definition-new", "table" => target_path.clone())
+        GoToDefinition::ChildRow { foreign_key, parent_id, .. } => (
+            CarryDestination::Child {
+                table: source.child_references[&field].child_table.clone(),
+                link_column: foreign_key.clone(),
+            },
+            Some(child_filter(&foreign_key, parent_id)),
+        ),
+        GoToDefinition::NewRow { .. } => {
+            let reference = reference_field_for(source, field)
+                .expect("new linked row has a reference field");
+            (CarryDestination::Parent {
+                link_column: source.fields[reference].data_key.clone(),
+            }, None)
         }
     };
-
-    let transfer = state.form_state_for_path_ref(path).and_then(|source| {
-        let (key, filter) = match &target {
-            GoToDefinition::ChildRow {
-                foreign_key,
-                parent_id,
-                ..
-            } => {
-                let table = target_path.rsplit('/').next()?;
-                (
-                    format!("child:{table}/{foreign_key}"),
-                    Some(crate::pages::forms::carry_picker::child_filter(
-                        foreign_key,
-                        *parent_id,
-                    )),
-                )
-            }
-            GoToDefinition::NewRow { .. } => {
-                let field = state.editor_for_path_ref(path)?.current_field();
-                let reference = reference_field_for(source, field)?;
-                let table = target_path.rsplit('/').next()?;
-                (
-                    format!("link:{table}/{}", source.fields[reference].data_key),
-                    None,
-                )
-            }
-            _ => return None,
-        };
-        let rules = crate::pages::forms::carry_picker::rules_for(
-            &state.form_navigation,
-            &source.navigation_path(),
-            &key,
-        );
-        if rules.is_empty() {
-            return None;
+    let rules = carry_fields(&source.carry_rules, &destination)
+        .cloned()
+        .unwrap_or_default();
+    let sources = match source_values(source, &rules) {
+        Ok(sources) => sources,
+        Err(error) => {
+            state.pending_form_picker_selection = None;
+            state.interaction.command_message = error;
+            return RoutingOutcome::none();
         }
-        Some((
-            filter,
-            crate::pages::forms::carry_picker::source_values(source, &rules),
-            rules,
-        ))
+    };
+    let target = if rules.is_empty() && filter.is_none() {
+        PendingFormTarget::NewEntry
+    } else {
+        PendingFormTarget::CarryNewEntry { filter, rules, sources }
+    };
+    state.pending_form_picker_selection = Some(PendingFormPickerSelection {
+        path: target_path.clone(),
+        target,
     });
-    if let Some((filter, sources, mappings)) = transfer {
-        match sources {
-            Ok(sources) => {
-                state.pending_form_picker_selection =
-                    Some(crate::state::app::state::PendingFormPickerSelection {
-                        path: target_path.clone(),
-                        target: crate::state::app::state::PendingFormTarget::CarryNewEntry {
-                            filter,
-                            mappings,
-                            sources,
-                        },
-                    })
-            }
-            Err(error) => {
-                state.pending_form_picker_selection = None;
-                state.interaction.command_message = error;
-                return RoutingOutcome::none();
-            }
-        }
-    }
+    state.interaction.command_message =
+        crate::tr!("status-goto-definition-new", "table" => target_path.clone());
     RoutingOutcome::effect(AppAction::Navigate(AppView::Form(target_path)))
-}
-
-fn child_carry_values(
-    parent: &FormState,
-    fields: Option<&std::collections::BTreeMap<String, String>>,
-) -> Result<HashMap<String, String>, String> {
-    fields
-        .into_iter()
-        .flatten()
-        .map(|(target, source)| {
-            let index = parent
-                .fields
-                .iter()
-                .position(|field| field.data_key == *source)
-                .ok_or_else(|| format!("Child carry source field not found: {source}"))?;
-            if parent.is_child_reference(index) || parent.is_reference_display(index) {
-                return Err(format!("Child carry source must be a data field: {source}"));
-            }
-            let value = parent
-                .canonical_server_value(index, &parent.values[index])
-                .map_err(|error| format!("Child carry source {source}: {error}"))?;
-            Ok((target.clone(), value))
-        })
-        .collect()
 }
 
 /// The reference a form field belongs to: the field itself when it is the
@@ -299,9 +186,11 @@ fn reference_field_for(form_state: &FormState, field_index: usize) -> Option<usi
 
 #[cfg(test)]
 mod tests {
-    use super::{GoToDefinition, resolve};
+    use super::{GoToDefinition, resolve, source_values};
     use crate::pages::forms::state::{ChildReferenceField, ReferenceDisplayFields};
     use crate::pages::forms::{FieldDefinition, FormState};
+    use common::carry::CarryRule;
+    use std::collections::{BTreeMap, HashMap};
 
     fn field(data_key: &str, link_target_table: Option<&str>) -> FieldDefinition {
         FieldDefinition {
@@ -351,25 +240,26 @@ mod tests {
         let mut parent = form_state();
         parent.values[0] = "Order description".to_string();
         parent.values[1] = "42".to_string();
-        let fields =
-            std::collections::BTreeMap::from([("description".to_string(), "name".to_string())]);
-        let values = super::child_carry_values(&parent, Some(&fields)).unwrap();
+        let rules = BTreeMap::from([(
+            "description".to_string(),
+            CarryRule::Copy { source: "name".to_string() },
+        )]);
+        let values = source_values(&parent, &rules).unwrap();
         parent.values[0] = "Changed later".to_string();
         assert_eq!(
             values,
-            std::collections::HashMap::from([(
-                "description".to_string(),
-                "Order description".to_string()
-            ),])
+            HashMap::from([("name".to_string(), "Order description".to_string())])
         );
-        assert!(super::child_carry_values(&parent, None).unwrap().is_empty());
+        assert!(source_values(&parent, &BTreeMap::new()).unwrap().is_empty());
     }
 
     #[test]
     fn child_carry_rejects_unknown_parent_fields() {
-        let fields =
-            std::collections::BTreeMap::from([("description".to_string(), "missing".to_string())]);
-        assert!(super::child_carry_values(&form_state(), Some(&fields)).is_err());
+        let rules = BTreeMap::from([(
+            "description".to_string(),
+            CarryRule::Copy { source: "missing".to_string() },
+        )]);
+        assert!(source_values(&form_state(), &rules).is_err());
     }
 
     #[test]

@@ -1,11 +1,12 @@
 // src/pages/forms/state.rs
 
-use crate::config::form_navigation::{FieldBehaviour, UnfilteredNavigationMode};
-use crate::pages::forms::behaviour::{NewRowField, NewRowSources, resolve_new_row_values};
+use crate::config::form_navigation::UnfilteredNavigationMode;
+use crate::pages::forms::behaviour::{NewRowField, NewRowSources, carry_fields, resolve_new_row_values};
 use crate::pages::forms::decimal::{self, DecimalField};
 use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
+use common::carry::{CarryDestination, CarryRule, CarryTransfer};
 use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
 use common::proto::komp_ac::search::search_response::Hit;
 use common::proto::komp_ac::search::{ChildConstraint, ColumnConstraint, LinkedConstraint, SearchOrder};
@@ -139,11 +140,10 @@ pub struct FormState {
     pub table_column_currencies: HashMap<String, HashMap<String, String>>,
     pub computed_recompute_version: u64,
     pub edit_version: u64,
-    /// What each field is filled with on a new row, keyed by data key. Copied
-    /// from the form navigation configuration when the form is loaded and kept
-    /// in step by the `:carry` commands.
-    pub carry_rules: BTreeMap<String, FieldBehaviour>,
-    pub carry_mappings: BTreeMap<String, crate::config::form_navigation::CarryMapping>,
+    /// The table's server-stored rules for filling new rows.
+    pub carry_rules: Vec<CarryTransfer>,
+    /// Revision of the table settings used to save changes to the carry rules.
+    pub table_row_version: i64,
     /// The last value the user entered into each field, keyed by data key. It
     /// outlives the row it was typed on, which is what separates `sticky` from
     /// `copy`.

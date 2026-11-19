@@ -24,44 +24,17 @@ column = "start"
 # row = { field = "document_number" }
 # column = "end"
 
-# What each field is filled with on a new row:
-#   copy   - the value from the last saved row this form stood on
-#   sticky - the value you last typed in this field, on any row
-#   +1     - the copied value with its trailing number raised by one
-#   today  - today's date, written the way the field displays it
-#   clear  - empty, even where a new row would install a default
-#   unset  - nothing
-# A field that already holds something keeps it, so a rule never overwrites a
-# value a filter locked or a default a new row installs.
-# ":carry" opens the field-mapping picker.
-# [tables."sales/invoice_lines".fields]
-# document_number = "copy"
-# accounting_date = "copy"
-# line_number = "+1"
-# item_code = "sticky"
-# issue_date = "today"
-
 # Change the cursor for the active table at runtime with:
 #   :cursor preserve | start | end | field document_number | default
 #   :cursor-column preserve | start | end | 5 | default
 #   :cursor-save
 #
-# Change its field rules with:
-#   :carry line_number +1
-#   :carry line_number default
-#   :carry-reset
-#   :carry-save
-
-# When opening a [ch] link, fill child fields from the current parent.
-# The relationship key is "child_table/foreign_key"; each entry is
-# child_field = "parent_field". These values override ordinary carry/defaults,
-# remain editable, and are preserved while browsing this parent's children.
-# An existing unsaved child draft is resumed without overwriting its edits.
-# Configure these mappings here, then restart the client.
-# [tables."sales/orders".children."order_items/orders_id"]
-# document_number = "document_number"
-# accounting_date = "order_date"
-
+# Carry rules are stored on the server as shared table settings.
+#   :carry                          opens the field-mapping picker
+#   :carry line_number increment    saves a rule for the same table
+#   :carry line_number default      removes that field's rule
+#   :carry-reset                    removes all same-table rules
+#
 # The carry picker selects the destination from the cursor: an ordinary field
 # means a new row in this table; an FK means its referenced table; a [ch]
 # field means a new child filtered to this parent.
@@ -72,10 +45,4 @@ column = "start"
 # On a destination, r opens rules. / starts field search. Rule and destination
 # pickers use the normal picker bindings. Remap these in [keybindings.carry].
 # The picker exit binding cancels. Save the actual row normally after reviewing it.
-# Picker mappings can name different source and destination fields:
-# [tables."sales/orders".transfers.self.description]
-# source = "number"
-# rule = "copy"
-# [tables."sales/orders".transfers."child:items/orders_id".position]
-# source = "number"
-# rule = "+1"
+# Picker mappings can name different source and destination fields.

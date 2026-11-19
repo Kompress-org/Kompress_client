@@ -49,17 +49,6 @@ pub async fn ensure_form_loaded_and_count(
     if form_state.fields.iter().any(|field| field.field_type == common::field_type::FieldType::Date) {
         form_state.set_accounting_year(accounting_year(grpc_client, &profile).await);
     }
-    form_state.carry_rules = app_state
-        .form_navigation
-        .fields_for_table(&form_state.navigation_path())
-        .clone();
-    form_state.carry_mappings = app_state
-        .form_navigation
-        .tables
-        .get(&form_state.navigation_path())
-        .and_then(|table| table.transfers.get("self"))
-        .cloned()
-        .unwrap_or_default();
     form_state.unfiltered_navigation = app_state
         .form_navigation
         .unfiltered_navigation_for_table(&form_state.navigation_path());

@@ -10,12 +10,12 @@ mod shared;
 mod system_tables;
 pub mod theme;
 
-use crate::config::form_navigation::FieldBehaviour;
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions;
 use crate::navigation::Page;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
+use common::carry::CarryRuleKind;
 use std::collections::BTreeMap;
 use tui_pages::{CommandRegistry, CompletionEntry};
 
@@ -26,7 +26,7 @@ pub struct CommandCompletionContext<'a> {
     /// New-row rules for the active form table, so `:carry` can show what each
     /// field is already set to. Owned rather than borrowed: the completion list
     /// is built while the command input is being written to.
-    pub carry_rules: BTreeMap<String, FieldBehaviour>,
+    pub carry_rules: BTreeMap<String, CarryRuleKind>,
 }
 
 pub struct CommandExecutionContext<'a> {
@@ -76,7 +76,6 @@ static COMMANDS: &[&dyn ContextualCommand] = &[
     &cursor::CURSOR_COLUMN_COMMAND,
     &cursor::CURSOR_SAVE_COMMAND,
     &carry::CARRY_COMMAND,
-    &carry::CARRY_SAVE_COMMAND,
     &carry::CARRY_RESET_COMMAND,
     &exchange_rates::EXCHANGE_RATES_COMMAND,
     &healthcheck::HEALTHCHECK_COMMAND,
@@ -219,7 +218,7 @@ mod tests {
         assert!(entries.iter().any(|entry| entry.value == "cursor-column"));
         assert!(entries.iter().any(|entry| entry.value == "cursor-save"));
         assert!(entries.iter().any(|entry| entry.value == "carry"));
-        assert!(entries.iter().any(|entry| entry.value == "carry-save"));
+        assert!(entries.iter().any(|entry| entry.value == "carry-reset"));
         assert!(entries.iter().any(|entry| entry.value == "exchange-rates"));
         for name in ["modules", "table-settings", "errors", "error-access"] {
             assert!(entries.iter().any(|entry| entry.value == name));

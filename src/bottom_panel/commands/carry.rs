@@ -1,22 +1,22 @@
 //! What each form field is filled with when a new row appears.
 
 use super::shared::{
-    FormPaths, field_completions, field_is_editable, form_paths, parse_arguments, set_message,
+    field_completions, field_is_editable, form_paths, parse_arguments, set_message,
     value_completions,
 };
 use super::{
     CommandArguments, CommandCompletionContext, CommandExecutionContext, CommandExecutionResult,
     ContextualCommand,
 };
-use crate::config::form_navigation::{FieldBehaviour, PersistTableResult};
+use crate::pages::forms::behaviour::{carry_fields, set_carry_fields};
+use common::carry::{CarryDestination, CarryRule, CarryRuleKind};
+use std::collections::BTreeMap;
 use tui_pages::CompletionEntry;
 
 pub struct CarryCommand;
-pub struct CarrySaveCommand;
 pub struct CarryResetCommand;
 
 pub static CARRY_COMMAND: CarryCommand = CarryCommand;
-pub static CARRY_SAVE_COMMAND: CarrySaveCommand = CarrySaveCommand;
 pub static CARRY_RESET_COMMAND: CarryResetCommand = CarryResetCommand;
 
 impl ContextualCommand for CarryCommand {
@@ -38,7 +38,11 @@ impl ContextualCommand for CarryCommand {
         arguments: &str,
         context: &CommandCompletionContext<'_>,
     ) -> Vec<CompletionEntry> {
-        let tokens = arguments.split_whitespace().collect::<Vec<_>>();
+        let tokens = match tui_pages::canvas::parse_command_args(arguments) {
+            Ok(tokens) => tokens,
+            Err(_) if arguments.trim().is_empty() => Vec::new(),
+            Err(_) => return Vec::new(),
+        };
         let at_new_token = arguments.chars().last().is_some_and(char::is_whitespace);
         let describe = |field: &str| {
             context
@@ -46,12 +50,19 @@ impl ContextualCommand for CarryCommand {
                 .get(field)
                 .map_or_else(|| "not set".to_string(), |rule| rule.as_str().to_string())
         };
+        let field_entries = |query: &str| {
+            let mut entries = field_completions(query, context, "carry ", describe);
+            for entry in &mut entries {
+                entry.insert_text = carry_field_command(&entry.value);
+            }
+            entries
+        };
         match tokens.as_slice() {
-            [] => field_completions("", context, "carry ", describe),
-            [field] if !at_new_token => field_completions(field, context, "carry ", describe),
-            [field] => value_completions("", &format!("carry {field}"), &rules()),
+            [] => field_entries(""),
+            [field] if !at_new_token => field_entries(field),
+            [field] => value_completions("", &carry_field_command(field), &rules()),
             [field, rule] if !at_new_token => {
-                value_completions(rule, &format!("carry {field}"), &rules())
+                value_completions(rule, &carry_field_command(field), &rules())
             }
             _ => Vec::new(),
         }
@@ -93,81 +104,14 @@ impl ContextualCommand for CarryCommand {
             set_message(context, format!("The {} rule does not fit {field}", rule.as_str()));
             return CommandExecutionResult::Handled;
         }
-        context
-            .state
-            .form_navigation
-            .set_field_for_table(&paths.config, &field, rule);
-        sync_form_rules(context, &paths);
-        let description = rule.map_or("nothing", |rule| rule.as_str());
-        set_message(
-            context,
-            format!("New rows fill {field} with: {description}. Use :carry-save to persist it."),
-        );
-        CommandExecutionResult::Handled
-    }
-}
-
-impl ContextualCommand for CarrySaveCommand {
-    fn name(&self) -> &'static str {
-        "carry-save"
-    }
-
-    fn description(&self) -> &'static str {
-        "Persist the active form table's new-row field rules"
-    }
-
-    fn arguments(&self) -> CommandArguments {
-        CommandArguments::None
-    }
-
-    fn complete(
-        &self,
-        _arguments: &str,
-        _context: &CommandCompletionContext<'_>,
-    ) -> Vec<CompletionEntry> {
-        Vec::new()
-    }
-
-    fn execute(
-        &self,
-        arguments: &str,
-        context: &mut CommandExecutionContext<'_>,
-    ) -> CommandExecutionResult {
-        if !arguments.trim().is_empty() {
-            set_message(context, "Usage: carry-save");
-            return CommandExecutionResult::Handled;
-        }
-        let Some(paths) = form_paths(context, "carry-save") else {
-            return CommandExecutionResult::Handled;
-        };
-        let config_path = context.state.client_paths.form_navigation_file();
-        let message = match context
-            .state
-            .form_navigation
-            .persist_table_fields(&config_path, &paths.config)
-        {
-            Ok(PersistTableResult::UnchangedDefault) => {
-                format!("No field rules for {}; nothing was written.", paths.config)
+        save_this_rules(context, &paths.raw, |fields| {
+            if let Some(rule) = rule {
+                let rule = rule.rule(field.as_str());
+                fields.insert(field, rule);
+            } else {
+                fields.remove(&field);
             }
-            Ok(PersistTableResult::UnchangedOverride) => {
-                format!("Field rules for {} are already saved.", paths.config)
-            }
-            Ok(PersistTableResult::RemovedOverride) => {
-                format!("Removed the field rules for {}.", paths.config)
-            }
-            Ok(PersistTableResult::SavedOverride) => {
-                format!(
-                    "Saved field rules for {} to {}.",
-                    paths.config,
-                    config_path.display()
-                )
-            }
-            Err(error) => {
-                format!("Failed to save field rules for {}: {error:#}", paths.config)
-            }
-        };
-        set_message(context, message);
-        CommandExecutionResult::Handled
+        })
     }
 }
 
@@ -177,7 +121,7 @@ impl ContextualCommand for CarryResetCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Drop every new-row field rule on the active form table"
+        "Remove the active table's same-table carry rules"
     }
 
     fn arguments(&self) -> CommandArguments {
@@ -204,55 +148,60 @@ impl ContextualCommand for CarryResetCommand {
         let Some(paths) = form_paths(context, "carry-reset") else {
             return CommandExecutionResult::Handled;
         };
-        context
-            .state
-            .form_navigation
-            .clear_fields_for_table(&paths.config);
-        sync_form_rules(context, &paths);
-        set_message(
-            context,
-            format!(
-                "Cleared the field rules for {}. Use :carry-save to persist it.",
-                paths.config
-            ),
-        );
-        CommandExecutionResult::Handled
+        save_this_rules(context, &paths.raw, BTreeMap::clear)
     }
 }
 
-/// Hand the edited rules to the live form, so the next new row uses them
-/// whether or not they are ever saved.
-fn sync_form_rules(context: &mut CommandExecutionContext<'_>, paths: &FormPaths) {
-    let rules = context
-        .state
-        .form_navigation
-        .fields_for_table(&paths.config)
-        .clone();
-    let mappings = context
-        .state
-        .form_navigation
-        .tables
-        .get(&paths.config)
-        .and_then(|table| table.transfers.get("self"))
+fn save_this_rules(
+    context: &mut CommandExecutionContext<'_>,
+    path: &str,
+    edit: impl FnOnce(&mut BTreeMap<String, CarryRule>),
+) -> CommandExecutionResult {
+    let Some(form) = context.state.form_state_for_path_ref(path) else {
+        set_message(context, "Carry needs a loaded form");
+        return CommandExecutionResult::Handled;
+    };
+    let profile = form.owner_profile.clone();
+    let table = form.table_name.clone();
+    let row_version = form.table_row_version;
+    let mut transfers = form.carry_rules.clone();
+    let mut fields = carry_fields(&transfers, &CarryDestination::This)
         .cloned()
         .unwrap_or_default();
-    if let Some(form_state) = context.state.form_state_for_path(&paths.raw) {
-        form_state.carry_rules = rules;
-        form_state.carry_mappings = mappings;
+    edit(&mut fields);
+    set_carry_fields(&mut transfers, CarryDestination::This, fields);
+    let result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(
+            context.state.save_carry_rules(context.grpc, &profile, &table, row_version, &transfers)
+        )
+    });
+    let message = match result {
+        Ok(_) => "Carry rules saved.".to_string(),
+        Err(error) => format!("Failed to save carry rules for {profile}/{table}: {error:#}"),
+    };
+    set_message(context, message);
+    CommandExecutionResult::Handled
+}
+
+fn carry_field_command(field: &str) -> String {
+    if field.chars().any(|ch| ch.is_whitespace() || matches!(ch, '\'' | '"' | '`' | '\\')) {
+        format!("carry \"{}\"", field.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        format!("carry {field}")
     }
 }
 
 fn rules() -> Vec<(&'static str, &'static str)> {
-    std::iter::once(("default", "whatever the table falls back to"))
+    std::iter::once(("default", "remove this field's carry rule"))
         .chain(
-            FieldBehaviour::ALL
+            CarryRuleKind::ALL
                 .iter()
                 .map(|rule| (rule.as_str(), rule.description())),
         )
         .collect()
 }
 
-fn parse_carry(arguments: &str) -> Result<(String, Option<FieldBehaviour>), String> {
+fn parse_carry(arguments: &str) -> Result<(String, Option<CarryRuleKind>), String> {
     let arguments = parse_arguments(arguments, carry_usage)?;
     let [field, rule] = arguments.as_slice() else {
         return Err(carry_usage());
@@ -263,16 +212,16 @@ fn parse_carry(arguments: &str) -> Result<(String, Option<FieldBehaviour>), Stri
     if rule == "default" {
         return Ok((field.clone(), None));
     }
-    let rule = FieldBehaviour::parse(rule).ok_or_else(carry_usage)?;
+    let rule = CarryRuleKind::parse(rule).ok_or_else(carry_usage)?;
     Ok((field.clone(), Some(rule)))
 }
 
 fn carry_usage() -> String {
     format!(
         "Usage: carry FIELD <default|{}>",
-        FieldBehaviour::ALL
+        CarryRuleKind::ALL
             .iter()
-            .map(FieldBehaviour::as_str)
+            .map(|rule| rule.as_str())
             .collect::<Vec<_>>()
             .join("|")
     )
@@ -285,13 +234,30 @@ mod tests {
     #[test]
     fn carry_parses_a_field_and_a_rule() {
         assert_eq!(
-            parse_carry("line_number +1").unwrap(),
-            ("line_number".to_string(), Some(FieldBehaviour::Increment))
+            parse_carry("line_number increment").unwrap(),
+            ("line_number".to_string(), Some(CarryRuleKind::Increment))
         );
         assert_eq!(
             parse_carry("line_number default").unwrap(),
             ("line_number".to_string(), None)
         );
+    }
+
+    #[test]
+    fn carry_completes_typed_rule_names() {
+        let columns = ["Line Number".to_string()];
+        let context = CommandCompletionContext {
+            theme_names: &[],
+            profile_names: &[],
+            form_columns: &columns,
+            carry_rules: BTreeMap::new(),
+        };
+        let fields = CarryCommand.complete("Line", &context);
+        assert_eq!(fields[0].insert_text, "carry \"Line Number\"");
+        let entries = CarryCommand.complete("\"Line Number\" inc", &context);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].value, "increment");
+        assert_eq!(entries[0].insert_text, "carry \"Line Number\" increment");
     }
 
     #[test]

@@ -45,16 +45,13 @@ impl CommandHandler {
             })
             .unwrap_or_default();
         let carry_rules = form
-            .map(|form| {
-                crate::pages::forms::carry_picker::rules_for(
-                    &state.form_navigation,
-                    &form.navigation_path(),
-                    "self",
-                )
-                .into_iter()
-                .map(|(field, mapping)| (field, mapping.rule))
-                .collect()
-            })
+            .and_then(|form| crate::pages::forms::behaviour::carry_fields(
+                &form.carry_rules,
+                &common::carry::CarryDestination::This,
+            ))
+            .map(|fields| fields.iter()
+                .map(|(field, rule)| (field.clone(), rule.kind()))
+                .collect())
             .unwrap_or_default();
         let command_input = &state.interaction.command_input;
         let context = crate::bottom_panel::commands::CommandCompletionContext {

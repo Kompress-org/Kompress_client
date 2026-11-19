@@ -11,19 +11,6 @@ impl FormState {
         self.reset_to_empty();
         self.apply_filter_locked_values();
         self.apply_carry_rules();
-        let mut mappings = self.carry_mappings.clone();
-        mappings.retain(|key, _| self.fields.iter().position(|field| field.data_key == *key)
-            .is_some_and(|index| self.is_carry_writable(index)));
-        let sources = mappings.values().filter_map(|mapping| mapping.source.as_ref())
-            .filter_map(|key| self.last_row_values.get(key).map(|value| (key, value)))
-            .map(|(key, value)| {
-                let index = self.fields.iter().position(|field| field.data_key == *key)
-                    .ok_or_else(|| format!("Carry source field not found: {key}"))?;
-                self.canonical_server_value(index, value).map(|value| (key.clone(), value))
-            }).collect::<Result<HashMap<_, _>, String>>();
-        if let Err(error) = sources.and_then(|sources| self.apply_carry_mappings(&mappings, &sources)) {
-            tracing::warn!("Could not carry fields: {error}");
-        }
     }
 
     /// Keep the row being blanked as the one a new row carries from — but only
@@ -33,12 +20,10 @@ impl FormState {
         if self.id == 0 {
             return;
         }
-        self.last_row_values = self
-            .fields
-            .iter()
+        self.last_row_values.clone_from(&self.stored_row_data);
+        self.last_row_values.extend(self.fields.iter()
             .zip(self.values.iter())
-            .map(|(field, value)| (field.data_key.clone(), value.clone()))
-            .collect();
+            .map(|(field, value)| (field.data_key.clone(), value.clone())));
     }
 
     /// Fill the fields of a blank row from their configured rules.
@@ -47,9 +32,9 @@ impl FormState {
     /// defaults `reset_to_empty` installs, so a carried row is one the user can
     /// still walk away from.
     fn apply_carry_rules(&mut self) {
-        if self.carry_rules.is_empty() {
+        let Some(rules) = carry_fields(&self.carry_rules, &CarryDestination::This) else {
             return;
-        }
+        };
         let today = self.today_date();
         let fields = self
             .fields
@@ -61,37 +46,54 @@ impl FormState {
                 writable: self.is_carry_writable(index),
             })
             .collect::<Vec<_>>();
+        let last_row = rules.values().filter_map(CarryRule::source).filter_map(|key| {
+            let value = self.last_row_values.get(key).filter(|value| !value.is_empty())?;
+            let Some(index) = self.fields.iter().position(|field| field.data_key == key) else {
+                return Some((key.to_string(), value.clone()));
+            };
+            match self.canonical_server_value(index, value) {
+                Ok(value) => Some((key.to_string(), value)),
+                Err(error) => {
+                    tracing::warn!("Could not carry source field {key}: {error}");
+                    None
+                }
+            }
+        }).collect();
         let resolved = resolve_new_row_values(
             &fields,
-            &self.carry_rules,
+            rules,
             &NewRowSources {
-                last_row: &self.last_row_values,
+                last_row: &last_row,
                 sticky: &self.sticky_values,
                 today: &today.to_string(),
             },
         );
 
-        for (index, value) in resolved.into_iter().enumerate() {
-            let Some(value) = value else {
-                continue;
-            };
-            let rule = self
-                .carry_rules
-                .get(self.fields[index].data_key.as_str())
-                .copied();
-            if let Some(rule) = rule.filter(|rule| !rule.fits(&self.fields[index].field_type)) {
-                tracing::warn!("The {} rule does not fit {}", rule.as_str(), self.fields[index].data_key);
-                continue;
+        let resolved = resolved.into_iter().enumerate().filter_map(|(index, value)| {
+            let value = value?;
+            let field = &self.fields[index];
+            let rule = &rules[&field.data_key];
+            let kind = rule.kind();
+            if !kind.fits(&field.field_type) {
+                tracing::warn!("The {} rule does not fit {}", kind.as_str(), field.data_key);
+                return None;
             }
-            // The resolver works in plain text; a date field needs today
-            // written the way it displays it.
             let value = match rule {
-                Some(FieldBehaviour::Today) => self.today_for_field(index, today),
+                CarryRule::Today => self.today_for_field(index, today),
+                CarryRule::Copy { .. } | CarryRule::Increment { .. } => {
+                    match self.editor_value_from_server(index, &value) {
+                        Ok(value) => value,
+                        Err(error) => {
+                            tracing::warn!("Could not carry field {}: {error}", field.data_key);
+                            return None;
+                        }
+                    }
+                }
                 _ => value,
             };
-            if value.is_empty() && rule != Some(FieldBehaviour::Clear) {
-                continue;
-            }
+            (!value.is_empty() || *rule == CarryRule::Clear).then_some((index, value))
+        }).collect::<Vec<_>>();
+        for (index, value) in resolved {
             self.set_field_value_with_mode(index, value, true);
         }
     }
@@ -108,57 +110,34 @@ impl FormState {
             && !self.server_owned_fields.contains(&index)
     }
 
-    pub fn apply_child_carry_values(&mut self, values: &HashMap<String, String>) -> Result<(), String> {
-        if self.id != 0 {
-            return Err("Child carry can only fill a new entry".to_string());
-        }
-        let resolved = values.iter().map(|(key, stored)| {
-            let index = self.fields.iter().position(|field| field.data_key == *key)
-                .ok_or_else(|| format!("Child carry target field not found: {key}"))?;
-            if !self.is_carry_writable(index) {
-                return Err(format!("Child carry target is not editable: {key}"));
-            }
-            let value = self.editor_value_from_server(index, stored)
-                .map_err(|error| format!("Child carry target {key}: {error}"))?;
-            self.canonical_server_value(index, &value)
-                .map_err(|error| format!("Child carry target {key}: {error}"))?;
-            Ok((index, value))
-        }).collect::<Result<Vec<_>, String>>()?;
-        for (index, value) in resolved {
-            self.set_field_value_with_mode(index, value, true);
-        }
-        Ok(())
-    }
-
-    pub fn apply_carry_mappings(
+    pub fn apply_carry_transfer(
         &mut self,
-        mappings: &BTreeMap<String, crate::config::form_navigation::CarryMapping>,
+        rules: &BTreeMap<String, CarryRule>,
         sources: &HashMap<String, String>,
     ) -> Result<(), String> {
-        if self.id != 0 { return Err("Carry mappings can only fill a new entry".to_string()); }
+        if self.id != 0 { return Err("Carry rules can only fill a new entry".to_string()); }
         let mut next = self.clone();
-        for (key, mapping) in mappings {
+        for (key, rule) in rules {
             let index = next.fields.iter().position(|field| field.data_key == *key)
                 .ok_or_else(|| format!("Carry destination field not found: {key}"))?;
             if !next.is_carry_writable(index) {
                 return Err(format!("Carry destination is locked or computed: {key}"));
             }
-            if !mapping.rule.fits(&next.fields[index].field_type) {
-                return Err(format!("The {} rule does not fit {key}", mapping.rule.as_str()));
+            if !rule.kind().fits(&next.fields[index].field_type) {
+                return Err(format!("The {} rule does not fit {key}", rule.kind().as_str()));
             }
-            let source = mapping.source.as_ref().and_then(|source| sources.get(source));
-            let value = match mapping.rule {
-                FieldBehaviour::Copy => source.cloned(),
-                FieldBehaviour::Increment => source.and_then(|value| {
+            let source = rule.source().and_then(|source| sources.get(source));
+            let value = match rule {
+                CarryRule::Copy { .. } => source.cloned(),
+                CarryRule::Increment { .. } => source.and_then(|value| {
                     crate::pages::forms::behaviour::increment_trailing_number(value)
                 }),
-                FieldBehaviour::Sticky => next.sticky_values.get(key).cloned(),
-                FieldBehaviour::Today => Some(next.today_for_field(index, next.today_date())),
-                FieldBehaviour::Clear => Some(String::new()),
-                FieldBehaviour::Unset => None,
+                CarryRule::Sticky => next.sticky_values.get(key).cloned(),
+                CarryRule::Today => Some(next.today_for_field(index, next.today_date())),
+                CarryRule::Clear => Some(String::new()),
             };
             if let Some(value) = value {
-                let value = if matches!(mapping.rule, FieldBehaviour::Copy | FieldBehaviour::Increment) {
+                let value = if rule.source().is_some() {
                     next.editor_value_from_server(index, &value)?
                 } else { value };
                 next.canonical_server_value(index, &value)?;

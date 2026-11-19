@@ -1,7 +1,8 @@
 mod child_carry_tests {
     use super::AppState;
     use crate::pages::forms::{FieldDefinition, FormFilter, FormState};
-    use std::collections::HashMap;
+    use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer};
+    use std::collections::{BTreeMap, HashMap};
     use tokio::sync::mpsc;
 
     const PATH: &str = "sales/items";
@@ -40,9 +41,10 @@ mod child_carry_tests {
             locked_values: HashMap::from([("orders_id".to_string(), parent.to_string())]),
         });
         form.begin_new_row();
-        form.apply_child_carry_values(&HashMap::from([
-            ("description".to_string(), description.to_string()),
-        ])).unwrap();
+        form.apply_carry_transfer(
+            &BTreeMap::from([("description".to_string(), CarryRuleKind::Copy.rule("name"))]),
+            &HashMap::from([("name".to_string(), description.to_string())]),
+        ).unwrap();
         form
     }
 
@@ -63,12 +65,19 @@ mod child_carry_tests {
         app.cache_form_draft_for_path(PATH);
         let form = app.form_state_for_path(PATH).unwrap();
         form.total_count = 3;
+        form.table_row_version = 2;
+        form.carry_rules = vec![CarryTransfer {
+            destination: CarryDestination::This,
+            fields: BTreeMap::from([("description".to_string(), CarryRule::Clear)]),
+        }];
         form.begin_new_row();
         assert!(app.apply_form_draft_for_current_row(PATH));
         let form = app.form_state_for_path_ref(PATH).unwrap();
         assert_eq!(form.id, 0);
         assert_eq!(form.current_position, 4);
         assert_eq!(form.values, vec!["42", "User edited"]);
+        assert_eq!(form.table_row_version, 2);
+        assert_eq!(form.carry_rules[0].fields["description"], CarryRule::Clear);
         assert!(form.has_unsaved_changes());
         assert!(form.is_filter_locked_field(0));
     }

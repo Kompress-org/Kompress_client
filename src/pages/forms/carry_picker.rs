@@ -1,11 +1,12 @@
 use crate::config::colors::themes::Theme;
-use crate::config::form_navigation::{CarryMapping, FieldBehaviour, FormNavigationConfig};
 use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, show_picker};
+use crate::pages::forms::behaviour::{carry_fields, set_carry_fields};
 use crate::pages::forms::{FormFilter, FormState};
 use crate::picker::{ClientPickerMode, PickerData, PickerEntry, PickerField};
 use crate::services::{grpc_client::GrpcClient, ui_service::UiService};
 use crate::state::app::state::{AppState, PendingFormPickerSelection, PendingFormTarget};
 use anyhow::{Context, Result};
+use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer};
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
@@ -16,19 +17,11 @@ use ratatui::{
 use std::collections::{BTreeMap, HashMap};
 use tui_pages::canvas::{FormEditor, TextInput};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum DestinationKind {
-    Same,
-    Child { foreign_key: String },
-    Link { foreign_key: String },
-}
-
 #[derive(Debug, Clone)]
 struct Destination {
-    key: String,
     label: String,
     path: String,
-    kind: DestinationKind,
+    kind: CarryDestination,
     field: Option<usize>,
 }
 
@@ -42,10 +35,9 @@ enum Step {
 
 pub struct CarryPicker {
     source_path: String,
-    config_path: String,
     source: FormState,
     target: Option<FormState>,
-    working: FormNavigationConfig,
+    working: Vec<CarryTransfer>,
     destinations: Vec<Destination>,
     destination: usize,
     source_field: usize,
@@ -66,22 +58,24 @@ pub struct CarryPicker {
     save_requested: Option<bool>,
 }
 
-const RULES: [FieldBehaviour; 6] = [
-    FieldBehaviour::Copy,
-    FieldBehaviour::Increment,
-    FieldBehaviour::Sticky,
-    FieldBehaviour::Today,
-    FieldBehaviour::Clear,
-    FieldBehaviour::Unset,
-];
-const RULE_NAMES: [&str; 6] = [
-    "Copy",
-    "Increment (+1)",
-    "Sticky",
-    "Today",
-    "Clear",
-    "Remove rule",
-];
+const REMOVE_RULE: usize = CarryRuleKind::ALL.len();
+
+fn rule_label(rule: CarryRuleKind) -> &'static str {
+    match rule {
+        CarryRuleKind::Copy => "Copy",
+        CarryRuleKind::Increment => "Increment (+1)",
+        CarryRuleKind::Sticky => "Sticky",
+        CarryRuleKind::Today => "Today",
+        CarryRuleKind::Clear => "Clear",
+    }
+}
+
+fn rule_annotation(rule: CarryRuleKind) -> &'static str {
+    match rule {
+        CarryRuleKind::Increment => "+1",
+        _ => rule.as_str(),
+    }
+}
 
 impl CarryPicker {
     pub fn open(state: &AppState, path: &str) -> Result<Self, String> {
@@ -91,32 +85,30 @@ impl CarryPicker {
         let source = editor.data_provider().clone();
         let field = editor.current_field();
         let mut destinations = vec![Destination {
-            key: "self".to_string(),
             label: "Same table · New entry".to_string(),
             path: path.to_string(),
-            kind: DestinationKind::Same,
+            kind: CarryDestination::This,
             field: None,
         }];
         for (index, definition) in source.fields.iter().enumerate() {
             if let Some(child) = source.child_references.get(&index) {
                 if source.id > 0 {
                     destinations.push(Destination {
-                        key: format!("child:{}/{}", child.child_table, child.foreign_key),
                         label: format!("{} · New child ({})", child.child_table, child.foreign_key),
-                        path: format!("{}/{}", source.profile_name, child.child_table),
-                        kind: DestinationKind::Child {
-                            foreign_key: child.foreign_key.clone(),
+                        path: format!("{}/{}", source.child_reference_profile, child.child_table),
+                        kind: CarryDestination::Child {
+                            table: child.child_table.clone(),
+                            link_column: child.foreign_key.clone(),
                         },
                         field: Some(index),
                     });
                 }
             } else if let Some(table) = &definition.link_target_table {
                 destinations.push(Destination {
-                    key: format!("link:{table}/{}", definition.data_key),
                     label: format!("{table} · New entry ({})", definition.data_key),
                     path: format!("{}/{table}", source.profile_name),
-                    kind: DestinationKind::Link {
-                        foreign_key: definition.data_key.clone(),
+                    kind: CarryDestination::Parent {
+                        link_column: definition.data_key.clone(),
                     },
                     field: Some(index),
                 });
@@ -135,12 +127,11 @@ impl CarryPicker {
             return Err("Save the parent before carrying to its children".to_string());
         }
         Ok(Self {
-            config_path: source.navigation_path(),
             source_path: path.to_string(),
             source_editor: FormEditor::new(source.clone()),
+            working: source.carry_rules.clone(),
             source,
             target: None,
-            working: state.form_navigation.clone(),
             destinations,
             destination,
             source_field: field,
@@ -165,23 +156,25 @@ impl CarryPicker {
         &self.destinations[self.destination]
     }
 
-    fn rules(&self) -> BTreeMap<String, CarryMapping> {
-        rules_for(&self.working, &self.config_path, &self.destination().key)
+    fn rules(&self) -> BTreeMap<String, CarryRule> {
+        carry_fields(&self.working, &self.destination().kind)
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn filter(&self) -> Option<FormFilter> {
         match &self.destination().kind {
-            DestinationKind::Same => self.source.active_filter.clone(),
-            DestinationKind::Child { foreign_key } => {
-                Some(child_filter(foreign_key, self.source.id))
+            CarryDestination::This => self.source.active_filter.clone(),
+            CarryDestination::Child { link_column, .. } => {
+                Some(child_filter(link_column, self.source.id))
             }
-            DestinationKind::Link { .. } => None,
+            CarryDestination::Parent { .. } => None,
         }
     }
 
     async fn load(&mut self, state: &mut AppState, grpc: &mut GrpcClient) -> Result<()> {
         self.needs_load = false;
-        let mut target = if self.destination().kind == DestinationKind::Same {
+        let mut target = if self.destination().kind == CarryDestination::This {
             self.source.clone()
         } else if let Some(form) = state.form_state_for_path_ref(&self.destination().path) {
             form.clone()
@@ -194,26 +187,14 @@ impl CarryPicker {
             UiService::load_table_view(grpc, state, profile, table).await?
         };
         target.active_filter = self.filter();
-        target.carry_rules = self
-            .working
-            .fields_for_table(&target.navigation_path())
-            .clone();
-        target.carry_mappings = self
-            .working
-            .tables
-            .get(&target.navigation_path())
-            .and_then(|table| table.transfers.get("self"))
-            .cloned()
-            .unwrap_or_default();
-        target.unfiltered_navigation = self
-            .working
+        target.unfiltered_navigation = state.form_navigation
             .unfiltered_navigation_for_table(&target.navigation_path());
         target.set_jiff_date_order(self.source.jiff_date_order);
         target.set_date_words(self.source.date_words.clone());
         if target.profile_name == self.source.profile_name {
             target.set_accounting_year(self.source.accounting_year);
         }
-        if self.destination().kind != DestinationKind::Same && target.active_filter.is_none() {
+        if self.destination().kind != CarryDestination::This && target.active_filter.is_none() {
             UiService::load_last_table_data(grpc, &mut target).await?;
         }
         self.target = Some(target);
@@ -226,15 +207,14 @@ impl CarryPicker {
     fn rebuild(&mut self) -> Result<()> {
         let rules = self.rules();
         let sources = source_values(&self.source, &rules).map_err(anyhow::Error::msg)?;
-        let same = self.destination().kind == DestinationKind::Same;
+        let same = self.destination().kind == CarryDestination::This;
         if let Some(target) = &mut self.target {
             if same {
                 target.carry_rules.clear();
-                target.carry_mappings.clear();
             }
             target.begin_new_row();
             target
-                .apply_carry_mappings(&rules, &sources)
+                .apply_carry_transfer(&rules, &sources)
                 .map_err(anyhow::Error::msg)?;
         }
         if let Some(target) = &self.target {
@@ -280,48 +260,29 @@ impl CarryPicker {
             .context("Choose a destination field")?
             .data_key
             .clone();
-        anyhow::ensure!(
-            self.rule == RULES.len() - 1 || target.is_carry_writable(self.target_field),
-            "This destination is locked or computed"
-        );
-        anyhow::ensure!(
-            self.rule == RULES.len() - 1
-                || RULES[self.rule].fits(&target.fields[self.target_field].field_type),
-            "The {} rule does not fit {key}",
-            RULES[self.rule].as_str()
-        );
         let mut rules = self.rules();
-        if self.rule == RULES.len() - 1 {
-            rules.remove(&key);
-        } else {
-            let rule = RULES[self.rule];
-            let source = if matches!(rule, FieldBehaviour::Copy | FieldBehaviour::Increment) {
-                Some(
-                    self.selected_source
-                        .clone()
-                        .context("Select a source field first")?,
-                )
+        if let Some(rule) = CarryRuleKind::ALL.get(self.rule).copied() {
+            anyhow::ensure!(
+                target.is_carry_writable(self.target_field),
+                "This destination is locked or computed"
+            );
+            anyhow::ensure!(
+                rule.fits(&target.fields[self.target_field].field_type),
+                "The {} rule does not fit {key}",
+                rule.as_str()
+            );
+            let source = if rule.needs_source() {
+                self.selected_source.clone().context("Select a source field first")?
             } else {
-                None
+                String::new()
             };
-            rules.insert(key.clone(), CarryMapping { source, rule });
+            rules.insert(key, rule.rule(source));
+        } else {
+            rules.remove(&key);
         }
-        let destination = self.destination().clone();
+        let destination = self.destination().kind.clone();
         let before = self.working.clone();
-        let table = self
-            .working
-            .tables
-            .entry(self.config_path.clone())
-            .or_default();
-        match &destination.kind {
-            DestinationKind::Same => table.fields.clear(),
-            DestinationKind::Child { foreign_key } => {
-                let child = destination.path.rsplit('/').next().unwrap_or_default();
-                table.children.remove(&format!("{child}/{foreign_key}"));
-            }
-            _ => {}
-        }
-        table.transfers.insert(destination.key, rules);
+        set_carry_fields(&mut self.working, destination, rules);
         if let Err(error) = self.rebuild() {
             self.working = before;
             let _ = self.rebuild();
@@ -351,11 +312,11 @@ impl CarryPicker {
         {
             if let Some(mapping) = self.rules().get(key) {
                 if self.selected_source.is_none() {
-                    self.selected_source = mapping.source.clone();
+                    self.selected_source = mapping.source().map(str::to_string);
                 }
-                self.rule = RULES
+                self.rule = CarryRuleKind::ALL
                     .iter()
-                    .position(|rule| *rule == mapping.rule)
+                    .position(|rule| *rule == mapping.kind())
                     .unwrap_or(0);
             }
         }
@@ -373,29 +334,14 @@ impl CarryPicker {
             "Load a destination before saving"
         );
         self.rebuild()?;
-        self.working
-            .tables
-            .entry(self.config_path.clone())
-            .or_default();
-        self.working.persist_carry_picker(
-            &state.client_paths.form_navigation_file(),
-            &self.config_path,
-        )?;
-        state.form_navigation = self.working.clone();
-        for editor in state.form_editor.values_mut() {
-            let form = editor.data_provider_mut();
-            form.carry_rules = state
-                .form_navigation
-                .fields_for_table(&form.navigation_path())
-                .clone();
-            form.carry_mappings = state
-                .form_navigation
-                .tables
-                .get(&form.navigation_path())
-                .and_then(|table| table.transfers.get("self"))
-                .cloned()
-                .unwrap_or_default();
-        }
+        self.source.table_row_version = state.save_carry_rules(
+            grpc,
+            &self.source.owner_profile,
+            &self.source.table_name,
+            self.source.table_row_version,
+            &self.working,
+        ).await?;
+        self.source.carry_rules = self.working.clone();
         if !open {
             state.interaction.command_message = "Carry rules saved.".to_string();
             return Ok(None);
@@ -411,13 +357,13 @@ impl CarryPicker {
             }
         }
         state.cache_form_draft_for_path(&self.source_path);
-        let mappings = self.rules();
-        let sources = source_values(&self.source, &mappings).map_err(anyhow::Error::msg)?;
+        let rules = self.rules();
+        let sources = source_values(&self.source, &rules).map_err(anyhow::Error::msg)?;
         state.pending_form_picker_selection = Some(PendingFormPickerSelection {
             path: path.clone(),
             target: PendingFormTarget::CarryNewEntry {
                 filter: self.filter(),
-                mappings,
+                rules,
                 sources,
             },
         });
@@ -436,68 +382,22 @@ impl CarryPicker {
     }
 }
 
-pub fn rules_for(
-    config: &FormNavigationConfig,
-    path: &str,
-    destination: &str,
-) -> BTreeMap<String, CarryMapping> {
-    let Some(table) = config.tables.get(path) else {
-        return BTreeMap::new();
-    };
-    let mut rules = BTreeMap::new();
-    if destination == "self" {
-        for (key, rule) in &table.fields {
-            rules.insert(
-                key.clone(),
-                CarryMapping {
-                    source: matches!(rule, FieldBehaviour::Copy | FieldBehaviour::Increment)
-                        .then(|| key.clone()),
-                    rule: *rule,
-                },
-            );
-        }
-    } else if let Some(child) = destination.strip_prefix("child:") {
-        if let Some(fields) = table.children.get(child) {
-            for (key, source) in fields {
-                rules.insert(
-                    key.clone(),
-                    CarryMapping {
-                        source: Some(source.clone()),
-                        rule: FieldBehaviour::Copy,
-                    },
-                );
-            }
-        }
-    }
-    if let Some(mappings) = table.transfers.get(destination) {
-        rules.extend(mappings.clone());
-    }
-    rules
-}
-
 pub fn source_values(
     source: &FormState,
-    rules: &BTreeMap<String, CarryMapping>,
+    rules: &BTreeMap<String, CarryRule>,
 ) -> Result<HashMap<String, String>, String> {
     let mut values = HashMap::new();
-    for rule in rules.values() {
-        if !matches!(rule.rule, FieldBehaviour::Copy | FieldBehaviour::Increment) {
-            continue;
-        }
-        if let Some(key) = &rule.source {
-            let index = source
-                .fields
-                .iter()
-                .position(|field| field.data_key == *key)
-                .ok_or_else(|| format!("Carry source field not found: {key}"))?;
+    for key in rules.values().filter_map(CarryRule::source) {
+        let value = if let Some(index) = source.fields.iter().position(|field| field.data_key == key) {
             if source.is_child_reference(index) || source.is_reference_display(index) {
                 return Err(format!("Carry source must be a data field: {key}"));
             }
-            values.insert(
-                key.clone(),
-                source.canonical_server_value(index, &source.values[index])?,
-            );
-        }
+            source.canonical_server_value(index, &source.values[index])?
+        } else {
+            source.stored_row_data.get(key).cloned()
+                .ok_or_else(|| format!("Carry source field not found: {key}"))?
+        };
+        values.insert(key.to_string(), value);
     }
     Ok(values)
 }
@@ -616,14 +516,11 @@ impl CarryPicker {
                     .and_then(|target| target.fields.get(self.target_field))
                     .map(|field| &field.field_type);
                 entries.extend(
-                    RULE_NAMES
-                        .iter()
-                        .enumerate()
-                        .filter(|(index, _)| {
-                            field_type.is_none_or(|field_type| RULES[*index].fits(field_type))
-                        })
-                        .map(|(index, name)| entry(name.to_string(), "mapping", index)),
+                    CarryRuleKind::ALL.into_iter().enumerate()
+                        .filter(|(_, rule)| field_type.is_none_or(|field_type| rule.fits(field_type)))
+                        .map(|(index, rule)| entry(rule_label(rule).to_string(), "mapping", index)),
                 );
+                entries.push(entry("Remove rule".to_string(), "mapping", REMOVE_RULE));
                 entries.push(entry("Back".to_string(), "back", 0));
                 "Rule"
             }
@@ -820,7 +717,7 @@ pub fn route_command(
         }
         C::CarryDeleteRule if carry.step == Step::Target && !carry.toolbar => {
             let rule = carry.rule;
-            carry.rule = RULES.len() - 1;
+            carry.rule = REMOVE_RULE;
             if let Err(error) = carry.apply_mapping() {
                 carry.message = error.to_string();
             }
@@ -840,9 +737,7 @@ pub fn request_close(state: &mut AppState, focus: &mut ClientFocusManager) {
     let Some(carry) = state.carry_picker.as_mut() else {
         return;
     };
-    if carry.working.tables.get(&carry.config_path)
-        != state.form_navigation.tables.get(&carry.config_path)
-    {
+    if carry.working != carry.source.carry_rules {
         carry.confirming_exit = true;
         focus.apply_client_focus_intent(crate::focus_manager::show_dialog(
             crate::dialog::state::DialogData::new(
@@ -1025,7 +920,7 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
         picker.source.current_position,
         field_focused && picker.step == Step::Source,
     );
-    let title = if matches!(picker.destination().kind, DestinationKind::Child { .. }) {
+    let title = if matches!(picker.destination().kind, CarryDestination::Child { .. }) {
         " New child "
     } else {
         " New entry "
@@ -1049,9 +944,9 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
             } else {
                 rules
                     .get(&field.data_key)
-                    .map(|mapping| match &mapping.source {
-                        Some(source) => format!("← {source} · {}", mapping.rule.as_str()),
-                        None => mapping.rule.as_str().to_string(),
+                    .map(|mapping| match mapping.source() {
+                        Some(source) => format!("← {source} · {}", rule_annotation(mapping.kind())),
+                        None => rule_annotation(mapping.kind()).to_string(),
                     })
             };
             editor.data_provider_mut().fields[index].display_name = annotation.map_or_else(
@@ -1083,8 +978,8 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
         .map(|mapping| {
             format!(
                 "{} → {target_key} ({})",
-                mapping.source.as_deref().unwrap_or("—"),
-                mapping.rule.as_str()
+                mapping.source().unwrap_or("—"),
+                rule_annotation(mapping.kind())
             )
         })
         .unwrap_or_default();
@@ -1221,13 +1116,13 @@ mod tests {
     #[test]
     fn cursor_selects_same_table_fk_or_child_destination() {
         for (field, expected) in [
-            (0, "self"),
-            (2, "link:customers/customer_id"),
-            (3, "child:items/orders_id"),
+            (0, CarryDestination::This),
+            (2, CarryDestination::Parent { link_column: "customer_id".into() }),
+            (3, CarryDestination::Child { table: "items".into(), link_column: "orders_id".into() }),
         ] {
             let state = app(form(), field);
             let picker = CarryPicker::open(&state, "sales/orders").unwrap();
-            assert_eq!(picker.destination().key, expected);
+            assert_eq!(picker.destination().kind, expected);
             if field == 3 {
                 assert_eq!(picker.filter().unwrap().locked_values["orders_id"], "42");
             } else if field == 2 {
@@ -1246,7 +1141,7 @@ mod tests {
         assert_eq!(picker.source.values[1], "Delivery");
         assert_eq!(picker.step, Step::Source);
         assert_eq!(
-            picker.rules()["description"].source.as_deref(),
+            picker.rules()["description"].source(),
             Some("number")
         );
     }
@@ -1259,9 +1154,9 @@ mod tests {
         picker.apply_mapping().unwrap();
         picker.rebuild().unwrap();
         assert_eq!(picker.target.as_ref().unwrap().values[0], "INV-010");
-        picker.rule = RULES.len() - 1;
+        picker.rule = REMOVE_RULE;
         picker.apply_mapping().unwrap();
-        assert!(picker.rules().is_empty());
+        assert!(picker.working.is_empty());
         assert_eq!(picker.target.as_ref().unwrap().values[0], "");
     }
 
@@ -1286,38 +1181,39 @@ mod tests {
     }
 
     #[test]
-    fn existing_rules_open_for_editing_and_cancel_leaves_live_config_alone() {
-        let mut state = app(form(), 0);
-        state.form_navigation.set_field_for_table(
-            "sales/orders",
-            "number",
-            Some(FieldBehaviour::Increment),
-        );
+    fn existing_rules_open_for_editing_and_cancel_leaves_live_rules_alone() {
+        let mut form = form();
+        let fields = BTreeMap::from([(
+            "number".to_string(),
+            CarryRule::Increment { source: "number".into() },
+        )]);
+        set_carry_fields(&mut form.carry_rules, CarryDestination::This, fields.clone());
+        let state = app(form, 0);
         let mut picker = CarryPicker::open(&state, "sales/orders").unwrap();
         picker.target = Some(picker.source.clone());
         picker.rebuild().unwrap();
         picker.edit_rule();
         assert_eq!(picker.rule, 1);
         assert_eq!(picker.selected_source.as_deref(), Some("number"));
-        picker.rule = RULES.len() - 1;
+        picker.rule = REMOVE_RULE;
         picker.apply_mapping().unwrap();
         drop(picker);
         assert_eq!(
-            state.form_navigation.fields_for_table("sales/orders")["number"],
-            FieldBehaviour::Increment
+            carry_fields(
+                &state.form_state_for_path_ref("sales/orders").unwrap().carry_rules,
+                &CarryDestination::This,
+            ),
+            Some(&fields)
         );
     }
 
     #[test]
     fn same_table_mappings_are_used_by_normal_new_row_initialization() {
         let mut source = form();
-        source.carry_mappings.insert(
+        set_carry_fields(&mut source.carry_rules, CarryDestination::This, BTreeMap::from([(
             "description".to_string(),
-            CarryMapping {
-                source: Some("number".to_string()),
-                rule: FieldBehaviour::Increment,
-            },
-        );
+            CarryRule::Increment { source: "number".into() },
+        )]));
         source.begin_new_row();
         assert_eq!(source.values[1], "INV-010");
         source.begin_new_row();
@@ -1412,7 +1308,10 @@ mod tests {
         menu.refresh_filter();
         let (action, index) = selection(&menu).unwrap();
         picker.select(action, index).unwrap();
-        assert_eq!(picker.destination().key, "child:items/orders_id");
+        assert_eq!(
+            picker.destination().kind,
+            CarryDestination::Child { table: "items".into(), link_column: "orders_id".into() }
+        );
         assert_eq!(picker.filter().unwrap().locked_values["orders_id"], "42");
         assert!(picker.needs_load);
         assert!(picker.target_editor.is_none());
@@ -1449,14 +1348,11 @@ mod tests {
             vec!["Keep editing", "Discard"]
         );
         assert_eq!(
-            state.carry_picker.as_ref().unwrap().rules()["number"].rule,
-            FieldBehaviour::Copy
+            state.carry_picker.as_ref().unwrap().rules()["number"],
+            CarryRule::Copy { source: "number".into() }
         );
         assert!(
-            state
-                .form_navigation
-                .fields_for_table("sales/orders")
-                .is_empty()
+            state.form_state_for_path_ref("sales/orders").unwrap().carry_rules.is_empty()
         );
     }
 
@@ -1536,10 +1432,7 @@ mod tests {
             Some(false)
         );
         assert!(
-            state
-                .form_navigation
-                .fields_for_table("sales/orders")
-                .is_empty()
+            state.form_state_for_path_ref("sales/orders").unwrap().carry_rules.is_empty()
         );
         route_command(
             &mut state,

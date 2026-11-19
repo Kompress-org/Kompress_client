@@ -1,11 +1,12 @@
 mod tests {
     use super::{
-        ClientFieldSemantic, FieldBehaviour, FieldDefinition, FormFilter, FormState,
+        ClientFieldSemantic, FieldDefinition, FormFilter, FormState,
         LinkMode, LoadedFormRecord, ReferenceDisplayFields,
     };
     use crate::services::grpc_client::PostOperation;
+    use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer};
     use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
         JiffDateOrder, JiffFieldType, PhoneNumberCountry, SuggestionItem, SuggestionQuery,
@@ -1835,14 +1836,17 @@ mod tests {
                 named_semantic_field("item_code", "text"),
             ],
         );
-        state.carry_rules = [
-            ("document_number", FieldBehaviour::Copy),
-            ("line_number", FieldBehaviour::Increment),
-            ("issue_date", FieldBehaviour::Today),
-        ]
-        .into_iter()
-        .map(|(data_key, rule)| (data_key.to_string(), rule))
-        .collect();
+        state.carry_rules = vec![CarryTransfer {
+            destination: CarryDestination::This,
+            fields: [
+                ("document_number", CarryRuleKind::Copy),
+                ("line_number", CarryRuleKind::Increment),
+                ("issue_date", CarryRuleKind::Today),
+            ]
+            .into_iter()
+            .map(|(key, kind)| (key.to_string(), kind.rule(key)))
+            .collect(),
+        }];
         // A saved row: the one a new row carries from.
         state.id = 44;
         state
@@ -1872,7 +1876,7 @@ mod tests {
     #[test]
     fn a_field_with_nothing_to_carry_from_stays_empty() {
         let mut state = invoice_lines_fixture();
-        state.carry_rules.remove("issue_date");
+        state.carry_rules[0].fields.remove("issue_date");
 
         state.begin_new_row();
 
@@ -1884,7 +1888,7 @@ mod tests {
     #[test]
     fn increment_leaves_a_value_it_cannot_raise() {
         let mut state = invoice_lines_fixture();
-        state.carry_rules.remove("issue_date");
+        state.carry_rules[0].fields.remove("issue_date");
         state.set_field_value(1, "draft".to_string());
 
         state.begin_new_row();
@@ -1899,9 +1903,10 @@ mod tests {
             "invoice_lines".to_string(),
             vec![named_semantic_field("created_at", "raw_datetime")],
         );
-        state
-            .carry_rules
-            .insert("created_at".to_string(), FieldBehaviour::Today);
+        state.carry_rules = vec![CarryTransfer {
+            destination: CarryDestination::This,
+            fields: BTreeMap::from([("created_at".to_string(), CarryRule::Today)]),
+        }];
         state.id = 44;
 
         state.begin_new_row();
@@ -1926,9 +1931,7 @@ mod tests {
     #[test]
     fn sticky_hands_back_the_last_value_the_user_entered() {
         let mut state = invoice_lines_fixture();
-        state
-            .carry_rules
-            .insert("item_code".to_string(), FieldBehaviour::Sticky);
+        state.carry_rules[0].fields.insert("item_code".to_string(), CarryRule::Sticky);
         // Typed on one row, then a different row is loaded over it.
         state.set_field_value(3, "SKU-8841".to_string());
         state
@@ -1946,9 +1949,6 @@ mod tests {
     #[test]
     fn a_rule_never_overwrites_a_filter_locked_field() {
         let mut state = invoice_lines_fixture();
-        state
-            .carry_rules
-            .insert("document_number".to_string(), FieldBehaviour::Copy);
         state.active_filter = Some(FormFilter {
             linked: Vec::new(),
             children: Vec::new(),
@@ -1983,9 +1983,10 @@ mod tests {
         let mut state = invoice_lines_fixture();
         state.values[0] = "Previous child".to_string();
         state.begin_new_row();
-        state.apply_child_carry_values(&HashMap::from([
-            ("document_number".to_string(), "Parent document".to_string()),
-        ])).unwrap();
+        state.apply_carry_transfer(
+            &BTreeMap::from([("document_number".to_string(), CarryRuleKind::Copy.rule("Parent Number"))]),
+            &HashMap::from([("Parent Number".to_string(), "Parent document".to_string())]),
+        ).unwrap();
         assert_eq!(state.field_value(0), "Parent document");
         assert!(state.has_unsaved_changes());
     }
@@ -1994,12 +1995,13 @@ mod tests {
     fn child_carry_formats_dates_and_leaves_existing_rows_alone() {
         let mut state = invoice_lines_fixture();
         state.begin_new_row();
-        let values = HashMap::from([("issue_date".to_string(), "2026-09-05".to_string())]);
-        state.apply_child_carry_values(&values).unwrap();
+        let rules = BTreeMap::from([("issue_date".to_string(), CarryRuleKind::Copy.rule("date"))]);
+        let values = HashMap::from([("date".to_string(), "2026-09-05".to_string())]);
+        state.apply_carry_transfer(&rules, &values).unwrap();
         assert_eq!(state.canonical_server_value(2, &state.values[2]).unwrap(), "2026-09-05");
         state.id = 42;
         let before = state.values.clone();
-        assert!(state.apply_child_carry_values(&values).is_err());
+        assert!(state.apply_carry_transfer(&rules, &values).is_err());
         assert_eq!(state.values, before);
     }
 
@@ -2008,15 +2010,14 @@ mod tests {
         let mut state = invoice_lines_fixture();
         state.begin_new_row();
         let before = state.values.clone();
-        assert!(state.apply_child_carry_values(&HashMap::from([
-            ("document_number".to_string(), "Parent document".to_string()),
-            ("missing".to_string(), "value".to_string()),
-        ])).is_err());
+        let rules = BTreeMap::from([("document_number".to_string(), CarryRuleKind::Copy.rule("number"))]);
+        let sources = HashMap::from([("number".to_string(), "Parent document".to_string())]);
+        let mut invalid = rules.clone();
+        invalid.insert("missing".to_string(), CarryRule::Clear);
+        assert!(state.apply_carry_transfer(&invalid, &sources).is_err());
         assert_eq!(state.values, before);
         state.fields[0].is_computed = true;
-        assert!(state.apply_child_carry_values(&HashMap::from([
-            ("document_number".to_string(), "Parent document".to_string()),
-        ])).is_err());
+        assert!(state.apply_carry_transfer(&rules, &sources).is_err());
         assert_eq!(state.values, before);
     }
 
@@ -2032,9 +2033,10 @@ mod tests {
             locked_values: HashMap::from([("document_number".to_string(), "Parent A".to_string())]),
         });
         state.begin_new_row();
-        assert!(state.apply_child_carry_values(&HashMap::from([
-            ("document_number".to_string(), "Parent B".to_string()),
-        ])).is_err());
+        assert!(state.apply_carry_transfer(
+            &BTreeMap::from([("document_number".to_string(), CarryRuleKind::Copy.rule("number"))]),
+            &HashMap::from([("number".to_string(), "Parent B".to_string())]),
+        ).is_err());
         assert_eq!(state.field_value(0), "Parent A");
     }
 }

@@ -292,7 +292,6 @@ mod tests {
         let mut form = search_form(&source);
         assert_eq!(form.values, vec!["", ""]);
         assert!(form.carry_rules.is_empty());
-        assert!(form.carry_mappings.is_empty());
         assert!(form.sticky_values.is_empty());
         assert!(!form.is_computed_field(0));
         assert!(form.field_semantic(0).is_none());

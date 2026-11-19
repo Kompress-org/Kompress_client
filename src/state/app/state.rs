@@ -22,6 +22,8 @@ use crate::pages::register::RegisterResult;
 use crate::state::pages::auth::AuthState;
 use crate::table_scope::{TableCatalog, TableScope};
 use anyhow::{Context, Result, bail};
+use common::carry::{CarryRule, CarryTransfer};
+use common::proto::komp_ac::carry_rules::SetCarryRulesRequest;
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::BTreeMap;
@@ -241,12 +243,8 @@ pub enum PendingFormTarget {
     PrefilledNewEntry(HashMap<String, String>),
     CarryNewEntry {
         filter: Option<crate::pages::forms::FormFilter>,
-        mappings: BTreeMap<String, crate::config::form_navigation::CarryMapping>,
+        rules: BTreeMap<String, CarryRule>,
         sources: HashMap<String, String>,
-    },
-    FilteredNewEntry {
-        filter: crate::pages::forms::FormFilter,
-        values: HashMap<String, String>,
     },
 }
 
@@ -729,6 +727,30 @@ impl AppState {
         }
     }
 
+    pub async fn save_carry_rules(
+        &mut self,
+        grpc: &mut crate::services::grpc_client::GrpcClient,
+        profile: &str,
+        table: &str,
+        expected_row_version: i64,
+        rules: &[CarryTransfer],
+    ) -> Result<i64> {
+        let response = grpc.set_carry_rules(SetCarryRulesRequest {
+            profile_name: profile.to_string(),
+            table_name: table.to_string(),
+            transfers: rules.iter().map(Into::into).collect(),
+            expected_row_version,
+        }).await?;
+        for editor in self.form_editor.values_mut() {
+            let form = editor.data_provider_mut();
+            if !form.is_search && form.owner_profile == profile && form.table_name == table {
+                form.carry_rules = rules.to_vec();
+                form.table_row_version = response.row_version;
+            }
+        }
+        Ok(response.row_version)
+    }
+
     pub fn apply_form_draft_for_current_row(&mut self, path: &str) -> bool {
         let Some((
             position,
@@ -736,7 +758,7 @@ impl AppState {
             total_count,
             active_filter,
             carry_rules,
-            carry_mappings,
+            table_row_version,
             sticky_values,
             last_row_values,
         )) = self.form_state_for_path_ref(path).map(|form_state| {
@@ -746,7 +768,7 @@ impl AppState {
                 form_state.total_count,
                 form_state.active_filter.clone(),
                 form_state.carry_rules.clone(),
-                form_state.carry_mappings.clone(),
+                form_state.table_row_version,
                 form_state.sticky_values.clone(),
                 form_state.last_row_values.clone(),
             )
@@ -777,7 +799,7 @@ impl AppState {
             // The draft is a snapshot of the row, not of how the form behaves:
             // rules edited since it was cached still hold.
             form_state.carry_rules = carry_rules;
-            form_state.carry_mappings = carry_mappings;
+            form_state.table_row_version = table_row_version;
             form_state.sticky_values = sticky_values;
             form_state.last_row_values = last_row_values;
             form_state.apply_filter_locked_values();

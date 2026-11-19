@@ -411,6 +411,17 @@ impl UiService {
                 }
             }
         }
+        if let Some(table) = table_detail {
+            form_state.carry_rules = table.carry_rules.iter().cloned()
+                .map(common::carry::CarryTransfer::try_from)
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(anyhow::Error::msg)
+                .context("Invalid table carry rules")?;
+            common::carry::validate(&form_state.carry_rules)
+                .map_err(anyhow::Error::msg)
+                .context("Invalid table carry rules")?;
+            form_state.table_row_version = table.row_version;
+        }
         form_state.is_global = is_global;
         form_state.owner_profile = owner_profile;
         form_state.set_reference_displays(reference_displays);

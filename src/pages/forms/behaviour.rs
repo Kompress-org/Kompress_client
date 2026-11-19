@@ -4,8 +4,29 @@
 //! left, what the user last typed, and today's date, and gets back the values to
 //! write. The runtime uses it when a new row appears.
 
-use crate::config::form_navigation::FieldBehaviour;
+use common::carry::{CarryDestination, CarryRule, CarryTransfer};
 use std::collections::{BTreeMap, HashMap};
+
+pub fn carry_fields<'a>(
+    transfers: &'a [CarryTransfer],
+    destination: &CarryDestination,
+) -> Option<&'a BTreeMap<String, CarryRule>> {
+    transfers.iter()
+        .find(|transfer| &transfer.destination == destination)
+        .map(|transfer| &transfer.fields)
+}
+
+pub fn set_carry_fields(
+    transfers: &mut Vec<CarryTransfer>,
+    destination: CarryDestination,
+    fields: BTreeMap<String, CarryRule>,
+) {
+    transfers.retain(|transfer| transfer.destination != destination);
+    if !fields.is_empty() {
+        transfers.push(CarryTransfer { destination, fields });
+        common::carry::sort(transfers);
+    }
+}
 
 /// One field of the row being filled, as it stands after the row was blanked
 /// and any filter-locked values were restored.
@@ -33,7 +54,7 @@ pub struct NewRowSources<'a> {
 /// as it is.
 pub fn resolve_new_row_values(
     fields: &[NewRowField<'_>],
-    rules: &BTreeMap<String, FieldBehaviour>,
+    rules: &BTreeMap<String, CarryRule>,
     sources: &NewRowSources<'_>,
 ) -> Vec<Option<String>> {
     fields
@@ -44,14 +65,14 @@ pub fn resolve_new_row_values(
 
 fn resolve_field(
     field: &NewRowField<'_>,
-    rules: &BTreeMap<String, FieldBehaviour>,
+    rules: &BTreeMap<String, CarryRule>,
     sources: &NewRowSources<'_>,
 ) -> Option<String> {
     if !field.writable {
         return None;
     }
-    let rule = rules.get(field.data_key).copied()?;
-    if rule == FieldBehaviour::Clear {
+    let rule = rules.get(field.data_key)?;
+    if rule == &CarryRule::Clear {
         return (!field.current.is_empty()).then(String::new);
     }
     // A field that already holds something keeps it: filter-locked values and the
@@ -61,14 +82,14 @@ fn resolve_field(
     }
 
     let value = match rule {
-        FieldBehaviour::Unset | FieldBehaviour::Clear => return None,
-        FieldBehaviour::Copy => sources.last_row.get(field.data_key).cloned(),
-        FieldBehaviour::Sticky => sources.sticky.get(field.data_key).cloned(),
-        FieldBehaviour::Increment => sources
+        CarryRule::Clear => return None,
+        CarryRule::Copy { source } => sources.last_row.get(source).cloned(),
+        CarryRule::Sticky => sources.sticky.get(field.data_key).cloned(),
+        CarryRule::Increment { source } => sources
             .last_row
-            .get(field.data_key)
+            .get(source)
             .and_then(|value| increment_trailing_number(value)),
-        FieldBehaviour::Today => Some(sources.today.to_string()),
+        CarryRule::Today => Some(sources.today.to_string()),
     }?;
     (!value.is_empty()).then_some(value)
 }
@@ -91,18 +112,15 @@ pub fn increment_trailing_number(value: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::form_navigation::FormNavigationConfig;
+    use common::carry::CarryRuleKind;
 
-    fn behaviour(rules: &[(&str, &str)]) -> FormNavigationConfig {
-        let mut config = FormNavigationConfig::default();
-        for (data_key, rule) in rules {
-            config.set_field_for_table(
-                "p/t",
-                data_key,
-                Some(FieldBehaviour::parse(rule).expect("known rule")),
-            );
-        }
-        config
+    fn behaviour(rules: &[(&str, &str)]) -> BTreeMap<String, CarryRule> {
+        rules.iter()
+            .map(|&(key, rule)| (
+                key.to_string(),
+                CarryRuleKind::parse(rule).expect("known rule").rule(key),
+            ))
+            .collect()
     }
 
     fn values(pairs: &[(&str, &str)]) -> HashMap<String, String> {
@@ -114,13 +132,13 @@ mod tests {
 
     fn resolve(
         fields: &[NewRowField<'_>],
-        config: &FormNavigationConfig,
+        rules: &BTreeMap<String, CarryRule>,
         last_row: &HashMap<String, String>,
         sticky: &HashMap<String, String>,
     ) -> Vec<Option<String>> {
         resolve_new_row_values(
             fields,
-            config.fields_for_table("p/t"),
+            rules,
             &NewRowSources {
                 last_row,
                 sticky,
@@ -142,9 +160,8 @@ mod tests {
         let config = behaviour(&[
             ("document_number", "copy"),
             ("item_code", "sticky"),
-            ("line_number", "+1"),
+            ("line_number", "increment"),
             ("issue_date", "today"),
-            ("quantity", "unset"),
         ]);
         let fields = [
             field("document_number", ""),
@@ -179,7 +196,7 @@ mod tests {
 
     #[test]
     fn a_field_without_a_rule_is_left_alone() {
-        let config = FormNavigationConfig::default();
+        let config = BTreeMap::new();
         let fields = [field("document_number", "")];
 
         let resolved = resolve(
