@@ -1836,7 +1836,7 @@ mod tests {
                 named_semantic_field("item_code", "text"),
             ],
         );
-        state.carry_rules = vec![CarryTransfer {
+        state.carry_rules.defaults = vec![CarryTransfer {
             destination: CarryDestination::This,
             fields: [
                 ("document_number", CarryRuleKind::Copy),
@@ -1876,7 +1876,7 @@ mod tests {
     #[test]
     fn a_field_with_nothing_to_carry_from_stays_empty() {
         let mut state = invoice_lines_fixture();
-        state.carry_rules[0].fields.remove("issue_date");
+        state.carry_rules.defaults[0].fields.remove("issue_date");
 
         state.begin_new_row();
 
@@ -1888,7 +1888,7 @@ mod tests {
     #[test]
     fn increment_leaves_a_value_it_cannot_raise() {
         let mut state = invoice_lines_fixture();
-        state.carry_rules[0].fields.remove("issue_date");
+        state.carry_rules.defaults[0].fields.remove("issue_date");
         state.set_field_value(1, "draft".to_string());
 
         state.begin_new_row();
@@ -1903,7 +1903,7 @@ mod tests {
             "invoice_lines".to_string(),
             vec![named_semantic_field("created_at", "raw_datetime")],
         );
-        state.carry_rules = vec![CarryTransfer {
+        state.carry_rules.defaults = vec![CarryTransfer {
             destination: CarryDestination::This,
             fields: BTreeMap::from([("created_at".to_string(), CarryRule::Today)]),
         }];
@@ -1931,7 +1931,7 @@ mod tests {
     #[test]
     fn sticky_hands_back_the_last_value_the_user_entered() {
         let mut state = invoice_lines_fixture();
-        state.carry_rules[0].fields.insert("item_code".to_string(), CarryRule::Sticky);
+        state.carry_rules.defaults[0].fields.insert("item_code".to_string(), CarryRule::Sticky);
         // Typed on one row, then a different row is loaded over it.
         state.set_field_value(3, "SKU-8841".to_string());
         state

@@ -29,11 +29,13 @@ column = "start"
 #   :cursor-column preserve | start | end | 5 | default
 #   :cursor-save
 #
-# Carry rules are stored on the server as shared table settings.
+# Carry rules are stored on the server. Your rules replace the table defaults.
 #   :carry                          opens the field-mapping picker
 #   :carry line_number increment    saves a rule for the same table
 #   :carry line_number default      removes that field's rule
-#   :carry-reset                    removes all same-table rules
+#   :carry-reset                    restores defaults by dropping all your rules for this table
+# The picker and field commands start in My rules. The superadmin can switch
+# the editing scope in the picker with carry_switch_scope in [keybindings.carry].
 #
 # The carry picker selects the destination from the cursor: an ordinary field
 # means a new row in this table; an FK means its referenced table; a [ch]

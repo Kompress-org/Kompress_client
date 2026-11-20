@@ -46,7 +46,7 @@ impl CommandHandler {
             .unwrap_or_default();
         let carry_rules = form
             .and_then(|form| crate::pages::forms::behaviour::carry_fields(
-                &form.carry_rules,
+                state.carry_edit_scope().rules(&form.carry_rules),
                 &common::carry::CarryDestination::This,
             ))
             .map(|fields| fields.iter()

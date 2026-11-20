@@ -51,6 +51,9 @@ record_panel = ["space+l"]
 [keybindings.command]
 command_backspace = ["backspace"]
 
+[keybindings.carry]
+carry_switch_scope = ["s"]
+
 # Command-line aliases (the words typed after `:`), not keybindings.
 [commands]
 save = ["w"]

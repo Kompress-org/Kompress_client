@@ -32,7 +32,7 @@ impl FormState {
     /// defaults `reset_to_empty` installs, so a carried row is one the user can
     /// still walk away from.
     fn apply_carry_rules(&mut self) {
-        let Some(rules) = carry_fields(&self.carry_rules, &CarryDestination::This) else {
+        let Some(rules) = carry_fields(self.carry_rules.effective(), &CarryDestination::This) else {
             return;
         };
         let today = self.today_date();

@@ -410,7 +410,7 @@ impl FormState {
             column_money_rounding: HashMap::new(),
             computed_recompute_version: 0,
             edit_version: 0,
-            carry_rules: Vec::new(),
+            carry_rules: CarryRules::default(),
             table_row_version: 0,
             sticky_values: HashMap::new(),
             last_row_values: HashMap::new(),

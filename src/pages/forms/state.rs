@@ -6,7 +6,7 @@ use crate::pages::forms::decimal::{self, DecimalField};
 use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
-use common::carry::{CarryDestination, CarryRule, CarryTransfer};
+use common::carry::{CarryDestination, CarryRule, CarryRules};
 use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
 use common::proto::komp_ac::search::search_response::Hit;
 use common::proto::komp_ac::search::{ChildConstraint, ColumnConstraint, LinkedConstraint, SearchOrder};
@@ -141,7 +141,7 @@ pub struct FormState {
     pub computed_recompute_version: u64,
     pub edit_version: u64,
     /// The table's server-stored rules for filling new rows.
-    pub carry_rules: Vec<CarryTransfer>,
+    pub carry_rules: CarryRules,
     /// Revision of the table settings used to save changes to the carry rules.
     pub table_row_version: i64,
     /// The last value the user entered into each field, keyed by data key. It

@@ -1,7 +1,7 @@
 mod child_carry_tests {
     use super::AppState;
     use crate::pages::forms::{FieldDefinition, FormFilter, FormState};
-    use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer};
+    use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer, MyCarryRules};
     use std::collections::{BTreeMap, HashMap};
     use tokio::sync::mpsc;
 
@@ -66,10 +66,12 @@ mod child_carry_tests {
         let form = app.form_state_for_path(PATH).unwrap();
         form.total_count = 3;
         form.table_row_version = 2;
-        form.carry_rules = vec![CarryTransfer {
+        let defaults = vec![CarryTransfer {
             destination: CarryDestination::This,
             fields: BTreeMap::from([("description".to_string(), CarryRule::Clear)]),
         }];
+        form.carry_rules.defaults = defaults.clone();
+        form.carry_rules.mine = Some(MyCarryRules { transfers: Vec::new(), seen_defaults: defaults });
         form.begin_new_row();
         assert!(app.apply_form_draft_for_current_row(PATH));
         let form = app.form_state_for_path_ref(PATH).unwrap();
@@ -77,7 +79,9 @@ mod child_carry_tests {
         assert_eq!(form.current_position, 4);
         assert_eq!(form.values, vec!["42", "User edited"]);
         assert_eq!(form.table_row_version, 2);
-        assert_eq!(form.carry_rules[0].fields["description"], CarryRule::Clear);
+        assert_eq!(form.carry_rules.defaults[0].fields["description"], CarryRule::Clear);
+        assert!(form.carry_rules.mine.is_some());
+        assert!(form.carry_rules.effective().is_empty());
         assert!(form.has_unsaved_changes());
         assert!(form.is_filter_locked_field(0));
     }

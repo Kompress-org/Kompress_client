@@ -121,7 +121,7 @@ impl ContextualCommand for CarryResetCommand {
     }
 
     fn description(&self) -> &'static str {
-        "Remove the active table's same-table carry rules"
+        "Restore the active table's default carry rules"
     }
 
     fn arguments(&self) -> CommandArguments {
@@ -148,7 +148,17 @@ impl ContextualCommand for CarryResetCommand {
         let Some(paths) = form_paths(context, "carry-reset") else {
             return CommandExecutionResult::Handled;
         };
-        save_this_rules(context, &paths.raw, BTreeMap::clear)
+        let result = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(
+                context.state.reset_my_carry_rules(context.grpc, &paths.raw)
+            )
+        });
+        let message = match result {
+            Ok(()) => "Default carry rules restored.".to_string(),
+            Err(error) => format!("Failed to restore default carry rules: {error:#}"),
+        };
+        set_message(context, message);
+        CommandExecutionResult::Handled
     }
 }
 
@@ -164,7 +174,8 @@ fn save_this_rules(
     let profile = form.owner_profile.clone();
     let table = form.table_name.clone();
     let row_version = form.table_row_version;
-    let mut transfers = form.carry_rules.clone();
+    let scope = context.state.carry_edit_scope();
+    let mut transfers = scope.rules(&form.carry_rules).to_vec();
     let mut fields = carry_fields(&transfers, &CarryDestination::This)
         .cloned()
         .unwrap_or_default();
@@ -172,7 +183,7 @@ fn save_this_rules(
     set_carry_fields(&mut transfers, CarryDestination::This, fields);
     let result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(
-            context.state.save_carry_rules(context.grpc, &profile, &table, row_version, &transfers)
+            context.state.save_carry_rules(context.grpc, path, scope, row_version, &transfers)
         )
     });
     let message = match result {

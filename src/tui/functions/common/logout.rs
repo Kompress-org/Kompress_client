@@ -1,7 +1,7 @@
 // src/tui/functions/common/logout.rs
 use crate::buffer::state::{AppView, BufferState, PaneEditors};
 use crate::config::storage::delete_auth_data;
-use crate::state::app::state::AppState;
+use crate::state::app::state::{AppState, CarryScope};
 use tonic::transport::Channel;
 use tracing::{error, info};
 
@@ -35,6 +35,8 @@ pub async fn logout(
     app_state.posting_templates = Default::default();
     app_state.accounting = Default::default();
     app_state.preview = Default::default();
+    app_state.carry_picker = None;
+    app_state.carry_scope = CarryScope::Mine;
     app_state.auth_state.user_id = None;
     app_state.auth_state.role = None;
     app_state.auth_state.decoded_username = None;

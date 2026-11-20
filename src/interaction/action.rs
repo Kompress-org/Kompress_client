@@ -12,6 +12,7 @@ pub enum KeybindActionCommand {
     CarryNextAction,
     CarryPreviousAction,
     CarrySearch,
+    CarrySwitchScope,
     CommandBackspace,
     CommandAutocomplete,
     CommandAutocompletePrevious,

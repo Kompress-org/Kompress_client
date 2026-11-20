@@ -19,11 +19,13 @@ use crate::pages::import_export::import::logic::ImportResult;
 use crate::pages::login::LoginResult;
 use crate::pages::preview::PreviewRuntime;
 use crate::pages::register::RegisterResult;
-use crate::state::pages::auth::AuthState;
+use crate::state::pages::auth::{AuthState, UserRole};
 use crate::table_scope::{TableCatalog, TableScope};
 use anyhow::{Context, Result, bail};
-use common::carry::{CarryRule, CarryTransfer};
-use common::proto::komp_ac::carry_rules::SetCarryRulesRequest;
+use common::carry::{CarryRule, CarryRules, CarryTransfer, MyCarryRules};
+use common::proto::komp_ac::carry_rules::{
+    ResetMyCarryRulesRequest, SetCarryRulesRequest, SetMyCarryRulesRequest,
+};
 use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::BTreeMap;
@@ -268,6 +270,21 @@ pub struct PendingFormArchive {
     pub path: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CarryScope {
+    Mine,
+    Everyone,
+}
+
+impl CarryScope {
+    pub(crate) fn rules(self, rules: &CarryRules) -> &[CarryTransfer] {
+        match self {
+            Self::Mine => rules.effective(),
+            Self::Everyone => &rules.defaults,
+        }
+    }
+}
+
 pub struct AppState {
     // Core editor state
     pub current_dir: String,
@@ -307,6 +324,7 @@ pub struct AppState {
     pub form_search: Option<crate::pages::forms::search::FormSearchSession>,
     pub picker_filter_queries: HashMap<String, (crate::pages::forms::FormFilter, i64, u64)>,
     pub carry_picker: Option<crate::pages::forms::carry_picker::CarryPicker>,
+    pub(crate) carry_scope: CarryScope,
     pub preview: PreviewRuntime,
     pub posting_templates: crate::pages::posting_templates::state::Runtime,
     pub accounting: crate::pages::accounting::AccountingRuntime,
@@ -414,6 +432,7 @@ impl AppState {
             form_search: None,
             picker_filter_queries: HashMap::new(),
             carry_picker: None,
+            carry_scope: CarryScope::Mine,
             preview: PreviewRuntime::default(),
             posting_templates: Default::default(),
             accounting: crate::pages::accounting::AccountingRuntime::default(),
@@ -727,28 +746,86 @@ impl AppState {
         }
     }
 
-    pub async fn save_carry_rules(
+    pub(crate) fn can_edit_carry_defaults(&self) -> bool {
+        self.auth_state.role == Some(UserRole::Superadmin)
+    }
+
+    pub(crate) fn carry_edit_scope(&self) -> CarryScope {
+        if self.can_edit_carry_defaults() { self.carry_scope } else { CarryScope::Mine }
+    }
+
+    pub(crate) async fn save_carry_rules(
         &mut self,
         grpc: &mut crate::services::grpc_client::GrpcClient,
-        profile: &str,
-        table: &str,
+        path: &str,
+        scope: CarryScope,
         expected_row_version: i64,
         rules: &[CarryTransfer],
-    ) -> Result<i64> {
-        let response = grpc.set_carry_rules(SetCarryRulesRequest {
-            profile_name: profile.to_string(),
-            table_name: table.to_string(),
-            transfers: rules.iter().map(Into::into).collect(),
-            expected_row_version,
+    ) -> Result<(CarryRules, i64)> {
+        let form = self.form_state_for_path_ref(path).context("Carry needs a loaded form")?;
+        let profile = form.owner_profile.clone();
+        let table = form.table_name.clone();
+        let mut carry_rules = form.carry_rules.clone();
+        let transfers = rules.iter().map(Into::into).collect();
+        let row_version = match scope {
+            CarryScope::Mine => {
+                grpc.set_my_carry_rules(SetMyCarryRulesRequest {
+                    profile_name: profile.clone(),
+                    table_name: table.clone(),
+                    transfers,
+                    expected_row_version,
+                }).await?;
+                carry_rules.mine = Some(MyCarryRules {
+                    transfers: rules.to_vec(),
+                    seen_defaults: carry_rules.defaults.clone(),
+                });
+                expected_row_version
+            }
+            CarryScope::Everyone => {
+                anyhow::ensure!(self.can_edit_carry_defaults(), "Only the superadmin can edit carry defaults");
+                let response = grpc.set_carry_rules(SetCarryRulesRequest {
+                    profile_name: profile.clone(),
+                    table_name: table.clone(),
+                    transfers,
+                    expected_row_version,
+                }).await?;
+                carry_rules.defaults = rules.to_vec();
+                response.row_version
+            }
+        };
+        self.update_carry_forms(&profile, &table, |form| match scope {
+            CarryScope::Mine => form.carry_rules.mine.clone_from(&carry_rules.mine),
+            CarryScope::Everyone => {
+                form.carry_rules.defaults.clone_from(&carry_rules.defaults);
+                form.table_row_version = row_version;
+            }
+        });
+        Ok((carry_rules, row_version))
+    }
+
+    pub(crate) async fn reset_my_carry_rules(
+        &mut self,
+        grpc: &mut crate::services::grpc_client::GrpcClient,
+        path: &str,
+    ) -> Result<()> {
+        let form = self.form_state_for_path_ref(path).context("Carry needs a loaded form")?;
+        let profile = form.owner_profile.clone();
+        let table = form.table_name.clone();
+        grpc.reset_my_carry_rules(ResetMyCarryRulesRequest {
+            profile_name: profile.clone(),
+            table_name: table.clone(),
         }).await?;
+        self.update_carry_forms(&profile, &table, |form| form.carry_rules.mine = None);
+        Ok(())
+    }
+
+    fn update_carry_forms(&mut self, profile: &str, table: &str, update: impl Fn(&mut FormState)) {
         for editor in self.form_editor.values_mut() {
             let form = editor.data_provider_mut();
             if !form.is_search && form.owner_profile == profile && form.table_name == table {
-                form.carry_rules = rules.to_vec();
-                form.table_row_version = response.row_version;
+                update(form);
             }
         }
-        Ok(response.row_version)
     }
 
     pub fn apply_form_draft_for_current_row(&mut self, path: &str) -> bool {

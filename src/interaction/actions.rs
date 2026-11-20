@@ -71,8 +71,17 @@ pub fn action_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
             Some(BindableActionInfo::new(action, info.name, info.description).modes(info.modes))
         })
         .collect();
+    entries.push(carry_scope_binding());
     entries.extend(tui_pages::canvas::canvas_bindable_actions());
     tui_pages::ActionRegistry::from_entries(entries)
+}
+
+fn carry_scope_binding() -> BindableActionInfo<ResolvedAction> {
+    BindableActionInfo::new(
+        ResolvedAction::Keybind(KeybindAction::CommandLine(KeybindActionCommand::CarrySwitchScope)),
+        "carry_switch_scope",
+        "Switch carry scope",
+    ).modes(&["carry"])
 }
 
 /// What a shared function does in the terminal client. `None` means the client
@@ -520,6 +529,7 @@ fn original_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         )
         .modes(&["form_search"]),
     );
+    entries.push(carry_scope_binding());
     entries.extend(tui_pages::canvas::canvas_bindable_actions());
     tui_pages::ActionRegistry::from_entries(entries)
 }
@@ -845,7 +855,7 @@ mod tests {
     #[test]
     fn carry_bindings_separate_navigation_and_support_overrides() {
         let config: crate::config::binds::config::Config =
-            toml::from_str("[keybindings.carry]\ncarry_rule = [\"x\"]\n").unwrap();
+            toml::from_str("[keybindings.carry]\ncarry_rule = [\"x\"]\ncarry_switch_scope = [\"y\"]\n").unwrap();
         let (_, registry, _) = BindingStore::with_user_config(
             &builtin_defaults(tui_pages::BuiltinNavigationPreset::Helix).unwrap(),
             &config.keybinding_config().unwrap(),
@@ -900,6 +910,13 @@ mod tests {
                 KeyModifiers::empty(),
                 ResolvedAction::Keybind(KeybindAction::CommandLine(
                     KeybindActionCommand::CarrySearch,
+                )),
+            ),
+            (
+                'y',
+                KeyModifiers::empty(),
+                ResolvedAction::Keybind(KeybindAction::CommandLine(
+                    KeybindActionCommand::CarrySwitchScope,
                 )),
             ),
         ] {

@@ -412,14 +412,17 @@ impl UiService {
             }
         }
         if let Some(table) = table_detail {
-            form_state.carry_rules = table.carry_rules.iter().cloned()
-                .map(common::carry::CarryTransfer::try_from)
-                .collect::<std::result::Result<Vec<_>, _>>()
+            let rules = common::carry::CarryRules::try_from(table.carry_rules.clone().unwrap_or_default())
                 .map_err(anyhow::Error::msg)
                 .context("Invalid table carry rules")?;
-            common::carry::validate(&form_state.carry_rules)
-                .map_err(anyhow::Error::msg)
-                .context("Invalid table carry rules")?;
+            let layers = std::iter::once(rules.defaults.as_slice()).chain(rules.mine.iter()
+                .flat_map(|mine| [mine.transfers.as_slice(), mine.seen_defaults.as_slice()]));
+            for transfers in layers {
+                common::carry::validate(transfers)
+                    .map_err(anyhow::Error::msg)
+                    .context("Invalid table carry rules")?;
+            }
+            form_state.carry_rules = rules;
             form_state.table_row_version = table.row_version;
         }
         form_state.is_global = is_global;

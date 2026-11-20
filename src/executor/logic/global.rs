@@ -293,7 +293,8 @@ impl ActionExecutor {
                         KeybindActionCommand::Keys(_) => RoutingOutcome::none(),
                         KeybindActionCommand::ToggleBufferList
                         | KeybindActionCommand::CarryNextAction | KeybindActionCommand::CarryPreviousAction
-                        | KeybindActionCommand::CarryRule | KeybindActionCommand::CarryDeleteRule | KeybindActionCommand::CarrySearch => RoutingOutcome::none(),
+                        | KeybindActionCommand::CarryRule | KeybindActionCommand::CarryDeleteRule
+                        | KeybindActionCommand::CarrySearch | KeybindActionCommand::CarrySwitchScope => RoutingOutcome::none(),
                     }
                 }
 

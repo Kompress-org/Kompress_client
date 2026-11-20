@@ -145,7 +145,7 @@ pub fn go_to_definition(state: &mut AppState, path: &str) -> RoutingOutcome<AppA
             }, None)
         }
     };
-    let rules = carry_fields(&source.carry_rules, &destination)
+    let rules = carry_fields(source.carry_rules.effective(), &destination)
         .cloned()
         .unwrap_or_default();
     let sources = match source_values(source, &rules) {

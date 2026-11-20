@@ -4,7 +4,7 @@ use crate::pages::forms::behaviour::{carry_fields, set_carry_fields};
 use crate::pages::forms::{FormFilter, FormState};
 use crate::picker::{ClientPickerMode, PickerData, PickerEntry, PickerField};
 use crate::services::{grpc_client::GrpcClient, ui_service::UiService};
-use crate::state::app::state::{AppState, PendingFormPickerSelection, PendingFormTarget};
+use crate::state::app::state::{AppState, CarryScope, PendingFormPickerSelection, PendingFormTarget};
 use anyhow::{Context, Result};
 use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer};
 use ratatui::{
@@ -37,6 +37,7 @@ pub struct CarryPicker {
     source_path: String,
     source: FormState,
     target: Option<FormState>,
+    scope: CarryScope,
     working: Vec<CarryTransfer>,
     destinations: Vec<Destination>,
     destination: usize,
@@ -126,10 +127,12 @@ impl CarryPicker {
         if source.is_child_reference(field) && source.id <= 0 {
             return Err("Save the parent before carrying to its children".to_string());
         }
+        let scope = state.carry_edit_scope();
         Ok(Self {
             source_path: path.to_string(),
             source_editor: FormEditor::new(source.clone()),
-            working: source.carry_rules.clone(),
+            scope,
+            working: scope.rules(&source.carry_rules).to_vec(),
             source,
             target: None,
             destinations,
@@ -160,6 +163,23 @@ impl CarryPicker {
         carry_fields(&self.working, &self.destination().kind)
             .cloned()
             .unwrap_or_default()
+    }
+
+    fn has_unsaved_changes(&self) -> bool {
+        self.working.as_slice() != self.scope.rules(&self.source.carry_rules)
+    }
+
+    fn switch_scope(&mut self) -> Result<()> {
+        anyhow::ensure!(!self.has_unsaved_changes(), "Save or discard changes before switching scope.");
+        self.scope = match self.scope {
+            CarryScope::Mine => CarryScope::Everyone,
+            CarryScope::Everyone => CarryScope::Mine,
+        };
+        self.working = self.scope.rules(&self.source.carry_rules).to_vec();
+        self.selected_source = None;
+        self.rule = 0;
+        self.message.clear();
+        self.rebuild()
     }
 
     fn filter(&self) -> Option<FormFilter> {
@@ -210,7 +230,7 @@ impl CarryPicker {
         let same = self.destination().kind == CarryDestination::This;
         if let Some(target) = &mut self.target {
             if same {
-                target.carry_rules.clear();
+                target.carry_rules = Default::default();
             }
             target.begin_new_row();
             target
@@ -334,14 +354,15 @@ impl CarryPicker {
             "Load a destination before saving"
         );
         self.rebuild()?;
-        self.source.table_row_version = state.save_carry_rules(
+        let (carry_rules, row_version) = state.save_carry_rules(
             grpc,
-            &self.source.owner_profile,
-            &self.source.table_name,
+            &self.source_path,
+            self.scope,
             self.source.table_row_version,
             &self.working,
         ).await?;
-        self.source.carry_rules = self.working.clone();
+        self.source.table_row_version = row_version;
+        self.source.carry_rules = carry_rules;
         if !open {
             state.interaction.command_message = "Carry rules saved.".to_string();
             return Ok(None);
@@ -357,7 +378,9 @@ impl CarryPicker {
             }
         }
         state.cache_form_draft_for_path(&self.source_path);
-        let rules = self.rules();
+        let rules = carry_fields(self.source.carry_rules.effective(), &self.destination().kind)
+            .cloned()
+            .unwrap_or_default();
         let sources = source_values(&self.source, &rules).map_err(anyhow::Error::msg)?;
         state.pending_form_picker_selection = Some(PendingFormPickerSelection {
             path: path.clone(),
@@ -678,6 +701,7 @@ pub fn route_command(
     command: &crate::interaction::action::KeybindActionCommand,
 ) -> bool {
     use crate::interaction::action::KeybindActionCommand as C;
+    let can_edit_defaults = state.can_edit_carry_defaults();
     let Some(carry) = state.carry_picker.as_mut() else {
         return false;
     };
@@ -727,6 +751,12 @@ pub fn route_command(
             carry.toolbar = false;
             carry.searching = true;
         }
+        C::CarrySwitchScope if can_edit_defaults => {
+            if let Err(error) = carry.switch_scope() {
+                carry.message = error.to_string();
+            }
+            state.carry_scope = carry.scope;
+        }
         _ => return true,
     }
     focus.with_picker_mut(|menu| *menu = carry.menu());
@@ -737,7 +767,7 @@ pub fn request_close(state: &mut AppState, focus: &mut ClientFocusManager) {
     let Some(carry) = state.carry_picker.as_mut() else {
         return;
     };
-    if carry.working != carry.source.carry_rules {
+    if carry.has_unsaved_changes() {
         carry.confirming_exit = true;
         focus.apply_client_focus_intent(crate::focus_manager::show_dialog(
             crate::dialog::state::DialogData::new(
@@ -844,7 +874,10 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
     });
     f.render_widget(Clear, area);
     let block = Block::default()
-        .title(" Carry ")
+        .title(match picker.scope {
+            CarryScope::Mine => " Carry · My rules ",
+            CarryScope::Everyone => " Carry · Everyone ",
+        })
         .borders(Borders::ALL)
         .style(theme.app_bg);
     let inner = block.inner(area);
@@ -1054,6 +1087,8 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
 mod tests {
     use super::*;
     use crate::pages::forms::{ChildReferenceField, FieldDefinition};
+    use crate::state::pages::auth::UserRole;
+    use common::carry::MyCarryRules;
 
     fn form() -> FormState {
         let fields = ["number", "description", "customer_id", "items"]
@@ -1187,7 +1222,7 @@ mod tests {
             "number".to_string(),
             CarryRule::Increment { source: "number".into() },
         )]);
-        set_carry_fields(&mut form.carry_rules, CarryDestination::This, fields.clone());
+        set_carry_fields(&mut form.carry_rules.defaults, CarryDestination::This, fields.clone());
         let state = app(form, 0);
         let mut picker = CarryPicker::open(&state, "sales/orders").unwrap();
         picker.target = Some(picker.source.clone());
@@ -1200,7 +1235,7 @@ mod tests {
         drop(picker);
         assert_eq!(
             carry_fields(
-                &state.form_state_for_path_ref("sales/orders").unwrap().carry_rules,
+                state.form_state_for_path_ref("sales/orders").unwrap().carry_rules.effective(),
                 &CarryDestination::This,
             ),
             Some(&fields)
@@ -1210,7 +1245,7 @@ mod tests {
     #[test]
     fn same_table_mappings_are_used_by_normal_new_row_initialization() {
         let mut source = form();
-        set_carry_fields(&mut source.carry_rules, CarryDestination::This, BTreeMap::from([(
+        set_carry_fields(&mut source.carry_rules.defaults, CarryDestination::This, BTreeMap::from([(
             "description".to_string(),
             CarryRule::Increment { source: "number".into() },
         )]));
@@ -1218,6 +1253,48 @@ mod tests {
         assert_eq!(source.values[1], "INV-010");
         source.begin_new_row();
         assert_eq!(source.values[1], "INV-010");
+        source.carry_rules.mine = Some(MyCarryRules {
+            transfers: Vec::new(),
+            seen_defaults: source.carry_rules.defaults.clone(),
+        });
+        source.begin_new_row();
+        assert_eq!(source.values[1], "");
+        source.carry_rules.mine = None;
+        source.begin_new_row();
+        assert_eq!(source.values[1], "INV-010");
+    }
+
+    #[test]
+    fn only_superadmin_can_switch_from_my_rules_to_everyone() {
+        use crate::interaction::action::KeybindActionCommand as C;
+        let mut form = form();
+        set_carry_fields(&mut form.carry_rules.defaults, CarryDestination::This, BTreeMap::from([(
+            "number".to_string(), CarryRule::Clear,
+        )]));
+        form.carry_rules.mine = Some(MyCarryRules {
+            transfers: Vec::new(),
+            seen_defaults: form.carry_rules.defaults.clone(),
+        });
+        let mut state = app(form, 0);
+        state.auth_state.role = Some(UserRole::Admin);
+        state.carry_picker = Some(CarryPicker::open(&state, "sales/orders").unwrap());
+        let mut focus = ClientFocusManager::default();
+        focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
+
+        route_command(&mut state, &mut focus, &C::CarrySwitchScope);
+        assert_eq!(state.carry_edit_scope(), CarryScope::Mine);
+        assert!(state.carry_picker.as_ref().unwrap().rules().is_empty());
+
+        state.auth_state.role = Some(UserRole::Superadmin);
+        route_command(&mut state, &mut focus, &C::CarrySwitchScope);
+        assert_eq!(state.carry_edit_scope(), CarryScope::Everyone);
+        assert_eq!(state.carry_picker.as_ref().unwrap().rules()["number"], CarryRule::Clear);
+        assert!(state.form_state_for_path_ref("sales/orders").unwrap().carry_rules.effective().is_empty());
+        assert_eq!(CarryPicker::open(&state, "sales/orders").unwrap().scope, CarryScope::Everyone);
+
+        route_command(&mut state, &mut focus, &C::CarrySwitchScope);
+        assert_eq!(state.carry_edit_scope(), CarryScope::Mine);
+        assert!(state.carry_picker.as_ref().unwrap().rules().is_empty());
     }
 
     #[test]
@@ -1352,7 +1429,7 @@ mod tests {
             CarryRule::Copy { source: "number".into() }
         );
         assert!(
-            state.form_state_for_path_ref("sales/orders").unwrap().carry_rules.is_empty()
+            state.form_state_for_path_ref("sales/orders").unwrap().carry_rules.effective().is_empty()
         );
     }
 
@@ -1432,7 +1509,7 @@ mod tests {
             Some(false)
         );
         assert!(
-            state.form_state_for_path_ref("sales/orders").unwrap().carry_rules.is_empty()
+            state.form_state_for_path_ref("sales/orders").unwrap().carry_rules.effective().is_empty()
         );
         route_command(
             &mut state,
