@@ -476,6 +476,7 @@ mod tests {
                 operation: None,
                 via_table: String::new(),
             }],
+            enforcement: Default::default(),
             });
 
         assert!(script.is_err());
@@ -500,6 +501,7 @@ mod tests {
                 )),
                 via_table: String::new(),
             }],
+            enforcement: Default::default(),
         });
 
         let script = script.expect("valid ledger dependency");

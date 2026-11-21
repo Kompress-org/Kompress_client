@@ -87,6 +87,7 @@ pub async fn handle_save_logic_action(
         target_column: draft.target_column.clone(),
         script: draft.script,
         description: draft.description,
+        enforcement: Default::default(),
     };
 
     let response = grpc_client.post_table_script(request).await?;
