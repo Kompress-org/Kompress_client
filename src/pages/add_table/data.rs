@@ -482,6 +482,7 @@ impl AddTableState {
                 link_column: link.to_string(),
                 target_column: self.posting_target_input.trim().to_string(),
                 date_column,
+                direction: 0,
             }]
         } else {
             Vec::new()
