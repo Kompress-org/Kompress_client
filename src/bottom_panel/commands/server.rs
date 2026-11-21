@@ -246,7 +246,7 @@ impl ServerCommand {
             Self::TableSettings => {
                 let [profile, table, rest @ ..] = args else {
                     bail!(
-                        "Usage: table-settings PROFILE TABLE [required|display|presentation REVISION ...]"
+                        "Usage: table-settings PROFILE TABLE [required|display|presentation|form-visibility REVISION ...]"
                     )
                 };
                 if rest.is_empty() {
@@ -265,19 +265,30 @@ impl ServerCommand {
                         .iter()
                         .map(|column| {
                             let behavior = detail.column_behaviors.get(&column.name);
+                            if let Some(child) = &column.child_reference {
+                                return format!(
+                                    "{}: {} [ch] → {}.{} (hidden_from_forms={})",
+                                    behavior.map_or(0, |b| b.column_id),
+                                    column.name,
+                                    child.table_name,
+                                    child.link_column,
+                                    behavior.is_some_and(|b| b.hidden_from_forms),
+                                );
+                            }
                             format!(
-                                "{}: {} (required={}{}; read_only={})",
+                                "{}: {} (required={}{}; read_only={}; hidden_from_forms={})",
                                 behavior.map_or(0, |b| b.column_id),
                                 column.name,
                                 column.required,
                                 behavior.filter(|b| !b.required_by.is_empty()).map(|b| format!(", {}", crate::tr!("column-required-by", "columns" => b.required_by.join(", ")))).unwrap_or_default(),
-                                behavior.is_some_and(|b| b.read_only)
+                                behavior.is_some_and(|b| b.read_only),
+                                behavior.is_some_and(|b| b.hidden_from_forms),
                             )
                         })
                         .collect::<Vec<_>>()
                         .join("\n");
                     return Ok(format!(
-                        "{}.{} revision {} (catalog features: {:?})\n{}\nRow display: {}\nEdits: required REVISION COLUMN_ID true|false; display REVISION [COLUMN...]; presentation REVISION COLUMN_ID=ALIAS... (all columns, in order). Reopen affected forms after editing.",
+                        "{}.{} revision {} (catalog features: {:?})\n{}\nRow display: {}\nEdits: required REVISION COLUMN_ID true|false; display REVISION [COLUMN...]; presentation REVISION COLUMN_ID=ALIAS... (all columns, including [ch], in order); form-visibility REVISION COLUMN_ID true|false (true hides the column). Reopen affected forms after editing.",
                         profile,
                         table,
                         detail.row_version,
@@ -326,6 +337,17 @@ impl ServerCommand {
                         response.row_version
                     }
                     TableSetting::Presentation { revision, columns } => {
+                        let details = context.grpc.get_profile_details(profile.clone()).await
+                            .and_then(crate::table_scope::validate_profile_details)?;
+                        let detail = details.tables.iter().find(|entry| entry.name == *table)
+                            .context("Table not found")?;
+                        for column in detail.columns.iter().filter(|column| column.child_reference.is_some()) {
+                            let behavior = detail.column_behaviors.get(&column.name)
+                                .context("Missing child reference column behavior")?;
+                            anyhow::ensure!(columns.iter().any(|entry| entry.column_id == behavior.column_id),
+                                "Include child reference '{}' (column ID {}) in the presentation order",
+                                column.name, behavior.column_id);
+                        }
                         let response = client
                             .set_column_presentation(authenticated_request(
                                 Some(&token),
@@ -339,6 +361,23 @@ impl ServerCommand {
                             .await?
                             .into_inner();
                         anyhow::ensure!(response.success, "Server refused column presentation");
+                        response.row_version
+                    }
+                    TableSetting::FormVisibility { revision, column_id, hidden_from_forms } => {
+                        let response = client
+                            .set_column_form_visibility(authenticated_request(
+                                Some(&token),
+                                proto::SetColumnFormVisibilityRequest {
+                                    profile_name: profile.clone(),
+                                    table_name: table.clone(),
+                                    column_id,
+                                    hidden_from_forms,
+                                    expected_row_version: revision,
+                                },
+                            )?)
+                            .await?
+                            .into_inner();
+                        anyhow::ensure!(response.success, "Server refused form visibility setting");
                         response.row_version
                     }
                 };
@@ -434,6 +473,11 @@ enum TableSetting {
         revision: i64,
         columns: Vec<proto::ColumnPresentation>,
     },
+    FormVisibility {
+        revision: i64,
+        column_id: i64,
+        hidden_from_forms: bool,
+    },
 }
 
 impl TableSetting {
@@ -452,6 +496,11 @@ impl TableSetting {
                 revision,
                 columns: columns.to_vec(),
             },
+            ("form-visibility", [column, hidden]) => Self::FormVisibility {
+                revision,
+                column_id: positive_id(column)?,
+                hidden_from_forms: hidden.parse().context("Expected true or false")?,
+            },
             ("presentation", columns) => Self::Presentation {
                 revision,
                 columns: columns
@@ -468,7 +517,7 @@ impl TableSetting {
                     .collect::<Result<_>>()?,
             },
             _ => bail!(
-                "Expected required REVISION COLUMN_ID true|false, display REVISION [COLUMN...], or presentation REVISION COLUMN_ID=ALIAS..."
+                "Expected required REVISION COLUMN_ID true|false, display REVISION [COLUMN...], presentation REVISION COLUMN_ID=ALIAS..., or form-visibility REVISION COLUMN_ID true|false"
             ),
         })
     }
@@ -486,6 +535,7 @@ mod tests {
             "display -1",
             "presentation 1 x=name",
             "presentation 1 3=",
+            "form-visibility 1 3 yes",
         ] {
             assert!(
                 TableSetting::parse(
@@ -500,6 +550,10 @@ mod tests {
         assert!(
             matches!(TableSetting::parse(&["display".into(), "2".into()]).unwrap(), TableSetting::Display { revision: 2, columns } if columns.is_empty())
         );
+        assert!(matches!(
+            TableSetting::parse(&["form-visibility".into(), "2".into(), "3".into(), "true".into()]).unwrap(),
+            TableSetting::FormVisibility { revision: 2, column_id: 3, hidden_from_forms: true }
+        ));
     }
     #[test]
     fn diagnostic_restrictions_use_canonical_uuid_objects() {

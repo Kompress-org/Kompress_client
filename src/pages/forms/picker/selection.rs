@@ -77,6 +77,7 @@ pub fn active_filter_from_current_table_picker(
     Some(crate::pages::forms::FormFilter {
         linked: form_picker.linked.clone(),
         children: form_picker.children.clone(),
+        child_reference_profile: (!form_picker.children.is_empty()).then(|| form_picker.profile_name.clone()),
         free_query: parsed.free_query,
         constraints: parsed.must,
         order: Some(parsed.order.into_proto()),

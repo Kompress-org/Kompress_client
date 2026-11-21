@@ -141,7 +141,7 @@ impl UiService {
 
         let total_count = grpc_client
             .count_search_rows(
-                form_state.profile_name.clone(),
+                filter.profile_name(&form_state.profile_name).to_string(),
                 form_state.table_name.clone(),
                 filter.free_query.clone(),
                 filter.constraints.clone(),
@@ -194,7 +194,7 @@ impl UiService {
         let count = if let Some(filter) = &form_state.active_filter {
             grpc_client
                 .count_search_rows(
-                    form_state.profile_name.clone(),
+                    filter.profile_name(&form_state.profile_name).to_string(),
                     form_state.table_name.clone(),
                     filter.free_query.clone(),
                     filter.constraints.clone(),
@@ -236,7 +236,7 @@ impl UiService {
             .context("Filtered form position exceeds the supported search offset")?;
         let response = grpc_client
             .get_filtered_table_row(
-                form_state.profile_name.clone(),
+                filter.profile_name(&form_state.profile_name).to_string(),
                 form_state.table_name.clone(),
                 filter.free_query.clone(),
                 filter.constraints.clone(),

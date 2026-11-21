@@ -182,6 +182,7 @@ impl UiService {
                     .get(&col.name)
                     .and_then(common::field_type::FieldType::link_target);
                 !col.is_primary_key
+                    && col.child_reference.is_none()
                     && !hidden_form_columns.contains(col.name.as_str())
                     && col.name != "deleted"
                     && col.name != "created_at"
@@ -236,7 +237,8 @@ impl UiService {
         let mut reference_displays = Vec::new();
         let mut projection_fields = std::collections::HashMap::new();
         for col in table_structure.columns.iter().filter(|col| {
-            !hidden_form_columns.contains(col.name.as_str())
+            col.child_reference.is_none()
+                && !hidden_form_columns.contains(col.name.as_str())
                 && !accounting_account_columns.contains(col.name.as_str())
                 && current_column_types
                     .get(&col.name)
@@ -326,57 +328,6 @@ impl UiService {
             (field_indices[index], owned)
         }).collect();
 
-        // Reverse relationships are view-only and stay below all stored fields
-        // and forward (parent) relationships.
-        let child_references = app_state
-            .table_catalog
-            .as_ref()
-            .filter(|catalog| catalog.scope.profile_name() == profile_name)
-            .into_iter()
-            .flat_map(|catalog| catalog.tables.iter())
-            .flat_map(|candidate| {
-                candidate
-                    .depends_on
-                    .iter()
-                    .filter(|dependency| dependency.table_name == table_name)
-                    .map(move |dependency| (candidate, dependency))
-            })
-            .map(|(candidate, dependency)| {
-                let field_index = fields.len();
-                fields.push(FieldDefinition {
-                    original_display_name: candidate.name.clone(),
-                    display_name: format!("{} [ch]", candidate.name),
-                    data_key: format!("__child_reference_{}", candidate.name),
-                    field_type: common::field_type::FieldType::BigInt,
-                    is_link: false,
-                    is_computed: true,
-                    link_target_table: None,
-                });
-                ChildReferenceField {
-                    field_index,
-                    child_table: candidate.name.clone(),
-                    // The child names the link; that name is its column.
-                    foreign_key: dependency.column_name.clone(),
-                }
-            })
-            .collect::<Vec<_>>();
-
-        #[cfg(feature = "ui-debug")]
-        {
-            use tracing::info;
-            info!(
-                "UiService built {} total fields for {}.{}",
-                fields.len(),
-                profile_name,
-                table_name
-            );
-            for (i, f) in fields.iter().enumerate() {
-                info!(
-                    "  FIELDDEF[{}]: key='{}' display='{}' is_link={}, link_target={:?}",
-                    i, f.data_key, f.display_name, f.is_link, f.link_target_table
-                );
-            }
-        }
         let mut form_state =
             FormState::new(profile_name.to_string(), table_name.to_string(), fields);
         form_state.link_modes = table_structure.columns.iter()
@@ -443,7 +394,6 @@ impl UiService {
                     )))
                 .map(|(index, _)| index).collect(),
         );
-        form_state.set_child_references(child_references);
         let quantity_ledger_fields = form_state
             .fields
             .iter()
@@ -476,7 +426,25 @@ impl UiService {
                     .with_context(|| format!("Invalid money rounding for '{}'", column.name))
             })
             .collect::<Result<_>>()?;
+        form_state.refresh_child_references(profile_name, &table_structure.columns, &hidden_form_columns)?;
         form_state.set_table_scripts(table_scripts);
+
+        #[cfg(feature = "ui-debug")]
+        {
+            use tracing::info;
+            info!(
+                "UiService built {} total fields for {}.{}",
+                form_state.fields.len(),
+                profile_name,
+                table_name
+            );
+            for (i, f) in form_state.fields.iter().enumerate() {
+                info!(
+                    "  FIELDDEF[{}]: key='{}' display='{}' is_link={}, link_target={:?}",
+                    i, f.data_key, f.display_name, f.is_link, f.link_target_table
+                );
+            }
+        }
 
         #[cfg(feature = "validation")]
         match validation {

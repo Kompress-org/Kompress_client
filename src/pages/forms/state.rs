@@ -279,12 +279,18 @@ pub struct FormFilter {
     pub constraints: Vec<ColumnConstraint>,
     pub linked: Vec<LinkedConstraint>,
     pub children: Vec<ChildConstraint>,
+    /// The browsing profile in which the child constraints were entered.
+    pub child_reference_profile: Option<String>,
     pub order: Option<SearchOrder>,
     /// Values a relationship filter must apply to every new row in its scope.
     pub locked_values: HashMap<String, String>,
 }
 
 impl FormFilter {
+    pub fn profile_name<'a>(&'a self, form_profile: &'a str) -> &'a str {
+        self.child_reference_profile.as_deref().unwrap_or(form_profile)
+    }
+
     pub fn restricts_rows(&self) -> bool {
         !self.free_query.trim().is_empty() || !self.constraints.is_empty() || !self.linked.is_empty() || !self.children.is_empty()
     }

@@ -146,29 +146,33 @@ pub async fn refresh_selected_profile_references(
         return Ok(false);
     }
 
-    if app_state
-        .table_catalog
-        .as_ref()
-        .is_none_or(|catalog| catalog.scope != scope)
-    {
-        let catalog = grpc_client
-            .get_table_catalog(
-                scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name),
-            )
-            .await
-            .and_then(crate::table_scope::validate_catalog)
-            .context("Failed to refresh profile FK links")?;
-        app_state.set_table_catalog(scope, catalog.tables);
-    }
-    let catalog = app_state
-        .table_catalog
-        .as_ref()
-        .expect("profile catalog loaded")
-        .clone();
+    let profile_name = scope.profile_name();
+    let (columns, column_behaviors) = if form.is_global || form.owner_profile == profile_name {
+        let mut profile_client = grpc_client.clone();
+        let (structure, details) = tokio::try_join!(
+            grpc_client.get_table_structure(profile_name.to_string(), form.table_name.clone()),
+            async {
+                profile_client.get_profile_details(profile_name.to_string()).await
+                    .and_then(crate::table_scope::validate_profile_details)
+            },
+        ).with_context(|| {
+            format!("Failed to refresh child references for {profile_name}.{}", form.table_name)
+        })?;
+        let table = details.tables.into_iter().find(|table| {
+            table.name == form.table_name && table.profile_name == form.owner_profile
+        }).context("Missing table details for child reference refresh")?;
+        (structure.columns, table.column_behaviors)
+    } else {
+        (Vec::new(), Default::default())
+    };
+    let hidden_columns = column_behaviors.iter()
+        .filter(|(_, behavior)| behavior.hidden_from_forms)
+        .map(|(name, _)| name.as_str())
+        .collect();
     let editor = app_state.editor_for_path(path).expect("form editor exists");
     editor
         .data_provider_mut()
-        .refresh_child_references(&catalog);
+        .refresh_child_references(profile_name, &columns, &hidden_columns)?;
     let field_count = editor.data_provider().fields.len();
     if field_count > 0 && editor.current_field() >= field_count {
         editor.transition_to_field(field_count - 1)?;

@@ -23,7 +23,9 @@ impl FormState {
         self.last_row_values.clone_from(&self.stored_row_data);
         self.last_row_values.extend(self.fields.iter()
             .zip(self.values.iter())
-            .map(|(field, value)| (field.data_key.clone(), value.clone())));
+            .enumerate()
+            .filter(|(index, _)| !self.child_references.contains_key(index))
+            .map(|(_, (field, value))| (field.data_key.clone(), value.clone())));
     }
 
     /// Fill the fields of a blank row from their configured rules.

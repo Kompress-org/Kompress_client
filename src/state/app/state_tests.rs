@@ -35,6 +35,7 @@ mod child_carry_tests {
         form.active_filter = Some(FormFilter {
             linked: Vec::new(),
             children: Vec::new(),
+            child_reference_profile: None,
             free_query: String::new(),
             constraints: Vec::new(),
             order: None,

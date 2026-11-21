@@ -42,6 +42,7 @@ fn table_columns(add_table_state: &AddTableState) -> Vec<ProtoColumnDefinition> 
                 row_currency: None,
                 conversion: column.conversion.clone(),
                 ledger_postings: column.ledger_postings.clone(),
+                child_reference: None,
             },
         })
         .collect()

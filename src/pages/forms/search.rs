@@ -41,7 +41,6 @@ pub fn search_form(source: &FormState) -> FormState {
         field.is_computed = false;
         field.is_link = false;
         field.link_target_table = None;
-        field.field_type = common::field_type::FieldType::Text;
         let mut child = child.clone();
         child.field_index = fields.len();
         child_references.push(child);
@@ -54,6 +53,7 @@ pub fn search_form(source: &FormState) -> FormState {
     );
     form.is_search = true;
     form.set_child_references(child_references);
+    form.child_reference_profile = source.child_reference_profile.clone();
     form.owner_profile = source.owner_profile.clone();
     form.table_column_types = source.table_column_types.clone();
     form
@@ -107,7 +107,8 @@ pub fn constraints(form: &FormState) -> FilterConditions {
 pub fn repeat_child_slot(form: &mut FormState, index: usize) {
     let Some(child) = form.child_references.get(&index).cloned() else { return; };
     if form.values[index].trim().is_empty() || form.child_references.iter()
-        .any(|(other, reference)| *other > index && reference.child_table == child.child_table)
+        .any(|(other, reference)| *other > index && reference.child_table == child.child_table
+            && reference.foreign_key == child.foreign_key)
     {
         return;
     }
@@ -328,25 +329,27 @@ mod tests {
     #[test]
     fn child_text_repeats_last_slot_and_shifts_search_maps() {
         let mut source = source();
-        for table in ["lines", "payments"] {
+        source.child_reference_profile = "warehouse".to_string();
+        for (alias, foreign_key) in [("Lines", "invoice_id"), ("Returns", "return_invoice_id")] {
             let index = source.fields.len();
             source.fields.push(FieldDefinition {
-                original_display_name: table.to_string(),
-                display_name: format!("{table} →"),
-                data_key: table.to_string(),
-                field_type: common::field_type::FieldType::Int,
+                original_display_name: alias.to_string(),
+                display_name: format!("{alias} [ch]"),
+                data_key: alias.to_string(),
+                field_type: common::field_type::FieldType::ChildReference,
                 is_link: false,
                 is_computed: true,
                 link_target_table: None,
             });
             source.child_references.insert(index, super::super::ChildReferenceField {
-                field_index: index, child_table: table.to_string(), foreign_key: "invoice_id".to_string(),
+                field_index: index, child_table: "lines".to_string(), foreign_key: foreign_key.to_string(),
             });
         }
         let mut form = search_form(&source);
-        assert_eq!(form.fields[2].display_name, "lines →");
+        assert_eq!(form.child_reference_profile, "warehouse");
+        assert_eq!(form.fields[2].display_name, "Lines [ch]");
         assert!(!form.is_computed_field(2));
-        assert_eq!(form.fields[2].field_type, common::field_type::FieldType::Text);
+        assert!(form.fields[2].field_type.is_child_reference());
         assert!(constraints(&form).is_empty());
         form.link_display_map.insert(1, "Customer".to_string());
         form.link_display_map.insert(3, "later display".to_string());
@@ -364,8 +367,8 @@ mod tests {
         assert_eq!(form.values[2], " widget ");
         assert_eq!(form.values[3], "");
         assert_eq!(form.fields.len(), 5);
-        assert_eq!(form.child_references[&3].child_table, "lines");
-        assert_eq!(form.child_references[&4].child_table, "payments");
+        assert_eq!(form.child_references[&3].foreign_key, "invoice_id");
+        assert_eq!(form.child_references[&4].foreign_key, "return_invoice_id");
         for (index, child) in &form.child_references {
             assert_eq!(*index, child.field_index);
         }
@@ -388,7 +391,7 @@ mod tests {
         assert!(constraints(&form).is_empty());
         form.set_field_value(3, "second".to_string());
         assert_eq!(form.fields.len(), 6);
-        assert_eq!(form.child_references[&5].child_table, "payments");
-        assert_eq!(form.child_references[&4].child_table, "lines");
+        assert_eq!(form.child_references[&5].foreign_key, "return_invoice_id");
+        assert_eq!(form.child_references[&4].foreign_key, "invoice_id");
     }
 }

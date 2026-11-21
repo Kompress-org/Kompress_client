@@ -57,13 +57,13 @@ impl FormGridState {
             .fields
             .iter()
             .enumerate()
+            .filter(|(index, _)| !form.is_child_reference(*index))
             .map(|(index, field)| FormGridColumn {
                 field_index: index,
                 data_key: field.data_key.clone(),
                 display_name: field.original_display_name.clone(),
                 editable: !field.is_computed
                     && !form.server_owned_fields.contains(&index)
-                    && !form.child_references.contains_key(&index)
                     && !form.is_reference_display(index)
                     && !form.is_filter_locked_field(index),
             })

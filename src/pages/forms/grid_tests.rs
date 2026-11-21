@@ -79,15 +79,25 @@ mod tests {
         let response = Search2Response {
             hits: vec![Hit {
                 id: 42,
-                content_json: r#"{"customer":"Acme","number":"INV-42"}"#.to_string(),
+                content_json: r#"{"customer":"Acme","number":"INV-42","Invoice lines":17}"#.to_string(),
                 ..Default::default()
             }],
             total_count: 1,
         };
-        let form = form(vec![
+        let mut form = form(vec![
             field("number", "Invoice no."),
             field("customer", "Customer"),
         ]);
+        form.refresh_child_references("sales", &[
+            common::proto::komp_ac::table_structure::TableColumn {
+                name: "Invoice lines".into(),
+                field_type: common::field_type::FieldType::ChildReference.to_string(),
+                child_reference: Some(common::proto::komp_ac::table_definition::ChildReferenceDefinition {
+                    profile_name: "sales".into(), table_name: "lines".into(), link_column: "invoice_id".into(),
+                }),
+                ..Default::default()
+            },
+        ], &Default::default()).unwrap();
         let grid = FormGridState::from_response(&form, response);
 
         assert_eq!(grid.rows[0].id, 42);

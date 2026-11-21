@@ -58,7 +58,9 @@ pub fn build_form_picker(
     let available_columns = form_state
         .fields
         .iter()
-        .map(|field| field.data_key.clone())
+        .enumerate()
+        .filter(|(index, _)| !form_state.is_child_reference(*index))
+        .map(|(_, field)| field.data_key.clone())
         .collect::<Vec<_>>();
 
     let mut picker =

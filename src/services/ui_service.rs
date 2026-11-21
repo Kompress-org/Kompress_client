@@ -6,7 +6,7 @@ use crate::pages::forms::scripts::{FormTableScript, form_scripts_from_response};
 #[cfg(feature = "validation")]
 use crate::pages::forms::validation::build_form_validation_set;
 use crate::pages::forms::{
-    ChildReferenceField, FieldDefinition, FormFilter, FormState, LoadedFormRecord,
+    FieldDefinition, FormFilter, FormState, LoadedFormRecord,
     ReferenceDisplayFields,
 };
 use crate::services::grpc_client::GrpcClient;

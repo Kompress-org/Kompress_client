@@ -38,6 +38,7 @@ pub fn build_form_validation_set(
     let field_indexes = fields
         .iter()
         .enumerate()
+        .filter(|(_, field)| !field.field_type.is_child_reference())
         .map(|(index, field)| (field.data_key.clone(), index))
         .collect::<HashMap<_, _>>();
 

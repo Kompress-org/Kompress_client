@@ -20,7 +20,7 @@ impl UiService {
         let table = details.tables.into_iter().find(|table| table.name == table_name)
             .ok_or_else(|| anyhow::anyhow!("Missing table '{table_name}'"))?;
         table.columns.into_iter()
-            .filter(|column| !is_system_column(&column.name))
+            .filter(|column| column.child_reference.is_none() && !is_system_column(&column.name))
             .map(|column| {
                 Ok((column.name, common::field_type::FieldType::parse(&column.field_type)?))
             })

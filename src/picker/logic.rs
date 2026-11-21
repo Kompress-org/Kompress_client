@@ -370,7 +370,13 @@ pub fn select_picker_entry(
     let (table_name, record_id) = orchestrator
         .with_picker(crate::pages::forms::picker::selected_hit_target)
         .flatten()?;
-    let target_path = format!("{}/{}", profile_name, table_name);
+    let target_path = if form_picker.table_name == table_name
+        && !crate::pages::forms::search::active(state)
+    {
+        current_path.clone()
+    } else {
+        format!("{}/{}", profile_name, table_name)
+    };
 
     if form_picker.search_scope == crate::picker::FormPickerSearchScope::CurrentTable {
         if let Some((filter, offset)) = filter {
@@ -505,7 +511,9 @@ pub fn toggle_form_picker(
                 &form_state
                     .fields
                     .iter()
-                    .map(|field| field.data_key.clone())
+                    .enumerate()
+                    .filter(|(index, _)| !form_state.is_child_reference(*index))
+                    .map(|(_, field)| field.data_key.clone())
                     .collect::<Vec<_>>(),
             );
             crate::picker::object::schedule_picker_catalog_refresh(state, grpc, scope);
@@ -538,6 +546,11 @@ pub fn toggle_form_picker(
                     }
                 ));
                 if let Some(mode) = picker.form_mode_mut() {
+                    if form_state.is_search && !filters.children.is_empty() {
+                        mode.profile_name.clone_from(&form_state.child_reference_profile);
+                    } else if let Some(filter) = &form_state.active_filter {
+                        mode.profile_name = filter.profile_name(&form_state.profile_name).to_string();
+                    }
                     mode.linked = filters.linked;
                     mode.children = filters.children;
                     mode.field_filters = filters.must

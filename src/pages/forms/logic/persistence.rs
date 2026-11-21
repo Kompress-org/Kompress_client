@@ -181,7 +181,7 @@ fn with_latest_row_details(
         .zip(form_state.baseline_values.iter())
         .zip(form_state.values.iter())
         .enumerate()
-        .filter(|(index, _)| !form_state.is_reference_display(*index))
+        .filter(|(index, _)| !form_state.is_reference_display(*index) && !form_state.is_child_reference(*index))
         .filter_map(|(_, ((field, loaded), edited))| {
             let current = latest.get(&field.data_key).cloned().unwrap_or_default();
             (current != *loaded).then(|| {

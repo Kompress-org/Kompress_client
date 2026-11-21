@@ -286,6 +286,7 @@ mod tests {
         form_state.active_filter = Some(FormFilter {
             linked: Vec::new(),
             children: Vec::new(),
+            child_reference_profile: None,
             free_query: "customer".to_string(),
             constraints: Vec::new(),
             order: None,

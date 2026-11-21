@@ -6,7 +6,7 @@ mod tests {
     use crate::services::grpc_client::PostOperation;
     use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer};
     use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
-    use std::collections::{BTreeMap, HashMap};
+    use std::collections::{BTreeMap, HashMap, HashSet};
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
         JiffDateOrder, JiffFieldType, PhoneNumberCountry, SuggestionItem, SuggestionQuery,
@@ -387,19 +387,18 @@ mod tests {
 
     #[test]
     fn profile_reference_refresh_preserves_the_row_and_retargets_child_links() {
-        use crate::table_scope::{TableCatalog, TableScope};
-        use common::proto::komp_ac::table_definition::profile_tree_response::{Dependency, Table};
+        use common::proto::komp_ac::table_definition::ChildReferenceDefinition;
+        use common::proto::komp_ac::table_structure::TableColumn;
 
-        let catalog = |profile: &str, child: &str| TableCatalog {
-            scope: TableScope::from_path_component(profile),
-            tables: vec![Table {
-                name: child.to_string(),
-                depends_on: vec![Dependency {
-                    table_name: "customers".to_string(),
-                    column_name: "customer".to_string(),
-                }],
-                ..Table::default()
-            }],
+        let reference = |profile: &str, alias: &str, child: &str, link: &str| TableColumn {
+            name: alias.to_string(),
+            field_type: common::field_type::FieldType::ChildReference.to_string(),
+            child_reference: Some(ChildReferenceDefinition {
+                profile_name: profile.to_string(),
+                table_name: child.to_string(),
+                link_column: link.to_string(),
+            }),
+            ..Default::default()
         };
         let mut state = FormState::new(
             "books".to_string(), "customers".to_string(), vec![semantic_field("text")],
@@ -413,10 +412,16 @@ mod tests {
         state.values[0] = "unsaved edit".to_string();
         state.baseline_values[0] = "original".to_string();
         state.has_unsaved_changes = true;
-        state.refresh_child_references(&catalog("books", "invoices"));
+        state.refresh_child_references("books", &[
+            reference("books", "Invoice records", "invoices", "customer"),
+        ], &HashSet::new()).unwrap();
         let old_request = state.child_count_request.clone().unwrap();
 
-        state.refresh_child_references(&catalog("warehouse", "shipments"));
+        state.refresh_child_references("warehouse", &[
+            reference("warehouse", "Outgoing", "shipments", "recipient"),
+            reference("warehouse", "Hidden", "shipments", "sender"),
+            reference("warehouse", "Returns", "returns", "customer"),
+        ], &HashSet::from(["Hidden"])).unwrap();
 
         assert_eq!(state.profile_name, "books");
         assert_eq!(state.owner_profile, "shared");
@@ -425,31 +430,26 @@ mod tests {
         assert_eq!(state.values[0], "unsaved edit");
         assert_eq!(state.baseline_values[0], "original");
         assert!(state.has_unsaved_changes());
-        assert_eq!(state.fields.len(), 2);
+        assert_eq!(state.fields.len(), 3);
         assert_eq!(state.child_reference_profile, "warehouse");
+        assert_eq!(state.fields[1].data_key, "Outgoing");
+        assert_eq!(state.fields[1].display_name, "Outgoing [ch]");
+        assert!(state.fields[1].field_type.is_child_reference());
         assert_eq!(state.child_references[&1].child_table, "shipments");
+        assert_eq!(state.child_references[&1].foreign_key, "recipient");
+        assert_eq!(state.child_references[&2].child_table, "returns");
         assert_eq!(
             crate::pages::forms::definition::resolve(&state, 1).unwrap().path(),
             "warehouse/shipments",
         );
         assert!(!state.apply_child_reference_counts(&old_request, 42, vec![(1, Ok(99))]));
 
-        state.refresh_child_references(&TableCatalog {
-            scope: TableScope::from_path_component("shared"),
-            tables: Vec::new(),
-        });
+        state.refresh_child_references("shared", &[], &HashSet::new()).unwrap();
         assert_eq!(state.fields.len(), 1);
         assert_eq!(state.values, vec!["unsaved edit"]);
         assert_eq!(state.baseline_values, vec!["original"]);
         assert!(state.child_references.is_empty());
         assert!(state.child_count_request.is_none());
-
-        state.is_global = false;
-        state.owner_profile = "books".to_string();
-        state.refresh_child_references(&catalog("warehouse", "shipments"));
-        assert!(state.child_references.is_empty());
-        state.refresh_child_references(&catalog("books", "invoices"));
-        assert_eq!(state.child_references[&1].child_table, "invoices");
     }
 
     #[test]
@@ -1606,8 +1606,14 @@ mod tests {
 
     #[test]
     fn background_child_counts_reject_stale_results_and_handle_failures() {
+        let mut field = semantic_field("text");
+        field.original_display_name = "Child rows".to_string();
+        field.display_name = "Child rows [ch]".to_string();
+        field.data_key = "Child rows".to_string();
+        field.field_type = common::field_type::FieldType::ChildReference;
+        field.is_computed = true;
         let mut state = FormState::new(
-            "profile".to_string(), "parent".to_string(), vec![semantic_field("text")],
+            "profile".to_string(), "parent".to_string(), vec![field],
         );
         state.set_child_references(vec![super::ChildReferenceField {
             field_index: 0,
@@ -1638,8 +1644,12 @@ mod tests {
         state.queue_child_reference_counts();
         let request = state.child_count_request.clone().unwrap();
         state.update_from_response(LoadedFormRecord::from_position_response(
-            HashMap::from([("id".to_string(), "7".to_string())]), 1,
+            HashMap::from([("id".to_string(), "7".to_string()), ("Child rows".to_string(), "25".to_string())]), 1,
         )).unwrap();
+        assert_eq!(state.field_value(0), "");
+        assert!(!state.stored_row_data.contains_key("Child rows"));
+        assert!(!state.script_row_data().unwrap().contains_key("Child rows"));
+        assert!(state.canonical_row_data().unwrap().is_empty());
         assert!(!state.apply_child_reference_counts(&request, 7, vec![(0, Ok(99))]));
 
         state.queue_child_reference_counts();
@@ -1718,6 +1728,7 @@ mod tests {
         state.active_filter = Some(FormFilter {
             linked: Vec::new(),
             children: Vec::new(),
+            child_reference_profile: None,
             free_query: String::new(),
             constraints: vec![ColumnConstraint {
                 column: "orders_id".to_string(),
@@ -1764,6 +1775,7 @@ mod tests {
         state.active_filter = Some(FormFilter {
             linked: Vec::new(),
             children: Vec::new(),
+            child_reference_profile: None,
             free_query: String::new(),
             constraints: Vec::new(),
             order: None,
@@ -1953,6 +1965,7 @@ mod tests {
         state.active_filter = Some(FormFilter {
             linked: Vec::new(),
             children: Vec::new(),
+            child_reference_profile: None,
             free_query: String::new(),
             constraints: Vec::new(),
             order: None,
@@ -2028,6 +2041,7 @@ mod tests {
         state.active_filter = Some(FormFilter {
             linked: Vec::new(),
             children: Vec::new(),
+            child_reference_profile: None,
             free_query: String::new(),
             constraints: Vec::new(),
             order: None,

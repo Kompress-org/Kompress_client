@@ -40,6 +40,7 @@ impl FormState {
                 let columns = table
                     .columns
                     .iter()
+                    .filter(|column| column.child_reference.is_none())
                     .filter_map(|column| {
                         let behavior = table.column_behaviors.get(&column.name)?;
                         (behavior.column_id > 0).then(|| {
@@ -394,8 +395,25 @@ impl FormState {
         self.child_references.contains_key(&field_index)
     }
 
-    pub fn refresh_child_references(&mut self, catalog: &crate::table_scope::TableCatalog) {
-        let field_count = self.child_references.keys().copied().min().unwrap_or(self.fields.len());
+    pub fn refresh_child_references(
+        &mut self,
+        profile_name: &str,
+        columns: &[common::proto::komp_ac::table_structure::TableColumn],
+        hidden_columns: &HashSet<&str>,
+    ) -> anyhow::Result<()> {
+        let references = columns.iter().filter_map(|column| {
+            column.child_reference.as_ref()
+                .filter(|_| !hidden_columns.contains(column.name.as_str()))
+                .map(|reference| (&column.name, reference))
+        }).collect::<Vec<_>>();
+        for (name, reference) in &references {
+            anyhow::ensure!(reference.profile_name == profile_name,
+                "Child reference '{name}' belongs to an unexpected profile '{}': expected '{profile_name}'",
+                reference.profile_name);
+        }
+
+        // Child references follow the stored fields after money and forward-link layout.
+        let field_count = self.fields.len() - self.child_references.len();
         self.fields.truncate(field_count);
         self.values.truncate(field_count);
         self.baseline_values.truncate(field_count);
@@ -406,41 +424,35 @@ impl FormState {
             self.server_validations.truncate(field_count);
         }
         self.child_references.clear();
-        self.child_reference_profile = catalog.scope.profile_name().to_string();
+        self.child_reference_profile = profile_name.to_string();
 
-        if self.is_global || self.owner_profile == self.child_reference_profile {
-            for candidate in &catalog.tables {
-                for dependency in &candidate.depends_on {
-                    if dependency.table_name != self.table_name {
-                        continue;
-                    }
-                    let field_index = self.fields.len();
-                    self.fields.push(FieldDefinition {
-                        original_display_name: candidate.name.clone(),
-                        display_name: format!("{} [ch]", candidate.name),
-                        data_key: format!("__child_reference_{}", candidate.name),
-                        field_type: common::field_type::FieldType::BigInt,
-                        is_link: false,
-                        is_computed: true,
-                        link_target_table: None,
-                    });
-                    self.values.push(String::new());
-                    self.baseline_values.push(String::new());
-                    self.field_semantics.push(None);
-                    #[cfg(feature = "validation")]
-                    {
-                        self.field_validations.push(None);
-                        self.server_validations.push(None);
-                    }
-                    self.child_references.insert(field_index, ChildReferenceField {
-                        field_index,
-                        child_table: candidate.name.clone(),
-                        foreign_key: dependency.column_name.clone(),
-                    });
-                }
+        for (name, reference) in references {
+            let field_index = self.fields.len();
+            self.fields.push(FieldDefinition {
+                original_display_name: name.clone(),
+                display_name: format!("{name} [ch]"),
+                data_key: name.clone(),
+                field_type: FieldType::ChildReference,
+                is_link: false,
+                is_computed: true,
+                link_target_table: None,
+            });
+            self.values.push(String::new());
+            self.baseline_values.push(String::new());
+            self.field_semantics.push(None);
+            #[cfg(feature = "validation")]
+            {
+                self.field_validations.push(None);
+                self.server_validations.push(None);
             }
+            self.child_references.insert(field_index, ChildReferenceField {
+                field_index,
+                child_table: reference.table_name.clone(),
+                foreign_key: reference.link_column.clone(),
+            });
         }
         self.queue_child_reference_counts();
+        Ok(())
     }
 
     pub fn set_child_reference_count(&mut self, field_index: usize, count: u64) {

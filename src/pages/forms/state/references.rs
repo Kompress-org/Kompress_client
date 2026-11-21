@@ -59,6 +59,7 @@ impl FormState {
 
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
         if self.is_search { self.set_field_value(index, value); return; }
+        if self.is_child_reference(index) { return; }
         if mark_unsaved && self.conversion_field_locked(index) { return; }
         if !self.filter_allows_value(index, &value) {
             return;
@@ -308,6 +309,9 @@ impl FormState {
             .iter()
             .enumerate()
             .map(|(index, field_def)| {
+                if self.is_child_reference(index) {
+                    return Ok(String::new());
+                }
                 let stored = response_data
                     .get(&field_def.data_key)
                     .cloned()
@@ -350,14 +354,17 @@ impl FormState {
             .get("row_revision")
             .and_then(|revision| revision.parse::<i64>().ok())
             .unwrap_or(0);
-        self.stored_row_data = response_data.clone();
+        self.stored_row_data = record.data;
+        for reference in self.child_references.keys() {
+            self.stored_row_data.remove(&self.fields[*reference].data_key);
+        }
         self.script_overrides.clear();
         self.hidden_script_values.clear();
         super::scripts::initialize_script_overrides(self, record.script_overrides);
         self.currency_source_links.clear();
         self.paired_currencies = self.money_groups.iter().filter_map(|group| {
             let name = Self::currency_group_name(group)?;
-            Some((name.to_string(), response_data.get(name).cloned().unwrap_or_default()))
+            Some((name.to_string(), self.stored_row_data.get(name).cloned().unwrap_or_default()))
         }).collect();
         self.hidden_linked_values.clear();
         self.mark_link_projections_loaded();

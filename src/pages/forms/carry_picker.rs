@@ -432,6 +432,7 @@ pub fn child_filter(foreign_key: &str, parent_id: i64) -> FormFilter {
     FormFilter {
         linked: Vec::new(),
         children: Vec::new(),
+        child_reference_profile: None,
         free_query: String::new(),
         constraints: vec![ColumnConstraint {
             column: foreign_key.to_string(),

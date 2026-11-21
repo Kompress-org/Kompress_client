@@ -100,7 +100,9 @@ fn build_form_picker_query_context(
                 column_options_from_schema(schema),
             );
         } else if let Some(column_types) = form_state.table_column_types.get(&link.target_table) {
-            let mut columns = column_types.keys().cloned().collect::<Vec<_>>();
+            let mut columns = column_types.iter()
+                .filter(|(_, kind)| !kind.is_child_reference())
+                .map(|(name, _)| name.clone()).collect::<Vec<_>>();
             columns.retain(|column| {
                 !PICKER_IGNORED_KEYS.contains(&column.as_str())
                     && !column.chars().all(|ch| ch.is_ascii_digit())

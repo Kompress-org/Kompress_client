@@ -259,7 +259,7 @@ fn resolve_column_search_targets(
         };
 
         for column in &structure.columns {
-            if is_system_column(&column.name) {
+            if column.child_reference.is_some() || is_system_column(&column.name) {
                 continue;
             }
 
