@@ -883,3 +883,7 @@ import-failure-column = column
 import-failure-empty = (empty)
 
 column-required-by = needed by { $columns }
+
+add-logic-enforcement-strict = Strict
+add-logic-enforcement-overridable = Overridable
+forms-script-override = Override { $actual } · Expected { $expected } · :reset_calculated

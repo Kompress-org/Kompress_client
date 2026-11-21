@@ -64,6 +64,7 @@ mod tests {
                 FocusTarget::Section(AddLogicSection::ScriptPreview.id()),
                 FocusTarget::Button((AddLogicButton::Save).into()),
                 FocusTarget::Button((AddLogicButton::Cancel).into()),
+                FocusTarget::Button(AddLogicButton::Enforcement.into()),
             ]
         );
     }

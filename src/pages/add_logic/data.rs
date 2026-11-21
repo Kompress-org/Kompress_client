@@ -1,3 +1,4 @@
+use common::blueprint::ScriptEnforcement;
 use crate::config::binds::config::EditorKeybindingMode;
 use std::collections::HashMap;
 use tui_pages::canvas::{
@@ -13,6 +14,7 @@ pub struct AddLogicState {
     pub target_column: String,
     pub logic_name_input: String,
     pub script_content: String,
+    pub enforcement: ScriptEnforcement,
     pub description_input: String,
     pub has_unsaved_changes: bool,
     pub editor_keybinding_mode: EditorKeybindingMode,
@@ -40,6 +42,7 @@ impl AddLogicState {
             target_column: String::new(),
             logic_name_input: String::new(),
             script_content: String::new(),
+            enforcement: ScriptEnforcement::Strict,
             description_input: String::new(),
             has_unsaved_changes: false,
             editor_keybinding_mode: EditorKeybindingMode::default(),

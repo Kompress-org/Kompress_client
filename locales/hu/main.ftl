@@ -91,3 +91,7 @@ import-failure-column = oszlop
 import-failure-empty = (üres)
 
 column-required-by = szükséges ehhez: { $columns }
+
+add-logic-enforcement-strict = Szigorú számítás
+add-logic-enforcement-overridable = Felülírható számítás
+forms-script-override = Felülírva { $actual } · Várt érték { $expected } · :reset_calculated

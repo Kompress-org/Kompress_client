@@ -154,6 +154,7 @@ pub fn blocks_form_action(app_state: &AppState, path: &str, action: &ResolvedAct
                     | KeybindAction::PreviousEntry
                     | KeybindAction::DeleteEntry
                     | KeybindAction::ArchiveEntry
+                    | KeybindAction::ResetCalculated
                     | KeybindAction::GoToDefinition
                     | KeybindAction::CommandLine(
                         KeybindActionCommand::PickerToggle

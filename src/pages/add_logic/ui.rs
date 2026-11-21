@@ -181,6 +181,7 @@ pub fn render_add_logic(
         .constraints([
             Constraint::Length(12),
             Constraint::Length(12),
+            Constraint::Length(22),
             Constraint::Min(0),
         ])
         .split(buttons_area);
@@ -197,6 +198,19 @@ pub fn render_add_logic(
         button_chunks[1],
         &crate::tr!("common-cancel"),
         matches!(focus_query.current, Some(FocusTarget::Button(crate::focus_manager::Control::Button(idx))) if idx == AddLogicButton::Cancel.into()),
+        theme,
+    );
+
+    let enforcement = if state.state.enforcement.is_strict() {
+        crate::tr!("add-logic-enforcement-strict")
+    } else {
+        crate::tr!("add-logic-enforcement-overridable")
+    };
+    render_button(
+        f,
+        button_chunks[2],
+        &enforcement,
+        matches!(focus_query.current, Some(FocusTarget::Button(crate::focus_manager::Control::Button(idx))) if idx == AddLogicButton::Enforcement.into()),
         theme,
     );
 

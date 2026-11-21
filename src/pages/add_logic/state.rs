@@ -1,3 +1,4 @@
+use common::blueprint::ScriptEnforcement;
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::ClientPageSpec;
@@ -19,7 +20,7 @@ use std::fmt;
 use tui_pages::canvas::{AppMode, BoundaryExit, DataProvider, FormEditor, TextAreaState};
 use tui_pages::define_buttons;
 
-define_buttons!(AddLogicButton { Save, Cancel });
+define_buttons!(AddLogicButton { Save, Cancel, Enforcement });
 
 pub const ADD_LOGIC_PICKER_KIND: &str = "add_logic_reference";
 pub const ADD_LOGIC_PICKER_TABLE_KIND: &str = "add_logic_table";
@@ -210,6 +211,16 @@ impl ActionHandler for AddLogicPageState {
         };
 
         match button {
+            AddLogicButton::Enforcement => {
+                self.state.enforcement = match self.state.enforcement {
+                    ScriptEnforcement::Strict => ScriptEnforcement::Overridable,
+                    ScriptEnforcement::Overridable => ScriptEnforcement::Strict,
+                };
+                self.state.has_unsaved_changes = true;
+                self.editor.data_provider_mut().enforcement = self.state.enforcement;
+                self.editor.data_provider_mut().has_unsaved_changes = true;
+                Ok(PageOutcome::none())
+            }
             AddLogicButton::Save => self
                 .validate_for_save()
                 .map(crate::executor::handler::from_action),
@@ -233,6 +244,10 @@ impl AddLogicPageState {
             .button(
                 AddLogicButton::Cancel.into(),
                 ResolvedAction::Activate(AddLogicButton::Cancel.into()),
+            )
+            .button(
+                AddLogicButton::Enforcement.into(),
+                ResolvedAction::Activate(AddLogicButton::Enforcement.into()),
             )
     }
 }

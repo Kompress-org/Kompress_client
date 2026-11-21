@@ -1,3 +1,4 @@
+use common::blueprint::ScriptEnforcement;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::focus_manager::{FocusIntent, FocusTarget};
 use crate::pages::add_logic::data::AddLogicState;
@@ -15,6 +16,7 @@ pub struct SaveLogicDraft {
     pub logic_name: String,
     pub target_column: String,
     pub script: String,
+    pub enforcement: ScriptEnforcement,
     pub description: String,
 }
 
@@ -71,6 +73,7 @@ impl TryFrom<&AddLogicState> for SaveLogicDraft {
             logic_name: value.logic_name_input.trim().to_string(),
             target_column: value.target_column.trim().to_string(),
             script: expand_script_reference_shorthand(&value.script_content, current_table),
+            enforcement: value.enforcement,
             description: value.description_input.trim().to_string(),
         })
     }
@@ -87,7 +90,7 @@ pub async fn handle_save_logic_action(
         target_column: draft.target_column.clone(),
         script: draft.script,
         description: draft.description,
-        enforcement: Default::default(),
+        enforcement: draft.enforcement.to_proto(),
     };
 
     let response = grpc_client.post_table_script(request).await?;

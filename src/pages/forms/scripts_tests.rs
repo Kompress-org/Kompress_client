@@ -64,6 +64,7 @@ mod tests {
             ]),
         );
         form.set_table_scripts(vec![FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
@@ -130,6 +131,7 @@ mod tests {
             },
         );
         form.set_table_scripts(vec![FormTableScript {
+            enforcement: Default::default(),
             id: 2,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
@@ -199,6 +201,7 @@ mod tests {
             );
         }
         form.set_table_scripts(vec![FormTableScript {
+            enforcement: Default::default(),
             id: 3,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
@@ -237,6 +240,7 @@ mod tests {
     #[test]
     fn prepared_context_exposes_only_declared_columns() {
         let script = FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Text,
@@ -282,6 +286,7 @@ mod tests {
     #[test]
     fn count_over_money_is_a_plain_decimal_value() {
         let script = FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "item_count".to_string(),
             target_column_type: FieldType::Numeric,
@@ -327,6 +332,7 @@ mod tests {
     #[test]
     fn empty_money_min_stays_empty_instead_of_becoming_money() {
         let script = FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "minimum".to_string(),
             target_column_type: FieldType::Text,
@@ -372,6 +378,7 @@ mod tests {
     #[test]
     fn money_sum_is_typed_and_checked_against_target_currency() {
         let script = FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Money,
@@ -424,6 +431,7 @@ mod tests {
     #[test]
     fn bigint_same_table_dependency_is_rejected_before_execution() {
         let script = FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "copy".to_string(),
             target_column_type: FieldType::Text,
@@ -527,6 +535,7 @@ mod tests {
         form.sync_baseline();
         form.set_table_scripts(vec![
             FormTableScript {
+                enforcement: Default::default(),
                 id: 1,
                 target_column: "subtotal".to_string(),
                 target_column_type: FieldType::Numeric,
@@ -543,6 +552,7 @@ mod tests {
                 client_evaluable: true,
             },
             FormTableScript {
+                enforcement: Default::default(),
                 id: 2,
                 target_column: "grand_total".to_string(),
                 target_column_type: FieldType::Numeric,
@@ -580,6 +590,7 @@ mod tests {
         );
         form.values = vec!["7".to_string(), "42".to_string()];
         form.set_table_scripts(vec![FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
@@ -613,6 +624,7 @@ mod tests {
         );
         form.values = vec!["7".to_string(), "42".to_string()];
         form.set_table_scripts(vec![FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
@@ -649,6 +661,7 @@ mod tests {
         );
         form.column_money_rounding.insert("total".to_string(), MoneyRounding::HalfUp);
         form.set_table_scripts(vec![FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Money,
@@ -670,6 +683,7 @@ mod tests {
 
     fn loop_test_script(target: &str, target_type: &str, source: &str, inputs: &[&str]) -> FormTableScript {
         FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: target.to_string(),
             target_column_type: FieldType::parse(target_type).unwrap(),
@@ -871,4 +885,85 @@ mod tests {
         assert!(script_edits_need_hydration(&form));
     }
 
+    fn overridable_form() -> FormState {
+        let mut form = FormState::new(
+            "finance".into(), "invoice".into(),
+            ["price", "unit", "total", "note"].into_iter()
+                .map(|column| make_field(column, FieldType::Int, false)).collect(),
+        );
+        let mut unit = loop_test_script("unit", "INT", "@price", &["price"]);
+        unit.enforcement = common::blueprint::ScriptEnforcement::Overridable;
+        form.set_table_scripts(vec![
+            unit,
+            loop_test_script("total", "INT", "(decimal-mul @unit 2)", &["unit"]),
+        ]);
+        form
+    }
+
+    #[test]
+    fn edited_overridable_value_feeds_strict_scripts_after_unrelated_edit() {
+        use tui_pages::canvas::DataProvider;
+
+        let mut form = overridable_form();
+        assert!(!form.fields[1].is_computed);
+        assert!(form.fields[2].is_computed);
+        form.set_field_value(0, "10".into());
+        recompute_script_fields(&mut form, false).unwrap();
+        form.set_field_value(1, "7".into());
+        form.set_field_value(3, "1".into());
+        recompute_script_fields(&mut form, false).unwrap();
+
+        assert_eq!(form.values, ["10", "7", "14", "1"]);
+        assert!(form.script_overrides["unit"].has_visible_override());
+
+        form.set_field_value(0, "12".into());
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values, ["12", "12", "24", "1"]);
+        assert!(!form.script_overrides.contains_key("unit"));
+    }
+
+    #[test]
+    fn loaded_pin_survives_price_drift_until_edit_or_dependency_change() {
+        use tui_pages::canvas::DataProvider;
+
+        let mut form = overridable_form();
+        form.id = 1;
+        form.values = ["10", "7", "14", "0"].map(str::to_owned).to_vec();
+        initialize_script_overrides(&mut form, Vec::new());
+        recompute_script_fields(&mut form, false).unwrap();
+
+        let pin = &form.script_overrides["unit"];
+        assert!(pin.preserved);
+        assert!(!pin.has_visible_override());
+        assert_eq!(pin.live_expected.as_deref(), Some("10"));
+        assert_eq!(&form.values[1], "7");
+        form.set_field_value(1, "8".into());
+        assert!(form.script_overrides["unit"].has_visible_override());
+
+        initialize_script_overrides(&mut form, Vec::new());
+        form.set_field_value(0, "11".into());
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(&form.values[1], "11");
+        assert!(!form.script_overrides.contains_key("unit"));
+    }
+
+    #[test]
+    fn historical_warning_displays_recorded_expected_and_resets_to_live_expected() {
+        let mut form = overridable_form();
+        form.id = 1;
+        form.values = ["10", "7", "14", "0"].map(str::to_owned).to_vec();
+        initialize_script_overrides(&mut form, vec![
+            common::proto::komp_ac::tables_data::ScriptOverrideWarning {
+                column: "unit".into(), expected_value: "9".into(), actual_value: "7".into(),
+                overridden_at: "2026-11-21T00:00:00Z".into(),
+            },
+        ]);
+        recompute_script_fields(&mut form, false).unwrap();
+
+        assert_eq!(form.script_overrides["unit"].expected.as_deref(), Some("9"));
+        assert!(reset_script_override(&mut form, 1));
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values, ["10", "10", "20", "0"]);
+        assert!(!form.script_overrides.contains_key("unit"));
+    }
 }

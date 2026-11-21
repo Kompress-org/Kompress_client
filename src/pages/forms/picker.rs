@@ -247,7 +247,8 @@ pub fn form_picker_preview(
     form.active_filter = None;
     form.update_from_response(super::LoadedFormRecord::from_position_response(
         data, position,
-    ))
+    ).with_script_overrides(field("script_overrides")
+        .and_then(|warnings| serde_json::from_str(warnings).ok()).unwrap_or_default()))
     .ok()?;
     Some(tui_pages::canvas::FormEditor::new(form))
 }

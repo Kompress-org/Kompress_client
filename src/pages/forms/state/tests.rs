@@ -500,6 +500,7 @@ mod tests {
         );
         state
             .update_from_response(LoadedFormRecord {
+                script_overrides: Vec::new(),
                 data: HashMap::from([
                     ("id".to_string(), "9".to_string()),
                     ("row_revision".to_string(), "1".to_string()),

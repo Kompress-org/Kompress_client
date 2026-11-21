@@ -240,6 +240,8 @@ impl FormState {
     }
 
     pub fn reset_to_empty(&mut self) {
+        self.script_overrides.clear();
+        self.hidden_script_values.clear();
         self.conversion_previews.clear();
         self.conversion_preview_display.clear();
         self.custom_rate_dates.clear();
@@ -349,6 +351,9 @@ impl FormState {
             .and_then(|revision| revision.parse::<i64>().ok())
             .unwrap_or(0);
         self.stored_row_data = response_data.clone();
+        self.script_overrides.clear();
+        self.hidden_script_values.clear();
+        super::scripts::initialize_script_overrides(self, record.script_overrides);
         self.currency_source_links.clear();
         self.paired_currencies = self.money_groups.iter().filter_map(|group| {
             let name = Self::currency_group_name(group)?;

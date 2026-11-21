@@ -861,3 +861,7 @@ import-failure-column = sloupec
 import-failure-empty = (prázdné)
 
 column-required-by = potřebné pro { $columns }
+
+add-logic-enforcement-strict = Přísný výpočet
+add-logic-enforcement-overridable = Přepisovatelný výpočet
+forms-script-override = Přepsáno { $actual } · Očekáváno { $expected } · :reset_calculated

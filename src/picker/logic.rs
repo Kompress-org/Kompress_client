@@ -335,6 +335,7 @@ pub fn select_picker_entry(
             {
                 let form_state = editor.data_provider_mut();
                 form_state.set_field_value_with_mode(field_index, record_id.to_string(), true);
+                crate::pages::forms::scripts::mark_script_override(form_state, field_index);
                 form_state.apply_link_hydration(field_index, &row_display_values, record_id);
                 form_state.conversion_preview_pending = true;
                 crate::pages::forms::scripts::clear_dependent_script_fields(

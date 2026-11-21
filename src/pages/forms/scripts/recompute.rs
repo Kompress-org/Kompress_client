@@ -74,16 +74,42 @@ pub fn recompute_script_fields(
             form_state.column_money_rounding.get(&script.target_column).copied().unwrap_or_default(),
         )
     }).collect();
-    let updates = komp_app::scripts::calculate_script_field_updates(
+    let calculate = |scripts: &[FormTableScript], row_data| komp_app::scripts::calculate_script_field_updates(
         &form_state.table_name,
-        &scripts,
-        form_state.script_row_data()?,
+        scripts,
+        row_data,
         &form_state.script_dependency_cache,
         &form_state.table_column_types,
         &form_state.table_column_currencies,
         &rounding,
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| error.to_string());
+    let (pinned, active): (Vec<_>, Vec<_>) = scripts.into_iter().partition(|script| {
+        !script.enforcement.is_strict() && form_state.script_overrides.contains_key(&script.target_column)
+    });
+    let mut row_data = form_state.script_row_data()?;
+    let updates = calculate(&active, row_data.clone())?;
+    row_data.extend(updates.clone());
+    for script in pinned {
+        let expected = calculate(std::slice::from_ref(&script), row_data.clone())?
+            .remove(&script.target_column).unwrap_or_default();
+        let column = &script.target_column;
+        let actual = row_data.get(column).map(String::as_str).unwrap_or_default();
+        let Some(entry) = form_state.script_overrides.get_mut(column) else {
+            continue;
+        };
+        entry.live_expected = Some(expected.clone());
+        if entry.preserved || (entry.overridden_at.is_some() && entry.actual.as_deref().is_some_and(|recorded| {
+            matches_calculation(actual, recorded, &script.target_column_type)
+        })) {
+            continue;
+        }
+        if matches_calculation(actual, &expected, &script.target_column_type) {
+            form_state.script_overrides.remove(column);
+        } else {
+            entry.expected = Some(expected);
+        }
+    }
 
     form_state.hidden_script_values = updates
         .iter()
@@ -91,9 +117,9 @@ pub fn recompute_script_fields(
         .map(|(column, value)| (column.clone(), value.clone()))
         .collect();
     for (target_column, target_index) in target_indices {
-        form_state.set_field_value_with_mode(
-            target_index, updates[&target_column].clone(), mark_unsaved,
-        );
+        if let Some(value) = updates.get(&target_column) {
+            form_state.set_field_value_with_mode(target_index, value.clone(), mark_unsaved);
+        }
     }
     Ok(())
 }
@@ -126,17 +152,14 @@ fn script_depends_on_field(
     changed_field_key: &str,
 ) -> bool {
     script.dependencies.iter().any(|dep| match &dep.kind {
-        FormScriptDependencyKind::ColumnAccess { column } if dep.target_table == current_table => {
+        FormScriptDependencyKind::ColumnAccess { column }
+            if dep.target_table == current_table && dep.link_column.is_empty() => {
             column == changed_field_key
         }
-        FormScriptDependencyKind::ColumnAccess { .. } if dep.target_table != current_table => {
+        FormScriptDependencyKind::ColumnAccess { .. } | FormScriptDependencyKind::LedgerEffect { .. } => {
             dep.link_column == changed_field_key
         }
-        FormScriptDependencyKind::LedgerEffect { .. } => {
-            dep.link_column == changed_field_key
-        }
-        FormScriptDependencyKind::RelatedAggregate { .. }
-        | FormScriptDependencyKind::ColumnAccess { .. } => false,
+        FormScriptDependencyKind::RelatedAggregate { .. } => false,
     })
 }
 
@@ -150,52 +173,60 @@ pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_i
     };
 
     let target_index_by_key = client_script_target_index_map(form_state);
-    if target_index_by_key.is_empty() {
-        return;
-    }
-
     let current_table = form_state.table_name.clone();
-    let client_scripts = form_state
-        .table_scripts
-        .iter()
-        .filter(|script| script.client_evaluable)
-        .cloned()
-        .collect::<Vec<_>>();
+    let all_scripts = form_state.table_scripts.clone();
     let mut pending_keys = VecDeque::from([changed_field.data_key.clone()]);
     let mut visited_keys = HashSet::new();
-    let mut cleared_targets = HashSet::new();
+    let mut cleared_targets = HashSet::from([changed_field_index]);
+    let mut invalidated = false;
 
     while let Some(changed_key) = pending_keys.pop_front() {
         if !visited_keys.insert(changed_key.clone()) {
             continue;
         }
 
-        for script in &client_scripts {
+        for script in &all_scripts {
             if !script_depends_on_field(script, &current_table, &changed_key) {
                 continue;
             }
 
-            // A hidden target has nothing to clear, but its dependents still do.
-            if let Some(&target_index) = target_index_by_key.get(&script.target_column) {
-                if !cleared_targets.insert(target_index) {
-                    continue;
-                }
+            if script.client_evaluable {
+                // A hidden target has nothing to clear, but its dependents still do.
+                if let Some(&target_index) = target_index_by_key.get(&script.target_column) {
+                    if !cleared_targets.insert(target_index) {
+                        continue;
+                    }
 
-                form_state.set_field_value_with_mode(target_index, String::new(), false);
+                    form_state.set_field_value_with_mode(target_index, String::new(), false);
+                    invalidated = true;
+                }
+            }
+            if form_state.script_overrides.remove(&script.target_column).is_some() {
+                invalidated = true;
             }
             pending_keys.push_back(script.target_column.clone());
         }
     }
+    if invalidated {
+        form_state.invalidate_pending_computed_recompute();
+    }
 }
 
+#[cfg(test)]
 pub fn compute_script_field_updates(
     mut form_state: FormState,
+) -> (Vec<(usize, String)>, Option<String>) {
+    collect_script_field_updates(&mut form_state)
+}
+
+pub(crate) fn collect_script_field_updates(
+    form_state: &mut FormState,
 ) -> (Vec<(usize, String)>, Option<String>) {
     if form_state.table_scripts.is_empty() {
         return (Vec::new(), None);
     }
 
-    if let Err(error) = recompute_script_fields(&mut form_state, false) {
+    if let Err(error) = recompute_script_fields(form_state, false) {
         return (Vec::new(), Some(error));
     }
 
@@ -204,7 +235,9 @@ pub fn compute_script_field_updates(
         .iter()
         .enumerate()
         .filter(|(index, field)| {
-            field.is_computed && !form_state.is_reference_display(*index)
+            form_state.table_scripts.iter().any(|script| {
+                script.client_evaluable && script.target_column == field.data_key
+            }) && !form_state.is_reference_display(*index)
         })
         .filter_map(|(index, _)| {
             form_state
@@ -225,11 +258,13 @@ pub async fn compute_full_script_update(
 ) -> AsyncComputedFieldUpdate {
     let outcome = match refresh_script_context(&mut grpc_client, &mut form_state).await {
         Ok(()) => {
-            let (values, error) = compute_script_field_updates(form_state.clone());
+            let (values, error) = collect_script_field_updates(&mut form_state);
             match error {
                 Some(error) => Err(error),
                 None => Ok(ComputedFieldApplication {
                     row_revision: None,
+                    script_overrides: form_state.script_overrides,
+                    hidden_script_values: form_state.hidden_script_values,
                     values,
                     script_dependency_cache: Some(form_state.script_dependency_cache),
                     register_computed_fields: true,

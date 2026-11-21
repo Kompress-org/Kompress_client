@@ -626,12 +626,13 @@ impl AppState {
                             record_id,
                         )
                         .await?;
+                        let form = editor.data_provider_mut();
+                        for (field_index, _) in &edits {
+                            crate::pages::forms::scripts::clear_dependent_script_fields(form, *field_index);
+                        }
                         for (field_index, value) in edits {
-                            editor.data_provider_mut().set_field_value_with_mode(
-                                field_index,
-                                value,
-                                true,
-                            );
+                            form.set_field_value_with_mode(field_index, value, true);
+                            crate::pages::forms::scripts::mark_script_override(form, field_index);
                         }
                         crate::pages::forms::logic::hydrate_link_display(
                             grpc,

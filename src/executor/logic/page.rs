@@ -349,6 +349,17 @@ impl ActionExecutor {
                 &action,
             ),
             Page::Form(path) => {
+                if matches!(action, ResolvedAction::Keybind(KeybindAction::ResetCalculated)) {
+                    let reset = state.editor_for_path(path).is_some_and(|editor| {
+                        let index = editor.current_field();
+                        let form = editor.data_provider_mut();
+                        !form.is_search && crate::pages::forms::scripts::reset_script_override(form, index)
+                    });
+                    if reset {
+                        let _ = crate::pages::forms::runtime::schedule_full_computed_refresh(grpc, state, path);
+                    }
+                    return Ok(PageOutcome::none());
+                }
                 if matches!(
                     action,
                     ResolvedAction::Intent(tui_pages::InteractionIntent::Select)

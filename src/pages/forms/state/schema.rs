@@ -156,7 +156,7 @@ impl FormState {
         let computed_targets = self
             .table_scripts
             .iter()
-            .filter(|script| script.client_evaluable)
+            .filter(|script| script.client_evaluable && script.enforcement.is_strict())
             .map(|script| script.target_column.as_str())
             .collect::<HashSet<_>>();
         let reference_display_fields = self

@@ -400,6 +400,7 @@ impl FormState {
             linked_value_sources: Vec::new(),
             hidden_linked_values: HashMap::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
+            script_overrides: HashMap::new(),
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
             script_dependency_cache: ScriptDependencyCache::default(),
@@ -508,7 +509,7 @@ impl FormState {
         }
     }
 
-    fn editor_value_from_server(&self, index: usize, stored: &str) -> Result<String, String> {
+    pub(super) fn editor_value_from_server(&self, index: usize, stored: &str) -> Result<String, String> {
         if let Some(currency) = self.fixed_currencies.get(&self.fields[index].data_key) {
             return Ok(currency.clone());
         }

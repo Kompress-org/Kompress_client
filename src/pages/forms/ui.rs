@@ -23,7 +23,15 @@ pub fn render_form_page(
     current_position: u64,
     focused: bool,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let help = super::revaluation::help(editor.data_provider(), editor.current_field());
+    let form = editor.data_provider();
+    let index = editor.current_field();
+    let override_help = form.fields.get(index)
+        .and_then(|field| form.script_overrides.get(&field.data_key))
+        .filter(|entry| !form.is_search && entry.has_visible_override())
+        .map(|entry| crate::tr!("forms-script-override",
+            "actual" => form.get_display_value_for_field(index),
+            "expected" => entry.live_expected.as_deref().or(entry.expected.as_deref()).unwrap_or_default()));
+    let help = override_help.or_else(|| super::revaluation::help(form, index));
     #[cfg(feature = "validation")]
     let help = {
         let requirement = editor.data_provider().server_validation(editor.current_field())
@@ -99,7 +107,11 @@ pub fn render_form_page(
     let form = editor.data_provider();
     let label_styles: Vec<_> = (0..form.fields.len())
         .map(|index| {
-            let color = if form.is_child_reference(index) {
+            let color = if !form.is_search && form.script_overrides.get(&form.fields[index].data_key)
+                .is_some_and(super::scripts::ScriptOverride::has_visible_override)
+            {
+                theme.warning.fg
+            } else if form.is_child_reference(index) {
                 child_color
             } else if form.is_link_field(index) || form.is_reference_display(index) {
                 parent_color

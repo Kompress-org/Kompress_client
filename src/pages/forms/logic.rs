@@ -327,6 +327,7 @@ mod tests {
             ],
         );
         form_state.set_table_scripts(vec![FormTableScript {
+            enforcement: Default::default(),
             id: 1,
             target_column: "output".to_string(),
             target_column_type: common::field_type::FieldType::Text,

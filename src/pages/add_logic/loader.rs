@@ -45,6 +45,26 @@ pub async fn process_pending_table_structure_fetch(
                     *command_message = fetch_message;
                 }
 
+                if page.state.script_content.trim().is_empty() {
+                    match grpc_client.get_table_scripts(profile_name.clone(), table_name.clone()).await {
+                        Ok(response) => {
+                            if let Some(script) = response.scripts.into_iter()
+                                .find(|script| script.target_column == page.state.target_column)
+                            {
+                                if let Some(enforcement) = common::blueprint::ScriptEnforcement::from_proto(script.enforcement) {
+                                    page.state.enforcement = enforcement;
+                                    page.state.logic_name_input.clone_from(&script.target_column);
+                                    page.state.script_content = script.script;
+                                    page.state.description_input = script.description;
+                                } else {
+                                    *command_message = format!("Invalid script enforcement for '{}'", script.target_column);
+                                }
+                            }
+                        }
+                        Err(error) => *command_message = format!("Could not load the existing table script: {error}"),
+                    }
+                }
+
                 page.sync_editor_from_state();
                 needs_redraw = true;
             } else {
