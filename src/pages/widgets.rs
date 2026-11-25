@@ -141,7 +141,6 @@ impl PageCanvasWidgets for Page {
             Self::Register(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::ChangePassword(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::AddTable(page) => page.canvas_form_editor_ref(app_state, focus, id),
-            Self::AddValidation(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::AddValidationSet(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::AddValidationRule(page) => page.canvas_form_editor_ref(app_state, focus, id),
             Self::AddLogic(page) => page.canvas_form_editor_ref(app_state, focus, id),
@@ -173,7 +172,6 @@ impl PageCanvasWidgets for Page {
             Self::Register(page) => page.canvas_form_editor(app_state, focus, id),
             Self::ChangePassword(page) => page.canvas_form_editor(app_state, focus, id),
             Self::AddTable(page) => page.canvas_form_editor(app_state, focus, id),
-            Self::AddValidation(page) => page.canvas_form_editor(app_state, focus, id),
             Self::AddValidationSet(page) => page.canvas_form_editor(app_state, focus, id),
             Self::AddValidationRule(page) => page.canvas_form_editor(app_state, focus, id),
             Self::AddLogic(page) => page.canvas_form_editor(app_state, focus, id),
@@ -304,7 +302,6 @@ impl PageCanvasWidgets for Page {
             Self::Register(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::ChangePassword(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::AddTable(page) => page.handle_canvas_action(app_state, grpc, focus, action),
-            Self::AddValidation(page) => page.handle_canvas_action(app_state, grpc, focus, action),
             Self::AddValidationSet(page) => {
                 page.handle_canvas_action(app_state, grpc, focus, action)
             }
@@ -474,7 +471,7 @@ pub fn canvas_mode_stack(
     if matches!(page, Page::Form(path) if app_state.form_grid_for_path_ref(path).is_some())
         && mode == AppMode::Nor
     {
-        modes.insert(1, tui_pages::ModeId::borrowed("general"));
+        modes.insert(1, tui_pages::modes::GENERAL);
     }
     modes
 }

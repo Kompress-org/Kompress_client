@@ -13,6 +13,7 @@ const HANGUP_CHECK_INTERVAL: Duration = Duration::from_secs(30);
 pub struct TerminalCore {
     terminal: Terminal<CrosstermBackend<io::Stdout>>,
     input_session: CrosstermInputSession,
+    cleaned_up: bool,
 }
 
 impl TerminalCore {
@@ -28,6 +29,7 @@ impl TerminalCore {
         Ok(Self {
             terminal,
             input_session,
+            cleaned_up: false,
         })
     }
 
@@ -58,6 +60,10 @@ impl TerminalCore {
     }
 
     pub fn cleanup(&mut self) -> Result<()> {
+        if self.cleaned_up {
+            return Ok(());
+        }
+        self.cleaned_up = true;
         self.terminal.backend_mut().flush()?;
         self.input_session.uninstall()?;
         execute!(
@@ -86,6 +92,7 @@ impl TerminalCore {
         Ok(Self {
             terminal,
             input_session,
+            cleaned_up: false,
         })
     }
 }

@@ -3,6 +3,9 @@ use common::proto::komp_ac::table_definition::ProfileTreeResponse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet};
 use tui_pages::canvas::{TextInputEventOutcome, TextInputState};
+use tui_pages::{
+    InteractionMovement, Rows, RowsBoundaryBehavior, RowsSelectionAfterChange, RowsViewport,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum NavigationType {
@@ -141,12 +144,11 @@ impl TableDependencyGraph {
 pub struct NavigationState {
     pub active: bool,
     pub input: TextInputState,
-    pub selected_index: Option<usize>,
-    pub filtered_options: Vec<(usize, String)>,
+    pub filtered_options: Rows<String>,
+    pub viewport: RowsViewport,
     pub navigation_type: NavigationType,
     pub current_path: String,
     pub graph: Option<TableDependencyGraph>,
-    pub all_options: Vec<String>,
 }
 
 impl NavigationState {
@@ -154,19 +156,18 @@ impl NavigationState {
         Self {
             active: false,
             input: TextInputState::default(),
-            selected_index: None,
-            filtered_options: Vec::new(),
+            filtered_options: Rows::default().with_boundary(RowsBoundaryBehavior::Wrap),
+            viewport: RowsViewport::default(),
             navigation_type: NavigationType::FindFile,
             current_path: String::new(),
             graph: None,
-            all_options: Vec::new(),
         }
     }
 
     pub fn activate_find_file(&mut self, options: Vec<String>) {
         self.active = true;
         self.navigation_type = NavigationType::FindFile;
-        self.all_options = options;
+        self.filtered_options.replace(options, RowsSelectionAfterChange::First);
         self.set_input_text("");
         self.current_path.clear();
         self.graph = None;
@@ -185,9 +186,7 @@ impl NavigationState {
     pub fn deactivate(&mut self) {
         self.active = false;
         self.set_input_text("");
-        self.all_options.clear();
         self.filtered_options.clear();
-        self.selected_index = None;
         self.current_path.clear();
         self.graph = None;
     }
@@ -241,38 +240,8 @@ impl NavigationState {
         }
     }
 
-    pub fn move_up(&mut self) {
-        if self.filtered_options.is_empty() {
-            self.selected_index = None;
-            self.sync_autocomplete_suffix();
-            return;
-        }
-        self.selected_index = match self.selected_index {
-            Some(0) => Some(self.filtered_options.len() - 1),
-            Some(current) => Some(current - 1),
-            None => Some(self.filtered_options.len() - 1),
-        };
-        self.sync_autocomplete_suffix();
-    }
-
-    pub fn move_down(&mut self) {
-        if self.filtered_options.is_empty() {
-            self.selected_index = None;
-            self.sync_autocomplete_suffix();
-            return;
-        }
-        self.selected_index = match self.selected_index {
-            Some(current) if current >= self.filtered_options.len() - 1 => Some(0),
-            Some(current) => Some(current + 1),
-            None => Some(0),
-        };
-        self.sync_autocomplete_suffix();
-    }
-
     pub fn get_selected_option_str(&self) -> Option<&str> {
-        self.selected_index
-            .and_then(|idx| self.filtered_options.get(idx))
-            .map(|(_, option_str)| option_str.as_str())
+        self.filtered_options.selected().map(String::as_str)
     }
 
     pub fn autocomplete_selected(&mut self) {
@@ -404,62 +373,36 @@ impl NavigationState {
 
     fn update_options_for_path(&mut self) {
         if let NavigationType::TableTree = self.navigation_type {
-            if let Some(graph) = &self.graph {
-                self.all_options = graph.get_reachable_paths(&self.current_path);
-            } else {
-                self.all_options.clear();
-            }
+            let paths = self
+                .graph
+                .as_ref()
+                .map(|graph| graph.get_reachable_paths(&self.current_path))
+                .unwrap_or_default();
+            self.filtered_options.replace(paths, RowsSelectionAfterChange::First);
         }
         self.update_filtered_options();
     }
 
     fn update_filtered_options(&mut self) {
         let filter_text = match self.navigation_type {
-            NavigationType::FindFile => self.input_text(),
-            NavigationType::TableTree => "",
-        }
-        .to_lowercase();
+            NavigationType::FindFile => self.input_text().to_lowercase(),
+            NavigationType::TableTree => self.get_display_input().to_lowercase(),
+        };
 
-        if matches!(self.navigation_type, NavigationType::TableTree) {
-            let display_filter = self.get_display_input().to_lowercase();
-            if display_filter.is_empty() {
-                self.filtered_options = self
-                    .all_options
-                    .iter()
-                    .enumerate()
-                    .map(|(i, opt)| (i, opt.clone()))
-                    .collect();
-            } else {
-                self.filtered_options = self
-                    .all_options
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, opt)| opt.to_lowercase().starts_with(&display_filter))
-                    .map(|(i, opt)| (i, opt.clone()))
-                    .collect();
-            }
-        } else if filter_text.is_empty() {
-            self.filtered_options = self
-                .all_options
-                .iter()
-                .enumerate()
-                .map(|(i, opt)| (i, opt.clone()))
-                .collect();
-        } else {
-            self.filtered_options = self
-                .all_options
-                .iter()
-                .enumerate()
-                .filter(|(_, opt)| opt.to_lowercase().contains(&filter_text))
-                .map(|(i, opt)| (i, opt.clone()))
-                .collect();
-        }
-
-        if self.filtered_options.is_empty() {
-            self.selected_index = None;
-        } else {
-            self.selected_index = Some(0);
-        }
+        let visible = self
+            .filtered_options
+            .entries()
+            .iter()
+            .enumerate()
+            .filter(|(_, opt)| match self.navigation_type {
+                NavigationType::FindFile => opt.to_lowercase().contains(&filter_text),
+                NavigationType::TableTree => opt.to_lowercase().starts_with(&filter_text),
+            })
+            .map(|(i, _)| i)
+            .collect::<Vec<_>>();
+        self.filtered_options
+            .set_visible_indices(visible, RowsSelectionAfterChange::First)
+            .expect("option filtering produces unique in-bounds source indices");
         self.sync_autocomplete_suffix();
     }
 
@@ -503,32 +446,13 @@ impl NavigationState {
 
     /// Select next item
     pub fn select_next(&mut self) {
-        if self.filtered_options.is_empty() {
-            self.selected_index = None;
-            self.sync_autocomplete_suffix();
-            return;
-        }
-
-        self.selected_index = Some(match self.selected_index {
-            Some(idx) => (idx + 1) % self.filtered_options.len(),
-            None => 0,
-        });
+        self.filtered_options.move_selection(InteractionMovement::Next);
         self.sync_autocomplete_suffix();
     }
 
     /// Select previous item
     pub fn select_previous(&mut self) {
-        if self.filtered_options.is_empty() {
-            self.selected_index = None;
-            self.sync_autocomplete_suffix();
-            return;
-        }
-
-        self.selected_index = Some(match self.selected_index {
-            Some(0) => self.filtered_options.len() - 1,
-            Some(idx) => idx - 1,
-            None => self.filtered_options.len() - 1,
-        });
+        self.filtered_options.move_selection(InteractionMovement::Previous);
         self.sync_autocomplete_suffix();
     }
 

@@ -248,7 +248,6 @@ pub fn process_save_validation_result(
                         // The delete path already pruned the Add_Rules library list.
                     } else if let Page::AddValidation(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
-                        page.sync_editor_from_state();
                         page.mark_assignments_saved();
                     } else if let Page::AddValidationRule(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);

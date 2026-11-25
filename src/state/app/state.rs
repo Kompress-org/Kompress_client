@@ -31,8 +31,6 @@ use common::proto::komp_ac::table_structure::TableStructureResponse;
 use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
 use std::env;
-use std::fs;
-use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(feature = "ui-debug")]
@@ -168,37 +166,6 @@ impl Default for CommandBarState {
             theme_names: Vec::new(),
         }
     }
-}
-
-fn available_theme_names(client_theme_dir: &Path) -> Vec<String> {
-    let mut theme_dirs = vec![client_theme_dir.to_path_buf()];
-    if let Ok(config_home) = env::var("XDG_CONFIG_HOME") {
-        theme_dirs.push(PathBuf::from(config_home).join("helix").join("themes"));
-    } else if let Ok(home) = env::var("HOME") {
-        theme_dirs.push(
-            PathBuf::from(home)
-                .join(".config")
-                .join("helix")
-                .join("themes"),
-        );
-    }
-
-    let mut names = BTreeSet::new();
-    for theme_dir in theme_dirs {
-        let Ok(entries) = fs::read_dir(theme_dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|extension| extension.to_str()) != Some("toml") {
-                continue;
-            }
-            if let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) {
-                names.insert(name.to_string());
-            }
-        }
-    }
-    names.into_iter().collect()
 }
 
 #[cfg(feature = "ui-debug")]
@@ -380,10 +347,10 @@ impl AppState {
         let client_paths = ClientPaths::discover()?;
         let output_dir = client_paths.resolve_configured_output_dir(None);
         let last_export_path = output_dir.to_string_lossy().to_string();
-        let theme_manager =
-            tui_pages::ThemeManager::default_search_paths(client_paths.themes_dir());
+        let loader = tui_pages::ThemeLoader::default_search_paths(client_paths.themes_dir());
+        let theme_names = loader.read_names();
+        let theme_manager = tui_pages::ThemeManager::new(loader);
         let theme = Theme::from_theme_manager(&theme_manager);
-        let theme_names = available_theme_names(&client_paths.themes_dir());
         Ok(AppState {
             current_dir,
             last_export_path,
@@ -462,6 +429,11 @@ impl AppState {
         self.theme_manager.load_ref(theme_ref)?;
         self.theme = Theme::from_theme_manager(&self.theme_manager);
         Ok(())
+    }
+
+    pub(crate) fn restore_theme_manager(&mut self, theme_manager: tui_pages::ThemeManager) {
+        self.theme = Theme::from_theme_manager(&theme_manager);
+        self.theme_manager = theme_manager;
     }
 
     pub fn configure_output_directory(&mut self, config: &Config) -> Result<()> {

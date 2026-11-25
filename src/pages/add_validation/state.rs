@@ -1,6 +1,5 @@
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::FORM_EDITOR;
 use crate::focus_manager::{ClientPageSpec, FocusIntent, FocusQuery, FocusTarget};
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::pages::add_validation::data::{
@@ -13,7 +12,6 @@ use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope, client_fi
 use crate::ui::handlers::context::DialogPurpose;
 use common::proto::komp_ac::table_validation::FieldValidation;
 use ratatui::widgets::ListState;
-use tui_pages::canvas::{AppMode, FormEditor};
 use tui_pages::define_buttons;
 
 define_buttons!(AddValidationButton {
@@ -88,40 +86,15 @@ pub fn selected_library_entry_from_picker(
 #[derive(Debug)]
 pub struct AddValidationPageState {
     pub state: AddValidationState,
-    pub editor: FormEditor<AddValidationState>,
     pub column_list_state: ListState,
     pub library_list_state: ListState,
     pub preview_rule_list_state: ListState,
 }
 
-impl crate::pages::widgets::PageCanvasWidgets for AddValidationPageState {
-    fn canvas_form_editor_ref<'a>(
-        &'a self,
-        _app_state: &'a crate::state::app::state::AppState,
-        _focus: Option<&FocusTarget>,
-        id: tui_pages::ComponentId,
-    ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR).then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
-    }
-
-    fn canvas_form_editor<'a>(
-        &'a mut self,
-        _app_state: &'a mut crate::state::app::state::AppState,
-        _focus: Option<&FocusTarget>,
-        id: tui_pages::ComponentId,
-    ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR)
-            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
-    }
-}
-
 impl Default for AddValidationPageState {
     fn default() -> Self {
-        let state = AddValidationState::default();
-        let editor = FormEditor::new(state.clone());
         Self {
-            state,
-            editor,
+            state: AddValidationState::default(),
             column_list_state: ListState::default(),
             library_list_state: ListState::default(),
             preview_rule_list_state: ListState::default(),
@@ -176,9 +149,7 @@ impl ActionHandler for AddValidationPageState {
                 Ok(PageOutcome::none())
             }
             ResolvedAction::Intent(tui_pages::InteractionIntent::Select) => {
-                if self.editor.is_suggestions_open() {
-                    let _ = self.editor.apply_suggestion();
-                } else if matches!(
+                if matches!(
                     focus,
                     FocusTarget::Overlay(crate::focus_manager::Control::Picker)
                 ) {

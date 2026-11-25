@@ -2,7 +2,7 @@
 use anyhow::{Context, Result};
 
 use crate::pages::admin::admin::state::AdminTableEntry;
-use crate::pages::admin::{AdminFocus, AdminState};
+use crate::pages::admin::AdminState;
 use crate::picker::PickerData;
 use crate::services::grpc_client::GrpcClient;
 use crate::services::ui_service::UiService;
@@ -11,7 +11,7 @@ use crate::table_scope::TableScope;
 use std::sync::Arc;
 use tracing::warn;
 
-/// Refresh admin data and ensure focus and selections are valid.
+/// Refresh admin data and ensure selections are valid.
 pub async fn refresh_admin_state(
     grpc_client: &mut GrpcClient,
     app_state: &mut AppState,
@@ -86,28 +86,6 @@ pub async fn refresh_admin_state(
         }
     } else {
         admin_state.clear_current_columns();
-    }
-
-    // Ensure a sane focus
-    if admin_state.current_focus == AdminFocus::default()
-        || !matches!(
-            admin_state.current_focus,
-            AdminFocus::InsideProfilesList
-                | AdminFocus::Tables
-                | AdminFocus::InsideTablesList
-                | AdminFocus::ColumnsPane
-                | AdminFocus::InsideColumnsList
-                | AdminFocus::Button1
-                | AdminFocus::Button2
-                | AdminFocus::Button3
-                | AdminFocus::Button4
-                | AdminFocus::Button5
-                | AdminFocus::Button6
-                | AdminFocus::Button7
-                | AdminFocus::ProfilesPane
-        )
-    {
-        admin_state.current_focus = AdminFocus::ProfilesPane;
     }
 
     // Ensure a selection exists when profiles are present

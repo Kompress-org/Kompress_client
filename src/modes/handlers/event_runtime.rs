@@ -200,7 +200,7 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
     ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
         let handled = crate::executor::overlay_input::handle_paste(
             text, state.app_state, runtime.focus, runtime.commands,
-            state.navigation_state, state.grpc,
+            state.navigation_state, state.grpc, state.router,
         );
         state.current_focus = runtime.focus.current_target();
         Ok(if handled { ActionOutcome::effect(tui_pages::TuiEffect::RefreshPage) }

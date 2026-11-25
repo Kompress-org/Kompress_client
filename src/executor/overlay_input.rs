@@ -134,13 +134,27 @@ pub fn is_input_overlay(target: &FocusTarget) -> bool {
     )
 }
 
+/// Runs the domain refreshes every picker query change needs, whether the
+/// text changed by typing, Backspace, autocomplete or paste.
+pub(crate) fn refresh_picker_after_query_change(
+    state: &mut AppState,
+    grpc: &mut crate::services::grpc_client::GrpcClient,
+    router: &mut crate::navigation::Router,
+    picker: &mut crate::picker::PickerData,
+) {
+    crate::picker::logic::refresh_add_logic_picker_after_query_change(state, grpc, router, picker);
+    crate::pages::forms::picker::schedule_active_form_picker_search(state, grpc, picker);
+    crate::picker::object::schedule_admin_object_picker_row_search(state, grpc, picker);
+}
+
 pub fn handle_paste(
     text: &str,
     app_state: &mut AppState,
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
     command_resolver: &mut tui_pages::CommandResolver<crate::interaction::action::ResolvedAction>,
     navigation_state: &mut NavigationState,
-    grpc_client: &crate::services::grpc_client::GrpcClient,
+    grpc_client: &mut crate::services::grpc_client::GrpcClient,
+    router: &mut crate::navigation::Router,
 ) -> bool {
     use crate::focus_manager::FocusManagerExt;
     use tui_pages::canvas::TextInputEventOutcome;
@@ -174,12 +188,12 @@ pub fn handle_paste(
                 return true;
             }
             orchestrator.with_picker_mut(|picker| {
+                let before = picker.input_ref().text();
                 let _ = picker.paste(text);
-                crate::pages::forms::picker::schedule_active_form_picker_search(
-                    app_state,
-                    grpc_client,
-                    picker,
-                );
+                if before != picker.input_ref().text() {
+                    picker.set_selected_filtered_index(Some(0));
+                    refresh_picker_after_query_change(app_state, grpc_client, router, picker);
+                }
             });
             true
         }

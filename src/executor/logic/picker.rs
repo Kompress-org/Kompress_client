@@ -47,14 +47,8 @@ impl ActionExecutor {
                             return false;
                         }
                         picker.refresh_filter();
-                        crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                        overlay_input::refresh_picker_after_query_change(
                             state, grpc, router, picker,
-                        );
-                        crate::pages::forms::picker::schedule_active_form_picker_search(
-                            state, grpc, picker,
-                        );
-                        crate::picker::object::schedule_admin_object_picker_row_search(
-                            state, grpc, picker,
                         );
                         true
                     })
@@ -70,14 +64,8 @@ impl ActionExecutor {
                     .with_picker_mut(|picker| {
                         let outcome = picker.autocomplete_selected();
                         if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
-                            crate::picker::logic::refresh_add_logic_picker_after_query_change(
+                            overlay_input::refresh_picker_after_query_change(
                                 state, grpc, router, picker,
-                            );
-                            crate::pages::forms::picker::schedule_active_form_picker_search(
-                                state, grpc, picker,
-                            );
-                            crate::picker::object::schedule_admin_object_picker_row_search(
-                                state, grpc, picker,
                             );
                         }
                         matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled)
@@ -93,25 +81,34 @@ impl ActionExecutor {
             None => {}
         }
 
-        let Some(nav) = Self::navigation_for_action(action) else {
-            return RoutingOutcome::continue_routing();
-        };
-        let intent = match nav {
-            KeybindDefaults::Up | KeybindDefaults::Left | KeybindDefaults::Prev => {
-                tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous)
+        let intent = match action {
+            ResolvedAction::Intent(intent) => *intent,
+            _ => {
+                let Some(nav) = Self::navigation_for_action(action) else {
+                    return RoutingOutcome::continue_routing();
+                };
+                match nav {
+                    KeybindDefaults::Up | KeybindDefaults::Left | KeybindDefaults::Prev => {
+                        tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous)
+                    }
+                    KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next => {
+                        tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
+                    }
+                    KeybindDefaults::Select => tui_pages::InteractionIntent::Select,
+                    KeybindDefaults::Escape => tui_pages::InteractionIntent::Exit,
+                }
             }
-            KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next => {
-                tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
-            }
-            KeybindDefaults::Select => tui_pages::InteractionIntent::Select,
-            KeybindDefaults::Escape => tui_pages::InteractionIntent::Exit,
         };
         let response = orchestrator
             .with_picker_mut(|picker| {
                 let response = picker.handle_interaction_intent(intent);
                 if matches!(
                     intent,
-                    tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next)
+                    tui_pages::InteractionIntent::Move(
+                        tui_pages::InteractionMovement::Next
+                        | tui_pages::InteractionMovement::PageNext(_)
+                        | tui_pages::InteractionMovement::Last
+                    )
                 ) && response
                     .effects
                     .iter()
@@ -126,15 +123,7 @@ impl ActionExecutor {
                     .iter()
                     .any(|effect| matches!(effect, tui_pages::PickerEffect::QueryChanged))
                 {
-                    crate::picker::logic::refresh_add_logic_picker_after_query_change(
-                        state, grpc, router, picker,
-                    );
-                    crate::pages::forms::picker::schedule_active_form_picker_search(
-                        state, grpc, picker,
-                    );
-                    crate::picker::object::schedule_admin_object_picker_row_search(
-                        state, grpc, picker,
-                    );
+                    overlay_input::refresh_picker_after_query_change(state, grpc, router, picker);
                 }
                 response
             })
@@ -304,11 +293,6 @@ impl ActionExecutor {
             }
             KeybindDefaults::Down | KeybindDefaults::Right | KeybindDefaults::Next => {
                 orchestrator.apply_client_focus_intent(FocusIntent::Next);
-                orchestrator.with_picker_mut(|picker| {
-                    crate::pages::forms::picker::schedule_form_picker_fetch_more_if_needed(
-                        state, grpc, picker,
-                    );
-                });
                 RoutingOutcome::none()
             }
             KeybindDefaults::Select => {
@@ -348,6 +332,31 @@ impl ActionExecutor {
                 crate::executor::handler::focus(FocusIntent::Activate)
             }
             KeybindDefaults::Escape => {
+                if orchestrator.is_dialog_visible() {
+                    orchestrator.apply_client_focus_intent(FocusIntent::ClearOverlay);
+                    return Self::handle_dialog_result(
+                        DialogResult::Dismissed,
+                        state,
+                        buffer,
+                        pane_editors,
+                        router,
+                        Some(orchestrator),
+                    )
+                    .map(|app_action| {
+                        Self::dispatch_app_action(
+                            app_action,
+                            state,
+                            orchestrator,
+                            grpc,
+                            router,
+                            config,
+                            buffer,
+                            pane_editors,
+                            action_ticket,
+                        )
+                    })
+                    .unwrap_or_else(RoutingOutcome::none);
+                }
                 if orchestrator.is_inside_section() {
                     orchestrator.apply_client_focus_intent(FocusIntent::LeaveSection);
                 }

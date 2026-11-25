@@ -4,5 +4,5 @@
 pub mod admin; // full admin panel
 pub mod main; // non-admin
 
-pub use admin::{AdminFocus, AdminState};
+pub use admin::AdminState;
 pub use main::NonAdminState;

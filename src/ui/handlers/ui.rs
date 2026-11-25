@@ -503,6 +503,7 @@ pub async fn run_ui() -> Result<()> {
                             error.context("Failed to handle pasted input")
                         })?
                 };
+                app_state.interaction.keybinding_menu = None;
                 if let Page::Form(path) = &router.current {
                     app_state.sync_form_grid_input(path);
                 }

@@ -1,6 +1,5 @@
 use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions::action_registry;
-use crossterm::event::KeyCode;
 use tui_pages::{HintTarget, InputHint, KeyChord, KeyMenuData, KeyMenuEntry, TuiPagesStatus};
 
 /// Persistent application data rendered in the same bottom-right surface as
@@ -145,18 +144,14 @@ fn capitalize(description: &str) -> String {
 }
 
 fn chord_label(chord: &KeyChord) -> String {
-    if matches!(chord.code, KeyCode::Char(' ')) && chord.modifiers.is_empty() {
-        String::from("Space")
-    } else {
-        chord.display_string()
-    }
+    chord.display_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::interaction::action::{KeybindAction, KeybindActionBuffer};
-    use crossterm::event::KeyModifiers;
+    use crossterm::event::{KeyCode, KeyModifiers};
 
     #[test]
     fn builds_sorted_label_value_rows_from_input_hints() {

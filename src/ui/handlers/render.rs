@@ -974,6 +974,15 @@ fn render_canvas_suggestions_overlay(
                 );
             }
         },
+        Page::Import(page) => {
+            render_suggestions_dropdown(
+                f,
+                anchor.frame_area,
+                anchor.input_rect,
+                &theme.styles,
+                &page.editor,
+            );
+        }
         Page::Form(path) => {
             if let Some(editor) = app_state.editor_for_path_ref(path) {
                 render_suggestions_dropdown(

@@ -330,22 +330,21 @@ pub fn handle_command_bar_nav(
             }
             RoutingOutcome::none()
         }
-        KeybindDefaults::Select => {
-            // Enter submits the command and closes the command bar if it’s valid
-            let msg = &state.interaction.command_message;
-            if !msg.contains("Unknown") {
-                CommandHandler::close(
-                    orchestrator.current_target().as_ref(),
-                    state,
-                    orchestrator,
-                    command_resolver,
-                    navigation_state,
-                );
+        KeybindDefaults::Select | KeybindDefaults::Escape => {
+            // The command text was already submitted while the action was
+            // resolved; unknown and incomplete commands never reach here.
+            let intent = if matches!(nav, KeybindDefaults::Select) {
+                tui_pages::InteractionIntent::Select
+            } else {
+                tui_pages::InteractionIntent::Exit
+            };
+            let outcome = state.interaction.command_input.handle_interaction_intent(intent);
+            if !outcome.effects.iter().any(|effect| matches!(
+                effect,
+                tui_pages::PromptEffect::SubmitRequested | tui_pages::PromptEffect::CloseRequested
+            )) {
+                return RoutingOutcome::continue_routing();
             }
-            RoutingOutcome::none()
-        }
-        KeybindDefaults::Escape => {
-            // ESC closes the command bar entirely
             CommandHandler::close(
                 orchestrator.current_target().as_ref(),
                 state,

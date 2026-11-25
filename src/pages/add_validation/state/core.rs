@@ -12,29 +12,12 @@ impl AddValidationPageState {
             target_column,
             ..AddValidationState::default()
         };
-        let editor = FormEditor::new(state.clone());
         Self {
             state,
-            editor,
             column_list_state: ListState::default(),
             library_list_state: ListState::default(),
             preview_rule_list_state: ListState::default(),
         }
-    }
-
-    pub fn sync_from_editor(&mut self) {}
-
-    pub fn sync_editor_from_state(&mut self) {}
-
-    pub fn handle_key_event(
-        &mut self,
-        _key_event: crossterm::event::KeyEvent,
-    ) -> tui_pages::canvas::KeyEventOutcome {
-        tui_pages::canvas::KeyEventOutcome::NotMatched
-    }
-
-    pub fn mode(&self) -> AppMode {
-        AppMode::Nor
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {

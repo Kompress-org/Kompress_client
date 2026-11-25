@@ -32,25 +32,6 @@ impl AdminSection {
     }
 }
 
-/// Focus states for the admin panel
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum AdminFocus {
-    #[default]
-    ProfilesPane,
-    InsideProfilesList,
-    Tables,
-    InsideTablesList,
-    ColumnsPane,
-    InsideColumnsList,
-    Button1,
-    Button2,
-    Button3,
-    Button4,
-    Button5,
-    Button6,
-    Button7,
-}
-
 /// Full admin panel state (for logged-in admins)
 #[derive(Default, Clone, Debug)]
 pub struct AdminState {
@@ -65,7 +46,6 @@ pub struct AdminState {
     pub selected_table_index: Option<usize>,
     pub selected_table_indices: Vec<usize>,
     pub selected_column_index: Option<usize>,
-    pub current_focus: AdminFocus,
     pub focused_button_index: usize,
 }
 
@@ -178,7 +158,6 @@ impl AdminState {
                 item,
             }) => {
                 // Inside Profiles section
-                self.current_focus = AdminFocus::InsideProfilesList;
                 if *item < self.profiles.len() {
                     self.profile_list_state.select(Some(*item));
                 } else {
@@ -190,7 +169,6 @@ impl AdminState {
                 item,
             }) => {
                 // Inside Tables section
-                self.current_focus = AdminFocus::InsideTablesList;
                 let table_count = self.get_table_count(app);
 
                 // Only select if there's actually a profile selected (table_count > 0)
@@ -205,60 +183,11 @@ impl AdminState {
                 section: tui_pages::SectionId(2),
                 item,
             }) => {
-                self.current_focus = AdminFocus::InsideColumnsList;
                 if *item < self.current_columns.len() {
                     self.column_list_state.select(Some(*item));
                 } else {
                     self.column_list_state.select(None);
                 }
-            }
-            Some(FocusTarget::Section(tui_pages::SectionId(0))) => {
-                // FocusManager is on Profiles section (pane focused, not inside list)
-                self.current_focus = AdminFocus::ProfilesPane;
-                // Don't change list selection - pane focus doesn't select an item
-            }
-            Some(FocusTarget::Section(tui_pages::SectionId(1))) => {
-                // FocusManager is on Tables section (pane focused, not inside list)
-                self.current_focus = AdminFocus::Tables;
-                // Don't change list selection - pane focus doesn't select an item
-            }
-            Some(FocusTarget::Section(tui_pages::SectionId(2))) => {
-                self.current_focus = AdminFocus::ColumnsPane;
-            }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
-                crate::focus_manager::PageButton::Admin(AdminButton::AddLogic),
-            ))) => {
-                self.current_focus = AdminFocus::Button1;
-            }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
-                crate::focus_manager::PageButton::Admin(AdminButton::AddValidation),
-            ))) => {
-                self.current_focus = AdminFocus::Button2;
-            }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
-                crate::focus_manager::PageButton::Admin(AdminButton::AddRule),
-            ))) => {
-                self.current_focus = AdminFocus::Button3;
-            }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
-                crate::focus_manager::PageButton::Admin(AdminButton::AddTable),
-            ))) => {
-                self.current_focus = AdminFocus::Button4;
-            }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
-                crate::focus_manager::PageButton::Admin(AdminButton::Import),
-            ))) => {
-                self.current_focus = AdminFocus::Button5;
-            }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
-                crate::focus_manager::PageButton::Admin(AdminButton::Export),
-            ))) => {
-                self.current_focus = AdminFocus::Button6;
-            }
-            Some(FocusTarget::Button(crate::focus_manager::Control::Button(
-                crate::focus_manager::PageButton::Admin(AdminButton::Logout),
-            ))) => {
-                self.current_focus = AdminFocus::Button7;
             }
             _ => {
                 // Not inside a section - list selection stays as is

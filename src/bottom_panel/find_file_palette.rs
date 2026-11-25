@@ -63,33 +63,20 @@ pub fn render_find_file_palette(
     navigation_state: &mut NavigationState,
     message: &str,
 ) {
-    let num_total_filtered = navigation_state.filtered_options.len();
-    let current_selected_list_idx = navigation_state.selected_index;
+    let current_selected_list_idx = navigation_state.filtered_options.selected_visible_index();
+    let visible_range = navigation_state.viewport.ensure_visible(
+        navigation_state.filtered_options.visible_len(),
+        current_selected_list_idx,
+        PALETTE_MAX_VISIBLE_OPTIONS,
+    );
 
-    let mut display_start_offset = 0;
-    if num_total_filtered > PALETTE_MAX_VISIBLE_OPTIONS {
-        if let Some(sel_idx) = current_selected_list_idx {
-            if sel_idx >= display_start_offset + PALETTE_MAX_VISIBLE_OPTIONS {
-                display_start_offset = sel_idx - PALETTE_MAX_VISIBLE_OPTIONS + 1;
-            } else if sel_idx < display_start_offset {
-                display_start_offset = sel_idx;
-            }
-            display_start_offset = display_start_offset
-                .min(num_total_filtered.saturating_sub(PALETTE_MAX_VISIBLE_OPTIONS));
-        }
-    }
-
-    let display_end_offset =
-        (display_start_offset + PALETTE_MAX_VISIBLE_OPTIONS).min(num_total_filtered);
-
-    let visible_options_slice: Vec<String> = if num_total_filtered > 0 {
-        navigation_state.filtered_options[display_start_offset..display_end_offset]
-            .iter()
-            .map(|(_, opt_str)| opt_str.clone())
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let visible_options_slice: Vec<(usize, String)> = navigation_state
+        .filtered_options
+        .visible_entries()
+        .skip(visible_range.start)
+        .take(visible_range.len())
+        .map(|(visible_idx, opt_str)| (visible_idx, opt_str.clone()))
+        .collect();
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -166,9 +153,8 @@ pub fn render_find_file_palette(
 
     let mut display_list_items: Vec<ListItem> = Vec::with_capacity(PALETTE_MAX_VISIBLE_OPTIONS);
 
-    for (idx_in_visible_slice, opt_str) in visible_options_slice.iter().enumerate() {
-        let original_filtered_idx = display_start_offset + idx_in_visible_slice;
-        let is_selected = current_selected_list_idx == Some(original_filtered_idx);
+    for (visible_idx, opt_str) in visible_options_slice.iter() {
+        let is_selected = current_selected_list_idx == Some(*visible_idx);
 
         let style = if is_selected {
             theme.focused_item

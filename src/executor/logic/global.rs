@@ -37,15 +37,7 @@ impl ActionExecutor {
             orchestrator.with_picker_mut(|picker| {
                 let outcome = input_picker_query(picker, ev);
                 if matches!(outcome, tui_pages::canvas::TextInputEventOutcome::Handled) {
-                    crate::picker::logic::refresh_add_logic_picker_after_query_change(
-                        state, grpc, router, picker,
-                    );
-                    crate::pages::forms::picker::schedule_active_form_picker_search(
-                        state, grpc, picker,
-                    );
-                    crate::picker::object::schedule_admin_object_picker_row_search(
-                        state, grpc, picker,
-                    );
+                    overlay_input::refresh_picker_after_query_change(state, grpc, router, picker);
                 }
             });
             return None;

@@ -9,7 +9,7 @@ use crate::state::app::state::AppState;
 /// Remembers the theme to fall back to while a preview is in flight.
 #[derive(Debug, Default)]
 pub struct ThemePreview {
-    baseline: Option<String>,
+    baseline: Option<tui_pages::ThemeManager>,
 }
 
 /// Preview the theme named in the command bar, so `:theme <name>` shows its
@@ -40,7 +40,7 @@ pub fn sync(state: &mut AppState) {
 /// Put back the theme that was active before the preview started.
 pub fn restore(state: &mut AppState) {
     if let Some(baseline) = state.theme_preview.baseline.take() {
-        let _ = state.load_theme(&baseline);
+        state.restore_theme_manager(baseline);
     }
 }
 
@@ -56,7 +56,7 @@ fn apply(state: &mut AppState, theme_ref: &str) {
     if current_name(state) == theme_ref {
         return;
     }
-    let baseline = current_name(state).to_string();
+    let baseline = state.theme_manager.clone();
     if state.load_theme(theme_ref).is_ok() {
         state.theme_preview.baseline.get_or_insert(baseline);
     }
