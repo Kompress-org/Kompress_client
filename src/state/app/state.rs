@@ -179,8 +179,6 @@ pub struct DebugState {
 pub struct InteractionState {
     pub command_input: CommandBarState,
     pub command_message: String,
-    pub pending_theme_message: Option<String>,
-    pub pending_command_message: Option<String>,
     /// Always-available display surface for application-owned data. Push rows
     /// with `data_menu.push(label, value)`; an empty menu stays hidden.
     pub data_menu: DataMenu,
@@ -371,8 +369,6 @@ impl AppState {
             interaction: InteractionState {
                 command_input: CommandBarState::with_theme_names(theme_names),
                 command_message: String::new(),
-                pending_theme_message: None,
-                pending_command_message: None,
                 data_menu: DataMenu::default(),
                 keybinding_menu: None,
                 login_result_sender: login_tx,

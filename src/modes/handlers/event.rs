@@ -1,11 +1,8 @@
-use crate::bottom_panel::commands::{
-    CommandExecutionContext, CommandExecutionResult, execute as execute_contextual_command,
-};
 use crate::buffer::{AppView, BufferState, PaneEditors};
 use crate::config::binds::Config;
 use crate::executor::logic::{ActionExecutor, ClientActionLayer};
 use crate::focus_manager::{Control, FocusManagerExt, FocusTarget, OverlayPayload};
-use crate::interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction};
+use crate::interaction::action::ResolvedAction;
 use crate::interaction::actions;
 use crate::interaction::command_registry;
 use crate::interaction::input_context;
@@ -23,9 +20,8 @@ use tui_pages::canvas::{
     CanvasFormEditorHost, CanvasTextAreaHost, CanvasTextInputHost, CanvasWidgetState,
 };
 use tui_pages::{
-    ActionContext, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver, CommandResponse,
-    KeyChord, ModeId, PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiApplication,
-    TuiPages,
+    ActionContext, ActionOutcome, ActionRouting, CanvasHooks, CommandResolver, KeyChord, ModeId,
+    PageProvider, PageSpec, RuntimeContext, TuiActionHandler, TuiApplication, TuiPages,
 };
 
 pub struct ClientTuiApplication;
@@ -172,7 +168,6 @@ pub struct ClientTuiState<'a> {
     config: &'a Config,
     pane_editors: &'a mut PaneEditors,
     current_focus: Option<FocusTarget>,
-    prepared_action: Option<ResolvedAction>,
 }
 
 impl<'a> ClientTuiState<'a> {
@@ -196,46 +191,19 @@ impl<'a> ClientTuiState<'a> {
             config,
             pane_editors,
             current_focus,
-            prepared_action: None,
         }
     }
 
     fn prepare_action(
         &mut self,
-        action: &ResolvedAction,
         ctx: &ActionContext<ClientTuiApplication>,
-        focus_manager: &mut tui_pages::FocusManager<Control, OverlayPayload>,
-        commands: &mut CommandResolver<ResolvedAction>,
-    ) -> ResolvedAction {
+        focus_manager: &tui_pages::FocusManager<Control, OverlayPayload>,
+    ) {
         if let Page::Connections(page) = &mut self.router.current {
             let focus = ctx.focus.clone();
             page.remember_selection(focus.as_ref());
         }
         self.current_focus = focus_manager.current_target();
-        let action = self.resolve_command_action(action.clone(), ctx, commands);
-        let focus = focus_manager.current_target();
-
-        if matches!(
-            focus,
-            Some(FocusTarget::Overlay(
-                crate::focus_manager::Control::CommandBar
-            ))
-        ) {
-            let should_close = matches!(&action, ResolvedAction::Keybind(kb)
-                if !matches!(kb, KeybindAction::CommandLine(_)));
-            if should_close {
-                crate::bottom_panel::handler::CommandHandler::close(
-                    focus.as_ref(),
-                    self.app_state,
-                    focus_manager,
-                    commands,
-                    self.navigation_state,
-                );
-            }
-        }
-
-        self.prepared_action = Some(action.clone());
-        action
     }
 }
 
@@ -276,53 +244,6 @@ impl ClientTuiState<'_> {
             self.config,
             action_ticket,
         )
-    }
-
-    fn resolve_command_action(
-        &mut self,
-        action: ResolvedAction,
-        ctx: &ActionContext<ClientTuiApplication>,
-        commands: &CommandResolver<ResolvedAction>,
-    ) -> ResolvedAction {
-        let is_command_execute = matches!(
-            action,
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Select)
-        );
-        let is_command_bar = matches!(
-            ctx.focus,
-            Some(tui_pages::FocusTarget::Overlay(Control::CommandBar))
-        );
-        if !is_command_execute || !is_command_bar {
-            return action;
-        }
-
-        let cmd = self.app_state.interaction.command_input.submit();
-        let mut context = CommandExecutionContext {
-            state: self.app_state,
-            grpc: self.grpc,
-            current_page: &self.router.current,
-        };
-        match execute_contextual_command(&cmd, &mut context) {
-            CommandExecutionResult::Incomplete => ResolvedAction::Keybind(
-                KeybindAction::CommandLine(KeybindActionCommand::CommandIncomplete),
-            ),
-            CommandExecutionResult::Handled => {
-                ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
-            }
-            CommandExecutionResult::Action(action) => action,
-            CommandExecutionResult::NotHandled => match commands.process(&cmd) {
-                CommandResponse::Execute(action) => action,
-                CommandResponse::Incomplete(_) => ResolvedAction::Keybind(
-                    KeybindAction::CommandLine(KeybindActionCommand::CommandIncomplete),
-                ),
-                CommandResponse::Unknown => ResolvedAction::Keybind(KeybindAction::CommandLine(
-                    KeybindActionCommand::CommandUnknown,
-                )),
-                CommandResponse::Empty => {
-                    ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
-                }
-            },
-        }
     }
 }
 

@@ -59,11 +59,11 @@ impl ContextualCommand for ProfileCommand {
             {
                 tracing::error!("Failed to persist selected profile: {}", error);
             }
-            context.state.interaction.pending_command_message =
-                Some(format!("Selected profile: {profile_name}"));
+            context.state.interaction.command_message =
+                format!("Selected profile: {profile_name}");
         } else {
-            context.state.interaction.pending_command_message =
-                Some(format!("Profile not found: {profile_name}"));
+            context.state.interaction.command_message =
+                format!("Profile not found: {profile_name}");
         }
         CommandExecutionResult::Handled
     }

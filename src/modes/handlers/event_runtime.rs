@@ -111,7 +111,7 @@ impl CanvasWidgetState for ClientTuiState<'_> {
 pub struct ClientTuiActionHandler;
 
 impl ClientTuiActionHandler {
-    fn layers() -> &'static [ClientActionLayer] {
+    pub(crate) fn layers() -> &'static [ClientActionLayer] {
         &[
             ClientActionLayer::Canvas,
             ClientActionLayer::CommandBar,
@@ -137,12 +137,12 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
 
     fn begin_action(
         &mut self,
-        action: &ResolvedAction,
+        _action: &ResolvedAction,
         ctx: &ActionContext<ClientTuiApplication>,
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<(), Self::Error> {
-        state.prepare_action(action, ctx, runtime.focus, runtime.commands);
+        state.prepare_action(ctx, runtime.focus);
         Ok(())
     }
 
@@ -153,14 +153,12 @@ impl<'a> TuiActionHandler<ClientTuiApplication, ClientTuiState<'a>>
     fn handle_action_layer(
         &mut self,
         layer: Self::Layer,
-        _action: &ResolvedAction,
+        action: &ResolvedAction,
         _ctx: &ActionContext<ClientTuiApplication>,
         state: &mut ClientTuiState<'a>,
         runtime: RuntimeContext<'_, ClientTuiApplication>,
     ) -> Result<ActionOutcome<ClientTuiApplication>, Self::Error> {
-        let action = state.prepared_action.clone()
-            .expect("tui-pages prepares an action before dispatching it");
-        Ok(state.dispatch_layer(layer, &action, runtime))
+        Ok(state.dispatch_layer(layer, action, runtime))
     }
 
     fn handle_action(

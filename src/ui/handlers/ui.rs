@@ -783,20 +783,6 @@ pub async fn run_ui() -> Result<()> {
             }
         }
 
-        // ───────────────────────────────────────────────────────────────────
-        // CHECK FOR THEME-RELATED MESSAGE
-        // ───────────────────────────────────────────────────────────────────
-
-        if let Some(message) = app_state.interaction.pending_theme_message.take() {
-            app_state.interaction.command_message = message;
-            needs_redraw = true;
-        }
-
-        if let Some(message) = app_state.interaction.pending_command_message.take() {
-            app_state.interaction.command_message = message;
-            needs_redraw = true;
-        }
-
         if event_processed || needs_redraw || position_changed {
             let current_dir = app_state.current_dir.clone();
             let theme = app_state.theme.clone();

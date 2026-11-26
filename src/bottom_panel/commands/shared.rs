@@ -129,5 +129,5 @@ pub(super) fn field_is_editable(
 }
 
 pub(super) fn set_message(context: &mut CommandExecutionContext<'_>, message: impl Into<String>) {
-    context.state.interaction.pending_command_message = Some(message.into());
+    context.state.interaction.command_message = message.into();
 }

@@ -51,14 +51,12 @@ impl ContextualCommand for SystemTablesCommand {
             },
         };
         context.state.ui.show_system_tables = show;
-        context.state.interaction.pending_command_message = Some(
-            if show {
-                "Locked system tables shown"
-            } else {
-                "Locked system tables hidden"
-            }
-            .to_string(),
-        );
+        context.state.interaction.command_message = if show {
+            "Locked system tables shown"
+        } else {
+            "Locked system tables hidden"
+        }
+        .to_string();
         CommandExecutionResult::Handled
     }
 }

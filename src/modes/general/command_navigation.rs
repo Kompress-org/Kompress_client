@@ -456,6 +456,11 @@ impl NavigationState {
         self.sync_autocomplete_suffix();
     }
 
+    pub fn move_selection(&mut self, movement: InteractionMovement) {
+        self.filtered_options.move_selection(movement);
+        self.sync_autocomplete_suffix();
+    }
+
     pub fn input(&self) -> &TextInputState {
         &self.input
     }

@@ -83,13 +83,33 @@ impl ActionExecutor {
                 router,
                 grpc,
             ),
-            ClientActionLayer::CommandBar => Self::route_command_bar_layer(
+            ClientActionLayer::CommandBar => match Self::route_command_bar_layer(
                 action,
                 state,
                 orchestrator,
+                grpc,
+                router,
                 command_resolver,
                 navigation_state,
-            ),
+            ) {
+                CommandBarRouting::Routed(outcome) => outcome,
+                CommandBarRouting::Execute(resolved) => {
+                    return Self::execute_command_action(
+                        &resolved,
+                        state,
+                        orchestrator,
+                        grpc,
+                        router,
+                        buffer,
+                        pane_editors,
+                        terminal,
+                        command_resolver,
+                        navigation_state,
+                        config,
+                        action_ticket,
+                    );
+                }
+            },
             ClientActionLayer::FindFile => Self::route_find_file_layer(
                 action,
                 state,
@@ -166,6 +186,69 @@ impl ActionExecutor {
         tui_pages::ActionOutcome { routing: outcome.routing, execution, effects }
     }
 
+    /// Run a submitted command's action through every layer, now that the
+    /// command bar is closed and focus is back where the command applies.
+    #[allow(clippy::too_many_arguments)]
+    fn execute_command_action(
+        resolved: &ResolvedAction,
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        grpc: &mut GrpcClient,
+        router: &mut Router,
+        buffer: &mut BufferState,
+        pane_editors: &mut PaneEditors,
+        terminal: &mut TerminalCore,
+        command_resolver: &mut CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+        config: &Config,
+        action_ticket: tui_pages::ActionTicket,
+    ) -> tui_pages::ActionOutcome<crate::modes::handlers::event::ClientTuiApplication> {
+        let mut effects = Vec::new();
+        for &layer in crate::modes::handlers::event::ClientTuiActionHandler::layers() {
+            let mut outcome = Self::execute_layer(
+                layer,
+                resolved,
+                state,
+                orchestrator,
+                grpc,
+                router,
+                buffer,
+                pane_editors,
+                terminal,
+                command_resolver,
+                navigation_state,
+                config,
+                action_ticket,
+            );
+            effects.append(&mut outcome.effects);
+            if outcome.routing == ActionRouting::Handled {
+                outcome.effects = effects;
+                return outcome;
+            }
+        }
+        // The submitted command is finished even when no layer took its action.
+        RoutingOutcome::effects(effects)
+    }
+
+    fn interaction_intent_for_action(action: &ResolvedAction) -> Option<tui_pages::InteractionIntent> {
+        use tui_pages::{InteractionIntent, InteractionMovement};
+        match action {
+            ResolvedAction::Intent(intent) => Some(*intent),
+            ResolvedAction::Keybind(KeybindAction::Navigation(nav)) => match nav {
+                KeybindDefaults::Up | KeybindDefaults::Prev => {
+                    Some(InteractionIntent::Move(InteractionMovement::Previous))
+                }
+                KeybindDefaults::Down | KeybindDefaults::Next => {
+                    Some(InteractionIntent::Move(InteractionMovement::Next))
+                }
+                KeybindDefaults::Select => Some(InteractionIntent::Select),
+                KeybindDefaults::Escape => Some(InteractionIntent::Exit),
+                KeybindDefaults::Left | KeybindDefaults::Right => None,
+            },
+            _ => None,
+        }
+    }
+
     fn navigation_for_action(action: &ResolvedAction) -> Option<KeybindDefaults> {
         match action {
             ResolvedAction::Intent(intent) => Some(match intent {
@@ -194,28 +277,41 @@ impl ActionExecutor {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn route_command_bar_layer(
         action: &ResolvedAction,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
+        grpc: &mut GrpcClient,
+        router: &Router,
         command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
-    ) -> RoutingOutcome<AppAction> {
+    ) -> CommandBarRouting {
         if !matches!(orchestrator.current_target(), Some(FocusTarget::Overlay(crate::focus_manager::Control::CommandBar))) {
-            return RoutingOutcome::continue_routing();
+            return CommandBarRouting::Routed(RoutingOutcome::continue_routing());
         }
 
-        if let Some(nav) = Self::navigation_for_action(action) {
-            return handler::handle_command_bar_nav(
-                &nav,
+        if let Some(intent) = Self::interaction_intent_for_action(action) {
+            if matches!(intent, tui_pages::InteractionIntent::Select) {
+                return Self::submit_command_bar(
+                    state,
+                    orchestrator,
+                    grpc,
+                    router,
+                    command_resolver,
+                    navigation_state,
+                );
+            }
+            return CommandBarRouting::Routed(handler::handle_command_bar_intent(
+                intent,
                 state,
                 orchestrator,
                 command_resolver,
                 navigation_state,
-            );
+            ));
         }
 
-        match Self::command_for_action(action) {
+        CommandBarRouting::Routed(match Self::command_for_action(action) {
             Some(KeybindActionCommand::CommandBackspace) => {
                 let target = orchestrator.current_target();
                 CommandHandler::backspace(
@@ -227,31 +323,70 @@ impl ActionExecutor {
                 RoutingOutcome::none()
             }
             Some(KeybindActionCommand::CommandAutocomplete) => {
-                CommandHandler::cycle_completions(state, command_resolver, true);
+                CommandHandler::cycle_completions(state, true);
                 RoutingOutcome::none()
             }
             Some(KeybindActionCommand::CommandAutocompletePrevious) => {
-                CommandHandler::cycle_completions(state, command_resolver, false);
-                RoutingOutcome::none()
-            }
-            Some(KeybindActionCommand::CommandIncomplete) => {
-                CommandHandler::show_incomplete(state);
-                RoutingOutcome::none()
-            }
-            Some(KeybindActionCommand::CommandUnknown) => {
-                CommandHandler::show_unknown(state);
-                let target = orchestrator.current_target();
-                CommandHandler::close(
-                    target.as_ref(),
-                    state,
-                    orchestrator,
-                    command_resolver,
-                    navigation_state,
-                );
+                CommandHandler::cycle_completions(state, false);
                 RoutingOutcome::none()
             }
             Some(KeybindActionCommand::EnterCommandMode) => RoutingOutcome::none(),
-            _ => RoutingOutcome::continue_routing(),
+            Some(_) => RoutingOutcome::continue_routing(),
+            None => {
+                // Any other keybind (Ctrl+C, ...) leaves the command bar, and a
+                // later layer runs it against the focus underneath.
+                if matches!(action, ResolvedAction::Keybind(kb) if !matches!(kb, KeybindAction::Navigation(_))) {
+                    let target = orchestrator.current_target();
+                    CommandHandler::close(target.as_ref(), state, orchestrator, navigation_state);
+                }
+                RoutingOutcome::continue_routing()
+            }
+        })
+    }
+
+    fn submit_command_bar(
+        state: &mut AppState,
+        orchestrator: &mut ClientFocusManager,
+        grpc: &mut GrpcClient,
+        router: &Router,
+        command_resolver: &CommandResolver<ResolvedAction>,
+        navigation_state: &mut NavigationState,
+    ) -> CommandBarRouting {
+        use crate::bottom_panel::commands::{CommandExecutionContext, CommandExecutionResult};
+        use tui_pages::CommandResponse;
+
+        let cmd = state.interaction.command_input.submit();
+        let mut context = CommandExecutionContext {
+            state: &mut *state,
+            grpc,
+            current_page: &router.current,
+        };
+        let resolved = match crate::bottom_panel::commands::execute(&cmd, &mut context) {
+            CommandExecutionResult::Action(action) => Some(action),
+            CommandExecutionResult::Handled => None,
+            CommandExecutionResult::Incomplete => {
+                CommandHandler::show_incomplete(state);
+                return CommandBarRouting::Routed(RoutingOutcome::none());
+            }
+            CommandExecutionResult::NotHandled => match command_resolver.process(&cmd) {
+                CommandResponse::Execute(action) => Some(action),
+                CommandResponse::Empty => None,
+                CommandResponse::Incomplete(_) => {
+                    CommandHandler::show_incomplete(state);
+                    return CommandBarRouting::Routed(RoutingOutcome::none());
+                }
+                CommandResponse::Unknown => {
+                    CommandHandler::show_unknown(state);
+                    None
+                }
+            },
+        };
+
+        let target = orchestrator.current_target();
+        CommandHandler::close(target.as_ref(), state, orchestrator, navigation_state);
+        match resolved {
+            Some(action) => CommandBarRouting::Execute(action),
+            None => CommandBarRouting::Routed(RoutingOutcome::none()),
         }
     }
 
@@ -271,12 +406,11 @@ impl ActionExecutor {
             return RoutingOutcome::continue_routing();
         }
 
-        if let Some(nav) = Self::navigation_for_action(action) {
-            return handler::handle_find_file_nav(
-                &nav,
+        if let Some(intent) = Self::interaction_intent_for_action(action) {
+            return handler::handle_find_file_intent(
+                intent,
                 state,
                 orchestrator,
-                command_resolver,
                 navigation_state,
                 grpc,
                 config,
@@ -305,7 +439,6 @@ impl ActionExecutor {
                     target.as_ref(),
                     state,
                     orchestrator,
-                    command_resolver,
                     navigation_state,
                 );
                 CommandHandler::open_find_file(state, orchestrator, navigation_state);
@@ -362,4 +495,11 @@ impl ActionExecutor {
             PageCanvasOutcome::Unhandled => RoutingOutcome::continue_routing(),
         }
     }
+}
+
+/// What the command bar layer did with an action: routed it itself, or
+/// submitted a command whose action still has to run.
+enum CommandBarRouting {
+    Routed(RoutingOutcome<AppAction>),
+    Execute(ResolvedAction),
 }

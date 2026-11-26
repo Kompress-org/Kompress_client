@@ -125,10 +125,10 @@ impl ContextualCommand for ExchangeRatesCommand {
             }),
             _ => Err(anyhow::anyhow!(crate::tr!("rate-command-usage"))),
         };
-        context.state.interaction.pending_command_message = Some(match message {
+        context.state.interaction.command_message = match message {
             Ok(message) => message,
             Err(error) => crate::tr!("rate-command-failed", "error" => error.to_string()),
-        });
+        };
         CommandExecutionResult::Handled
     }
 }

@@ -179,10 +179,10 @@ fn execute_form_row_command(input: &str, context: &mut CommandExecutionContext<'
             ),
         )
     });
-    context.state.interaction.pending_command_message = Some(match result {
+    context.state.interaction.command_message = match result {
         Ok(message) => message,
         Err(error) => format!("Failed to load row {}: {}", record_id, error),
-    });
+    };
     true
 }
 

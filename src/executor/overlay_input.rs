@@ -29,7 +29,6 @@ pub fn route_char(
     match target {
         FocusTarget::Overlay(crate::focus_manager::Control::CommandBar) => {
             state.interaction.command_input.push_char(c);
-            command_resolver.touch();
             crate::bottom_panel::handler::CommandHandler::refresh_completions(
                 state,
                 command_resolver,
@@ -57,7 +56,6 @@ pub fn route_backspace(
     match target {
         FocusTarget::Overlay(crate::focus_manager::Control::CommandBar) => {
             state.interaction.command_input.backspace();
-            command_resolver.touch();
             crate::bottom_panel::handler::CommandHandler::refresh_completions(
                 state,
                 command_resolver,
@@ -165,7 +163,6 @@ pub fn handle_paste(
                 TextInputEventOutcome::Handled
             ) {
                 app_state.interaction.command_input.input_changed();
-                command_resolver.touch();
                 crate::bottom_panel::handler::CommandHandler::refresh_completions(
                     app_state,
                     command_resolver,

@@ -16,8 +16,6 @@ pub enum KeybindActionCommand {
     CommandBackspace,
     CommandAutocomplete,
     CommandAutocompletePrevious,
-    CommandIncomplete,
-    CommandUnknown,
 
     ToggleBufferList,
     FindFilePaletteToggle,

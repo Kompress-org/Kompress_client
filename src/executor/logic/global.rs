@@ -48,7 +48,6 @@ impl ActionExecutor {
             let _ = state.interaction.command_input.input_mut().input(ev);
             if before != state.interaction.command_input.text() {
                 state.interaction.command_input.input_changed();
-                command_resolver.touch();
                 CommandHandler::refresh_completions(state, command_resolver);
             }
             return None;
@@ -176,9 +175,7 @@ impl ActionExecutor {
                         }
                         KeybindActionCommand::CommandBackspace
                         | KeybindActionCommand::CommandAutocomplete
-                        | KeybindActionCommand::CommandAutocompletePrevious
-                        | KeybindActionCommand::CommandIncomplete
-                        | KeybindActionCommand::CommandUnknown => {
+                        | KeybindActionCommand::CommandAutocompletePrevious => {
                             RoutingOutcome::continue_routing()
                         }
                         KeybindActionCommand::FindFilePaletteToggle => {
@@ -186,14 +183,13 @@ impl ActionExecutor {
                                 target,
                                 state,
                                 orchestrator,
-                                command_resolver,
                                 navigation_state,
                             );
                             CommandHandler::open_find_file(state, orchestrator, navigation_state);
                             RoutingOutcome::none()
                         }
                         KeybindActionCommand::Keybindings => {
-                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            CommandHandler::close(target, state, orchestrator, navigation_state);
                             RoutingOutcome::effect(AppAction::Navigate(AppView::Keybindings))
                         }
                         KeybindActionCommand::Print => {
@@ -224,7 +220,6 @@ impl ActionExecutor {
                                                 target,
                                                 state,
                                                 orchestrator,
-                                                command_resolver,
                                                 navigation_state,
                                             );
                                             orchestrator.apply_client_focus_intent(
@@ -251,13 +246,12 @@ impl ActionExecutor {
                                 target,
                                 state,
                                 orchestrator,
-                                command_resolver,
                                 navigation_state,
                             );
                             RoutingOutcome::effect(AppAction::Navigate(AppView::Print { context }))
                         }
                         KeybindActionCommand::Accounting(action) => {
-                            CommandHandler::close(target, state, orchestrator, command_resolver, navigation_state);
+                            CommandHandler::close(target, state, orchestrator, navigation_state);
                             RoutingOutcome::effect(AppAction::Accounting(action))
                         }
                         KeybindActionCommand::OpenPreview(kind) => {
@@ -265,7 +259,6 @@ impl ActionExecutor {
                                 target,
                                 state,
                                 orchestrator,
-                                command_resolver,
                                 navigation_state,
                             );
                             RoutingOutcome::effect(AppAction::OpenPreview { kind })

@@ -4,13 +4,12 @@ use crate::buffer::AppView;
 use crate::config::binds::Config;
 use crate::executor::action::AppAction;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt, FocusTarget};
-use crate::interaction::action::KeybindDefaults;
 use crate::interaction::action::ResolvedAction;
 use crate::modes::general::command_navigation::NavigationState;
 use crate::services::GrpcClient;
 use crate::state::app::state::AppState;
 use tracing::debug;
-use tui_pages::{CommandResolver, RoutingOutcome};
+use tui_pages::{CommandResolver, InteractionIntent, InteractionMovement, RoutingOutcome};
 
 pub struct CommandHandler;
 
@@ -78,7 +77,6 @@ impl CommandHandler {
     /// inserted offers next. Typing is what moves to the next level.
     pub fn cycle_completions(
         state: &mut AppState,
-        command_resolver: &mut CommandResolver<ResolvedAction>,
         forward: bool,
     ) {
         let moved = if forward {
@@ -89,7 +87,6 @@ impl CommandHandler {
         if !moved {
             return;
         }
-        command_resolver.touch();
         crate::bottom_panel::commands::theme::preview::sync(state);
     }
 
@@ -100,35 +97,32 @@ impl CommandHandler {
     ) {
         state.interaction.command_input.clear();
         state.interaction.command_message.clear();
-        command_resolver.reset();
         Self::refresh_completions(state, command_resolver);
         orchestrator.apply_client_focus_intent(crate::focus_manager::focus_open(
             FocusTarget::Overlay(crate::focus_manager::Control::CommandBar),
         ));
     }
 
+    /// Close the command bar or the find-file palette. The command message
+    /// stays, so a command's result is still shown once the bar is gone.
     pub fn close(
         target: Option<&FocusTarget>,
         state: &mut AppState,
         orchestrator: &mut ClientFocusManager,
-        command_resolver: &mut CommandResolver<ResolvedAction>,
         navigation_state: &mut NavigationState,
     ) {
-        let Some(t) = target else { return };
-
-        crate::bottom_panel::commands::theme::preview::restore(state);
-        state.interaction.command_input.clear();
-        state.interaction.command_message.clear();
-        command_resolver.reset();
-
-        match t {
-            FocusTarget::Overlay(crate::focus_manager::Control::CommandBar) => {}
-            FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette) => {
+        match target {
+            Some(t @ FocusTarget::Overlay(crate::focus_manager::Control::CommandBar)) => {
+                crate::bottom_panel::commands::theme::preview::restore(state);
+                state.interaction.command_input.clear();
+                orchestrator.apply_client_focus_intent(crate::focus_manager::focus_close(t.clone()));
+            }
+            Some(t @ FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette)) => {
                 navigation_state.deactivate();
+                orchestrator.apply_client_focus_intent(crate::focus_manager::focus_close(t.clone()));
             }
             _ => {}
         }
-        orchestrator.apply_client_focus_intent(crate::focus_manager::focus_close(t.clone()));
     }
 
     pub fn backspace(
@@ -142,7 +136,6 @@ impl CommandHandler {
         match t {
             FocusTarget::Overlay(crate::focus_manager::Control::CommandBar) => {
                 state.interaction.command_input.backspace();
-                command_resolver.touch();
                 Self::refresh_completions(state, command_resolver);
             }
             FocusTarget::Overlay(crate::focus_manager::Control::FindFilePalette) => {
@@ -174,55 +167,39 @@ impl CommandHandler {
     }
 }
 
-pub fn handle_find_file_nav(
-    nav: &KeybindDefaults,
+pub fn handle_find_file_intent(
+    intent: InteractionIntent,
     state: &mut AppState,
     orchestrator: &mut ClientFocusManager,
-    command_resolver: &mut CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
     grpc: &mut GrpcClient,
     config: &Config,
 ) -> RoutingOutcome<AppAction> {
-    // only find palette handling
-    if !matches!(
-        orchestrator.current_target(),
-        Some(FocusTarget::Overlay(
-            crate::focus_manager::Control::FindFilePalette
-        ))
-    ) {
-        return RoutingOutcome::continue_routing();
-    }
-
-    match nav {
-        KeybindDefaults::Up | KeybindDefaults::Prev => {
-            navigation_state.select_previous();
+    match intent {
+        InteractionIntent::Move(movement) => {
+            navigation_state.move_selection(movement);
             state.interaction.command_message.clear();
             RoutingOutcome::none()
         }
-        KeybindDefaults::Down | KeybindDefaults::Next => {
-            navigation_state.select_next();
-            state.interaction.command_message.clear();
-            RoutingOutcome::none()
-        }
-        KeybindDefaults::Select => {
-            // Inline the original FindFilePalette command_execute logic
+        InteractionIntent::Select => {
             let Some(path) = navigation_state.get_selected_path() else {
                 return RoutingOutcome::continue_routing();
             };
             debug!("Navigate to: {}", path);
+            // Read the palette's mode before closing deactivates it.
+            let table_tree = matches!(
+                navigation_state.navigation_type,
+                crate::modes::general::command_navigation::NavigationType::TableTree
+            );
 
             CommandHandler::close(
                 orchestrator.current_target().as_ref(),
                 state,
                 orchestrator,
-                command_resolver,
                 navigation_state,
             );
 
-            let resolved_path = if matches!(
-                navigation_state.navigation_type,
-                crate::modes::general::command_navigation::NavigationType::TableTree
-            ) {
+            let resolved_path = if table_tree {
                 let table = path.rsplit('/').next().unwrap_or(path.as_str());
                 if let Some(selected_profile) = state.selected_profile.as_ref() {
                     format!("{}/{}", selected_profile, table)
@@ -268,92 +245,53 @@ pub fn handle_find_file_nav(
 
             RoutingOutcome::effect(AppAction::Navigate(AppView::Form(resolved_path)))
         }
-        KeybindDefaults::Escape => {
+        InteractionIntent::Exit => {
+            state.interaction.command_message.clear();
             CommandHandler::close(
                 orchestrator.current_target().as_ref(),
                 state,
                 orchestrator,
-                command_resolver,
                 navigation_state,
             );
             RoutingOutcome::none()
         }
-        _ => RoutingOutcome::continue_routing(),
     }
 }
 
-pub fn handle_command_bar_nav(
-    nav: &KeybindDefaults,
+pub fn handle_command_bar_intent(
+    intent: InteractionIntent,
     state: &mut AppState,
     orchestrator: &mut ClientFocusManager,
-    command_resolver: &mut CommandResolver<ResolvedAction>,
+    command_resolver: &CommandResolver<ResolvedAction>,
     navigation_state: &mut NavigationState,
 ) -> RoutingOutcome<AppAction> {
-    // only handle when CommandBar is focused
-    if !matches!(
-        orchestrator.current_target(),
-        Some(FocusTarget::Overlay(
-            crate::focus_manager::Control::CommandBar
-        ))
-    ) {
-        return RoutingOutcome::continue_routing();
-    }
-
-    match nav {
-        KeybindDefaults::Up | KeybindDefaults::Prev => {
+    match intent {
+        InteractionIntent::Move(InteractionMovement::Previous | InteractionMovement::Next) => {
             let completion_active = state.interaction.command_input.is_completion_cycle_active();
-            let outcome = state.interaction.command_input.handle_interaction_intent(
-                tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Previous),
-            );
-            if !outcome.is_handled() {
-                return RoutingOutcome::continue_routing();
-            }
-            if completion_active {
-                crate::bottom_panel::commands::theme::preview::sync(state);
-            } else {
-                CommandHandler::refresh_completions(state, command_resolver);
-            }
-            RoutingOutcome::none()
-        }
-        KeybindDefaults::Down | KeybindDefaults::Next => {
-            let completion_active = state.interaction.command_input.is_completion_cycle_active();
-            let outcome = state.interaction.command_input.handle_interaction_intent(
-                tui_pages::InteractionIntent::Move(tui_pages::InteractionMovement::Next),
-            );
-            if !outcome.is_handled() {
-                return RoutingOutcome::continue_routing();
-            }
-            if completion_active {
-                crate::bottom_panel::commands::theme::preview::sync(state);
-            } else {
-                CommandHandler::refresh_completions(state, command_resolver);
-            }
-            RoutingOutcome::none()
-        }
-        KeybindDefaults::Select | KeybindDefaults::Escape => {
-            // The command text was already submitted while the action was
-            // resolved; unknown and incomplete commands never reach here.
-            let intent = if matches!(nav, KeybindDefaults::Select) {
-                tui_pages::InteractionIntent::Select
-            } else {
-                tui_pages::InteractionIntent::Exit
-            };
             let outcome = state.interaction.command_input.handle_interaction_intent(intent);
-            if !outcome.effects.iter().any(|effect| matches!(
-                effect,
-                tui_pages::PromptEffect::SubmitRequested | tui_pages::PromptEffect::CloseRequested
-            )) {
+            if !outcome.is_handled() {
                 return RoutingOutcome::continue_routing();
             }
+            if completion_active {
+                crate::bottom_panel::commands::theme::preview::sync(state);
+            } else {
+                CommandHandler::refresh_completions(state, command_resolver);
+            }
+            RoutingOutcome::none()
+        }
+        // The command bar has no first, last or page movement.
+        InteractionIntent::Move(_) => RoutingOutcome::none(),
+        InteractionIntent::Exit => {
+            state.interaction.command_message.clear();
             CommandHandler::close(
                 orchestrator.current_target().as_ref(),
                 state,
                 orchestrator,
-                command_resolver,
                 navigation_state,
             );
             RoutingOutcome::none()
         }
-        _ => RoutingOutcome::continue_routing(),
+        // `route_command_bar_layer` submits the command before reaching here.
+        InteractionIntent::Select => RoutingOutcome::none(),
     }
 }

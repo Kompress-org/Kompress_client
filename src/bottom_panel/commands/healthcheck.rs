@@ -54,8 +54,8 @@ impl ContextualCommand for HealthcheckCommand {
             super::shared::parse_single_argument(arguments, || crate::tr!("healthcheck-usage")).ok()
         };
         let Some(profile) = profile.filter(|profile| !profile.is_empty()) else {
-            context.state.interaction.pending_command_message =
-                Some(crate::tr!("healthcheck-usage"));
+            context.state.interaction.command_message =
+                crate::tr!("healthcheck-usage");
             return CommandExecutionResult::Handled;
         };
         match tokio::task::block_in_place(|| {
@@ -69,8 +69,8 @@ impl ContextualCommand for HealthcheckCommand {
                 ))
             },
             Err(error) => {
-                context.state.interaction.pending_command_message =
-                    Some(crate::tr!("healthcheck-failed", "error" => error.to_string()));
+                context.state.interaction.command_message =
+                    crate::tr!("healthcheck-failed", "error" => error.to_string());
                 CommandExecutionResult::Handled
             }
         }

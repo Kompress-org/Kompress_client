@@ -55,8 +55,8 @@ impl ContextualCommand for PreviewCommand {
             return CommandExecutionResult::Incomplete;
         };
         let Some(action) = action_for_kind(kind) else {
-            context.state.interaction.pending_command_message =
-                Some(format!("Preview kind not found: {kind}"));
+            context.state.interaction.command_message =
+                format!("Preview kind not found: {kind}");
             return CommandExecutionResult::Handled;
         };
         CommandExecutionResult::Action(action)

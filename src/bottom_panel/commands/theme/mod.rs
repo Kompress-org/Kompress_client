@@ -56,8 +56,8 @@ impl ContextualCommand for ThemeCommand {
         // so closing the command bar does not roll it back.
         preview::commit(context.state);
         if let Err(error) = context.state.load_theme(theme_ref) {
-            context.state.interaction.pending_theme_message =
-                Some(format!("[Theme Error: {error}]"));
+            context.state.interaction.command_message =
+                format!("[Theme Error: {error}]");
         }
         CommandExecutionResult::Handled
     }

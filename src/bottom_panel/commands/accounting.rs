@@ -126,7 +126,7 @@ impl ContextualCommand for AccountingCommand {
                 KeybindAction::CommandLine(KeybindActionCommand::Accounting(action)),
             )),
             Err(error) => {
-                context.state.interaction.pending_command_message = Some(error);
+                context.state.interaction.command_message = error;
                 CommandExecutionResult::Handled
             }
         }
