@@ -13,7 +13,6 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow};
 use common::proto::komp_ac::table_structure::TableStructureResponse;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tui_pages::canvas::CanvasAction;

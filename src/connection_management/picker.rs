@@ -1,6 +1,6 @@
 use crate::components::{Pane, render_button};
 use crate::focus_manager::FORM_EDITOR;
-use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
+use crate::interaction::action::ResolvedAction;
 use anyhow::{Context, Result};
 use komp_app::connection_management::{Connection, Registry, Store, runtime::VerifiedConnection};
 use ratatui::{
@@ -13,6 +13,8 @@ use ratatui::{
 use std::time::{Duration, Instant};
 use tui_pages::canvas::{self, CanvasFormEditorHost, DataProvider, FormEditor};
 use uuid::Uuid;
+
+const SERVERS_SECTION: tui_pages::SectionId = tui_pages::SectionId(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum View {
@@ -271,7 +273,7 @@ impl ConnectionPage {
     pub(crate) fn remember_selection(&mut self, focus: Option<&crate::focus_manager::FocusTarget>) {
         if self.view == View::Servers && !self.state.busy {
             if let Some(crate::focus_manager::FocusTarget::SectionItem {
-                section: tui_pages::SectionId(0),
+                section: SERVERS_SECTION,
                 item,
             }) = focus
             {
@@ -287,12 +289,7 @@ impl ConnectionPage {
         let mut builder = ClientPageSpec::new();
         if !self.state.busy {
             if self.view == View::Servers && !self.state.registry.connections.is_empty() {
-                for item in 0..self.state.registry.connections.len() {
-                    builder = builder.target(ClientFocusTarget::SectionItem {
-                        section: tui_pages::SectionId(0),
-                        item,
-                    });
-                }
+                builder = builder.section(SERVERS_SECTION, self.state.registry.connections.len());
             }
             if self.view == View::Editor {
                 builder = builder.target(ClientFocusTarget::Component(FORM_EDITOR));
@@ -302,6 +299,26 @@ impl ConnectionPage {
             builder = builder.button(control.into(), ResolvedAction::Activate(control.into()));
         }
         builder
+    }
+
+    /// Focus for showing this page: the server list starts inside the
+    /// section at the selected server, so Enter opens it.
+    pub(crate) fn arrival_focus(&self) -> crate::focus_manager::FocusIntent {
+        let spec = self.page_spec();
+        match self.selected_index() {
+            Some(item) if spec.section_item_count(SERVERS_SECTION).is_some() => {
+                crate::focus_manager::register_page_and_enter_section(spec, SERVERS_SECTION, item)
+            }
+            _ => crate::focus_manager::register_page(spec),
+        }
+    }
+
+    fn selected_index(&self) -> Option<usize> {
+        self.state
+            .registry
+            .connections
+            .iter()
+            .position(|connection| Some(connection.id) == self.state.selected)
     }
 
     pub(crate) fn editor_ref(
@@ -484,9 +501,7 @@ impl ConnectionPage {
                 }));
             }
         }
-        Ok(crate::executor::handler::focus(
-            crate::focus_manager::register_page(self.page_spec()),
-        ))
+        Ok(crate::executor::handler::focus(self.arrival_focus()))
     }
 }
 
@@ -497,11 +512,18 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
         focus: &crate::focus_manager::FocusTarget,
         action: &ResolvedAction,
     ) -> Result<crate::executor::handler::PageOutcome> {
-        if matches!(
-            action,
-            ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)
-                | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Escape))
-        ) {
+        if matches!(action, ResolvedAction::Intent(tui_pages::InteractionIntent::Exit)) {
+            if matches!(
+                focus,
+                crate::focus_manager::FocusTarget::SectionItem {
+                    section: SERVERS_SECTION,
+                    ..
+                }
+            ) {
+                return Ok(crate::executor::handler::focus(
+                    crate::focus_manager::FocusIntent::LeaveSection,
+                ));
+            }
             return Ok(
                 self.perform_action(if self.view == View::Servers || self.state.busy {
                     Action::Quit
@@ -519,7 +541,7 @@ impl crate::executor::handler::ActionHandler for ConnectionPage {
             }
             if self.view == View::Servers
                 && let crate::focus_manager::FocusTarget::SectionItem {
-                    section: tui_pages::SectionId(0),
+                    section: SERVERS_SECTION,
                     item,
                 } = focus
             {
@@ -630,18 +652,12 @@ impl ConnectionPage {
             View::Servers => {
                 let focused_item = match focus.current.as_ref() {
                     Some(FocusTarget::SectionItem {
-                        section: tui_pages::SectionId(0),
+                        section: SERVERS_SECTION,
                         item,
                     }) => Some(*item),
                     _ => None,
                 };
-                let selected = focused_item.or_else(|| {
-                    self.state
-                        .registry
-                        .connections
-                        .iter()
-                        .position(|connection| Some(connection.id) == self.state.selected)
-                });
+                let selected = focused_item.or_else(|| self.selected_index());
                 self.server_list.select(selected);
                 let text_style = theme.app_bg.patch(theme.text);
                 if self.state.registry.connections.is_empty() {
@@ -910,9 +926,14 @@ mod tests {
             server_list: ListState::default(),
         };
         let mut focus = tui_pages::FocusManager::<FocusControl, OverlayPayload>::new();
-        focus.apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
+        focus.apply_client_focus_intent(page.arrival_focus());
+        assert_eq!(
+            focus.current(),
+            Some(FocusTarget::SectionItem { section: SERVERS_SECTION, item: 0 })
+        );
         focus.next();
         page.remember_selection(focus.current().as_ref());
+        focus.leave_section();
         focus.next();
         assert_eq!(
             focus.current(),

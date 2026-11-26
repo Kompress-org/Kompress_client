@@ -482,6 +482,7 @@ impl Page {
     pub fn arrival_focus(&self, app: &AppState) -> crate::focus_manager::FocusIntent {
         let spec = self.page_spec(app);
         match self {
+            Page::Connections(page) => page.arrival_focus(),
             Page::PostingTemplates(profile) => crate::focus_manager::register_page_and_enter_section(
                 spec,
                 crate::pages::posting_templates::state::LIST_SECTION,

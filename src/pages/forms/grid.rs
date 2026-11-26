@@ -49,6 +49,8 @@ pub struct FormGridState {
     pub column_offset: usize,
     pub editing: bool,
     pub cell_input: TextInputState<TextInputProvider>,
+    /// Scrolled at render time, which only borrows the grid.
+    row_viewport: std::cell::Cell<tui_pages::RowsViewport>,
 }
 
 impl FormGridState {
@@ -83,6 +85,7 @@ impl FormGridState {
             column_offset: 0,
             editing: false,
             cell_input: TextInputState::from_text(""),
+            row_viewport: Default::default(),
         };
         grid.refresh_cell_input();
         grid
@@ -386,15 +389,6 @@ fn value_with_cursor(value: &str, cursor: usize) -> String {
     format!("{}│{}", &value[..byte], &value[byte..])
 }
 
-fn visible_row_start(selected: usize, row_count: usize, capacity: usize) -> usize {
-    if capacity == 0 || row_count <= capacity {
-        return 0;
-    }
-    selected
-        .saturating_sub(capacity / 2)
-        .min(row_count.saturating_sub(capacity))
-}
-
 pub fn render_form_grid(
     f: &mut Frame,
     area: Rect,
@@ -444,9 +438,11 @@ pub fn render_form_grid(
     } else {
         let visible = visible_columns(grid, inner.width);
         let capacity = usize::from(inner.height.saturating_sub(1));
-        let start = visible_row_start(grid.selected_row, grid.rows.len(), capacity);
-        let end = start.saturating_add(capacity).min(grid.rows.len());
-        let rows = grid.rows[start..end]
+        let mut viewport = grid.row_viewport.get();
+        let range = viewport.ensure_visible(grid.rows.len(), Some(grid.selected_row), capacity);
+        grid.row_viewport.set(viewport);
+        let start = range.start;
+        let rows = grid.rows[range]
             .iter()
             .enumerate()
             .map(|(offset, row)| {

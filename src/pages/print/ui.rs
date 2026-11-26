@@ -577,7 +577,6 @@ fn sync_from_focus_query(state: &mut PrintState, focus_query: &FocusQuery) {
             if section == PrintSection::Targets.id() =>
         {
             state.target_list_state.select(Some(item));
-            state.selected_target_index = Some(item);
         }
         Some(FocusTarget::SectionItem { section, item })
             if section == PrintSection::Sources.id() =>

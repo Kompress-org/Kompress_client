@@ -131,6 +131,7 @@ mod tests {
             column_offset: 0,
             editing: false,
             cell_input: TextInputState::from_text(""),
+            row_viewport: Default::default(),
         };
 
         grid.move_up();
@@ -170,6 +171,7 @@ mod tests {
             column_offset: 0,
             editing: false,
             cell_input: TextInputState::from_text(""),
+            row_viewport: Default::default(),
         };
 
         grid.select_cell(42, 5);
