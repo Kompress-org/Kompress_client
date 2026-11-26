@@ -34,7 +34,7 @@ use crate::sidebar::{calculate_sidebar_layout, render_sidebar};
 use crate::state::app::state::AppState;
 use crate::ui::overlay::CanvasSuggestionsOverlayAnchor;
 use crate::ui::overlay::CanvasSuggestionsOverlayTarget;
-use tui_pages::PaneSplit;
+use tui_pages::{PaneGroup, PaneLayoutStore, PaneSpec, PaneSplit};
 
 use crate::buffer::WorkspacePane;
 use ratatui::{
@@ -340,30 +340,26 @@ pub fn render_ui(
             }
 
             if buffer_state.is_split() {
-                let direction = match buffer_state
-                    .split_direction()
-                    .unwrap_or(PaneSplit::Vertical)
-                {
-                    PaneSplit::Vertical => Direction::Horizontal,
-                    PaneSplit::Horizontal => Direction::Vertical,
+                let pane_ids = buffer_state
+                    .panes()
+                    .iter()
+                    .map(|pane| pane.pane_id.0.to_string())
+                    .collect::<Vec<_>>();
+                let specs = pane_ids.iter().map(|id| PaneSpec::new(id, 1));
+                let split = buffer_state.split_direction().unwrap_or(PaneSplit::Vertical);
+                let group = match split {
+                    PaneSplit::Vertical => PaneGroup::horizontal(specs).gap(1),
+                    PaneSplit::Horizontal => PaneGroup::vertical(specs),
                 };
-                let mut constraints = Vec::new();
-                for index in 0..buffer_state.panes().len() {
-                    if index > 0 && matches!(direction, Direction::Horizontal) {
-                        constraints.push(Constraint::Length(1));
-                    }
-                    constraints.push(Constraint::Ratio(1, buffer_state.panes().len() as u32));
-                }
-                let pane_areas = Layout::default()
-                    .direction(direction)
-                    .constraints(constraints)
-                    .split(form_actual_area);
+                let mut layouts = PaneLayoutStore::default();
+                let pane_areas = group.split(form_actual_area, &mut layouts.context("workspace"), "split");
                 let mut active_anchor = None;
 
-                for index in 1..buffer_state.panes().len() {
-                    if matches!(direction, Direction::Horizontal) {
-                        let area_index = split_pane_area_index(direction, index);
-                        render_vertical_split_separator(f, pane_areas[area_index - 1], theme);
+                if split == PaneSplit::Vertical {
+                    for pair in pane_areas.windows(2) {
+                        let gap = Rect::new(pair[0].right(), pair[0].y, 1, pair[0].height)
+                            .intersection(form_actual_area);
+                        render_vertical_split_separator(f, gap, theme);
                     }
                 }
 
@@ -371,31 +367,30 @@ pub fn render_ui(
                     if index == buffer_state.active_pane_index() {
                         continue;
                     }
-                    let area_index = split_pane_area_index(direction, index);
                     render_split_pane(
                         f,
-                        pane_areas[area_index],
+                        pane_areas[index],
                         app_state,
                         theme,
                         pane,
                         pane_editors.for_pane(pane),
                         false,
                         false,
+                        None,
                     );
                 }
 
                 if let Some(pane) = buffer_state.panes().get(buffer_state.active_pane_index()) {
-                    let area_index =
-                        split_pane_area_index(direction, buffer_state.active_pane_index());
                     active_anchor = render_split_pane(
                         f,
-                        pane_areas[area_index],
+                        pane_areas[buffer_state.active_pane_index()],
                         app_state,
                         theme,
                         pane,
                         pane_editors.for_pane(pane),
                         true,
                         focus_query.is_on_canvas(),
+                        focus_query.current.as_ref(),
                     );
                 }
 
@@ -414,6 +409,7 @@ pub fn render_ui(
                             pane_editors.for_pane(pane),
                             true,
                             focus_query.is_on_canvas(),
+                            focus_query.current.as_ref(),
                         )
                     })
             }
@@ -707,14 +703,6 @@ mod search_color_tests {
     }
 }
 
-fn split_pane_area_index(direction: Direction, pane_index: usize) -> usize {
-    if matches!(direction, Direction::Horizontal) {
-        pane_index * 2
-    } else {
-        pane_index
-    }
-}
-
 fn render_split_pane(
     f: &mut Frame,
     area: Rect,
@@ -724,6 +712,7 @@ fn render_split_pane(
     editor_instance: Option<&EditorInstanceId>,
     focused: bool,
     draw_cursor: bool,
+    focus: Option<&crate::focus_manager::FocusTarget>,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     match &pane.view {
         AppView::Form(path) | AppView::FormBuffer { path, .. } => render_form_buffer(
@@ -739,7 +728,7 @@ fn render_split_pane(
         AppView::PostingTemplate { profile_name, template_id } => {
             let key = (profile_name.clone(), *template_id);
             if let Some(page) = app_state.posting_templates.pages.get(&key) {
-                crate::pages::posting_templates::ui::render(f, area, &key, page, theme, draw_cursor);
+                crate::pages::posting_templates::ui::render(f, area, &key, page, theme, draw_cursor, focus);
             }
             None
         }

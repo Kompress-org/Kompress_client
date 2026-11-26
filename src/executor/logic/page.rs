@@ -38,10 +38,8 @@ impl ActionExecutor {
             if let Some(action) = crate::pages::posting_templates::widgets::page_action(&action) {
                 return RoutingOutcome::effect(AppAction::PostingTemplate(key.clone(), action));
             }
-            if crate::pages::posting_templates::widgets::preview_focused(focus.as_ref()) {
-                if let Some((_, preview)) = state.posting_templates.pages.get(key).and_then(|page| page.preview.as_ref()) {
-                    if preview.document.scroll(&action) { return RoutingOutcome::none(); }
-                }
+            if crate::pages::posting_templates::widgets::preview_action(state, key, focus.as_ref(), &action) {
+                return RoutingOutcome::none();
             }
         }
         if let Page::Accounting(profile) = &router.current {
@@ -358,7 +356,7 @@ impl ActionExecutor {
                     if reset {
                         let _ = crate::pages::forms::runtime::schedule_full_computed_refresh(grpc, state, path);
                     }
-                    return Ok(PageOutcome::none());
+                    return PageOutcome::none();
                 }
                 if matches!(
                     action,

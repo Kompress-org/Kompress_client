@@ -33,12 +33,20 @@ impl PreviewRuntime {
         });
     }
 
+    /// The runtime is the only owner of a loaded document, so it can change it.
+    // TODO: Store `Box<dyn PreviewDocument>` instead of `Arc<dyn PreviewDocument>`
+    // so sole ownership is enforced at compile time; if anything ever clones the
+    // `Arc`, `Arc::get_mut` will silently return `None` and drop scroll actions.
     pub fn handle_action(
-        &self,
+        &mut self,
         target: &PreviewTarget,
         action: &crate::interaction::action::ResolvedAction,
     ) -> bool {
-        matches!(self.views.get(target), Some(PreviewViewState::Loaded(document)) if document.handle_action(action))
+        match self.views.get_mut(target) {
+            Some(PreviewViewState::Loaded(document)) => std::sync::Arc::get_mut(document)
+                .is_some_and(|document| document.handle_action(action)),
+            _ => false,
+        }
     }
 
     pub fn invalidate(&mut self, target: Option<PreviewTarget>) {

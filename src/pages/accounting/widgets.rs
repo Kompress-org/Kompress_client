@@ -1,3 +1,4 @@
+use super::report::ReportScroll;
 use super::state::{AccountingAction, FormMode};
 use crate::focus_manager::FORM_EDITOR;
 use crate::{
@@ -6,6 +7,7 @@ use crate::{
     pages::widgets::PageCanvasOutcome,
     state::app::state::AppState,
 };
+use tui_pages::InteractionMovement;
 use tui_pages::canvas::{CanvasAction, CanvasFormEditorHost};
 
 pub fn editor_ref<'a>(
@@ -55,10 +57,17 @@ pub fn canvas_action(
     let Some(page) = state.accounting.pages.get_mut(profile) else {
         return PageCanvasOutcome::Unhandled;
     };
-    if let Some(review) = &page.review {
-        review
-            .document
-            .scroll(&ResolvedAction::Canvas(action.clone()));
+    if let Some(review) = &mut page.review {
+        let scroll = match action {
+            CanvasAction::MoveUp => Some(ReportScroll::Row(InteractionMovement::Previous)),
+            CanvasAction::MoveDown => Some(ReportScroll::Row(InteractionMovement::Next)),
+            CanvasAction::MoveLeft => Some(ReportScroll::PreviousColumn),
+            CanvasAction::MoveRight => Some(ReportScroll::NextColumn),
+            _ => None,
+        };
+        if let Some(scroll) = scroll {
+            review.document.scroll(scroll);
+        }
         return PageCanvasOutcome::Handled(None);
     }
     let outcome = page.editor.dispatch_canvas_action(action.clone());

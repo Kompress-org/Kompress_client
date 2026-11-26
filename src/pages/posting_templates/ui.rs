@@ -17,6 +17,7 @@ pub fn render(
     page: &PageState,
     theme: &Theme,
     focused: bool,
+    focus: Option<&crate::focus_manager::FocusTarget>,
 ) {
     let height = (page.editor.data_provider().field_count() as u16)
         .saturating_mul(2)
@@ -58,7 +59,12 @@ pub fn render(
     };
     frame.render_widget(Paragraph::new(status).style(theme.muted), chunks[2]);
     if let Some((_, preview)) = &page.preview {
-        preview.document.render_table(frame, chunks[3], theme);
+        preview.document.render_table_from(
+            frame,
+            chunks[3],
+            theme,
+            super::widgets::preview_row(focus),
+        );
     }
 }
 

@@ -55,7 +55,7 @@ impl PreviewSource {
 }
 
 pub trait PreviewDocument: Debug + Send + Sync {
-    fn handle_action(&self, _: &crate::interaction::action::ResolvedAction) -> bool {
+    fn handle_action(&mut self, _: &crate::interaction::action::ResolvedAction) -> bool {
         false
     }
     fn title(&self) -> String;

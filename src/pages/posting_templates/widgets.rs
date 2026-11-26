@@ -1,8 +1,8 @@
 use super::state::{Action, Key};
 use crate::{
     focus_manager::{ClientPageSpec, FORM_EDITOR, FocusTarget},
-    interaction::action::{KeybindAction, KeybindActionCommand, ResolvedAction},
-    pages::widgets::PageCanvasOutcome,
+    interaction::action::{KeybindAction, KeybindActionCommand, KeybindDefaults, ResolvedAction},
+    pages::{accounting::report::ReportScroll, widgets::PageCanvasOutcome},
     state::app::state::AppState,
 };
 use tui_pages::canvas::{CanvasAction, CanvasFormEditorHost};
@@ -51,23 +51,51 @@ pub fn preview_focused(focus: Option<&FocusTarget>) -> bool {
     matches!(focus, Some(FocusTarget::Section(section) | FocusTarget::SectionItem { section, .. }) if *section == PREVIEW)
 }
 
-pub fn canvas_action(
+/// The preview row at the top: the focused PREVIEW item, so the focus manager
+/// moves through the rows.
+pub fn preview_row(focus: Option<&FocusTarget>) -> usize {
+    match focus {
+        Some(FocusTarget::SectionItem { section: PREVIEW, item }) => *item,
+        _ => 0,
+    }
+}
+
+/// Sideways keys on the focused preview scroll its columns.
+pub fn preview_action(
     state: &mut AppState,
     key: &Key,
     focus: Option<&FocusTarget>,
+    action: &ResolvedAction,
+) -> bool {
+    if !preview_focused(focus) {
+        return false;
+    }
+    let scroll = match action {
+        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left)) => {
+            ReportScroll::PreviousColumn
+        }
+        ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right)) => {
+            ReportScroll::NextColumn
+        }
+        _ => return false,
+    };
+    state
+        .posting_templates
+        .pages
+        .get_mut(key)
+        .and_then(|page| page.preview.as_mut())
+        .is_some_and(|(_, preview)| preview.document.scroll(scroll))
+}
+
+pub fn canvas_action(
+    state: &mut AppState,
+    key: &Key,
+    _focus: Option<&FocusTarget>,
     action: &CanvasAction,
 ) -> PageCanvasOutcome {
     let Some(page) = state.posting_templates.pages.get_mut(key) else {
         return PageCanvasOutcome::Unhandled;
     };
-    if preview_focused(focus) {
-        if let Some((_, preview)) = &page.preview {
-            preview
-                .document
-                .scroll(&ResolvedAction::Canvas(action.clone()));
-        }
-        return PageCanvasOutcome::Handled(None);
-    }
     let outcome = page.editor.dispatch_canvas_action(action.clone());
     PageCanvasOutcome::Handled(crate::pages::widgets::focus_intent_from_canvas_dispatch(
         outcome,

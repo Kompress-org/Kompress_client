@@ -20,11 +20,8 @@ use ratatui::{
 };
 use rust_decimal::Decimal;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
-};
-use tui_pages::canvas::CanvasAction;
+use std::sync::Arc;
+use tui_pages::InteractionMovement;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[derive(Debug)]
@@ -35,8 +32,16 @@ pub struct ReportDocument {
     pub rows: Vec<Vec<String>>,
     pub totals: Option<Vec<String>>,
     pub numeric: Vec<usize>,
-    row: AtomicUsize,
-    column: AtomicUsize,
+    row: usize,
+    column: usize,
+}
+
+/// One step through a report: rows move like any list, columns sideways.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportScroll {
+    Row(InteractionMovement),
+    PreviousColumn,
+    NextColumn,
 }
 
 impl ReportDocument {
@@ -54,47 +59,30 @@ impl ReportDocument {
             rows,
             totals: None,
             numeric,
-            row: AtomicUsize::new(0),
-            column: AtomicUsize::new(0),
+            row: 0,
+            column: 0,
         }
     }
 
-    pub fn scroll(&self, action: &ResolvedAction) -> bool {
-        let (vertical, delta) = match action {
-            ResolvedAction::Canvas(CanvasAction::MoveUp)
-            | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Up)) => (true, -1),
-            ResolvedAction::Canvas(CanvasAction::MoveDown)
-            | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Down)) => {
-                (true, 1)
+    pub fn scroll(&mut self, scroll: ReportScroll) -> bool {
+        let last_row = self.rows.len().saturating_sub(1);
+        match scroll {
+            ReportScroll::Row(movement) => {
+                self.row = match movement {
+                    InteractionMovement::Next => self.row.saturating_add(1),
+                    InteractionMovement::Previous => self.row.saturating_sub(1),
+                    InteractionMovement::PageNext(rows) => self.row.saturating_add(rows),
+                    InteractionMovement::PagePrevious(rows) => self.row.saturating_sub(rows),
+                    InteractionMovement::First => 0,
+                    InteractionMovement::Last => last_row,
+                }
+                .min(last_row);
             }
-            ResolvedAction::Canvas(CanvasAction::MoveLeft)
-            | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left)) => {
-                (false, -1)
+            ReportScroll::PreviousColumn => self.column = self.column.saturating_sub(1),
+            ReportScroll::NextColumn => {
+                self.column = (self.column + 1).min(self.headers.len().saturating_sub(2));
             }
-            ResolvedAction::Canvas(CanvasAction::MoveRight)
-            | ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right)) => {
-                (false, 1)
-            }
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Next))
-            | ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
-                tui_pages::InteractionMovement::Next,
-            )) => (true, 1),
-            ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Prev))
-            | ResolvedAction::Intent(tui_pages::InteractionIntent::Move(
-                tui_pages::InteractionMovement::Previous,
-            )) => (true, -1),
-            _ => return false,
-        };
-        let (offset, max) = if vertical {
-            (&self.row, self.rows.len().saturating_sub(1))
-        } else {
-            (&self.column, self.headers.len().saturating_sub(2))
-        };
-        let current = offset.load(Ordering::Relaxed);
-        offset.store(
-            current.saturating_add_signed(delta).min(max),
-            Ordering::Relaxed,
-        );
+        }
         true
     }
 
@@ -127,7 +115,7 @@ impl ReportDocument {
         let mut remaining = width.saturating_sub(first_width);
         let mut columns = vec![0];
         let mut constraints = vec![Constraint::Length(first_width)];
-        for index in (1 + self.column.load(Ordering::Relaxed))..widths.len() {
+        for index in (1 + self.column)..widths.len() {
             let required = widths[index].saturating_add(2);
             if required > remaining && columns.len() > 1 {
                 break;
@@ -143,6 +131,11 @@ impl ReportDocument {
     }
 
     pub fn render_table(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
+        self.render_table_from(frame, area, theme, self.row);
+    }
+
+    /// Render with `row` at the top, for a host that tracks the row itself.
+    pub fn render_table_from(&self, frame: &mut Frame, area: Rect, theme: &Theme, row: usize) {
         if area.width == 0 || area.height == 0 {
             return;
         }
@@ -197,10 +190,7 @@ impl ReportDocument {
                 .wrap(Wrap { trim: false }),
             chunks[0],
         );
-        let offset = self
-            .row
-            .load(Ordering::Relaxed)
-            .min(self.rows.len().saturating_sub(1));
+        let offset = row.min(self.rows.len().saturating_sub(1));
         let mut available = chunks[1].height.saturating_sub(header_height);
         let mut visible = Vec::new();
         for values in self.rows.iter().skip(offset) {
@@ -275,8 +265,25 @@ impl PreviewDocument for ReportDocument {
     fn render(&self, frame: &mut Frame, area: Rect, theme: &Theme) {
         self.render_table(frame, area, theme);
     }
-    fn handle_action(&self, action: &ResolvedAction) -> bool {
-        self.scroll(action)
+    fn handle_action(&mut self, action: &ResolvedAction) -> bool {
+        let scroll = match action {
+            ResolvedAction::Intent(tui_pages::InteractionIntent::Move(movement)) => {
+                ReportScroll::Row(*movement)
+            }
+            ResolvedAction::Keybind(KeybindAction::Navigation(navigation)) => match navigation {
+                KeybindDefaults::Up | KeybindDefaults::Prev => {
+                    ReportScroll::Row(InteractionMovement::Previous)
+                }
+                KeybindDefaults::Down | KeybindDefaults::Next => {
+                    ReportScroll::Row(InteractionMovement::Next)
+                }
+                KeybindDefaults::Left => ReportScroll::PreviousColumn,
+                KeybindDefaults::Right => ReportScroll::NextColumn,
+                KeybindDefaults::Select | KeybindDefaults::Escape => return false,
+            },
+            _ => return false,
+        };
+        self.scroll(scroll)
     }
 }
 
@@ -763,14 +770,14 @@ mod tests {
         let blockers = (0..100)
             .map(|id| format!("Open journal #{id}"))
             .collect::<Vec<_>>();
-        let report =
+        let mut report =
             close_document(&period, &ListPeriodBalancesResponse::default(), &blockers).unwrap();
         assert_eq!(report.rows.len(), 100);
         assert_eq!(report.columns(80).1, vec![Constraint::Length(80)]);
         for _ in 0..100 {
-            report.scroll(&ResolvedAction::Canvas(CanvasAction::MoveDown));
+            report.scroll(ReportScroll::Row(InteractionMovement::Next));
         }
-        assert_eq!(report.row.load(Ordering::Relaxed), 99);
+        assert_eq!(report.row, 99);
     }
 
     #[test]
@@ -844,7 +851,7 @@ mod tests {
 
     #[test]
     fn narrow_reports_keep_the_account_and_allow_reaching_last_column() {
-        let document = ReportDocument::new(
+        let mut document = ReportDocument::new(
             "",
             "",
             &["Account", "Opening", "Closing"],
@@ -857,9 +864,9 @@ mod tests {
         );
         let (before, _) = document.columns(24);
         assert_eq!(before, vec![0, 1]);
-        document.scroll(&ResolvedAction::Canvas(CanvasAction::MoveRight));
+        document.scroll(ReportScroll::NextColumn);
         assert_eq!(document.columns(24).0, vec![0, 2]);
-        document.scroll(&ResolvedAction::Canvas(CanvasAction::MoveRight));
+        document.scroll(ReportScroll::NextColumn);
         assert_eq!(document.columns(24).0, vec![0, 2]);
     }
 }
