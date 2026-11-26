@@ -343,11 +343,30 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
         .editor_for_path("profile/table")
         .unwrap()
         .data_provider_mut()
-        .set_field_value(0, "unsaved original".to_string());
+        .set_field_value(0, "saved original".to_string());
     let origin = AppView::Form("profile/table".to_string());
     let (mut buffer, mut pane_editors) = buffer_state(origin.clone());
     let mut router = Router::new();
     let mut focus = ClientFocusManager::default();
+    search::open(
+        &mut state,
+        &mut buffer,
+        &mut pane_editors,
+        &mut router,
+        &mut focus,
+        "profile/table",
+    );
+    assert!(!search::active(&state));
+    assert_eq!(
+        state.interaction.command_message,
+        "Save or revert unsaved changes first"
+    );
+
+    state
+        .editor_for_path("profile/table")
+        .unwrap()
+        .data_provider_mut()
+        .sync_baseline();
     search::open(
         &mut state,
         &mut buffer,
@@ -387,7 +406,7 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
             .form_state_for_path_ref("profile/table")
             .unwrap()
             .values[0],
-        "unsaved original"
+        "saved original"
     );
     NavigationCoordinator::navigate(
         NavigationEvent::NextBuffer,
@@ -450,8 +469,8 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
     assert_eq!(buffer.get_active_view(), Some(&origin));
     assert_eq!(state.form_editor.len(), 1);
     let original = state.form_state_for_path_ref("profile/table").unwrap();
-    assert_eq!(original.values[0], "unsaved original");
-    assert!(original.has_unsaved_changes());
+    assert_eq!(original.values[0], "saved original");
+    assert!(!original.has_unsaved_changes());
 
     search::open(
         &mut state,
@@ -505,7 +524,7 @@ fn search_session_preserves_origin_and_picker_text_then_clears_on_finish() {
             .form_state_for_path_ref("profile/table")
             .unwrap()
             .values[0],
-        "unsaved original"
+        "saved original"
     );
 }
 

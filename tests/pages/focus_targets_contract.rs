@@ -324,6 +324,9 @@ fn add_logic_focus_targets_include_internal_script_editor() {
             FocusTarget::Button(client::focus_manager::Control::Button(
                 (AddLogicButton::Cancel).into()
             )),
+            FocusTarget::Button(client::focus_manager::Control::Button(
+                (AddLogicButton::Enforcement).into()
+            )),
         ]
     );
     assert!(!targets[1].is_top_level_navigable());
