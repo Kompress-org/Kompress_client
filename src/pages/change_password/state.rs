@@ -138,10 +138,9 @@ impl DataProvider for ChangePasswordState {
     }
 }
 
-/// Wrapper that owns both the raw state and its editor.
+/// Password form with editor-owned state.
 #[derive(Debug, Default)]
 pub struct ChangePasswordFormState {
-    pub state: ChangePasswordState,
     pub editor: FormEditor<ChangePasswordState>,
 }
 
@@ -167,25 +166,28 @@ impl crate::pages::widgets::PageCanvasWidgets for ChangePasswordFormState {
 }
 
 impl ChangePasswordFormState {
-    pub fn sync_from_editor(&mut self) {
-        let dp = self.editor.data_provider();
-        self.state = dp.clone();
-    }
-
     pub fn new() -> Self {
-        let state = ChangePasswordState::default();
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(ChangePasswordState::default()),
+        }
     }
 
     pub fn new_reset() -> Self {
-        let state = ChangePasswordState::new_reset();
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(ChangePasswordState::new_reset()),
+        }
+    }
+
+    pub fn state(&self) -> &ChangePasswordState {
+        self.editor.data_provider()
+    }
+
+    pub fn state_mut(&mut self) -> &mut ChangePasswordState {
+        self.editor.data_provider_mut()
     }
 
     pub fn operation(&self) -> PasswordOperation {
-        self.state.operation
+        self.state().operation
     }
 
     pub fn app_view(&self) -> AppView {
@@ -196,47 +198,47 @@ impl ChangePasswordFormState {
     }
 
     pub fn current_password(&self) -> &str {
-        &self.state.current_password
+        &self.state().current_password
     }
 
     pub fn current_password_mut(&mut self) -> &mut String {
-        &mut self.state.current_password
+        &mut self.state_mut().current_password
     }
 
     pub fn new_password(&self) -> &str {
-        &self.state.new_password
+        &self.state().new_password
     }
 
     pub fn new_password_mut(&mut self) -> &mut String {
-        &mut self.state.new_password
+        &mut self.state_mut().new_password
     }
 
     pub fn new_password_confirmation(&self) -> &str {
-        &self.state.new_password_confirmation
+        &self.state().new_password_confirmation
     }
 
     pub fn new_password_confirmation_mut(&mut self) -> &mut String {
-        &mut self.state.new_password_confirmation
+        &mut self.state_mut().new_password_confirmation
     }
 
     pub fn error_message(&self) -> Option<&String> {
-        self.state.error_message.as_ref()
+        self.state().error_message.as_ref()
     }
 
     pub fn set_error_message(&mut self, message: Option<String>) {
-        self.state.error_message = message;
+        self.state_mut().error_message = message;
     }
 
     pub fn has_unsaved_changes(&self) -> bool {
-        self.state.has_unsaved_changes
+        self.state().has_unsaved_changes
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
-        self.state.has_unsaved_changes = changed;
+        self.state_mut().has_unsaved_changes = changed;
     }
 
     pub fn current_mode(&self) -> AppMode {
-        self.state.app_mode
+        self.state().app_mode
     }
 
     pub fn clear(&mut self) {
@@ -249,12 +251,10 @@ impl ChangePasswordFormState {
             PasswordOperation::ResetUser => ChangePasswordState::new_reset(),
         };
         state.error_message = error_message;
-        self.editor = FormEditor::new(state.clone());
-        self.state = state;
+        self.editor = FormEditor::new(state);
     }
 
     pub fn try_change_password(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
         let current_password = self.current_password().to_string();
         let new_password = self.new_password().to_string();
         let new_password_confirmation = self.new_password_confirmation().to_string();
@@ -283,7 +283,7 @@ impl ChangePasswordFormState {
                 new_password_confirmation,
             },
             PasswordOperation::ResetUser => {
-                let username = self.state.target_username.trim().to_string();
+                let username = self.state().target_username.trim().to_string();
                 if username.is_empty() {
                     return Ok(Some(AppAction::ShowDialog {
                         title: crate::tr!("dialog-password-error-title"),
@@ -375,31 +375,26 @@ mod tests {
     #[test]
     fn clearing_replaces_the_authoritative_editor_data() {
         let mut page = ChangePasswordFormState::new();
-        page.editor
-            .data_provider_mut()
+        page.state_mut()
             .set_field_value(0, "current".to_string());
-        page.editor
-            .data_provider_mut()
+        page.state_mut()
             .set_field_value(1, "new secret".to_string());
 
         page.clear_with_error(Some("refused".to_string()));
 
-        assert_eq!(page.editor.data_provider().field_value(0), "");
-        assert_eq!(page.editor.data_provider().field_value(1), "");
+        assert_eq!(page.state().field_value(0), "");
+        assert_eq!(page.state().field_value(1), "");
         assert_eq!(page.error_message().map(String::as_str), Some("refused"));
     }
 
     #[test]
     fn reset_mode_builds_the_reset_action() {
         let mut page = ChangePasswordFormState::new_reset();
-        page.editor
-            .data_provider_mut()
+        page.state_mut()
             .set_field_value(0, "jana".to_string());
-        page.editor
-            .data_provider_mut()
+        page.state_mut()
             .set_field_value(1, "replacement".to_string());
-        page.editor
-            .data_provider_mut()
+        page.state_mut()
             .set_field_value(2, "replacement".to_string());
 
         assert!(matches!(

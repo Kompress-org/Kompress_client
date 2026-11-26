@@ -174,7 +174,7 @@ fn register_default_focus_targets_are_exact() {
 #[test]
 fn add_table_options_step_removes_canvas_fields() {
     let mut page = AddTablePageState::new("profile".to_string());
-    page.state.step = AddTableStep::Options;
+    page.state_mut().step = AddTableStep::Options;
 
     assert_eq!(
         page.page_spec().focus_targets,

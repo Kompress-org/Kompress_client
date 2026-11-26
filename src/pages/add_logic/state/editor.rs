@@ -12,11 +12,9 @@ impl AddLogicPageState {
             target_column,
             ..AddLogicState::default()
         };
-        let editor = FormEditor::new(state.clone());
         let script_editor = Self::build_script_editor(&state);
         Self {
-            state,
-            editor,
+            editor: FormEditor::new(state),
             script_editor,
             script_editor_fullscreen: false,
         }
@@ -42,37 +40,34 @@ impl AddLogicPageState {
         editor
     }
 
+    pub fn state(&self) -> &AddLogicState {
+        self.editor.data_provider()
+    }
+
+    pub fn state_mut(&mut self) -> &mut AddLogicState {
+        self.editor.data_provider_mut()
+    }
+
     pub(crate) fn sync_script_editor_context_from_state(&mut self) {
+        let state = self.editor.data_provider();
         self.script_editor.data_provider_mut().sync_context(
-            self.state.selected_table_name.clone(),
-            self.state.linked_table_names.clone(),
-            self.state.available_table_names.clone(),
-            self.state.table_relationships.clone(),
-            self.state.table_columns_by_table.clone(),
-            self.state.table_column_types_by_table.clone(),
+            state.selected_table_name.clone(),
+            state.linked_table_names.clone(),
+            state.available_table_names.clone(),
+            state.table_relationships.clone(),
+            state.table_columns_by_table.clone(),
+            state.table_column_types_by_table.clone(),
         );
     }
 
-    pub fn sync_from_editor(&mut self) {
-        self.state = self.editor.data_provider().clone();
-        self.sync_script_content();
-        self.sync_script_editor_context_from_state();
-    }
-
-    pub fn sync_editor_from_state(&mut self) {
-        *self.editor.data_provider_mut() = self.state.clone();
-        self.script_editor
-            .set_text(self.state.script_content.clone());
-        self.sync_script_editor_context_from_state();
-    }
-
     fn sync_script_content(&mut self) {
-        self.state.script_content = self.script_editor.text();
+        let script_content = self.script_editor.text();
+        self.state_mut().script_content = script_content;
     }
 
     fn mark_script_changed(&mut self) {
         self.sync_script_content();
-        self.state.has_unsaved_changes = true;
+        self.state_mut().has_unsaved_changes = true;
     }
 
     fn char_to_byte_idx(text: &str, char_idx: usize) -> usize {

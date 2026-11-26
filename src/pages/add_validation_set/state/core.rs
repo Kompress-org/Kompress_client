@@ -4,32 +4,25 @@ impl AddValidationSetPageState {
             profile_name,
             ..AddValidationSetState::default()
         };
-        let editor = FormEditor::new(state.clone());
         Self {
-            state,
-            editor,
+            editor: FormEditor::new(state),
             library_list_state: ListState::default(),
+            library_picker_list_state: ListState::default(),
             draft_rule_list_state: ListState::default(),
             preview_rule_list_state: ListState::default(),
+            picker_preview_rule_list_state: ListState::default(),
             selected_draft_rule_index: None,
             selected_library_entries: BTreeSet::new(),
             new_set_draft_active: false,
         }
     }
 
-    pub fn sync_from_editor(&mut self) {
-        self.state = self.editor.data_provider().clone();
+    pub fn state(&self) -> &AddValidationSetState {
+        self.editor.data_provider()
     }
 
-    pub fn sync_editor_from_state(&mut self) {
-        *self.editor.data_provider_mut() = self.state.clone();
-    }
-
-    pub fn handle_key_event(
-        &mut self,
-        key_event: crossterm::event::KeyEvent,
-    ) -> tui_pages::canvas::KeyEventOutcome {
-        self.editor.handle_key_event(key_event)
+    pub fn state_mut(&mut self) -> &mut AddValidationSetState {
+        self.editor.data_provider_mut()
     }
 
     pub fn mode(&self) -> AppMode {
@@ -37,8 +30,9 @@ impl AddValidationSetPageState {
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
-        self.state.has_unsaved_changes = changed;
-        self.state.validation.has_unsaved_changes = changed;
+        let state = self.state_mut();
+        state.has_unsaved_changes = changed;
+        state.validation.has_unsaved_changes = changed;
     }
 
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {

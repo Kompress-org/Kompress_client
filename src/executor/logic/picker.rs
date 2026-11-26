@@ -21,11 +21,19 @@ impl ActionExecutor {
         orchestrator.with_picker(|picker| crate::pages::forms::search::remember_picker(state, picker));
 
         if orchestrator.with_picker(crate::pages::forms::carry_picker::is_carry).unwrap_or(false) {
-            if let Some(nav) = Self::navigation_for_action(action) {
-                if crate::pages::forms::carry_picker::route_navigation(state, orchestrator, &nav) { return RoutingOutcome::none(); }
+            use crate::pages::forms::carry_picker::{self, CarrySide};
+            let side = match action {
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Left)) => Some(CarrySide::Source),
+                ResolvedAction::Keybind(KeybindAction::Navigation(KeybindDefaults::Right)) => Some(CarrySide::Target),
+                _ => None,
+            };
+            if let Some(side) = side {
+                if carry_picker::route_side(state, orchestrator, side) { return RoutingOutcome::none(); }
+            } else if let Some(intent) = Self::interaction_intent_for_action(action) {
+                if carry_picker::route_intent(state, orchestrator, intent) { return RoutingOutcome::none(); }
             }
             if let Some(command) = Self::command_for_action(action) {
-                if crate::pages::forms::carry_picker::route_command(state, orchestrator, &command) { return RoutingOutcome::none(); }
+                if carry_picker::route_command(state, orchestrator, &command) { return RoutingOutcome::none(); }
             }
         }
 

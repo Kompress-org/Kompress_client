@@ -22,12 +22,11 @@ pub fn handle_export_csv_action(
     orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
 ) {
-    page.sync_from_editor();
     let client_paths = state.client_paths.clone();
     let output_dir = state.output_dir.clone();
     let result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(export_csv(
-            &mut page.state,
+            page.state_mut(),
             grpc,
             &client_paths,
             &output_dir,
@@ -36,7 +35,7 @@ pub fn handle_export_csv_action(
     match result {
         Ok(message) => {
             state.interaction.command_message = message.clone();
-            if let Ok(export_path) = resolve_export_path(&page.state, &client_paths, &output_dir) {
+            if let Ok(export_path) = resolve_export_path(page.state(), &client_paths, &output_dir) {
                 if let Some(parent) = export_path.parent() {
                     state.last_export_path = parent.to_string_lossy().to_string();
                 }
@@ -51,20 +50,19 @@ pub fn handle_export_csv_action(
             ));
         }
         Err(error) => {
-            page.state.status_message =
+            page.state_mut().status_message =
                 crate::tr!("status-export-failed", "error" => format!("{}", error));
-            state.interaction.command_message = page.state.status_message.clone();
+            state.interaction.command_message = page.state().status_message.clone();
             orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
                 DialogData::new(
                     &crate::tr!("dialog-export-failed-title"),
-                    &page.state.status_message,
+                    &page.state().status_message,
                     vec![crate::tr!("common-ok")],
                     crate::ui::handlers::context::DialogPurpose::ExportFailed,
                 ),
             ));
         }
     }
-    page.sync_editor_from_state();
 }
 
 fn resolve_export_path(

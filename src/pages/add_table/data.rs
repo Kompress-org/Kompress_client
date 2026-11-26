@@ -137,7 +137,6 @@ pub struct AddTableState {
     pub relation_tables: Vec<String>,
     pub step: AddTableStep,
     pub relations_loaded_for_profile: Option<String>,
-    pub focused_column_index: Option<usize>,
     pub column_table_state: TableState,
     pub preview_table_state: TableState,
     pub link_table_state: TableState,
@@ -190,7 +189,6 @@ impl Default for AddTableState {
             relation_tables: Vec::new(),
             step: AddTableStep::Columns,
             relations_loaded_for_profile: None,
-            focused_column_index: None,
             column_table_state: TableState::default(),
             preview_table_state: TableState::default(),
             link_table_state: TableState::default(),
@@ -591,18 +589,6 @@ impl AddTableState {
         self.row_display_columns
             .retain(|display| !deleted_names.contains(display));
         self.has_unsaved_changes = true;
-
-        let next_selection = if self.columns.is_empty() {
-            None
-        } else {
-            Some(
-                self.focused_column_index
-                    .unwrap_or(0)
-                    .min(self.columns.len() - 1),
-            )
-        };
-        self.column_table_state.select(next_selection);
-        self.focused_column_index = next_selection;
 
         Ok(crate::tr!("status-columns-deleted", "count" => selected_count as i64))
     }

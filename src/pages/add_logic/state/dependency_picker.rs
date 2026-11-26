@@ -3,10 +3,10 @@ impl AddLogicPageState {
         let mut current_column_entries = Vec::new();
         let mut table_entries = Vec::new();
         let mut linked_column_entries = Vec::new();
-        let current_table = self.state.selected_table_name.as_deref();
+        let current_table = self.state().selected_table_name.as_deref();
 
         if let Some(table_name) = current_table {
-            if let Some(columns) = self.state.table_columns_by_table.get(table_name) {
+            if let Some(columns) = self.state().table_columns_by_table.get(table_name) {
                 for column in columns {
                     if !self.can_reference_current_column(column) {
                         continue;
@@ -16,7 +16,7 @@ impl AddLogicPageState {
                         "current column",
                         table_name,
                         Some(column),
-                        self.state.column_type_for(table_name, column),
+                        self.state().column_type_for(table_name, column),
                         &format!("@{}", column),
                         "same table",
                     ));
@@ -24,7 +24,7 @@ impl AddLogicPageState {
             }
         }
 
-        for table_name in &self.state.available_table_names {
+        for table_name in &self.state().available_table_names {
             table_entries.push(Self::build_table_picker_entry(table_name));
 
             for (operation, label) in [
@@ -50,18 +50,18 @@ impl AddLogicPageState {
                 "dependency",
             ));
 
-            if let Some(columns) = self.state.table_columns_by_table.get(table_name) {
+            if let Some(columns) = self.state().table_columns_by_table.get(table_name) {
                 for column in columns {
                     linked_column_entries.push(Self::build_reference_picker_entry(
                         "linked column",
                         table_name,
                         Some(column),
-                        self.state.column_type_for(table_name, column),
+                        self.state().column_type_for(table_name, column),
                         &format!("@{}.{}", table_name, column),
                         "dependency",
                     ));
 
-                    let column_type = self.state.column_type_for(table_name, column);
+                    let column_type = self.state().column_type_for(table_name, column);
                     let mut operations = vec!["count", "count_distinct"];
                     if column_type.is_some_and(|kind| {
                         kind.is_decimal() || matches!(kind, common::field_type::FieldType::Int)
@@ -121,7 +121,7 @@ impl AddLogicPageState {
 
     fn can_reference_current_column(&self, column: &str) -> bool {
         !matches!(column, "id" | "deleted" | "created_at" | "row_revision")
-            && column != self.state.target_column.trim()
+            && column != self.state().target_column.trim()
     }
 
     fn build_table_picker_entry(table_name: &str) -> PickerEntry {

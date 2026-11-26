@@ -30,14 +30,14 @@ mod tests {
     #[test]
     fn library_entries_list_sets_before_rules() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_validation_sets(vec![ValidationSetDefinition {
                 name: "base".to_string(),
                 description: None,
                 rule_items: Vec::new(),
                 resolved_validation: None,
             }]);
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn selected_library_entry_from_picker_recovers_entry_metadata() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -87,14 +87,14 @@ mod tests {
     #[test]
     fn library_picker_supports_bare_set_scope() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_validation_sets(vec![ValidationSetDefinition {
                 name: "base".to_string(),
                 description: None,
                 rule_items: Vec::new(),
                 resolved_validation: None,
             }]);
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn toggled_global_rule_is_seeded_into_new_set() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -131,14 +131,14 @@ mod tests {
         });
         page.start_new_set();
 
-        assert_eq!(page.state.rule_items.len(), 1);
-        assert_eq!(page.state.rule_items[0].name.as_deref(), Some("required"));
+        assert_eq!(page.state().rule_items.len(), 1);
+        assert_eq!(page.state().rule_items[0].name.as_deref(), Some("required"));
     }
 
     #[test]
     fn selecting_library_section_does_not_start_new_set() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -167,14 +167,14 @@ mod tests {
     #[test]
     fn library_entry_can_be_focused_from_picker_selection() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_validation_sets(vec![ValidationSetDefinition {
                 name: "base".to_string(),
                 description: None,
                 rule_items: Vec::new(),
                 resolved_validation: None,
             }]);
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn existing_set_with_rules_exposes_preview_section() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_validation_sets(vec![ValidationSetDefinition {
+        page.state_mut().set_validation_sets(vec![ValidationSetDefinition {
             name: "base".to_string(),
             description: None,
             rule_items: vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
@@ -252,8 +252,7 @@ mod tests {
     fn cancel_in_new_set_dismisses_draft_immediately() {
         let mut page = AddValidationSetPageState::default();
         page.start_new_set();
-        page.state.set_name_input = "draft".to_string();
-        page.sync_editor_from_state();
+        page.state_mut().set_name_input = "draft".to_string();
 
         let result = page
             .handle_button(AddValidationSetButton::Cancel.into())
@@ -333,7 +332,7 @@ mod tests {
     #[test]
     fn remove_rule_button_is_hidden_in_draft_mode() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -371,7 +370,7 @@ mod tests {
     fn draft_preview_uses_selected_rule_preview_text() {
         let mut page = AddValidationSetPageState::default();
         page.new_set_draft_active = true;
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -388,7 +387,7 @@ mod tests {
                     required_by: Vec::new(),
                 }),
             }]);
-        page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+        page.state_mut().rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some("required".to_string()),
             description: Some("must exist".to_string()),
@@ -414,7 +413,7 @@ mod tests {
     #[test]
     fn selecting_draft_global_rule_adds_and_marks_it() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -435,8 +434,8 @@ mod tests {
             )
             .expect("selecting a draft rule should succeed");
 
-        assert_eq!(page.state.rule_items.len(), 1);
-        assert_eq!(page.state.rule_items[0].name.as_deref(), Some("required"));
+        assert_eq!(page.state().rule_items.len(), 1);
+        assert_eq!(page.state().rule_items[0].name.as_deref(), Some("required"));
         assert!(
             page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
                 kind: AddValidationSetLibraryEntryKind::GlobalRule,
@@ -504,14 +503,14 @@ mod tests {
     #[test]
     fn draft_picker_contains_only_global_rules() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_validation_sets(vec![ValidationSetDefinition {
                 name: "base".to_string(),
                 description: None,
                 rule_items: Vec::new(),
                 resolved_validation: None,
             }]);
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -539,7 +538,7 @@ mod tests {
     #[test]
     fn draft_global_rules_are_sorted_with_selected_rules_first() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![
+        page.state_mut().set_reusable_rules(vec![
             ValidationRuleDefinition {
                 id: Some(0),
                 name: "available".to_string(),
@@ -583,7 +582,7 @@ mod tests {
     #[test]
     fn adding_draft_global_rule_moves_it_to_selected_group() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![
+        page.state_mut().set_reusable_rules(vec![
             ValidationRuleDefinition {
                 id: Some(0),
                 name: "available".to_string(),
@@ -607,16 +606,16 @@ mod tests {
             .expect("global rule should be added");
 
         assert_eq!(position, 0);
-        assert_eq!(page.state.rule_items.len(), 1);
-        assert_eq!(page.state.rule_items[0].name.as_deref(), Some("picked"));
+        assert_eq!(page.state().rule_items.len(), 1);
+        assert_eq!(page.state().rule_items[0].name.as_deref(), Some("picked"));
         assert_eq!(page.draft_global_rule_entries()[0].index, 1);
-        assert!(page.state.has_unsaved_changes);
+        assert!(page.state().has_unsaved_changes);
     }
 
     #[test]
     fn selecting_selected_global_rule_removes_it_from_draft() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_reusable_rules(vec![
+        page.state_mut().set_reusable_rules(vec![
             ValidationRuleDefinition {
                 id: Some(0),
                 name: "picked".to_string(),
@@ -647,7 +646,7 @@ mod tests {
             )
             .expect("selecting selected global rule should succeed");
 
-        assert!(page.state.rule_items.is_empty());
+        assert!(page.state().rule_items.is_empty());
         assert!(
             !page.is_global_rule_entry_in_draft(AddValidationSetLibraryEntry {
                 kind: AddValidationSetLibraryEntryKind::GlobalRule,
@@ -680,14 +679,14 @@ mod tests {
     #[test]
     fn private_rules_are_listed_before_global_rules_in_draft() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "global-required".to_string(),
                 description: None,
                 validation: None,
             }]);
-        page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+        page.state_mut().rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some("private-required".to_string()),
             description: None,
@@ -724,7 +723,7 @@ mod tests {
     #[test]
     fn selecting_private_rule_keeps_remove_rule_hidden() {
         let mut page = AddValidationSetPageState::default();
-        page.state.rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+        page.state_mut().rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some("private-required".to_string()),
             description: None,
@@ -780,8 +779,8 @@ mod tests {
     #[test]
     fn save_drops_deselected_private_rules() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_name_input = "new-set".to_string();
-        page.state.rule_items = vec![
+        page.state_mut().set_name_input = "new-set".to_string();
+        page.state_mut().rule_items = vec![
             common::proto::komp_ac::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some("private-a".to_string()),
@@ -824,7 +823,6 @@ mod tests {
             },
         ];
         page.new_set_draft_active = true;
-        page.sync_editor_from_state();
 
         page.handle_action(
             &build_app_state(),
@@ -852,7 +850,7 @@ mod tests {
     fn hidden_remove_rule_button_does_not_change_draft() {
         let mut page = AddValidationSetPageState::default();
         page.new_set_draft_active = true;
-        page.state.set_reusable_rules(vec![
+        page.state_mut().set_reusable_rules(vec![
             ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -866,7 +864,7 @@ mod tests {
                 validation: None,
             },
         ]);
-        page.state.rule_items = vec![
+        page.state_mut().rule_items = vec![
             common::proto::komp_ac::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some("required".to_string()),
@@ -895,7 +893,7 @@ mod tests {
             .handle_button(AddValidationSetButton::AddGlobalRule.into())
             .expect("hidden remove rule button should be ignored");
 
-        assert_eq!(page.state.rule_items.len(), 2);
+        assert_eq!(page.state().rule_items.len(), 2);
         assert_eq!(page.selected_draft_rule_index, Some(0));
         assert!(
             !page
@@ -908,7 +906,7 @@ mod tests {
     #[test]
     fn remove_button_confirms_checked_validation_set_delete() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_validation_sets(vec![ValidationSetDefinition {
                 name: "base".to_string(),
                 description: None,
@@ -924,8 +922,8 @@ mod tests {
             .handle_button(AddValidationSetButton::Remove.into())
             .expect("remove should succeed");
 
-        assert_eq!(page.state.validation_sets.len(), 1);
-        assert_eq!(page.state.validation_set_names, vec!["base"]);
+        assert_eq!(page.state().validation_sets.len(), 1);
+        assert_eq!(page.state().validation_set_names, vec!["base"]);
         let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action()
         else {
             panic!("expected confirm delete validation set action");
@@ -941,7 +939,7 @@ mod tests {
     #[test]
     fn remove_button_does_not_delete_focused_unchecked_library_item() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_validation_sets(vec![ValidationSetDefinition {
                 name: "base".to_string(),
                 description: None,
@@ -954,7 +952,7 @@ mod tests {
             .handle_button(AddValidationSetButton::Remove.into())
             .expect("remove should succeed");
 
-        assert_eq!(page.state.validation_sets.len(), 1);
+        assert_eq!(page.state().validation_sets.len(), 1);
         let Some(AppAction::ShowDialog { .. }) = result.app_action() else {
             panic!("expected remove error dialog");
         };
@@ -963,14 +961,14 @@ mod tests {
     #[test]
     fn remove_button_confirms_all_checked_library_item_deletes() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_validation_sets(vec![ValidationSetDefinition {
                 name: "base".to_string(),
                 description: None,
                 rule_items: Vec::new(),
                 resolved_validation: None,
             }]);
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -990,8 +988,8 @@ mod tests {
             .handle_button(AddValidationSetButton::Remove.into())
             .expect("remove should succeed");
 
-        assert_eq!(page.state.validation_sets.len(), 1);
-        assert_eq!(page.state.reusable_rules.len(), 1);
+        assert_eq!(page.state().validation_sets.len(), 1);
+        assert_eq!(page.state().reusable_rules.len(), 1);
         let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action()
         else {
             panic!("expected confirm delete library items action");
@@ -1012,7 +1010,7 @@ mod tests {
     #[test]
     fn remove_button_confirms_checked_global_rule_delete() {
         let mut page = AddValidationSetPageState::default();
-        page.state
+        page.state_mut()
             .set_reusable_rules(vec![ValidationRuleDefinition {
                 id: Some(0),
                 name: "required".to_string(),
@@ -1028,8 +1026,8 @@ mod tests {
             .handle_button(AddValidationSetButton::Remove.into())
             .expect("remove should succeed");
 
-        assert_eq!(page.state.reusable_rules.len(), 1);
-        assert_eq!(page.state.reusable_rule_names, vec!["required"]);
+        assert_eq!(page.state().reusable_rules.len(), 1);
+        assert_eq!(page.state().reusable_rule_names, vec!["required"]);
         let Some(AppAction::ConfirmDeleteValidationSetLibraryItems { targets }) = result.app_action()
         else {
             panic!("expected confirm delete validation rule action");
@@ -1045,8 +1043,8 @@ mod tests {
     #[test]
     fn save_rejects_conflicting_singleton_rules() {
         let mut page = AddValidationSetPageState::default();
-        page.state.set_name_input = "draft".to_string();
-        page.state.set_reusable_rules(vec![
+        page.state_mut().set_name_input = "draft".to_string();
+        page.state_mut().set_reusable_rules(vec![
             ValidationRuleDefinition {
                 id: Some(1),
                 name: "min-2".to_string(),
@@ -1090,7 +1088,7 @@ mod tests {
                 }),
             },
         ]);
-        page.state.rule_items = vec![
+        page.state_mut().rule_items = vec![
             common::proto::komp_ac::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some("min-2".to_string()),
@@ -1112,7 +1110,6 @@ mod tests {
                 ),
             },
         ];
-        page.sync_editor_from_state();
 
         let result = page
             .validate_for_save()

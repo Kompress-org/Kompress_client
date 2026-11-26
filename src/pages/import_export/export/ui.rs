@@ -51,7 +51,7 @@ pub fn render_export(
 }
 
 fn render_data(f: &mut Frame, area: Rect, theme: &Theme, page: &ExportPageState) {
-    let preview = &page.state.preview;
+    let preview = &page.state().preview;
     let block = Pane::new(crate::tr!("export-data-title")).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);

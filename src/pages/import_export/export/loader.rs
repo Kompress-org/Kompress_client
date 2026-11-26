@@ -15,7 +15,7 @@ pub async fn process_pending_export_preview_fetch(
 
     if let Some((profile_name, table_name)) = app_state.pending_export_preview_fetch.take() {
         if let Page::Export(page) = &mut router.current {
-            if page.state.target_profile == profile_name && page.state.target_table == table_name {
+            if page.state().target_profile == profile_name && page.state().target_table == table_name {
                 info!(
                     "Fetching export preview for {}.{}",
                     profile_name, table_name
@@ -23,7 +23,7 @@ pub async fn process_pending_export_preview_fetch(
 
                 let fetch_message =
                     match crate::pages::import_export::export::logic::load_export_preview(
-                        &mut page.state,
+                        page.state_mut(),
                         grpc_client,
                     )
                     .await
@@ -39,13 +39,12 @@ pub async fn process_pending_export_preview_fetch(
                     };
 
                 *command_message = fetch_message;
-                page.sync_editor_from_state();
                 needs_redraw = true;
             } else {
                 error!(
                     "Mismatch in pending_export_preview_fetch: app_state wants {}.{}, \
                      but Export view is for {}.{}",
-                    profile_name, table_name, page.state.target_profile, page.state.target_table
+                    profile_name, table_name, page.state().target_profile, page.state().target_table
                 );
             }
         } else {

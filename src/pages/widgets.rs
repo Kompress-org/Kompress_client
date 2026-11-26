@@ -612,7 +612,7 @@ mod page_declaration_tests {
             spec.section_item_count(AddTableSection::Relations.id()),
             None
         );
-        page.state.step = AddTableStep::Options;
+        page.state_mut().step = AddTableStep::Options;
         let spec = page.page_spec();
         assert_eq!(
             spec.section_item_count(AddTableSection::Relations.id()),

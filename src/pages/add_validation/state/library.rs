@@ -307,8 +307,10 @@ impl AddValidationPageState {
     }
 
     pub fn build_library_picker(&self) -> PickerData {
-        let mut picker = PickerData::with_entries(self.library_picker_entries())
-            .with_field_weights(client_field_weights());
+        let (library_entries, picker_entries) = self.current_library_picker_entries();
+        let mut picker = PickerData::with_entries(picker_entries)
+            .with_field_weights(client_field_weights())
+            .with_mode(ClientPickerMode::AddValidationLibrary(library_entries));
         picker.title = Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE.to_string());
         picker.query_placeholder = crate::tr!("picker-search-sets-and-rules");
         picker.empty_preview = crate::tr!("picker-no-sets-or-rules");
@@ -317,11 +319,13 @@ impl AddValidationPageState {
     }
 
     pub fn sync_library_picker(&self, picker: &mut PickerData) {
+        let (library_entries, picker_entries) = self.current_library_picker_entries();
+        picker.set_mode(ClientPickerMode::AddValidationLibrary(library_entries));
         picker.title = Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE.to_string());
         picker.query_placeholder = crate::tr!("picker-search-sets-and-rules");
         picker.empty_preview = crate::tr!("picker-no-sets-or-rules");
         picker.set_scopes(self.library_picker_scopes());
-        picker.set_entries(self.library_picker_entries());
+        picker.set_entries(picker_entries);
     }
 
     fn library_picker_scopes(&self) -> Vec<PickerScope> {
@@ -343,11 +347,16 @@ impl AddValidationPageState {
         ]
     }
 
-    fn library_picker_entries(&self) -> Vec<PickerEntry> {
-        self.library_entries()
-            .into_iter()
-            .filter_map(|entry| self.library_entry_picker_entry(entry))
-            .collect()
+    fn current_library_picker_entries(&self) -> (Vec<AddValidationLibraryEntry>, Vec<PickerEntry>) {
+        let mut library_entries = Vec::new();
+        let mut picker_entries = Vec::new();
+        for entry in self.library_entries() {
+            if let Some(picker_entry) = self.library_entry_picker_entry(entry) {
+                library_entries.push(entry);
+                picker_entries.push(picker_entry);
+            }
+        }
+        (library_entries, picker_entries)
     }
 
     fn library_entry_picker_entry(&self, entry: AddValidationLibraryEntry) -> Option<PickerEntry> {
@@ -369,14 +378,6 @@ impl AddValidationPageState {
                         ],
                     )
                     .with_fields(vec![
-                        PickerField::new(
-                            ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD,
-                            entry.picker_kind_value(),
-                        ),
-                        PickerField::new(
-                            ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD,
-                            entry.index.to_string(),
-                        ),
                         PickerField::new(
                             ADD_VALIDATION_LIBRARY_PICKER_SET_FIELD,
                             format!("{} {} {}", set.name, set.rule_items.len(), description),
@@ -407,14 +408,6 @@ impl AddValidationPageState {
                         ],
                     )
                     .with_fields(vec![
-                        PickerField::new(
-                            ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD,
-                            entry.picker_kind_value(),
-                        ),
-                        PickerField::new(
-                            ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD,
-                            entry.index.to_string(),
-                        ),
                         PickerField::new(
                             ADD_VALIDATION_LIBRARY_PICKER_RULE_FIELD,
                             format!("{} {}", rule.name, raw_description),

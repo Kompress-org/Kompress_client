@@ -166,10 +166,9 @@ impl DataProvider for RegisterState {
     }
 }
 
-/// Wrapper that owns both the raw register state and its editor
+/// Registration form with editor-owned state.
 #[derive(Debug, Default)]
 pub struct RegisterFormState {
-    pub state: RegisterState,
     pub editor: FormEditor<RegisterState>,
 }
 
@@ -195,89 +194,90 @@ impl crate::pages::widgets::PageCanvasWidgets for RegisterFormState {
 }
 
 impl RegisterFormState {
-    /// Sync the editor's data provider back into our state
-    pub fn sync_from_editor(&mut self) {
-        // The FormEditor holds the authoritative data
-        let dp = self.editor.data_provider();
-        self.state = dp.clone(); // because RegisterState: Clone
+    pub fn new() -> Self {
+        Self {
+            editor: FormEditor::new(RegisterState::default()),
+        }
     }
 
-    pub fn new() -> Self {
-        let state = RegisterState::default();
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+    pub fn state(&self) -> &RegisterState {
+        self.editor.data_provider()
+    }
+
+    pub fn state_mut(&mut self) -> &mut RegisterState {
+        self.editor.data_provider_mut()
     }
 
     // Delegates to RegisterState
     pub fn username(&self) -> &str {
-        &self.state.username
+        &self.state().username
     }
     pub fn username_mut(&mut self) -> &mut String {
-        &mut self.state.username
+        &mut self.state_mut().username
     }
 
     pub fn email(&self) -> &str {
-        &self.state.email
+        &self.state().email
     }
     pub fn email_mut(&mut self) -> &mut String {
-        &mut self.state.email
+        &mut self.state_mut().email
     }
 
     pub fn password(&self) -> &str {
-        &self.state.password
+        &self.state().password
     }
     pub fn password_mut(&mut self) -> &mut String {
-        &mut self.state.password
+        &mut self.state_mut().password
     }
 
     pub fn password_confirmation(&self) -> &str {
-        &self.state.password_confirmation
+        &self.state().password_confirmation
     }
     pub fn password_confirmation_mut(&mut self) -> &mut String {
-        &mut self.state.password_confirmation
+        &mut self.state_mut().password_confirmation
     }
 
     pub fn timezone(&self) -> &str {
-        &self.state.timezone
+        &self.state().timezone
     }
 
     pub fn phone_country(&self) -> &str {
-        &self.state.phone_country
+        &self.state().phone_country
     }
 
     pub fn error_message(&self) -> Option<&String> {
-        self.state.error_message.as_ref()
+        self.state().error_message.as_ref()
     }
     pub fn set_error_message(&mut self, msg: Option<String>) {
-        self.state.error_message = msg;
+        self.state_mut().error_message = msg;
     }
 
     pub fn has_unsaved_changes(&self) -> bool {
-        self.state.has_unsaved_changes
+        self.state().has_unsaved_changes
     }
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
-        self.state.has_unsaved_changes = changed;
+        self.state_mut().has_unsaved_changes = changed;
     }
 
     pub fn clear(&mut self) {
-        self.state.username.clear();
-        self.state.email.clear();
-        self.state.password.clear();
-        self.state.password_confirmation.clear();
-        self.state.timezone.clear();
-        self.state.phone_country.clear();
-        self.state.error_message = None;
-        self.state.has_unsaved_changes = false;
+        let state = self.state_mut();
+        state.username.clear();
+        state.email.clear();
+        state.password.clear();
+        state.password_confirmation.clear();
+        state.timezone.clear();
+        state.phone_country.clear();
+        state.error_message = None;
+        state.has_unsaved_changes = false;
     }
 
     pub fn try_register(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
         let username = self.username().trim().to_string();
         let email = self.email().trim().to_string();
         let password = self.password().trim().to_string();
         let password_confirmation = self.password_confirmation().trim().to_string();
         let timezone = self.timezone().trim().to_string();
-        let phone_country = self.state.phone_country.trim().to_ascii_uppercase();
+        let phone_country = self.phone_country().trim().to_ascii_uppercase();
 
         Ok(Some(AppAction::TriggerRegister {
             username,
@@ -291,11 +291,11 @@ impl RegisterFormState {
 
     // Delegates to cursor/input
     pub fn get_current_input(&self) -> &str {
-        self.state.get_current_input(self.editor.current_field())
+        self.state().get_current_input(self.editor.current_field())
     }
     pub fn get_current_input_mut(&mut self) -> &mut String {
-        self.state
-            .get_current_input_mut(self.editor.current_field())
+        let field = self.editor.current_field();
+        self.state_mut().get_current_input_mut(field)
     }
 
     // === Delegates to FormEditor ===
@@ -304,13 +304,6 @@ impl RegisterFormState {
     }
     pub fn cursor_position(&self) -> usize {
         self.editor.cursor_position()
-    }
-
-    pub fn handle_key_event(
-        &mut self,
-        key_event: crossterm::event::KeyEvent,
-    ) -> tui_pages::canvas::KeyEventOutcome {
-        self.editor.handle_key_event(key_event)
     }
 
     pub fn handle_key_event_from_bind(&mut self, action: &str, _app_state: &mut AppState) -> bool {

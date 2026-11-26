@@ -235,7 +235,7 @@ fn form_close_buffer_without_unsaved_changes_closes_current_buffer() {
 #[test]
 fn add_table_selecting_columns_section_defers_to_declared_count() {
     let mut page = AddTablePageState::new("profile".to_string());
-    page.state.columns.push(ColumnDefinition {
+    page.state_mut().columns.push(ColumnDefinition {
         link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
@@ -261,15 +261,15 @@ fn add_table_selecting_columns_section_defers_to_declared_count() {
     assert_eq!(
         page.page_spec()
             .section_item_count(AddTableSection::Columns.id()),
-        Some(page.state.columns.len())
+        Some(page.state().columns.len())
     );
 }
 
 #[test]
 fn add_table_selecting_preview_defers_to_declared_display_candidates() {
     let mut page = AddTablePageState::new("profile".to_string());
-    page.state.step = AddTableStep::Options;
-    page.state.columns.push(ColumnDefinition {
+    page.state_mut().step = AddTableStep::Options;
+    page.state_mut().columns.push(ColumnDefinition {
         link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
@@ -296,15 +296,15 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
     assert_eq!(
         page.page_spec()
             .section_item_count(AddTableSection::Preview.id()),
-        Some(page.state.row_display_candidate_count())
+        Some(page.state().row_display_candidate_count())
     );
 }
 
 #[test]
 fn add_table_selecting_preview_item_changes_display_columns() {
     let mut page = AddTablePageState::new("profile".to_string());
-    page.state.step = AddTableStep::Options;
-    page.state.columns.push(ColumnDefinition {
+    page.state_mut().step = AddTableStep::Options;
+    page.state_mut().columns.push(ColumnDefinition {
         link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
@@ -317,7 +317,6 @@ fn add_table_selecting_preview_item_changes_display_columns() {
         conversion: None,
         ledger_postings: Vec::new(),
     });
-    page.sync_editor_from_state();
 
     page.handle_action(
         &app_state(),
@@ -329,8 +328,8 @@ fn add_table_selecting_preview_item_changes_display_columns() {
     )
     .unwrap();
 
-    assert_eq!(page.state.row_display_columns, ["name"]);
-    assert!(page.state.has_unsaved_changes);
+    assert_eq!(page.state().row_display_columns, ["name"]);
+    assert!(page.state().has_unsaved_changes);
 }
 
 #[test]

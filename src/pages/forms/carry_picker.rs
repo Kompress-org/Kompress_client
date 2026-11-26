@@ -2,7 +2,7 @@ use crate::config::colors::themes::Theme;
 use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt, show_picker};
 use crate::pages::forms::behaviour::{carry_fields, set_carry_fields};
 use crate::pages::forms::{FormFilter, FormState};
-use crate::picker::{ClientPickerMode, PickerData, PickerEntry, PickerField};
+use crate::picker::{ClientPickerMode, PickerData, PickerEntry};
 use crate::services::{grpc_client::GrpcClient, ui_service::UiService};
 use crate::state::app::state::{AppState, CarryScope, PendingFormPickerSelection, PendingFormTarget};
 use anyhow::{Context, Result};
@@ -60,6 +60,34 @@ pub struct CarryPicker {
 }
 
 const REMOVE_RULE: usize = CarryRuleKind::ALL.len();
+
+/// What one carry menu row does. Stored in [`ClientPickerMode::Carry`] in the
+/// same order as the picker entries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarryMenuItem {
+    Field(usize),
+    Destination(usize),
+    ChooseDestination,
+    Rule(CarryRuleKind),
+    RemoveRule,
+    Back,
+    Toolbar(CarryToolbarAction),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarryToolbarAction {
+    SwitchSide,
+    Rule,
+    Save,
+    Cancel,
+}
+
+/// The form side the horizontal keys move to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarrySide {
+    Source,
+    Target,
+}
 
 fn rule_label(rule: CarryRuleKind) -> &'static str {
     match rule {
@@ -448,32 +476,14 @@ pub fn child_filter(foreign_key: &str, parent_id: i64) -> FormFilter {
 }
 
 pub fn is_carry(picker: &PickerData) -> bool {
-    matches!(picker.mode_ref(), Some(ClientPickerMode::Carry))
+    matches!(picker.mode_ref(), Some(ClientPickerMode::Carry(_)))
 }
 
-fn entry(label: String, action: &str, index: usize) -> PickerEntry {
-    let mut entry = PickerEntry::new(label, Vec::new());
-    entry.fields.push(PickerField::new("carry_action", action));
-    entry
-        .fields
-        .push(PickerField::new("carry_index", index.to_string()));
-    entry
-}
-
-fn selection(picker: &PickerData) -> Option<(&str, usize)> {
-    let entry = picker.selected_entry()?;
-    let action = entry
-        .fields
-        .iter()
-        .find(|field| field.key == "carry_action")?;
-    let index = entry
-        .fields
-        .iter()
-        .find(|field| field.key == "carry_index")?
-        .value
-        .parse()
-        .ok()?;
-    Some((&action.value, index))
+fn selection(picker: &PickerData) -> Option<CarryMenuItem> {
+    let Some(ClientPickerMode::Carry(items)) = picker.mode_ref() else {
+        return None;
+    };
+    items.get(picker.rows.selected_source_index()?).copied()
 }
 
 impl CarryPicker {
@@ -482,7 +492,7 @@ impl CarryPicker {
     }
 
     fn remember_field(&mut self, menu: &PickerData) {
-        if let Some(("field", index)) = selection(menu) {
+        if let Some(CarryMenuItem::Field(index)) = selection(menu) {
             if self.step == Step::Source {
                 self.source_field = index;
             } else if self.step == Step::Target {
@@ -514,7 +524,7 @@ impl CarryPicker {
                         {
                             continue;
                         }
-                        entries.push(entry(field.display_name.clone(), "field", index));
+                        entries.push((field.display_name.clone(), CarryMenuItem::Field(index)));
                     }
                 }
                 if self.step == Step::Source {
@@ -528,9 +538,9 @@ impl CarryPicker {
                     self.destinations
                         .iter()
                         .enumerate()
-                        .map(|(index, item)| entry(item.label.clone(), "table", index)),
+                        .map(|(index, item)| (item.label.clone(), CarryMenuItem::Destination(index))),
                 );
-                entries.push(entry("Back".to_string(), "back", 0));
+                entries.push(("Back".to_string(), CarryMenuItem::Back));
                 "Destination table"
             }
             Step::Rule => {
@@ -540,35 +550,40 @@ impl CarryPicker {
                     .and_then(|target| target.fields.get(self.target_field))
                     .map(|field| &field.field_type);
                 entries.extend(
-                    CarryRuleKind::ALL.into_iter().enumerate()
-                        .filter(|(_, rule)| field_type.is_none_or(|field_type| rule.fits(field_type)))
-                        .map(|(index, rule)| entry(rule_label(rule).to_string(), "mapping", index)),
+                    CarryRuleKind::ALL.into_iter()
+                        .filter(|rule| field_type.is_none_or(|field_type| rule.fits(field_type)))
+                        .map(|rule| (rule_label(rule).to_string(), CarryMenuItem::Rule(rule))),
                 );
-                entries.push(entry("Remove rule".to_string(), "mapping", REMOVE_RULE));
-                entries.push(entry("Back".to_string(), "back", 0));
+                entries.push(("Remove rule".to_string(), CarryMenuItem::RemoveRule));
+                entries.push(("Back".to_string(), CarryMenuItem::Back));
                 "Rule"
             }
         };
         if self.toolbar {
-            entries = vec![
-                entry("Switch side".to_string(), "side", 0),
-                entry("Rule".to_string(), "rule", 0),
-                entry("Save rules".to_string(), "save", 0),
-                entry("Cancel".to_string(), "cancel", 0),
-            ];
+            entries = [
+                ("Switch side", CarryToolbarAction::SwitchSide),
+                ("Rule", CarryToolbarAction::Rule),
+                ("Save rules", CarryToolbarAction::Save),
+                ("Cancel", CarryToolbarAction::Cancel),
+            ]
+            .into_iter()
+            .map(|(label, action)| (label.to_string(), CarryMenuItem::Toolbar(action)))
+            .collect();
         }
         let selected = match self.step {
-            Step::Source => self.source_field,
-            Step::Target => self.target_field,
-            Step::Destination => self.destination,
-            Step::Rule => self.rule,
+            Step::Source => CarryMenuItem::Field(self.source_field),
+            Step::Target => CarryMenuItem::Field(self.target_field),
+            Step::Destination => CarryMenuItem::Destination(self.destination),
+            Step::Rule => CarryRuleKind::ALL
+                .get(self.rule)
+                .map_or(CarryMenuItem::RemoveRule, |rule| CarryMenuItem::Rule(*rule)),
         };
-        let selected = entries.iter().position(|entry| {
-            entry
-                .fields
-                .iter()
-                .any(|field| field.key == "carry_index" && field.value == selected.to_string())
-        });
+        let selected = entries.iter().position(|(_, item)| *item == selected);
+        let (labels, items): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
+        let entries = labels
+            .into_iter()
+            .map(|label| PickerEntry::new(label, Vec::new()))
+            .collect();
         let mut picker = PickerData::with_entries(entries).single_pane();
         picker.title = Some(if self.step == Step::Rule {
             format!(
@@ -583,7 +598,7 @@ impl CarryPicker {
             title.to_string()
         });
         picker.query_placeholder = "Search".to_string();
-        picker.set_mode(ClientPickerMode::Carry);
+        picker.set_mode(ClientPickerMode::Carry(items));
         picker.set_selected_source_index(if self.toolbar {
             Some(self.action_index)
         } else {
@@ -592,59 +607,65 @@ impl CarryPicker {
         picker
     }
 
-    fn select(&mut self, action: &str, index: usize) -> Result<bool> {
+    fn select(&mut self, item: CarryMenuItem) -> Result<bool> {
         self.toolbar = false;
         self.searching = false;
-        match action {
-            "field" if self.step == Step::Source => {
+        match item {
+            CarryMenuItem::Field(index) if self.step == Step::Source => {
                 self.source_field = index;
                 self.select_source();
             }
-            "field" => {
+            CarryMenuItem::Field(index) => {
                 self.target_field = index;
                 self.apply_mapping()?;
                 self.step = Step::Source;
             }
-            "side" => {
+            CarryMenuItem::Toolbar(CarryToolbarAction::SwitchSide) => {
                 self.step = if self.step == Step::Source {
                     Step::Target
                 } else {
                     Step::Source
                 }
             }
-            "destination" => {
+            CarryMenuItem::ChooseDestination => {
                 self.popup_return = self.step;
                 self.step = Step::Destination;
             }
-            "rule" => self.edit_rule(),
-            "table" => {
+            CarryMenuItem::Toolbar(CarryToolbarAction::Rule) => self.edit_rule(),
+            CarryMenuItem::Destination(index) => {
                 self.change_destination(index as isize - self.destination as isize);
                 self.step = Step::Source;
             }
-            "mapping" => {
-                self.rule = index;
+            CarryMenuItem::Rule(rule) => {
+                self.rule = CarryRuleKind::ALL
+                    .iter()
+                    .position(|kind| *kind == rule)
+                    .unwrap_or(REMOVE_RULE);
                 self.apply_mapping()?;
             }
-            "back" => self.step = self.popup_return,
-            "save" => self.save_requested = Some(index == 1),
-            "cancel" => return Ok(false),
-            _ => {}
+            CarryMenuItem::RemoveRule => {
+                self.rule = REMOVE_RULE;
+                self.apply_mapping()?;
+            }
+            CarryMenuItem::Back => self.step = self.popup_return,
+            CarryMenuItem::Toolbar(CarryToolbarAction::Save) => self.save_requested = Some(false),
+            CarryMenuItem::Toolbar(CarryToolbarAction::Cancel) => return Ok(false),
         }
         Ok(true)
     }
 }
 
-pub fn route_navigation(
+pub fn route_intent(
     state: &mut AppState,
     focus: &mut ClientFocusManager,
-    nav: &crate::interaction::action::KeybindDefaults,
+    intent: tui_pages::InteractionIntent,
 ) -> bool {
-    use crate::interaction::action::KeybindDefaults as N;
+    use tui_pages::InteractionIntent as I;
     let Some(carry) = state.carry_picker.as_mut() else {
         return false;
     };
     if carry.accepts_query() {
-        if *nav != N::Escape {
+        if intent != I::Exit {
             return false;
         }
         focus.with_picker(|menu| carry.remember_field(menu));
@@ -657,42 +678,41 @@ pub fn route_navigation(
         return true;
     }
     focus.with_picker(|menu| carry.remember_field(menu));
-    match nav {
-        N::Left | N::Right | N::Up | N::Down | N::Next | N::Prev => {
-            let was_toolbar = carry.toolbar;
-            carry.toolbar = false;
-            if matches!(nav, N::Left | N::Right) {
-                carry.step = if *nav == N::Left {
-                    Step::Source
-                } else {
-                    Step::Target
-                };
-            }
-            if was_toolbar || matches!(nav, N::Left | N::Right) {
+    match intent {
+        I::Move(movement) => {
+            if carry.toolbar {
+                carry.toolbar = false;
                 focus.with_picker_mut(|menu| *menu = carry.menu());
             }
-            if matches!(nav, N::Up | N::Down | N::Next | N::Prev) {
-                focus.with_picker_mut(|menu| {
-                    menu.handle_interaction_intent(tui_pages::InteractionIntent::Move(
-                        if matches!(nav, N::Down | N::Next) {
-                            tui_pages::InteractionMovement::Next
-                        } else {
-                            tui_pages::InteractionMovement::Previous
-                        },
-                    ));
-                    carry.remember_field(menu);
-                });
-            }
+            focus.with_picker_mut(|menu| {
+                menu.handle_interaction_intent(I::Move(movement));
+                carry.remember_field(menu);
+            });
         }
-        N::Select => {
-            activate(state, focus);
-        }
-        N::Escape if carry.toolbar => {
+        I::Select => activate(state, focus),
+        I::Exit if carry.toolbar => {
             carry.toolbar = false;
             focus.with_picker_mut(|menu| *menu = carry.menu());
         }
-        N::Escape => request_close(state, focus),
+        I::Exit => request_close(state, focus),
     }
+    true
+}
+
+pub fn route_side(state: &mut AppState, focus: &mut ClientFocusManager, side: CarrySide) -> bool {
+    let Some(carry) = state.carry_picker.as_mut() else {
+        return false;
+    };
+    if carry.accepts_query() {
+        return false;
+    }
+    focus.with_picker(|menu| carry.remember_field(menu));
+    carry.toolbar = false;
+    carry.step = match side {
+        CarrySide::Source => Step::Source,
+        CarrySide::Target => Step::Target,
+    };
+    focus.with_picker_mut(|menu| *menu = carry.menu());
     true
 }
 
@@ -785,16 +805,13 @@ pub fn request_close(state: &mut AppState, focus: &mut ClientFocusManager) {
 }
 
 pub fn activate(state: &mut AppState, focus: &mut ClientFocusManager) {
-    let selected = focus
-        .with_picker(|picker| selection(picker).map(|(action, index)| (action.to_string(), index)))
-        .flatten();
-    let Some((action, index)) = selected else {
+    let Some(item) = focus.with_picker(selection).flatten() else {
         return;
     };
     let Some(picker) = state.carry_picker.as_mut() else {
         return;
     };
-    match picker.select(&action, index) {
+    match picker.select(item) {
         Ok(false) => {
             request_close(state, focus);
             return;
@@ -862,7 +879,7 @@ pub fn render_behind_confirmation(f: &mut Frame, theme: &Theme, picker: &mut Car
 }
 
 pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut PickerData) {
-    if let Some(("field", index)) = selection(menu) {
+    if let Some(CarryMenuItem::Field(index)) = selection(menu) {
         if picker.step == Step::Source {
             picker.source_field = index;
         } else if picker.step == Step::Target {
@@ -891,10 +908,8 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
         return;
     }
     let choosing = matches!(picker.step, Step::Rule | Step::Destination);
-    let selected = selection(menu).map(|(action, index)| (action.to_string(), index));
-    let field_focused = selected
-        .as_ref()
-        .is_some_and(|(action, _)| action == "field")
+    let selected = selection(menu);
+    let field_focused = matches!(selected, Some(CarryMenuItem::Field(_)))
         && !choosing
         && !picker.confirming_exit;
     let searching = picker.searching && !choosing;
@@ -1046,19 +1061,17 @@ pub fn render(f: &mut Frame, theme: &Theme, picker: &mut CarryPicker, menu: &mut
         }
     }
     let actions = [
-        ("side", 0, "Switch side"),
-        ("rule", 0, "Rule ▾"),
-        ("save", 0, "Save rules"),
-        ("cancel", 0, "Cancel"),
+        (CarryToolbarAction::SwitchSide, "Switch side"),
+        (CarryToolbarAction::Rule, "Rule ▾"),
+        (CarryToolbarAction::Save, "Save rules"),
+        (CarryToolbarAction::Cancel, "Cancel"),
     ];
     let spans = actions
         .into_iter()
-        .map(|(action, index, label)| {
+        .map(|(action, label)| {
             let active = !choosing
                 && !picker.confirming_exit
-                && selected
-                    .as_ref()
-                    .is_some_and(|(selected, value)| selected == action && *value == index);
+                && selected == Some(CarryMenuItem::Toolbar(action));
             Span::styled(
                 format!("[{label}]  "),
                 if active {
@@ -1172,7 +1185,7 @@ mod tests {
         let mut picker = picker();
         picker.select_source();
         assert_eq!(picker.step, Step::Target);
-        picker.select("field", 1).unwrap();
+        picker.select(CarryMenuItem::Field(1)).unwrap();
         assert_eq!(picker.target.as_ref().unwrap().values[1], "INV-009");
         assert_eq!(picker.source.values[1], "Delivery");
         assert_eq!(picker.step, Step::Source);
@@ -1300,7 +1313,7 @@ mod tests {
 
     #[test]
     fn delete_rule_only_removes_the_selected_destination_mapping() {
-        use crate::interaction::action::{KeybindActionCommand as C, KeybindDefaults as N};
+        use crate::interaction::action::KeybindActionCommand as C;
         let mut carry = picker();
         carry.select_source();
         carry.apply_mapping().unwrap();
@@ -1311,14 +1324,11 @@ mod tests {
         let mut focus = ClientFocusManager::default();
         focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
 
-        assert_eq!(
-            focus.with_picker(|menu| selection(menu).map(|(_, index)| index)),
-            Some(Some(1))
-        );
-        route_navigation(&mut state, &mut focus, &N::Left);
+        assert_eq!(focus.with_picker(selection), Some(Some(CarryMenuItem::Field(1))));
+        route_side(&mut state, &mut focus, CarrySide::Source);
         route_command(&mut state, &mut focus, &C::CarryDeleteRule);
         assert_eq!(state.carry_picker.as_ref().unwrap().rules().len(), 2);
-        route_navigation(&mut state, &mut focus, &N::Right);
+        route_side(&mut state, &mut focus, CarrySide::Target);
         route_command(&mut state, &mut focus, &C::CarryDeleteRule);
 
         let carry = state.carry_picker.as_ref().unwrap();
@@ -1343,10 +1353,7 @@ mod tests {
             })
             .unwrap();
         assert!(response.effects.contains(&PickerEffect::SelectionChanged));
-        assert_eq!(
-            focus.with_picker(|menu| selection(menu).map(|(_, index)| index)),
-            Some(Some(1))
-        );
+        assert_eq!(focus.with_picker(selection), Some(Some(CarryMenuItem::Field(1))));
         activate(&mut state, &mut focus);
         assert_eq!(
             state
@@ -1362,30 +1369,23 @@ mod tests {
             menu.input_mut().set_text("number");
             menu.refresh_filter();
         });
-        assert_eq!(
-            focus.with_picker(|menu| selection(menu).map(|(_, index)| index)),
-            Some(Some(0))
-        );
+        assert_eq!(focus.with_picker(selection), Some(Some(CarryMenuItem::Field(0))));
         activate(&mut state, &mut focus);
         let carry = state.carry_picker.as_ref().unwrap();
         assert_eq!(carry.target.as_ref().unwrap().values[0], "Delivery");
         assert_eq!(carry.source.values[0], "INV-009");
         assert_eq!(carry.step, Step::Source);
-        assert_eq!(
-            focus.with_picker(|menu| selection(menu).map(|(_, index)| index)),
-            Some(Some(1))
-        );
+        assert_eq!(focus.with_picker(selection), Some(Some(CarryMenuItem::Field(1))));
     }
 
     #[test]
     fn destination_and_rule_options_use_library_picker_selection() {
         let mut picker = picker();
-        picker.select("destination", 0).unwrap();
+        picker.select(CarryMenuItem::ChooseDestination).unwrap();
         let mut menu = picker.menu();
         menu.input_mut().set_text("New child");
         menu.refresh_filter();
-        let (action, index) = selection(&menu).unwrap();
-        picker.select(action, index).unwrap();
+        picker.select(selection(&menu).unwrap()).unwrap();
         assert_eq!(
             picker.destination().kind,
             CarryDestination::Child { table: "items".into(), link_column: "orders_id".into() }
@@ -1396,12 +1396,11 @@ mod tests {
 
         let mut picker = self::picker();
         picker.select_source();
-        picker.select("rule", 0).unwrap();
+        picker.select(CarryMenuItem::Toolbar(CarryToolbarAction::Rule)).unwrap();
         let mut menu = picker.menu();
         menu.input_mut().set_text("Increment");
         menu.refresh_filter();
-        let (action, index) = selection(&menu).unwrap();
-        picker.select(action, index).unwrap();
+        picker.select(selection(&menu).unwrap()).unwrap();
         assert_eq!(picker.target.as_ref().unwrap().values[0], "INV-010");
     }
 
@@ -1447,18 +1446,19 @@ mod tests {
 
     #[test]
     fn carry_navigation_keeps_fields_and_actions_separate() {
-        use crate::interaction::action::{KeybindActionCommand as C, KeybindDefaults as N};
+        use crate::interaction::action::KeybindActionCommand as C;
+        use tui_pages::{InteractionIntent as I, InteractionMovement};
         let mut state = app(form(), 0);
         state.carry_picker = Some(picker());
         let mut focus = ClientFocusManager::default();
         focus.apply_client_focus_intent(show_picker(state.carry_picker.as_ref().unwrap().menu()));
-        route_navigation(&mut state, &mut focus, &N::Down);
+        route_intent(&mut state, &mut focus, I::Move(InteractionMovement::Next));
         assert_eq!(state.carry_picker.as_ref().unwrap().source_field, 1);
         route_command(&mut state, &mut focus, &C::CarryNextAction);
         assert!(state.carry_picker.as_ref().unwrap().toolbar);
         assert_eq!(
-            focus.with_picker(|menu| selection(menu).map(|(action, _)| action.to_string())),
-            Some(Some("side".to_string()))
+            focus.with_picker(selection),
+            Some(Some(CarryMenuItem::Toolbar(CarryToolbarAction::SwitchSide)))
         );
         route_command(&mut state, &mut focus, &C::CarryPreviousAction);
         assert!(!state.carry_picker.as_ref().unwrap().toolbar);
@@ -1468,28 +1468,28 @@ mod tests {
             route_command(&mut state, &mut focus, &C::CarryNextAction);
         }
         assert_eq!(
-            focus.with_picker(|menu| selection(menu).map(|(action, _)| action.to_string())),
-            Some(Some("cancel".to_string()))
+            focus.with_picker(selection),
+            Some(Some(CarryMenuItem::Toolbar(CarryToolbarAction::Cancel)))
         );
         for _ in 0..10 {
             route_command(&mut state, &mut focus, &C::CarryPreviousAction);
         }
         assert!(!state.carry_picker.as_ref().unwrap().toolbar);
         assert_eq!(state.carry_picker.as_ref().unwrap().source_field, 1);
-        route_navigation(&mut state, &mut focus, &N::Select);
+        route_intent(&mut state, &mut focus, I::Select);
         assert_eq!(state.carry_picker.as_ref().unwrap().step, Step::Target);
         route_command(&mut state, &mut focus, &C::CarryRule);
         assert!(state.carry_picker.as_ref().unwrap().accepts_query());
-        route_navigation(&mut state, &mut focus, &N::Escape);
+        route_intent(&mut state, &mut focus, I::Exit);
         assert!(!state.carry_picker.as_ref().unwrap().accepts_query());
         assert_eq!(state.carry_picker.as_ref().unwrap().step, Step::Target);
-        route_navigation(&mut state, &mut focus, &N::Select);
+        route_intent(&mut state, &mut focus, I::Select);
         assert_eq!(state.carry_picker.as_ref().unwrap().step, Step::Source);
-        route_navigation(&mut state, &mut focus, &N::Left);
+        route_side(&mut state, &mut focus, CarrySide::Source);
         assert_eq!(state.carry_picker.as_ref().unwrap().source_field, 1);
         route_command(&mut state, &mut focus, &C::CarrySearch);
         assert!(state.carry_picker.as_ref().unwrap().searching);
-        route_navigation(&mut state, &mut focus, &N::Escape);
+        route_intent(&mut state, &mut focus, I::Exit);
         assert!(!state.carry_picker.as_ref().unwrap().searching);
     }
 
@@ -1585,7 +1585,7 @@ mod tests {
                 .contains("[← number · +1]")
         );
         assert_eq!(picker.source.fields[0].display_name, "number");
-        picker.select("rule", 0).unwrap();
+        picker.select(CarryMenuItem::Toolbar(CarryToolbarAction::Rule)).unwrap();
         menu = picker.menu();
         terminal
             .draw(|frame| render(frame, &theme, &mut picker, &mut menu))
@@ -1598,7 +1598,7 @@ mod tests {
             .map(|cell| cell.symbol())
             .collect::<String>();
         assert!(text.contains("Increment (+1)"));
-        picker.select("back", 0).unwrap();
+        picker.select(CarryMenuItem::Back).unwrap();
         assert_eq!(picker.step, Step::Target);
     }
 

@@ -21,7 +21,7 @@ pub fn render_register(
     _app_state: &AppState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let state = &register_page.state;
+    let state = register_page.state();
     let editor = &register_page.editor;
 
     // Outer block

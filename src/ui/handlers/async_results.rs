@@ -31,7 +31,7 @@ pub async fn process_login_result(
     match receiver.try_recv() {
         Ok(LoginResult::Success(response)) if response.second_factor.is_some() => {
             page.clear();
-            page.editor = tui_pages::canvas::FormEditor::new(page.state.clone());
+            page.editor = tui_pages::canvas::FormEditor::new(page.state().clone());
             hide_dialog(orchestrator);
             let (_, intent) = crate::navigation::NavigationCoordinator::navigate(
                 crate::navigation::NavigationEvent::NavigateTo(crate::buffer::AppView::VerifyLogin),
@@ -150,7 +150,6 @@ pub fn process_save_table_result(
                     );
                     if let Page::AddTable(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
-                        page.sync_editor_from_state();
                     }
                 }
                 Err(e) => {
@@ -195,7 +194,6 @@ pub fn process_save_logic_result(
                     );
                     if let Page::AddLogic(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
-                        page.sync_editor_from_state();
                     }
                 }
                 Err(e) => {
@@ -251,10 +249,8 @@ pub fn process_save_validation_result(
                         page.mark_assignments_saved();
                     } else if let Page::AddValidationRule(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
-                        page.sync_editor_from_state();
                     } else if let Page::AddValidationSet(page) = &mut router.current {
                         page.set_has_unsaved_changes(false);
-                        page.sync_editor_from_state();
                     }
                 }
                 Err(e) => {
@@ -486,8 +482,7 @@ pub fn process_import_result(
                 Ok(message) => {
                     import_result.state.status_message = message.clone();
                     if let Page::Import(page) = &mut router.current {
-                        page.state = import_result.state;
-                        page.sync_editor_from_state();
+                        *page.state_mut() = import_result.state;
                     }
                     app_state.interaction.command_message = message.clone();
                     show_dialog(
@@ -505,8 +500,7 @@ pub fn process_import_result(
                     import_result.state.status_message = message.clone();
                     import_result.state.progress.last_error = message.clone();
                     if let Page::Import(page) = &mut router.current {
-                        page.state = import_result.state;
-                        page.sync_editor_from_state();
+                        *page.state_mut() = import_result.state;
                     }
                     app_state.interaction.command_message = message.clone();
                     show_dialog(

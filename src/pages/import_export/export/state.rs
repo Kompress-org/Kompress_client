@@ -12,7 +12,6 @@ define_buttons!(ExportButton { Export, Cancel });
 
 #[derive(Debug)]
 pub struct ExportPageState {
-    pub state: ExportData,
     pub editor: FormEditor<ExportData>,
 }
 
@@ -39,17 +38,17 @@ impl crate::pages::widgets::PageCanvasWidgets for ExportPageState {
 
 impl ExportPageState {
     pub fn new(target_profile: String, target_table: String) -> Self {
-        let state = ExportData::new(target_profile, target_table);
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(ExportData::new(target_profile, target_table)),
+        }
     }
 
-    pub fn sync_from_editor(&mut self) {
-        self.state = self.editor.data_provider().clone();
+    pub fn state(&self) -> &ExportData {
+        self.editor.data_provider()
     }
 
-    pub fn sync_editor_from_state(&mut self) {
-        *self.editor.data_provider_mut() = self.state.clone();
+    pub fn state_mut(&mut self) -> &mut ExportData {
+        self.editor.data_provider_mut()
     }
 
     pub fn mode(&self) -> AppMode {
@@ -59,9 +58,9 @@ impl ExportPageState {
 
 impl Default for ExportPageState {
     fn default() -> Self {
-        let state = ExportData::default();
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(ExportData::default()),
+        }
     }
 }
 
@@ -95,7 +94,6 @@ impl ActionHandler for ExportPageState {
         &mut self,
         button: crate::focus_manager::PageButton,
     ) -> anyhow::Result<PageOutcome> {
-        self.sync_from_editor();
         let crate::focus_manager::PageButton::Export(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };

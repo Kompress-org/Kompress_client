@@ -1,9 +1,9 @@
 impl AddValidationSetPageState {
     pub fn library_entries(&self) -> Vec<AddValidationSetLibraryEntry> {
         let mut entries =
-            Vec::with_capacity(self.state.validation_sets.len() + self.state.reusable_rules.len());
+            Vec::with_capacity(self.state().validation_sets.len() + self.state().reusable_rules.len());
         entries.extend(
-            self.state
+            self.state()
                 .validation_sets
                 .iter()
                 .enumerate()
@@ -13,7 +13,7 @@ impl AddValidationSetPageState {
                 }),
         );
         entries.extend(
-            self.state
+            self.state()
                 .reusable_rules
                 .iter()
                 .enumerate()
@@ -26,44 +26,42 @@ impl AddValidationSetPageState {
     }
 
     pub fn library_item_count(&self) -> usize {
-        self.state.validation_sets.len() + self.state.reusable_rules.len()
+        self.state().validation_sets.len() + self.state().reusable_rules.len()
     }
 
     pub fn apply_library_entry(&mut self, entry: AddValidationSetLibraryEntry) {
         let selected_position = match entry.kind {
             AddValidationSetLibraryEntryKind::ValidationSet => Some(entry.index),
             AddValidationSetLibraryEntryKind::GlobalRule => {
-                Some(self.state.validation_sets.len() + entry.index)
+                Some(self.state().validation_sets.len() + entry.index)
             }
         };
         self.library_list_state.select(selected_position);
         match entry.kind {
             AddValidationSetLibraryEntryKind::ValidationSet => {
-                self.state.select_existing_set(entry.index);
+                self.state_mut().select_existing_set(entry.index);
             }
             AddValidationSetLibraryEntryKind::GlobalRule => {
-                self.state.select_global_rule_for_item(entry.index);
+                self.state_mut().select_global_rule_for_item(entry.index);
             }
         }
         self.normalize_preview_rule_selection();
-        self.sync_editor_from_state();
     }
 
     pub fn remove_selected_draft_rule(&mut self) {
         let Some(index) = self.selected_draft_rule_index else {
             return;
         };
-        if index >= self.state.rule_items.len() {
+        if index >= self.state().rule_items.len() {
             return;
         }
 
-        self.state.rule_items.remove(index);
+        self.state_mut().rule_items.remove(index);
         self.selected_draft_rule_index = None;
-        for (position, item) in self.state.rule_items.iter_mut().enumerate() {
+        for (position, item) in self.state_mut().rule_items.iter_mut().enumerate() {
             item.position = position as i32;
         }
         self.normalize_draft_rule_selection();
-        self.sync_editor_from_state();
     }
 
     fn refresh_draft_rule_focus_targets(&self, item: usize) -> FocusIntent {
@@ -114,7 +112,7 @@ impl AddValidationSetPageState {
 
     pub fn draft_global_rule_entries(&self) -> Vec<AddValidationSetLibraryEntry> {
         let mut entries = self
-            .state
+            .state()
             .reusable_rules
             .iter()
             .enumerate()
@@ -134,7 +132,7 @@ impl AddValidationSetPageState {
 
     pub fn draft_rule_entries(&self) -> Vec<AddValidationSetDraftRuleEntry> {
         let mut entries = self
-            .state
+            .state()
             .rule_items
             .iter()
             .enumerate()
@@ -174,27 +172,26 @@ impl AddValidationSetPageState {
     }
 
     pub fn is_private_rule_selected(&self, rule_item_index: usize) -> bool {
-        let Some(item) = self.state.rule_items.get(rule_item_index) else {
+        let Some(item) = self.state().rule_items.get(rule_item_index) else {
             return false;
         };
         let Some(key) = private_rule_key(item) else {
             return false;
         };
 
-        !self.state.deselected_private_rule_keys.contains(&key)
+        !self.state().deselected_private_rule_keys.contains(&key)
     }
 
     pub fn toggle_private_rule_in_draft(&mut self, rule_item_index: usize) -> Option<usize> {
-        let item = self.state.rule_items.get(rule_item_index)?;
+        let item = self.state().rule_items.get(rule_item_index)?;
         let key = private_rule_key(item)?;
 
-        if !self.state.deselected_private_rule_keys.insert(key.clone()) {
-            self.state.deselected_private_rule_keys.remove(&key);
+        if !self.state_mut().deselected_private_rule_keys.insert(key.clone()) {
+            self.state_mut().deselected_private_rule_keys.remove(&key);
         }
 
         self.selected_draft_rule_index = None;
         self.set_has_unsaved_changes(true);
-        self.sync_editor_from_state();
 
         self.draft_rule_entries().iter().position(|draft_entry| {
             *draft_entry == AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index }
@@ -219,13 +216,13 @@ impl AddValidationSetPageState {
             return false;
         }
 
-        let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+        let Some(rule) = self.state().reusable_rules.get(entry.index) else {
             return false;
         };
 
         self.selection_for_entry(entry)
             .is_some_and(|selection| self.selected_library_entries.contains(&selection))
-            || self.state.rule_items.iter().any(|item| {
+            || self.state().rule_items.iter().any(|item| {
                 matches!(
                     item.source.as_ref(),
                     Some(
@@ -249,11 +246,11 @@ impl AddValidationSetPageState {
             return false;
         }
 
-        let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+        let Some(rule) = self.state().reusable_rules.get(entry.index) else {
             return false;
         };
 
-        self.state.rule_items.iter().any(|item| {
+        self.state().rule_items.iter().any(|item| {
             matches!(
                 item.source.as_ref(),
                 Some(
@@ -280,10 +277,10 @@ impl AddValidationSetPageState {
             return None;
         }
 
-        let rule = self.state.reusable_rules.get(entry.index)?.clone();
+        let rule = self.state().reusable_rules.get(entry.index)?.clone();
 
         if !self.draft_has_global_rule_entry(entry) {
-            self.state.rule_items.push(common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            self.state_mut().rule_items.push(common::proto::komp_ac::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some(rule.name.clone()),
                 description: rule
@@ -302,13 +299,12 @@ impl AddValidationSetPageState {
             self.selected_library_entries.insert(selection);
         }
 
-        for (position, item) in self.state.rule_items.iter_mut().enumerate() {
+        for (position, item) in self.state_mut().rule_items.iter_mut().enumerate() {
             item.position = position as i32;
         }
 
         self.selected_draft_rule_index = None;
         self.set_has_unsaved_changes(true);
-        self.sync_editor_from_state();
 
         self.draft_global_rule_entries()
             .iter()
@@ -327,8 +323,8 @@ impl AddValidationSetPageState {
             return self.add_global_rule_to_draft(entry);
         }
 
-        let rule = self.state.reusable_rules.get(entry.index)?.clone();
-        self.state.rule_items.retain(|item| {
+        let rule = self.state().reusable_rules.get(entry.index)?.clone();
+        self.state_mut().rule_items.retain(|item| {
             !(matches!(
                 item.source.as_ref(),
                 Some(
@@ -349,13 +345,12 @@ impl AddValidationSetPageState {
             self.selected_library_entries.remove(&selection);
         }
 
-        for (position, item) in self.state.rule_items.iter_mut().enumerate() {
+        for (position, item) in self.state_mut().rule_items.iter_mut().enumerate() {
             item.position = position as i32;
         }
 
         self.selected_draft_rule_index = None;
         self.set_has_unsaved_changes(true);
-        self.sync_editor_from_state();
 
         self.draft_rule_entries().iter().position(|draft_entry| {
             *draft_entry == AddValidationSetDraftRuleEntry::GlobalRule(entry)
@@ -374,15 +369,17 @@ impl AddValidationSetPageState {
             return None;
         }
 
-        self.state
+        self.state()
             .validation_sets
             .get(entry.index)
             .map(|set| set.name.as_str())
     }
 
     pub fn build_library_picker(&self) -> PickerData {
-        let mut picker = PickerData::with_entries(self.current_library_picker_entries())
-            .with_field_weights(client_field_weights());
+        let (library_entries, picker_entries) = self.current_library_picker_entries();
+        let mut picker =
+            PickerData::with_entries(picker_entries).with_field_weights(client_field_weights());
+        picker.set_mode(ClientPickerMode::AddValidationSetLibrary(library_entries));
         picker.title = Some(ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE.to_string());
         if self.new_set_draft_active {
             picker.query_placeholder = crate::tr!("picker-search-global-rules");
@@ -396,6 +393,8 @@ impl AddValidationSetPageState {
     }
 
     pub fn sync_library_picker(&self, picker: &mut PickerData) {
+        let (library_entries, picker_entries) = self.current_library_picker_entries();
+        picker.set_mode(ClientPickerMode::AddValidationSetLibrary(library_entries));
         picker.title = Some(ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE.to_string());
         if self.new_set_draft_active {
             picker.query_placeholder = crate::tr!("picker-search-global-rules");
@@ -405,7 +404,7 @@ impl AddValidationSetPageState {
             picker.empty_preview = crate::tr!("picker-no-sets-or-rules");
         }
         picker.set_scopes(self.current_library_picker_scopes());
-        picker.set_entries(self.current_library_picker_entries());
+        picker.set_entries(picker_entries);
     }
 
     fn current_library_picker_scopes(&self) -> Vec<PickerScope> {
@@ -424,15 +423,18 @@ impl AddValidationSetPageState {
         }
     }
 
-    fn current_library_picker_entries(&self) -> Vec<PickerEntry> {
-        if self.new_set_draft_active {
+    fn current_library_picker_entries(
+        &self,
+    ) -> (Vec<AddValidationSetLibraryEntry>, Vec<PickerEntry>) {
+        let entries = if self.new_set_draft_active {
             self.draft_global_rule_entries()
-                .into_iter()
-                .filter_map(|entry| self.library_entry_picker_entry(entry))
-                .collect()
         } else {
-            self.library_picker_entries()
-        }
+            self.library_entries()
+        };
+        entries
+            .into_iter()
+            .filter_map(|entry| Some((entry, self.library_entry_picker_entry(entry)?)))
+            .unzip()
     }
 
     fn library_picker_scopes(&self) -> Vec<PickerScope> {
@@ -454,20 +456,13 @@ impl AddValidationSetPageState {
         ]
     }
 
-    fn library_picker_entries(&self) -> Vec<PickerEntry> {
-        self.library_entries()
-            .into_iter()
-            .filter_map(|entry| self.library_entry_picker_entry(entry))
-            .collect()
-    }
-
     fn library_entry_picker_entry(
         &self,
         entry: AddValidationSetLibraryEntry,
     ) -> Option<PickerEntry> {
         match entry.kind {
             AddValidationSetLibraryEntryKind::ValidationSet => {
-                let set = self.state.validation_sets.get(entry.index)?;
+                let set = self.state().validation_sets.get(entry.index)?;
                 let description = set.description.clone().unwrap_or_default();
                 Some(
                     PickerEntry::new(
@@ -484,14 +479,6 @@ impl AddValidationSetPageState {
                     )
                     .with_fields(vec![
                         PickerField::new(
-                            ADD_VALIDATION_SET_LIBRARY_PICKER_KIND_FIELD,
-                            entry.picker_kind_value(),
-                        ),
-                        PickerField::new(
-                            ADD_VALIDATION_SET_LIBRARY_PICKER_INDEX_FIELD,
-                            entry.index.to_string(),
-                        ),
-                        PickerField::new(
                             ADD_VALIDATION_SET_LIBRARY_PICKER_SET_FIELD,
                             format!("{} {} {}", set.name, set.rule_items.len(), description),
                         ),
@@ -505,7 +492,7 @@ impl AddValidationSetPageState {
                 )
             }
             AddValidationSetLibraryEntryKind::GlobalRule => {
-                let rule = self.state.reusable_rules.get(entry.index)?;
+                let rule = self.state().reusable_rules.get(entry.index)?;
                 let raw_description = rule.description.clone().unwrap_or_default();
                 let description = if raw_description.trim().is_empty() {
                     crate::tr!("validation-set-no-description")
@@ -521,14 +508,6 @@ impl AddValidationSetPageState {
                         ],
                     )
                     .with_fields(vec![
-                        PickerField::new(
-                            ADD_VALIDATION_SET_LIBRARY_PICKER_KIND_FIELD,
-                            entry.picker_kind_value(),
-                        ),
-                        PickerField::new(
-                            ADD_VALIDATION_SET_LIBRARY_PICKER_INDEX_FIELD,
-                            entry.index.to_string(),
-                        ),
                         PickerField::new(
                             ADD_VALIDATION_SET_LIBRARY_PICKER_RULE_FIELD,
                             format!("{} {}", rule.name, raw_description),
@@ -547,7 +526,7 @@ impl AddValidationSetPageState {
     ) -> Option<AddValidationSetLibrarySelection> {
         match entry.kind {
             AddValidationSetLibraryEntryKind::ValidationSet => {
-                self.state.validation_sets.get(entry.index).map(|set| {
+                self.state().validation_sets.get(entry.index).map(|set| {
                     AddValidationSetLibrarySelection {
                         kind: entry.kind,
                         name: set.name.clone(),
@@ -555,7 +534,7 @@ impl AddValidationSetPageState {
                 })
             }
             AddValidationSetLibraryEntryKind::GlobalRule => {
-                self.state.reusable_rules.get(entry.index).map(|rule| {
+                self.state().reusable_rules.get(entry.index).map(|rule| {
                     AddValidationSetLibrarySelection {
                         kind: entry.kind,
                         name: rule.name.clone(),
@@ -575,12 +554,12 @@ impl AddValidationSetPageState {
 
             match entry.kind {
                 AddValidationSetLibraryEntryKind::ValidationSet => {
-                    if let Some(set) = self.state.validation_sets.get(entry.index) {
+                    if let Some(set) = self.state().validation_sets.get(entry.index) {
                         seeded_items.extend(set.rule_items.clone());
                     }
                 }
                 AddValidationSetLibraryEntryKind::GlobalRule => {
-                    if let Some(rule) = self.state.reusable_rules.get(entry.index) {
+                    if let Some(rule) = self.state().reusable_rules.get(entry.index) {
                         seeded_items.push(common::proto::komp_ac::table_validation::ValidationSetRuleItem {
                             position: 0,
                             name: Some(rule.name.clone()),
@@ -603,21 +582,21 @@ impl AddValidationSetPageState {
             item.position = index as i32;
         }
 
-        self.state.rule_items = seeded_items;
+        self.state_mut().rule_items = seeded_items;
     }
 
     fn normalize_draft_rule_selection(&mut self) {
-        if self.state.rule_items.is_empty() {
+        if self.state().rule_items.is_empty() {
             self.draft_rule_list_state.select(None);
             self.selected_draft_rule_index = None;
         } else {
             let focused = self
                 .draft_rule_list_state
                 .selected()
-                .map(|index| index.min(self.state.rule_items.len() - 1));
+                .map(|index| index.min(self.state().rule_items.len() - 1));
             let selected = self
                 .selected_draft_rule_index
-                .map(|index| index.min(self.state.rule_items.len() - 1));
+                .map(|index| index.min(self.state().rule_items.len() - 1));
             self.draft_rule_list_state.select(focused);
             self.selected_draft_rule_index = selected;
         }
@@ -647,7 +626,7 @@ impl AddValidationSetPageState {
             return 0;
         }
 
-        self.state
+        self.state()
             .validation_sets
             .get(entry.index)
             .map(|set| set.rule_items.len())
@@ -662,7 +641,7 @@ impl AddValidationSetPageState {
             return None;
         }
 
-        self.state
+        self.state()
             .validation_sets
             .get(entry.index)
             .map(|set| set.rule_items.as_slice())
@@ -676,7 +655,7 @@ impl AddValidationSetPageState {
             return None;
         }
 
-        self.state
+        self.state()
             .validation_sets
             .get(entry.index)
             .map(|set| set.rule_items.as_slice())
@@ -721,31 +700,29 @@ impl AddValidationSetPageState {
             })
             .collect::<BTreeSet<_>>();
 
-        self.state
+        let state = self.state_mut();
+        state
             .validation_sets
             .retain(|set| !set_names.contains(set.name.as_str()));
-        self.state.validation_set_names = self
-            .state
+        state.validation_set_names = state
             .validation_sets
             .iter()
             .map(|set| set.name.clone())
             .collect();
-        self.state
+        state
             .reusable_rules
             .retain(|rule| !rule_names.contains(rule.name.as_str()));
-        self.state.reusable_rule_names = self
-            .state
+        state.reusable_rule_names = state
             .reusable_rules
             .iter()
             .map(|rule| rule.name.clone())
             .collect();
+        state.start_new_set();
 
         self.selected_library_entries.clear();
-        self.state.start_new_set();
         self.normalize_preview_rule_selection();
         self.set_library_loaded();
         self.set_has_unsaved_changes(false);
-        self.sync_editor_from_state();
     }
 
     pub fn remove_current_library_seed_selection(&mut self) {

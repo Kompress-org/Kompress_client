@@ -53,8 +53,8 @@ mod tests {
     #[test]
     fn builtin_global_profile_selects_global_table_creation() {
         let page = AddTablePageState::new("global".to_string());
-        assert!(page.state.is_global());
-        assert!(!page.state.creating_new_profile);
+        assert!(page.state().is_global());
+        assert!(!page.state().creating_new_profile);
         assert!(validate_identifier("global", "Profile name", false).is_some());
         assert!(validate_identifier("global", "Table name", true).is_none());
     }
@@ -63,22 +63,22 @@ mod tests {
     fn new_without_profile_requests_new_profile_name() {
         let page = AddTablePageState::new(String::new());
 
-        assert!(page.state.creating_new_profile);
-        assert_eq!(page.state.input_field_count(), 10);
-        assert_eq!(page.state.field_name(0), "Scope");
-        assert_eq!(page.state.field_name(1), "Profile name");
-        assert_eq!(page.state.field_name(2), "Accounting currency");
-        assert_eq!(page.state.field_value(2), "");
-        assert_eq!(page.state.field_name(12), "Rate source");
-        assert_eq!(page.state.field_name(13), "Initial foreign currencies");
-        assert_eq!(page.state.field_name(3), "Table name");
-        assert_eq!(page.state.field_name(4), "Column name");
-        assert!(page.state.supports_suggestions(0));
-        assert!(page.state.supports_suggestions(1));
-        assert!(page.state.supports_suggestions(2));
-        assert!(page.state.supports_suggestions(5));
-        assert!(page.state.supports_suggestions(10));
-        assert!(page.state.supports_suggestions(11));
+        assert!(page.state().creating_new_profile);
+        assert_eq!(page.state().input_field_count(), 10);
+        assert_eq!(page.state().field_name(0), "Scope");
+        assert_eq!(page.state().field_name(1), "Profile name");
+        assert_eq!(page.state().field_name(2), "Accounting currency");
+        assert_eq!(page.state().field_value(2), "");
+        assert_eq!(page.state().field_name(12), "Rate source");
+        assert_eq!(page.state().field_name(13), "Initial foreign currencies");
+        assert_eq!(page.state().field_name(3), "Table name");
+        assert_eq!(page.state().field_name(4), "Column name");
+        assert!(page.state().supports_suggestions(0));
+        assert!(page.state().supports_suggestions(1));
+        assert!(page.state().supports_suggestions(2));
+        assert!(page.state().supports_suggestions(5));
+        assert!(page.state().supports_suggestions(10));
+        assert!(page.state().supports_suggestions(11));
     }
 
     #[test]
@@ -86,7 +86,7 @@ mod tests {
         let page = AddTablePageState::new("billing".to_string());
 
         assert_eq!(
-            page.state
+            page.state()
                 .field_visibility(1, tui_pages::canvas::FieldVisibilityContext::new(None)),
             tui_pages::canvas::FieldVisibility::Hidden
         );
@@ -157,8 +157,8 @@ mod tests {
     #[test]
     fn save_requires_profile_name_when_creating_new_profile() {
         let mut page = AddTablePageState::new(String::new());
-        page.state.table_name = "invoice".to_string();
-        page.state
+        page.state_mut().table_name = "invoice".to_string();
+        page.state_mut()
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
                 link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
@@ -173,7 +173,6 @@ mod tests {
                 conversion: None,
                 ledger_postings: Vec::new(),
             });
-        page.sync_editor_from_state();
 
         let result = page.try_save().unwrap();
 
@@ -190,11 +189,11 @@ mod tests {
     #[test]
     fn save_uses_entered_profile_name_when_creating_new_profile() {
         let mut page = AddTablePageState::new(String::new());
-        page.state.available_column_types = state_with_server_column_types().available_column_types;
-        page.state.profile_name_input = "billing".to_string();
-        page.state.accounting_currency = "EUR".to_string();
-        page.state.table_name = "invoice".to_string();
-        page.state
+        page.state_mut().available_column_types = state_with_server_column_types().available_column_types;
+        page.state_mut().profile_name_input = "billing".to_string();
+        page.state_mut().accounting_currency = "EUR".to_string();
+        page.state_mut().table_name = "invoice".to_string();
+        page.state_mut()
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
                 link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
@@ -209,7 +208,6 @@ mod tests {
                 conversion: None,
                 ledger_postings: Vec::new(),
             });
-        page.sync_editor_from_state();
 
         let result = page.try_save().unwrap();
 
@@ -226,9 +224,9 @@ mod tests {
     #[test]
     fn continue_blocks_duplicate_table_name() {
         let mut page = AddTablePageState::new("billing".to_string());
-        page.state.table_name = "invoice".to_string();
-        page.state.existing_profile_tables = vec!["invoice".to_string()];
-        page.state
+        page.state_mut().table_name = "invoice".to_string();
+        page.state_mut().existing_profile_tables = vec!["invoice".to_string()];
+        page.state_mut()
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
                 link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
@@ -243,12 +241,11 @@ mod tests {
                 conversion: None,
                 ledger_postings: Vec::new(),
             });
-        page.sync_editor_from_state();
 
         let result = page.continue_to_options().unwrap();
 
         // Continue is refused: the page stays on the Columns step ...
-        assert_eq!(page.state.step, AddTableStep::Columns);
+        assert_eq!(page.state().step, AddTableStep::Columns);
         // ... and only an informational dialog is produced.
         assert!(matches!(
             result.app_action(),
@@ -260,7 +257,7 @@ mod tests {
         use crate::pages::add_table::data::{ColumnDefinition, MoneyMode};
         let mut page = AddTablePageState::new("books".into());
         for (name, conversion) in [("price", true), ("date", false)] {
-            page.state.columns.push(ColumnDefinition {
+            page.state_mut().columns.push(ColumnDefinition {
                 link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
                 name: name.into(),
                 data_type: if conversion { "money" } else { "date" }.into(),
@@ -278,8 +275,8 @@ mod tests {
                 ledger_postings: Vec::new(),
             });
         }
-        assert_eq!(page.state.preview_column_row(0), 2);
-        assert_eq!(page.state.preview_column_row(1), 5);
+        assert_eq!(page.state().preview_column_row(0), 2);
+        assert_eq!(page.state().preview_column_row(1), 5);
         assert_eq!(page.column_count(), 2);
         assert_eq!(page.row_display_candidate_count(), 3);
     }

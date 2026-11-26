@@ -364,23 +364,15 @@ fn render_preview(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    state: &AddValidationPageState,
+    state: &mut AddValidationPageState,
     focus_query: &FocusQuery,
 ) {
     if let Some(validation) = state.selected_column_validation() {
         if let Some(entry) =
             state.stored_validation_library_entry_for_column(&state.state.target_column)
         {
-            if let Some(rule_items) = state.rule_items_for_library_entry(entry) {
-                render_existing_set_preview(
-                    f,
-                    area,
-                    theme,
-                    state,
-                    focus_query,
-                    rule_items,
-                    state.preview_data_for_library_entry(entry),
-                );
+            if state.rule_items_for_library_entry(entry).is_some() {
+                render_existing_set_preview(f, area, theme, state, focus_query, entry);
                 return;
             }
 
@@ -424,16 +416,10 @@ fn render_preview(
         return;
     }
 
-    if let Some(rule_items) = state.selected_preview_rule_items() {
-        render_existing_set_preview(
-            f,
-            area,
-            theme,
-            state,
-            focus_query,
-            rule_items,
-            state.existing_selection_preview_data(),
-        );
+    if state.selected_preview_rule_items().is_some()
+        && let Some(entry) = state.selected_library_entry()
+    {
+        render_existing_set_preview(f, area, theme, state, focus_query, entry);
         return;
     }
 
@@ -455,13 +441,13 @@ fn render_existing_set_preview(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    state: &AddValidationPageState,
+    state: &mut AddValidationPageState,
     focus_query: &FocusQuery,
-    rule_items: &[common::proto::komp_ac::table_validation::ValidationSetRuleItem],
-    preview_data: anyhow::Result<
-        Option<crate::pages::add_validation::logic::AssignmentRulePreviewData>,
-    >,
+    entry: crate::pages::add_validation::state::AddValidationLibraryEntry,
 ) {
+    let Some(rule_items) = state.rule_items_for_library_entry(entry) else {
+        return;
+    };
     let section_focused = section_has_focus(focus_query, ADD_VALIDATION_PREVIEW_SECTION);
     let max_list_height = rule_items.len().min(6) as u16 + 2;
     let chunks = Layout::default()
@@ -489,17 +475,16 @@ fn render_existing_set_preview(
         })
         .collect::<Vec<_>>();
 
-    let mut list_state = state.preview_rule_list_state.clone();
-    if list_state.selected().is_none() && !rule_items.is_empty() {
-        list_state.select(Some(0));
+    if state.preview_rule_list_state.selected().is_none() && !items.is_empty() {
+        state.preview_rule_list_state.select(Some(0));
     }
     f.render_stateful_widget(
         List::new(items).highlight_symbol(""),
         inner,
-        &mut list_state,
+        &mut state.preview_rule_list_state,
     );
 
-    match preview_data {
+    match state.preview_data_for_library_entry(entry) {
         Ok(Some(preview)) => {
             render_rule_preview_panel(f, chunks[1], theme, preview.template, &preview.draft, false);
         }

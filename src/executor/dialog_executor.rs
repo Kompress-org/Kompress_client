@@ -152,10 +152,9 @@ impl ActionExecutor {
                 if index == 0 {
                     if let Page::AddTable(ref mut page) = router.current {
                         let msg = page
-                            .state
+                            .state_mut()
                             .delete_selected_columns()
                             .unwrap_or_else(|message| message);
-                        page.sync_editor_from_state();
                         state.interaction.command_message = msg;
                     }
                 } else {
@@ -298,8 +297,8 @@ impl ActionExecutor {
                         }
 
                         if let Page::AddValidationRule(page) = &router.current {
-                            if page.state.return_to_set {
-                                let profile_name = page.state.profile_name.clone();
+                            if page.state().return_to_set {
+                                let profile_name = page.state().profile_name.clone();
                                 if let Some(draft) = state.pending_validation_set_draft.as_mut() {
                                     if draft.profile_name == profile_name {
                                         draft.loaded_reusable_rules_profile = None;

@@ -51,11 +51,11 @@ impl AddLogicPageState {
     }
 
     pub fn profile_name(&self) -> &str {
-        &self.state.profile_name
+        &self.state().profile_name
     }
 
     pub fn selected_table_name(&self) -> Option<&String> {
-        self.state.selected_table_name.as_ref()
+        self.state().selected_table_name.as_ref()
     }
 
     pub fn is_script_editor_active(&self) -> bool {
@@ -83,15 +83,8 @@ impl AddLogicPageState {
         self.script_editor_fullscreen = false;
     }
 
-    pub fn handle_key_event(
-        &mut self,
-        key_event: crossterm::event::KeyEvent,
-    ) -> tui_pages::canvas::KeyEventOutcome {
-        self.editor.handle_key_event(key_event)
-    }
-
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
-        self.state.has_unsaved_changes = changed;
+        self.state_mut().has_unsaved_changes = changed;
     }
 
 }

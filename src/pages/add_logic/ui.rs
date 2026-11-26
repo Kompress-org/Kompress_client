@@ -49,7 +49,7 @@ pub fn render_add_logic(
             theme.border
         };
 
-        let script_title_hint = match state.state.editor_keybinding_mode {
+        let script_title_hint = match state.state().editor_keybinding_mode {
             EditorKeybindingMode::Vim => match state.script_editor.mode() {
                 tui_pages::canvas::AppMode::Ins => {
                     crate::tr!("add-logic-script-hint")
@@ -106,9 +106,9 @@ pub fn render_add_logic(
     let script_content_area = main_chunks[2];
     let buttons_area = main_chunks[3];
 
-    let table_label = if let Some(name) = &state.state.selected_table_name {
+    let table_label = if let Some(name) = &state.state().selected_table_name {
         name.clone()
-    } else if let Some(id) = state.state.selected_table_id {
+    } else if let Some(id) = state.state().selected_table_id {
         format!("ID {}", id)
     } else {
         "Global (Not Selected)".to_string()
@@ -116,12 +116,12 @@ pub fn render_add_logic(
 
     let profile_text = Paragraph::new(vec![
         Line::from(Span::styled(
-            format!("Profile: {}", state.state.profile_name),
+            format!("Profile: {}", state.state().profile_name),
             theme.text,
         )),
         Line::from(Span::styled(format!("Table: {}", table_label), theme.text)),
         Line::from(Span::styled(
-            format!("Target Column: {}", state.state.target_column),
+            format!("Target Column: {}", state.state().target_column),
             theme.text,
         )),
     ])
@@ -201,7 +201,7 @@ pub fn render_add_logic(
         theme,
     );
 
-    let enforcement = if state.state.enforcement.is_strict() {
+    let enforcement = if state.state().enforcement.is_strict() {
         crate::tr!("add-logic-enforcement-strict")
     } else {
         crate::tr!("add-logic-enforcement-overridable")

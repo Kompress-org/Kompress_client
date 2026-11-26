@@ -17,7 +17,6 @@ define_buttons!(ImportButton {
 
 #[derive(Debug)]
 pub struct ImportPageState {
-    pub state: ImportData,
     pub editor: FormEditor<ImportData>,
 }
 
@@ -44,17 +43,17 @@ impl crate::pages::widgets::PageCanvasWidgets for ImportPageState {
 
 impl ImportPageState {
     pub fn new(target_profile: String, target_table: String) -> Self {
-        let state = ImportData::new(target_profile, target_table);
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(ImportData::new(target_profile, target_table)),
+        }
     }
 
-    pub fn sync_from_editor(&mut self) {
-        self.state = self.editor.data_provider().clone();
+    pub fn state(&self) -> &ImportData {
+        self.editor.data_provider()
     }
 
-    pub fn sync_editor_from_state(&mut self) {
-        *self.editor.data_provider_mut() = self.state.clone();
+    pub fn state_mut(&mut self) -> &mut ImportData {
+        self.editor.data_provider_mut()
     }
 
     pub fn mode(&self) -> AppMode {
@@ -62,15 +61,15 @@ impl ImportPageState {
     }
 
     pub fn can_export_head(&self) -> bool {
-        self.state.can_export_head
+        self.state().can_export_head
     }
 }
 
 impl Default for ImportPageState {
     fn default() -> Self {
-        let state = ImportData::default();
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(ImportData::default()),
+        }
     }
 }
 
@@ -115,7 +114,6 @@ impl ActionHandler for ImportPageState {
         &mut self,
         button: crate::focus_manager::PageButton,
     ) -> anyhow::Result<PageOutcome> {
-        self.sync_from_editor();
         let crate::focus_manager::PageButton::Import(button) = button else {
             return Ok(PageOutcome::continue_routing());
         };

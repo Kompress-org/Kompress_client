@@ -22,7 +22,7 @@ pub fn render_change_password(
     _app_state: &AppState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let state = &page.state;
+    let state = page.state();
     let editor = &page.editor;
 
     let title = match page.operation() {

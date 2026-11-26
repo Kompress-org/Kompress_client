@@ -17,13 +17,22 @@ pub enum ClientPickerMode {
     /// activating a row is resolved against the action registry and never falls
     /// through to a page's own picker handling.
     Keybindings,
-    Carry,
+    /// Carry menu rows in the same order as the picker entries.
+    Carry(Vec<crate::pages::forms::carry_picker::CarryMenuItem>),
     Healthcheck(crate::pages::healthcheck::Context),
     PostingTemplates(crate::pages::posting_templates::picker::ContextData),
     Accounting(crate::pages::accounting::state::AccountingPicker),
     AdminObjects(AdminObjectPickerState),
     FormRows(FormPickerState),
     AddLogicReferences(AddLogicPickerState),
+    /// Library rows in the same order as the picker entries.
+    AddValidationLibrary(
+        Vec<crate::pages::add_validation::state::AddValidationLibraryEntry>,
+    ),
+    /// Library rows in the same order as the picker entries.
+    AddValidationSetLibrary(
+        Vec<crate::pages::add_validation_set::state::AddValidationSetLibraryEntry>,
+    ),
     Documents(DocumentPickerState),
 }
 

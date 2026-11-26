@@ -78,14 +78,15 @@ pub fn render_import(
 }
 
 fn render_target_summary(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
+    let state = page.state();
     let mut spans = vec![
         Span::styled("Profile: ", theme.muted),
-        Span::styled(&page.state.target_profile, theme.text),
+        Span::styled(&state.target_profile, theme.text),
     ];
-    if !page.state.target_table.trim().is_empty() {
+    if !state.target_table.trim().is_empty() {
         spans.push(Span::raw("  "));
         spans.push(Span::styled("Tables: ", theme.muted));
-        spans.push(Span::styled(&page.state.target_table, theme.text));
+        spans.push(Span::styled(&state.target_table, theme.text));
     }
     f.render_widget(
         Paragraph::new(Line::from(spans)).wrap(Wrap { trim: true }),
@@ -94,7 +95,7 @@ fn render_target_summary(f: &mut Frame, area: Rect, theme: &Theme, page: &Import
 }
 
 fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
-    let preview = &page.state.preview;
+    let preview = &page.state().preview;
     let block = Pane::new(crate::tr!("import-csv-header-title")).block(theme);
     let inner = block.inner(area);
     f.render_widget(block, area);
@@ -161,14 +162,15 @@ fn render_preview(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageSta
 }
 
 fn render_progress(f: &mut Frame, area: Rect, theme: &Theme, page: &ImportPageState) {
-    let progress = &page.state.progress;
+    let state = page.state();
+    let progress = &state.progress;
     let mut lines = vec![
         Line::from(vec![
             Span::styled(
                 format!("{} ", crate::tr!("import-progress-status")),
                 theme.muted,
             ),
-            Span::styled(page.state.status_message.lines().next().unwrap_or_default(), theme.text),
+            Span::styled(state.status_message.lines().next().unwrap_or_default(), theme.text),
         ]),
         Line::from(vec![
             Span::styled(

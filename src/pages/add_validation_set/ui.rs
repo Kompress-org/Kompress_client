@@ -6,7 +6,7 @@ use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::add_validation_set::state::{
     ADD_VALIDATION_SET_PREVIEW_SECTION, ADD_VALIDATION_SET_SETS_SECTION,
     AddValidationSetDraftRuleEntry, AddValidationSetLibraryEntryKind, AddValidationSetPageState,
-    is_add_validation_set_library_picker, library_entry_from_picker_entry,
+    is_add_validation_set_library_picker, library_entry_from_picker_visible_index,
     selected_library_entry_from_picker,
 };
 use crate::picker::PickerData;
@@ -92,7 +92,7 @@ pub fn render_add_validation_set_picker_preview(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    state: &AddValidationSetPageState,
+    state: &mut AddValidationSetPageState,
     picker: &PickerData,
 ) {
     let Some(entry) = selected_library_entry_from_picker(picker) else {
@@ -106,11 +106,11 @@ pub fn render_add_validation_set_picker_preview(
         return;
     };
 
-    if let Some(rule_items) = state
+    if state
         .rule_items_for_library_entry(entry)
-        .filter(|rule_items| rule_items.len() > 1)
+        .is_some_and(|rule_items| rule_items.len() > 1)
     {
-        render_picker_set_preview(f, area, theme, state, rule_items, entry);
+        render_picker_set_preview(f, area, theme, state, entry);
         return;
     }
 
@@ -139,10 +139,12 @@ fn render_picker_set_preview(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    state: &AddValidationSetPageState,
-    rule_items: &[common::proto::komp_ac::table_validation::ValidationSetRuleItem],
+    state: &mut AddValidationSetPageState,
     entry: crate::pages::add_validation_set::state::AddValidationSetLibraryEntry,
 ) {
+    let Some(rule_items) = state.rule_items_for_library_entry(entry) else {
+        return;
+    };
     let max_list_height = rule_items.len().min(6) as u16 + 2;
     let chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -174,12 +176,13 @@ fn render_picker_set_preview(
         })
         .collect::<Vec<_>>();
 
-    let mut list_state = ratatui::widgets::ListState::default();
-    list_state.select(Some(selected_index));
+    state
+        .picker_preview_rule_list_state
+        .select(Some(selected_index));
     f.render_stateful_widget(
         List::new(items).highlight_symbol(""),
         inner,
-        &mut list_state,
+        &mut state.picker_preview_rule_list_state,
     );
 
     match state.preview_data_for_library_entry(entry) {
@@ -307,7 +310,7 @@ fn render_draft_rules(
                 };
                 match entry {
                     AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index } => {
-                        let item = &state.state.rule_items[*rule_item_index];
+                        let item = &state.state().rule_items[*rule_item_index];
                         let name = item
                             .name
                             .as_deref()
@@ -342,7 +345,7 @@ fn render_draft_rules(
                         } else {
                             "[ ] "
                         };
-                        let rule = &state.state.reusable_rules[entry.index];
+                        let rule = &state.state().reusable_rules[entry.index];
                         let description = rule
                             .description
                             .as_deref()
@@ -399,7 +402,7 @@ fn render_library_items(
                     } else {
                         theme.text
                     };
-                    let is_seeded = library_entry_from_picker_entry(entry)
+                    let is_seeded = library_entry_from_picker_visible_index(picker, filtered_index)
                         .is_some_and(|entry| state.is_library_entry_selected(entry));
                     let kind_label = entry
                         .fields
@@ -429,12 +432,13 @@ fn render_library_items(
                 })
                 .collect()
         };
-        let mut list_state = ratatui::widgets::ListState::default();
-        list_state.select(picker.rows.selected_visible_index());
+        state
+            .library_picker_list_state
+            .select(picker.rows.selected_visible_index());
         f.render_stateful_widget(
             List::new(items).highlight_symbol(""),
             inner,
-            &mut list_state,
+            &mut state.library_picker_list_state,
         );
         return;
     }
@@ -463,7 +467,7 @@ fn render_library_items(
                 };
                 match entry.kind {
                     AddValidationSetLibraryEntryKind::ValidationSet => {
-                        let set = &state.state.validation_sets[entry.index];
+                        let set = &state.state().validation_sets[entry.index];
                         ListItem::new(Line::from(vec![
                             Span::styled(checkbox, style),
                             Span::styled("[SET] ", style),
@@ -472,7 +476,7 @@ fn render_library_items(
                         ]))
                     }
                     AddValidationSetLibraryEntryKind::GlobalRule => {
-                        let rule = &state.state.reusable_rules[entry.index];
+                        let rule = &state.state().reusable_rules[entry.index];
                         let description = rule
                             .description
                             .as_deref()
@@ -555,7 +559,7 @@ fn render_preview(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    state: &AddValidationSetPageState,
+    state: &mut AddValidationSetPageState,
     focus_query: &FocusQuery,
 ) {
     if state.new_set_draft_active {
@@ -563,8 +567,8 @@ fn render_preview(
         return;
     }
 
-    if let Some(rule_items) = state.selected_preview_rule_items() {
-        render_existing_set_preview(f, area, theme, state, focus_query, rule_items);
+    if state.selected_preview_rule_items().is_some() {
+        render_existing_set_preview(f, area, theme, state, focus_query);
         return;
     }
 
@@ -586,10 +590,12 @@ fn render_existing_set_preview(
     f: &mut Frame,
     area: Rect,
     theme: &Theme,
-    state: &AddValidationSetPageState,
+    state: &mut AddValidationSetPageState,
     focus_query: &FocusQuery,
-    rule_items: &[common::proto::komp_ac::table_validation::ValidationSetRuleItem],
 ) {
+    let Some(rule_items) = state.selected_preview_rule_items() else {
+        return;
+    };
     let section_focused = section_has_focus(focus_query, ADD_VALIDATION_SET_PREVIEW_SECTION);
     let max_list_height = rule_items.len().min(6) as u16 + 2;
     let chunks = Layout::default()
@@ -618,14 +624,13 @@ fn render_existing_set_preview(
         })
         .collect::<Vec<_>>();
 
-    let mut list_state = state.preview_rule_list_state.clone();
-    if list_state.selected().is_none() && !rule_items.is_empty() {
-        list_state.select(Some(0));
+    if state.preview_rule_list_state.selected().is_none() && !items.is_empty() {
+        state.preview_rule_list_state.select(Some(0));
     }
     f.render_stateful_widget(
         List::new(items).highlight_symbol(" > "),
         inner,
-        &mut list_state,
+        &mut state.preview_rule_list_state,
     );
 
     match state.existing_selection_preview_data() {

@@ -8,7 +8,9 @@ use crate::pages::add_validation::data::{
 use crate::pages::add_validation::logic::{
     build_rule_preview_data_for_assignment_rule, build_rule_preview_data_for_set_item,
 };
-use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope, client_field_weights};
+use crate::picker::{
+    ClientPickerMode, PickerData, PickerEntry, PickerField, PickerScope, client_field_weights,
+};
 use crate::ui::handlers::context::DialogPurpose;
 use common::proto::komp_ac::table_validation::FieldValidation;
 use ratatui::widgets::ListState;
@@ -24,8 +26,6 @@ pub const ADD_VALIDATION_COLUMNS_SECTION: tui_pages::SectionId = tui_pages::Sect
 pub const ADD_VALIDATION_LIBRARY_SECTION: tui_pages::SectionId = tui_pages::SectionId(1);
 pub const ADD_VALIDATION_PREVIEW_SECTION: tui_pages::SectionId = tui_pages::SectionId(2);
 pub const ADD_VALIDATION_LIBRARY_PICKER_TITLE: &str = "validation assignment library";
-const ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD: &str = "library_kind";
-const ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD: &str = "library_index";
 const ADD_VALIDATION_LIBRARY_PICKER_SET_FIELD: &str = "library_set";
 const ADD_VALIDATION_LIBRARY_PICKER_RULE_FIELD: &str = "library_rule";
 
@@ -41,46 +41,18 @@ pub struct AddValidationLibraryEntry {
     pub index: usize,
 }
 
-impl AddValidationLibraryEntry {
-    fn picker_kind_value(self) -> &'static str {
-        match self.kind {
-            AddValidationLibraryEntryKind::ValidationSet => "set",
-            AddValidationLibraryEntryKind::GlobalRule => "rule",
-        }
-    }
-
-    pub(crate) fn from_picker_entry(entry: &PickerEntry) -> Option<Self> {
-        let kind = entry
-            .fields
-            .iter()
-            .find(|field| field.key == ADD_VALIDATION_LIBRARY_PICKER_KIND_FIELD)
-            .and_then(|field| match field.value.as_str() {
-                "set" => Some(AddValidationLibraryEntryKind::ValidationSet),
-                "rule" => Some(AddValidationLibraryEntryKind::GlobalRule),
-                _ => None,
-            })?;
-        let index = entry
-            .fields
-            .iter()
-            .find(|field| field.key == ADD_VALIDATION_LIBRARY_PICKER_INDEX_FIELD)
-            .and_then(|field| field.value.parse::<usize>().ok())?;
-
-        Some(Self { kind, index })
-    }
-}
-
 pub fn is_add_validation_library_picker(picker: &PickerData) -> bool {
-    picker.title.as_deref() == Some(ADD_VALIDATION_LIBRARY_PICKER_TITLE)
+    matches!(picker.mode_ref(), Some(ClientPickerMode::AddValidationLibrary(_)))
 }
 
 pub fn selected_library_entry_from_picker(
     picker: &PickerData,
 ) -> Option<AddValidationLibraryEntry> {
-    if !is_add_validation_library_picker(picker) {
+    let Some(ClientPickerMode::AddValidationLibrary(entries)) = picker.mode_ref() else {
         return None;
-    }
-
-    AddValidationLibraryEntry::from_picker_entry(picker.selected_entry()?)
+    };
+    let source_index = picker.rows.selected_source_index()?;
+    entries.get(source_index).copied()
 }
 
 #[derive(Debug)]

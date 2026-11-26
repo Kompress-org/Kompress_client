@@ -1,6 +1,5 @@
 impl AddValidationSetPageState {
     fn validate_for_save(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
         let state_for_save = self.state_for_save();
 
         let draft = match SaveValidationSetDraft::try_from(&state_for_save) {
@@ -30,7 +29,7 @@ impl AddValidationSetPageState {
     }
 
     fn state_for_save(&self) -> AddValidationSetState {
-        let mut state = self.state.clone();
+        let mut state = self.state().clone();
         let deselected_private_rule_keys = state.deselected_private_rule_keys.clone();
         state
             .rule_items
@@ -46,13 +45,12 @@ impl AddValidationSetPageState {
     }
 
     fn start_new_set(&mut self) {
-        self.state.start_new_set();
+        self.state_mut().start_new_set();
         self.library_list_state.select(None);
         self.seed_new_set_from_selected_entries();
         self.new_set_draft_active = true;
         self.normalize_draft_rule_selection();
         self.set_has_unsaved_changes(false);
-        self.sync_editor_from_state();
         let _ = self.editor.execute(CanvasAction::MoveFirstLine);
     }
 
@@ -68,11 +66,10 @@ impl AddValidationSetPageState {
     pub fn discard_new_set_draft_and_return_to_library(&mut self) -> FocusIntent {
         let _ = self.editor.execute(CanvasAction::ExitEditMode);
         self.new_set_draft_active = false;
-        self.state.start_new_set();
+        self.state_mut().start_new_set();
         self.draft_rule_list_state.select(None);
         self.selected_draft_rule_index = None;
         self.set_has_unsaved_changes(false);
-        self.sync_editor_from_state();
         crate::focus_manager::register_page_and_enter_section(
             self.page_spec(),
             ADD_VALIDATION_SET_SETS_SECTION,
@@ -100,9 +97,8 @@ impl AddValidationSetPageState {
     }
 
     fn open_private_rule(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
         Ok(Some(AppAction::OpenAddValidationRuleForSet {
-            draft: self.state.clone(),
+            draft: self.state().clone(),
         }))
     }
 

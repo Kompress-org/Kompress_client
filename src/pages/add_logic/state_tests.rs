@@ -9,18 +9,18 @@ mod tests {
             "invoice".to_string(),
             "total".to_string(),
         );
-        page.state.set_table_columns_with_types(
+        page.state_mut().set_table_columns_with_types(
             "invoice",
             vec![
                 ("amount".to_string(), FieldType::Numeric),
                 ("tax".to_string(), FieldType::Numeric),
             ],
         );
-        page.state
+        page.state_mut()
             .set_linked_table_names(vec!["department".to_string()]);
-        page.state
+        page.state_mut()
             .set_available_table_names(vec!["department".to_string(), "project".to_string()]);
-        page.state
+        page.state_mut()
             .set_table_relationships(std::collections::HashMap::from([
                 ("invoice".to_string(), vec!["department".to_string()]),
                 ("department".to_string(), Vec::new()),
@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn table_prefix_suggests_linked_columns() {
         let mut page = make_page();
-        page.state.set_table_columns_with_types(
+        page.state_mut().set_table_columns_with_types(
             "department",
             vec![("bonus".to_string(), FieldType::Int)],
         );
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn aggregate_suggestions_advance_through_table_column_and_ranked_anchor() {
         let mut page = make_page();
-        page.state.set_table_columns_with_types(
+        page.state_mut().set_table_columns_with_types(
             "project",
             vec![
                 ("budget".to_string(), FieldType::Numeric),
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn dependency_picker_offers_money_aggregates() {
         let mut page = make_page();
-        page.state.set_table_columns_with_types(
+        page.state_mut().set_table_columns_with_types(
             "project",
             vec![("price".to_string(), FieldType::Money)],
         );
@@ -291,7 +291,7 @@ mod tests {
     #[test]
     fn dependency_picker_starts_with_current_columns_except_target() {
         let mut page = make_page();
-        page.state.set_table_columns_with_types(
+        page.state_mut().set_table_columns_with_types(
             "invoice",
             vec![
                 ("amount".to_string(), FieldType::Numeric),
@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn dependency_picker_table_scope_switches_to_tables_then_columns() {
         let mut page = make_page();
-        page.state.set_table_columns_with_types(
+        page.state_mut().set_table_columns_with_types(
             "department",
             vec![("bonus".to_string(), FieldType::Int)],
         );
@@ -455,14 +455,14 @@ mod tests {
         let mut page = make_page();
         page.script_editor.set_text("(+  )");
         page.script_editor.set_cursor_position(3);
-        page.state.has_unsaved_changes = false;
+        page.state_mut().has_unsaved_changes = false;
 
         page.insert_script_reference("@amount");
 
         assert_eq!(page.script_editor.current_text(), "(+ @amount )");
         assert_eq!(page.script_editor.cursor_position(), 10);
-        assert!(page.state.has_unsaved_changes);
-        assert_eq!(page.state.script_content, "(+ @amount )");
+        assert!(page.state().has_unsaved_changes);
+        assert_eq!(page.state().script_content, "(+ @amount )");
     }
 
     #[test]

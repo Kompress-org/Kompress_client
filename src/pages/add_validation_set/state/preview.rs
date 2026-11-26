@@ -3,13 +3,13 @@ impl AddValidationSetPageState {
         if self.new_set_draft_active {
             match self.selected_draft_rule_entry() {
                 Some(AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index }) => {
-                    let Some(item) = self.state.rule_items.get(rule_item_index) else {
+                    let Some(item) = self.state().rule_items.get(rule_item_index) else {
                         return crate::tr!("preview-select-rule");
                     };
-                    return format_rule_item_preview_text(&self.state, item);
+                    return format_rule_item_preview_text(self.state(), item);
                 }
                 Some(AddValidationSetDraftRuleEntry::GlobalRule(entry)) => {
-                    let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+                    let Some(rule) = self.state().reusable_rules.get(entry.index) else {
                         return crate::tr!("preview-select-rule");
                     };
                     let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
@@ -22,7 +22,7 @@ impl AddValidationSetPageState {
                             ),
                         ),
                     };
-                    return format_rule_item_preview_text(&self.state, &item);
+                    return format_rule_item_preview_text(self.state(), &item);
                 }
                 None => return crate::tr!("preview-select-rule"),
             };
@@ -47,13 +47,13 @@ impl AddValidationSetPageState {
 
             return match entry {
                 AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index } => {
-                    let Some(item) = self.state.rule_items.get(rule_item_index) else {
+                    let Some(item) = self.state().rule_items.get(rule_item_index) else {
                         return Ok(None);
                     };
-                    build_rule_item_preview_data(&self.state, item).map(Some)
+                    build_rule_item_preview_data(self.state(), item).map(Some)
                 }
                 AddValidationSetDraftRuleEntry::GlobalRule(entry) => {
-                    let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+                    let Some(rule) = self.state().reusable_rules.get(entry.index) else {
                         return Ok(None);
                     };
                     let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
@@ -66,7 +66,7 @@ impl AddValidationSetPageState {
                             ),
                         ),
                     };
-                    build_rule_item_preview_data(&self.state, &item).map(Some)
+                    build_rule_item_preview_data(self.state(), &item).map(Some)
                 }
             };
         }
@@ -74,12 +74,12 @@ impl AddValidationSetPageState {
         let Some(index) = self
             .draft_rule_list_state
             .selected()
-            .filter(|index| *index < self.state.rule_items.len())
+            .filter(|index| *index < self.state().rule_items.len())
         else {
             return Ok(None);
         };
 
-        build_rule_item_preview_data(&self.state, &self.state.rule_items[index]).map(Some)
+        build_rule_item_preview_data(self.state(), &self.state().rule_items[index]).map(Some)
     }
 
     pub fn preview_data_for_global_rule_entry(
@@ -90,7 +90,7 @@ impl AddValidationSetPageState {
             return Ok(None);
         }
 
-        let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+        let Some(rule) = self.state().reusable_rules.get(entry.index) else {
             return Ok(None);
         };
         let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
@@ -103,7 +103,7 @@ impl AddValidationSetPageState {
                 ),
             ),
         };
-        build_rule_item_preview_data(&self.state, &item).map(Some)
+        build_rule_item_preview_data(self.state(), &item).map(Some)
     }
 
     pub fn preview_data_for_library_entry(
@@ -112,7 +112,7 @@ impl AddValidationSetPageState {
     ) -> anyhow::Result<Option<RuleItemPreviewData>> {
         match entry.kind {
             AddValidationSetLibraryEntryKind::ValidationSet => {
-                let Some(set) = self.state.validation_sets.get(entry.index) else {
+                let Some(set) = self.state().validation_sets.get(entry.index) else {
                     return Ok(None);
                 };
                 let Some(index) = self
@@ -123,7 +123,7 @@ impl AddValidationSetPageState {
                 else {
                     return Ok(None);
                 };
-                build_rule_item_preview_data(&self.state, &set.rule_items[index]).map(Some)
+                build_rule_item_preview_data(self.state(), &set.rule_items[index]).map(Some)
             }
             AddValidationSetLibraryEntryKind::GlobalRule => {
                 self.preview_data_for_global_rule_entry(entry)
@@ -138,7 +138,7 @@ impl AddValidationSetPageState {
 
         match entry.kind {
             AddValidationSetLibraryEntryKind::ValidationSet => {
-                let Some(set) = self.state.validation_sets.get(entry.index) else {
+                let Some(set) = self.state().validation_sets.get(entry.index) else {
                     return Ok(None);
                 };
                 let Some(index) = self
@@ -149,10 +149,10 @@ impl AddValidationSetPageState {
                 else {
                     return Ok(None);
                 };
-                build_rule_item_preview_data(&self.state, &set.rule_items[index]).map(Some)
+                build_rule_item_preview_data(self.state(), &set.rule_items[index]).map(Some)
             }
             AddValidationSetLibraryEntryKind::GlobalRule => {
-                let Some(rule) = self.state.reusable_rules.get(entry.index) else {
+                let Some(rule) = self.state().reusable_rules.get(entry.index) else {
                     return Ok(None);
                 };
                 let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
@@ -165,7 +165,7 @@ impl AddValidationSetPageState {
                         ),
                     ),
                 };
-                build_rule_item_preview_data(&self.state, &item).map(Some)
+                build_rule_item_preview_data(self.state(), &item).map(Some)
             }
         }
     }
@@ -175,7 +175,7 @@ impl AddValidationSetPageState {
     }
 
     pub fn set_library_loaded(&mut self) {
-        if self.state.validation_sets.is_empty() && self.state.reusable_rules.is_empty() {
+        if self.state().validation_sets.is_empty() && self.state().reusable_rules.is_empty() {
             self.library_list_state.select(None);
             self.preview_rule_list_state.select(None);
         } else if self.library_list_state.selected().is_none() {

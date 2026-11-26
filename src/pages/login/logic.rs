@@ -27,11 +27,8 @@ pub fn handle_login_result(
     orchestrator: &mut crate::focus_manager::ClientFocusManager,
 ) -> bool {
     if matches!(&result, LoginResult::Success(_)) {
-        login_state.username_mut().clear();
-        login_state.password_mut().clear();
         login_state.clear();
-        login_state.editor = tui_pages::canvas::FormEditor::new(login_state.state.clone());
-        login_state.set_has_unsaved_changes(false);
+        login_state.editor = tui_pages::canvas::FormEditor::new(login_state.state().clone());
     }
     apply_login_result(result, app_state, orchestrator)
 }

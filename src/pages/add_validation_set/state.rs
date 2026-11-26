@@ -11,7 +11,9 @@ use crate::pages::add_validation_set::logic::{
     RuleItemPreviewData, SaveValidationSetDraft, build_rule_item_preview_data,
     format_rule_item_preview_text, format_set_preview_text, validate_rule_items_for_save,
 };
-use crate::picker::{PickerData, PickerEntry, PickerField, PickerScope, client_field_weights};
+use crate::picker::{
+    ClientPickerMode, PickerData, PickerEntry, PickerField, PickerScope, client_field_weights,
+};
 use crate::ui::handlers::context::DialogPurpose;
 use ratatui::widgets::ListState;
 use std::collections::BTreeSet;
@@ -31,8 +33,6 @@ define_buttons!(AddValidationSetButton {
 pub const ADD_VALIDATION_SET_SETS_SECTION: tui_pages::SectionId = tui_pages::SectionId(0);
 pub const ADD_VALIDATION_SET_PREVIEW_SECTION: tui_pages::SectionId = tui_pages::SectionId(1);
 pub const ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE: &str = "validation set library";
-const ADD_VALIDATION_SET_LIBRARY_PICKER_KIND_FIELD: &str = "library_kind";
-const ADD_VALIDATION_SET_LIBRARY_PICKER_INDEX_FIELD: &str = "library_index";
 const ADD_VALIDATION_SET_LIBRARY_PICKER_SET_FIELD: &str = "library_set";
 const ADD_VALIDATION_SET_LIBRARY_PICKER_RULE_FIELD: &str = "library_rule";
 
@@ -77,61 +77,45 @@ pub struct AddValidationSetLibrarySelection {
     pub name: String,
 }
 
-impl AddValidationSetLibraryEntry {
-    fn picker_kind_value(self) -> &'static str {
-        match self.kind {
-            AddValidationSetLibraryEntryKind::ValidationSet => "set",
-            AddValidationSetLibraryEntryKind::GlobalRule => "rule",
-        }
-    }
-
-    fn from_picker_entry(entry: &PickerEntry) -> Option<Self> {
-        let kind = entry
-            .fields
-            .iter()
-            .find(|field| field.key == ADD_VALIDATION_SET_LIBRARY_PICKER_KIND_FIELD)
-            .and_then(|field| match field.value.as_str() {
-                "set" => Some(AddValidationSetLibraryEntryKind::ValidationSet),
-                "rule" => Some(AddValidationSetLibraryEntryKind::GlobalRule),
-                _ => None,
-            })?;
-        let index = entry
-            .fields
-            .iter()
-            .find(|field| field.key == ADD_VALIDATION_SET_LIBRARY_PICKER_INDEX_FIELD)
-            .and_then(|field| field.value.parse::<usize>().ok())?;
-
-        Some(Self { kind, index })
-    }
+pub fn is_add_validation_set_library_picker(picker: &PickerData) -> bool {
+    matches!(
+        picker.mode_ref(),
+        Some(ClientPickerMode::AddValidationSetLibrary(_))
+    )
 }
 
-pub fn is_add_validation_set_library_picker(picker: &PickerData) -> bool {
-    picker.title.as_deref() == Some(ADD_VALIDATION_SET_LIBRARY_PICKER_TITLE)
+fn library_entry_at_source_index(
+    picker: &PickerData,
+    source_index: usize,
+) -> Option<AddValidationSetLibraryEntry> {
+    let ClientPickerMode::AddValidationSetLibrary(entries) = picker.mode_ref()? else {
+        return None;
+    };
+    entries.get(source_index).copied()
 }
 
 pub fn selected_library_entry_from_picker(
     picker: &PickerData,
 ) -> Option<AddValidationSetLibraryEntry> {
-    if !is_add_validation_set_library_picker(picker) {
-        return None;
-    }
-
-    AddValidationSetLibraryEntry::from_picker_entry(picker.selected_entry()?)
+    library_entry_at_source_index(picker, picker.rows.selected_source_index()?)
 }
 
-pub fn library_entry_from_picker_entry(
-    entry: &PickerEntry,
+pub fn library_entry_from_picker_visible_index(
+    picker: &PickerData,
+    visible_index: usize,
 ) -> Option<AddValidationSetLibraryEntry> {
-    AddValidationSetLibraryEntry::from_picker_entry(entry)
+    let source_index = picker.rows.visible_indices().get(visible_index)?.get();
+    library_entry_at_source_index(picker, source_index)
 }
 
 #[derive(Debug)]
 pub struct AddValidationSetPageState {
-    pub state: AddValidationSetState,
     pub editor: FormEditor<AddValidationSetState>,
     pub library_list_state: ListState,
+    pub library_picker_list_state: ListState,
     pub draft_rule_list_state: ListState,
     pub preview_rule_list_state: ListState,
+    pub picker_preview_rule_list_state: ListState,
     pub selected_draft_rule_index: Option<usize>,
     pub selected_library_entries: BTreeSet<AddValidationSetLibrarySelection>,
     pub new_set_draft_active: bool,
@@ -160,14 +144,13 @@ impl crate::pages::widgets::PageCanvasWidgets for AddValidationSetPageState {
 
 impl Default for AddValidationSetPageState {
     fn default() -> Self {
-        let state = AddValidationSetState::default();
-        let editor = FormEditor::new(state.clone());
         Self {
-            state,
-            editor,
+            editor: FormEditor::new(AddValidationSetState::default()),
             library_list_state: ListState::default(),
+            library_picker_list_state: ListState::default(),
             draft_rule_list_state: ListState::default(),
             preview_rule_list_state: ListState::default(),
+            picker_preview_rule_list_state: ListState::default(),
             selected_draft_rule_index: None,
             selected_library_entries: BTreeSet::new(),
             new_set_draft_active: false,
@@ -290,7 +273,7 @@ impl ActionHandler for AddValidationSetPageState {
                 .map(crate::executor::handler::from_action),
             AddValidationSetButton::GlobalRule => Ok(crate::executor::handler::app(
                 AppAction::OpenAddValidationRule {
-                    profile_name: self.state.profile_name.clone(),
+                    profile_name: self.state().profile_name.clone(),
                     set_local: false,
                     return_to_set: true,
                 },

@@ -76,35 +76,30 @@ pub async fn refresh_active_add_table_relations(
         }
     }
 
-    // Pull the latest editor input into `state` before mutating it, so the
-    // sync back at the end does not clobber what the user is typing.
-    page.sync_from_editor();
-
     if let Some(column_types) = column_types {
-        page.state.available_column_types = column_types;
-        page.state.column_types_loaded = true;
+        page.state_mut().available_column_types = column_types;
+        page.state_mut().column_types_loaded = true;
     }
 
     if needs_profiles {
-        page.state.available_profiles = app_state
+        page.state_mut().available_profiles = app_state
             .profile_tree
             .profiles
             .iter()
             .filter(|profile| profile.name != app_state.profile_tree.shared_profile_name)
             .map(|profile| profile.name.clone())
             .collect();
-        page.state.profiles_loaded = true;
+        page.state_mut().profiles_loaded = true;
     }
 
     if needs_relations {
         let existing = !global
             && app_state.profile_tree.profiles.iter().any(|profile| profile.name == effective_profile);
-        page.state.profile_accounting_currency = if existing {
+        page.state_mut().profile_accounting_currency = if existing {
             match grpc_client.get_profile_accounting_currency(effective_profile.clone()).await {
                 Ok(currency) => currency,
                 Err(error) => {
                     *command_message = format!("Failed to load the accounting currency: {error}");
-                    page.sync_editor_from_state();
                     return Ok(false);
                 }
             }
@@ -123,12 +118,11 @@ pub async fn refresh_active_add_table_relations(
                 .collect::<Vec<_>>(),
             Err(error) => {
                 *command_message = format!("Failed to load global tables: {}", error);
-                page.sync_editor_from_state();
                 return Ok(false);
             }
         };
         if global {
-            page.state.existing_profile_tables = app_state
+            page.state_mut().existing_profile_tables = app_state
                 .profile_tree
                 .profiles
                 .iter()
@@ -138,7 +132,7 @@ pub async fn refresh_active_add_table_relations(
                 .collect::<std::collections::BTreeSet<_>>()
                 .into_iter()
                 .collect();
-            page.state.set_available_relation_tables(global_tables);
+            page.state_mut().set_available_relation_tables(global_tables);
         } else {
             match app_state
                 .profile_tree
@@ -155,19 +149,18 @@ pub async fn refresh_active_add_table_relations(
                         .filter(|table| table.name != "ledger_accounts")
                         .map(|table| table.name.clone())
                         .collect::<Vec<_>>();
-                    page.state.existing_profile_tables = table_names.clone();
-                    page.state.set_available_relation_tables(table_names);
+                    page.state_mut().existing_profile_tables = table_names.clone();
+                    page.state_mut().set_available_relation_tables(table_names);
                 }
                 // New profiles can already link to the built-in global profile.
                 None => {
-                    page.state.existing_profile_tables = global_tables.clone();
-                    page.state.set_available_relation_tables(global_tables);
+                    page.state_mut().existing_profile_tables = global_tables.clone();
+                    page.state_mut().set_available_relation_tables(global_tables);
                 }
             }
         }
-        page.state.relations_loaded_for_profile = Some(relation_scope);
+        page.state_mut().relations_loaded_for_profile = Some(relation_scope);
     }
 
-    page.sync_editor_from_state();
     Ok(true)
 }

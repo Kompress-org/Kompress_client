@@ -494,7 +494,7 @@ pub fn render_ui(
                 } else {
                     render_picker(f, centered_picker_area(f.area()), theme, picker_data, true);
                 }
-            } else if let Page::AddValidationSet(page) = &router.current {
+            } else if let Page::AddValidationSet(page) = &mut router.current {
                 if is_add_validation_set_library_picker(picker_data) {
                     render_picker_with_custom_preview(
                         f,

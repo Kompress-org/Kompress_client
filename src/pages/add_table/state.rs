@@ -34,7 +34,6 @@ impl AddTableSection {
 
 #[derive(Debug)]
 pub struct AddTablePageState {
-    pub state: AddTableState,
     pub editor: FormEditor<AddTableState>,
 }
 
@@ -61,9 +60,9 @@ impl crate::pages::widgets::PageCanvasWidgets for AddTablePageState {
 
 impl Default for AddTablePageState {
     fn default() -> Self {
-        let state = AddTableState::default();
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(AddTableState::default()),
+        }
     }
 }
 
@@ -81,25 +80,17 @@ impl AddTablePageState {
             creating_new_profile,
             ..AddTableState::default()
         };
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(state),
+        }
     }
 
-    pub fn sync_from_editor(&mut self) {
-        self.state = self.editor.data_provider().clone();
+    pub fn state(&self) -> &AddTableState {
+        self.editor.data_provider()
     }
 
-    pub fn sync_editor_from_state(&mut self) {
-        *self.editor.data_provider_mut() = self.state.clone();
-    }
-
-    pub fn handle_key_event(
-        &mut self,
-        key_event: crossterm::event::KeyEvent,
-    ) -> tui_pages::canvas::KeyEventOutcome {
-        let outcome = self.editor.handle_key_event(key_event);
-        self.sync_from_editor();
-        outcome
+    pub fn state_mut(&mut self) -> &mut AddTableState {
+        self.editor.data_provider_mut()
     }
 
     pub fn mode(&self) -> AppMode {
@@ -107,11 +98,11 @@ impl AddTablePageState {
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
-        self.state.has_unsaved_changes = changed;
+        self.state_mut().has_unsaved_changes = changed;
     }
 
     pub fn column_count(&self) -> usize {
-        self.state.columns.len()
+        self.state().columns.len()
     }
 
     /// Links are columns, so the links section is gone; section 1 is empty.
@@ -120,59 +111,57 @@ impl AddTablePageState {
     }
 
     pub fn row_display_candidate_count(&self) -> usize {
-        self.state.row_display_candidate_count()
+        self.state().row_display_candidate_count()
     }
 
     pub fn sync_from_focus_query(&mut self, focus_query: &FocusQuery) {
-        self.state.column_table_state.select(None);
-        self.state.preview_table_state.select(None);
-        self.state.link_table_state.select(None);
+        let state = self.state_mut();
+        state.column_table_state.select(None);
+        state.preview_table_state.select(None);
+        state.link_table_state.select(None);
 
         match &focus_query.current {
             Some(FocusTarget::SectionItem {
                 section: tui_pages::SectionId(0),
                 item,
-            }) if *item < self.state.columns.len() => {
-                let table_selection = if self.state.step == AddTableStep::Columns {
-                    self.state.preview_column_row(*item)
+            }) if *item < state.columns.len() => {
+                let table_selection = if state.step == AddTableStep::Columns {
+                    state.preview_column_row(*item)
                 } else {
                     *item
                 };
-                if self.state.step == AddTableStep::Columns {
-                    self.state.preview_table_state.select(Some(table_selection));
+                if state.step == AddTableStep::Columns {
+                    state.preview_table_state.select(Some(table_selection));
                 } else {
-                    self.state.column_table_state.select(Some(table_selection));
+                    state.column_table_state.select(Some(table_selection));
                 }
-                self.state.focused_column_index = Some(*item);
             }
             Some(FocusTarget::SectionItem {
                 section: tui_pages::SectionId(2),
                 item,
-            }) if self.state.step == AddTableStep::Options
-                && *item < self.state.row_display_candidate_count() =>
+            }) if state.step == AddTableStep::Options
+                && *item < state.row_display_candidate_count() =>
             {
                 let preview_row = if *item == 0 {
                     0
                 } else {
-                    self.state.preview_column_row(*item - 1)
+                    state.preview_column_row(*item - 1)
                 };
-                self.state.preview_table_state.select(Some(preview_row));
+                state.preview_table_state.select(Some(preview_row));
             }
             _ => {}
         }
     }
 
     fn add_column(&mut self) -> Option<String> {
-        self.sync_from_editor();
-        let previous_count = self.state.columns.len();
-        let message = self.state.add_column_from_inputs();
-        self.sync_editor_from_state();
-        if self.state.columns.len() == previous_count { message } else { None }
+        let state = self.state_mut();
+        let previous_count = state.columns.len();
+        let message = state.add_column_from_inputs();
+        if state.columns.len() == previous_count { message } else { None }
     }
 
     fn delete_selected_columns(&mut self) -> PageOutcome {
-        let outcome = self.state.delete_selected_columns();
-        self.sync_editor_from_state();
+        let outcome = self.state_mut().delete_selected_columns();
         match outcome {
             Ok(_) => PageOutcome::none(),
             Err(message) => crate::executor::handler::app(AppAction::ShowDialog {
@@ -185,70 +174,68 @@ impl AddTablePageState {
     }
 
     fn toggle_section_item(&mut self, section: tui_pages::SectionId, item: usize) {
-        self.sync_from_editor();
-
-        match self.state.step {
+        let state = self.state_mut();
+        match state.step {
             AddTableStep::Columns => {
                 if section == AddTableSection::Columns.id() {
-                    self.state.toggle_column_selected(item);
+                    state.toggle_column_selected(item);
                 }
             }
             AddTableStep::Options => match section {
                 section if section == AddTableSection::Columns.id() => {
-                    if let Some(column) = self.state.columns.get_mut(item) {
+                    if let Some(column) = state.columns.get_mut(item) {
                         column.indexed = !column.indexed;
-                        self.state.has_unsaved_changes = true;
+                        state.has_unsaved_changes = true;
                     }
                 }
                 section if section == AddTableSection::Preview.id() => {
-                    self.state.toggle_row_display_candidate(item)
+                    state.toggle_row_display_candidate(item)
                 }
                 _ => {}
             },
         }
-        self.sync_editor_from_state();
     }
 
     fn continue_to_options(&mut self) -> anyhow::Result<PageOutcome> {
-        self.sync_from_editor();
-        self.state.table_name = self.state.table_name.trim().to_string();
+        let state = self.state_mut();
+        state.table_name = state.table_name.trim().to_string();
 
-        let profile_name = self.state.effective_profile_name();
-        if !self.state.is_global()
+        let profile_name = state.effective_profile_name();
+        if !state.is_global()
             && let Some(error) =
                 validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
         {
             return Ok(crate::executor::handler::app(save_error(error)));
         }
-        if let Some(error) = validate_accounting_currency(&self.state) {
+        if let Some(error) = validate_accounting_currency(state) {
             return Ok(crate::executor::handler::app(save_error(error)));
         }
         if let Some(error) = validate_identifier(
-            &self.state.table_name,
+            &state.table_name,
             &crate::tr!("field-table-name"),
             true,
         ) {
             return Ok(crate::executor::handler::app(save_error(error)));
         }
-        if self.state.table_name_conflicts() {
+        if state.table_name_conflicts() {
             return Ok(crate::executor::handler::app(save_error(crate::tr!(
                 "error-table-name-conflict",
-                "table" => self.state.table_name.clone(),
+                "table" => state.table_name.clone(),
                 "profile" => profile_name.clone()
             ))));
         }
-        if self.state.columns.is_empty() {
+        if state.columns.is_empty() {
             return Ok(crate::executor::handler::app(save_error(crate::tr!(
                 "error-add-column-first"
             ))));
         }
-        for column in &self.state.columns {
+        for column in &state.columns {
             if let Some(error) =
                 validate_identifier(&column.name, &crate::tr!("field-column-name"), true)
             {
                 return Ok(crate::executor::handler::app(save_error(error)));
             }
-            if let Some(error) = validate_field_type(&self.state, &column.data_type) {
+            if let Some(error) = validate_field_type(state, &column.data_type) {
                 return Ok(crate::executor::handler::app(save_error(crate::tr!(
                     "error-column-prefixed",
                     "column" => column.name.clone(),
@@ -256,25 +243,22 @@ impl AddTablePageState {
                 ))));
             }
         }
-        self.state.step = AddTableStep::Options;
-        self.sync_editor_from_state();
+        state.step = AddTableStep::Options;
         Ok(crate::executor::handler::focus(
             crate::focus_manager::register_page(self.page_spec()),
         ))
     }
 
     fn back_to_columns(&mut self) -> PageOutcome {
-        self.sync_from_editor();
-        self.state.step = AddTableStep::Columns;
-        self.sync_editor_from_state();
+        self.state_mut().step = AddTableStep::Columns;
         crate::executor::handler::focus(crate::focus_manager::register_page(self.page_spec()))
     }
 
     fn try_save(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
+        let state = self.state_mut();
 
-        let profile_name = self.state.effective_profile_name();
-        if !self.state.is_global() && self.state.creating_new_profile && profile_name.is_empty() {
+        let profile_name = state.effective_profile_name();
+        if !state.is_global() && state.creating_new_profile && profile_name.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
                 title: crate::tr!("dialog-save-error-title"),
                 message: crate::tr!("error-profile-name-empty"),
@@ -283,36 +267,35 @@ impl AddTablePageState {
             }));
         }
 
-        self.state.table_name = self.state.table_name.trim().to_string();
-        self.sync_editor_from_state();
+        state.table_name = state.table_name.trim().to_string();
 
-        if !self.state.is_global()
+        if !state.is_global()
             && let Some(error) =
                 validate_identifier(&profile_name, &crate::tr!("field-profile-name"), false)
         {
             return Ok(Some(save_error(error)));
         }
-        if let Some(error) = validate_accounting_currency(&self.state) {
+        if let Some(error) = validate_accounting_currency(state) {
             return Ok(Some(save_error(error)));
         }
 
         if let Some(error) = validate_identifier(
-            &self.state.table_name,
+            &state.table_name,
             &crate::tr!("field-table-name"),
             true,
         ) {
             return Ok(Some(save_error(error)));
         }
 
-        if self.state.table_name_conflicts() {
+        if state.table_name_conflicts() {
             return Ok(Some(save_error(crate::tr!(
                 "error-table-name-conflict",
-                "table" => self.state.table_name.clone(),
+                "table" => state.table_name.clone(),
                 "profile" => profile_name.clone()
             ))));
         }
 
-        if self.state.table_name.is_empty() {
+        if state.table_name.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
                 title: crate::tr!("dialog-save-error-title"),
                 message: crate::tr!("error-cannot-save-table-name-empty"),
@@ -321,7 +304,7 @@ impl AddTablePageState {
             }));
         }
 
-        if self.state.columns.is_empty() {
+        if state.columns.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
                 title: crate::tr!("dialog-save-error-title"),
                 message: crate::tr!("error-cannot-save-no-columns"),
@@ -330,13 +313,13 @@ impl AddTablePageState {
             }));
         }
 
-        for column in &self.state.columns {
+        for column in &state.columns {
             if let Some(error) =
                 validate_identifier(&column.name, &crate::tr!("field-column-name"), true)
             {
                 return Ok(Some(save_error(error)));
             }
-            if let Some(error) = validate_field_type(&self.state, &column.data_type) {
+            if let Some(error) = validate_field_type(state, &column.data_type) {
                 return Ok(Some(save_error(crate::tr!(
                     "error-column-prefixed",
                     "column" => column.name.clone(),
@@ -344,7 +327,7 @@ impl AddTablePageState {
                 ))));
             }
         }
-        let mut draft = self.state.clone();
+        let mut draft = state.clone();
         draft.profile_name = profile_name;
         Ok(Some(AppAction::TriggerSaveTable { draft }))
     }
@@ -417,7 +400,7 @@ impl ActionHandler for AddTablePageState {
 
 impl AddTablePageState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
-        match self.state.step {
+        match self.state().step {
             // Columns step: the input panel (canvas fields) is on screen.
             AddTableStep::Columns => ClientPageSpec::new()
                 .target(FocusTarget::Component(FORM_EDITOR))

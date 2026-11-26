@@ -124,10 +124,9 @@ impl DataProvider for LoginState {
     }
 }
 
-/// Wrapper that owns both the raw login state and its editor
+/// Login form with editor-owned state.
 #[derive(Debug, Default)]
 pub struct LoginFormState {
-    pub state: LoginState,
     pub editor: FormEditor<LoginState>,
 }
 
@@ -153,52 +152,54 @@ impl crate::pages::widgets::PageCanvasWidgets for LoginFormState {
 }
 
 impl LoginFormState {
-    /// Sync the editor's data provider back into our state
-    pub fn sync_from_editor(&mut self) {
-        // FormEditor holds the authoritative data
-        let dp = self.editor.data_provider();
-        self.state = dp.clone(); // LoginState implements Clone
-    }
-
     /// Create a new LoginFormState with default LoginState and FormEditor
     pub fn new() -> Self {
-        let state = LoginState::default();
-        let editor = FormEditor::new(state.clone());
-        Self { state, editor }
+        Self {
+            editor: FormEditor::new(LoginState::default()),
+        }
+    }
+
+    pub fn state(&self) -> &LoginState {
+        self.editor.data_provider()
+    }
+
+    pub fn state_mut(&mut self) -> &mut LoginState {
+        self.editor.data_provider_mut()
     }
 
     // Delegates to LoginState fields
 
     pub fn username(&self) -> &str {
-        &self.state.username
+        &self.state().username
     }
 
     pub fn username_mut(&mut self) -> &mut String {
-        &mut self.state.username
+        &mut self.state_mut().username
     }
 
     pub fn password(&self) -> &str {
-        &self.state.password
+        &self.state().password
     }
 
     pub fn password_mut(&mut self) -> &mut String {
-        &mut self.state.password
+        &mut self.state_mut().password
     }
 
     pub fn has_unsaved_changes(&self) -> bool {
-        self.state.has_unsaved_changes
+        self.state().has_unsaved_changes
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
-        self.state.has_unsaved_changes = changed;
+        self.state_mut().has_unsaved_changes = changed;
     }
 
     pub fn clear(&mut self) {
-        self.state.username.clear();
-        self.state.password.clear();
-        self.state.password_display.clear();
-        self.state.has_unsaved_changes = false;
-        self.state.login_request_pending = false;
+        let state = self.state_mut();
+        state.username.clear();
+        state.password.clear();
+        state.password_display.clear();
+        state.has_unsaved_changes = false;
+        state.login_request_pending = false;
     }
 
     // Delegates to FormEditor
@@ -209,13 +210,6 @@ impl LoginFormState {
 
     pub fn cursor_position(&self) -> usize {
         self.editor.cursor_position()
-    }
-
-    pub fn handle_key_event(
-        &mut self,
-        key_event: crossterm::event::KeyEvent,
-    ) -> tui_pages::canvas::KeyEventOutcome {
-        self.editor.handle_key_event(key_event)
     }
 }
 
@@ -290,11 +284,10 @@ impl LoginFormState {
 
 impl LoginFormState {
     /// Shared login logic for both Save keybind and Login button
-    fn try_login(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
+    fn try_login(&self) -> anyhow::Result<Option<AppAction>> {
         let username = self.username().trim().to_string();
         let password = self.password().to_string();
-        let remember = crate::connection_management::remember_choice(&self.state.remember_device)?;
+        let remember = crate::connection_management::remember_choice(&self.state().remember_device)?;
 
         if username.is_empty() {
             return Ok(Some(AppAction::ShowDialog {
@@ -321,10 +314,8 @@ mod tests {
     #[test]
     fn login_submits_credentials_without_owning_a_connection_check() {
         let mut page = LoginFormState::new();
-        page.editor.data_provider_mut().username = "alice".into();
-        page.editor
-            .data_provider_mut()
-            .set_field_value(1, "password".into());
+        page.state_mut().username = "alice".into();
+        page.state_mut().set_field_value(1, "password".into());
         assert!(
             matches!(page.try_login().unwrap(), Some(AppAction::TriggerLogin { username, password, .. })
             if username == "alice" && password == "password")

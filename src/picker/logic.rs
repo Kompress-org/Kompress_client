@@ -30,8 +30,8 @@ pub fn refresh_add_logic_picker_after_query_change(
 
     let Some((columns, column_types)) = (match &mut router.current {
         Page::AddLogic(page) => {
-            if !page.state.table_columns_by_table.contains_key(&table_name) {
-                let profile_name = page.state.profile_name.clone();
+            if !page.state().table_columns_by_table.contains_key(&table_name) {
+                let profile_name = page.state().profile_name.clone();
                 match tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(
                         crate::services::ui_service::UiService::fetch_columns_with_types_for_table(
@@ -42,7 +42,7 @@ pub fn refresh_add_logic_picker_after_query_change(
                     )
                 }) {
                     Ok(columns_with_types) => {
-                        page.state
+                        page.state_mut()
                             .set_table_columns_with_types(&table_name, columns_with_types);
                         page.sync_script_editor_context_from_state();
                     }
@@ -54,13 +54,13 @@ pub fn refresh_add_logic_picker_after_query_change(
             }
 
             let columns = page
-                .state
+                .state()
                 .table_columns_by_table
                 .get(&table_name)
                 .cloned()
                 .unwrap_or_default();
             let column_types = page
-                .state
+                .state()
                 .table_column_types_by_table
                 .get(&table_name)
                 .cloned()
@@ -95,16 +95,16 @@ pub fn select_picker_entry(
 
     if let Some(table_name) = add_logic_table {
         let columns = if let Page::AddLogic(page) = &mut router.current {
-            if let Some(columns) = page.state.table_columns_by_table.get(&table_name).cloned() {
+            if let Some(columns) = page.state().table_columns_by_table.get(&table_name).cloned() {
                 let column_types = page
-                    .state
+                    .state()
                     .table_column_types_by_table
                     .get(&table_name)
                     .cloned()
                     .unwrap_or_default();
                 Some((columns, column_types))
             } else {
-                let profile_name = page.state.profile_name.clone();
+                let profile_name = page.state().profile_name.clone();
                 match tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(
                         crate::services::ui_service::UiService::fetch_columns_with_types_for_table(
@@ -115,16 +115,16 @@ pub fn select_picker_entry(
                     )
                 }) {
                     Ok(columns_with_types) => {
-                        page.state
+                        page.state_mut()
                             .set_table_columns_with_types(&table_name, columns_with_types);
                         let columns = page
-                            .state
+                            .state()
                             .table_columns_by_table
                             .get(&table_name)
                             .cloned()
                             .unwrap_or_default();
                         let column_types = page
-                            .state
+                            .state()
                             .table_column_types_by_table
                             .get(&table_name)
                             .cloned()

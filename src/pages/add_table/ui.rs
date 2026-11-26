@@ -70,7 +70,7 @@ pub fn render_add_table(
         .split(main_chunks[1], pane_layout, "main")
     };
 
-    let suggestions_anchor = if state.state.step == AddTableStep::Columns {
+    let suggestions_anchor = if state.state().step == AddTableStep::Columns {
         let step_anchor = render_columns_step(f, middle_chunks[0], theme, state, focus_query);
         let preview_anchor =
             render_definition_preview(f, middle_chunks[1], theme, state, focus_query);
@@ -130,7 +130,7 @@ fn render_header(f: &mut Frame, area: Rect, theme: &Theme, state: &AddTablePageS
         Line::from(Span::styled(
             format!(
                 "Step: {}  Columns: {}  Indexes: {}  Relations: {}",
-                match state.state.step {
+                match state.state().step {
                     AddTableStep::Columns => "columns",
                     AddTableStep::Options => "indexes, auto-update and money",
                 },
@@ -168,8 +168,8 @@ fn render_columns_step(
         .split(area);
 
     let anchor = render_input_panel(f, chunks[0], theme, state, focus_query);
-    if common::field_type::FieldType::parse(&state.state.column_type_input).is_ok_and(|kind| kind.is_money())
-        && !state.state.columns.iter().any(|column| column.required
+    if common::field_type::FieldType::parse(&state.state().column_type_input).is_ok_and(|kind| kind.is_money())
+        && !state.state().columns.iter().any(|column| column.required
             && common::field_type::FieldType::parse(&column.data_type).is_ok_and(|kind| kind == common::field_type::FieldType::Date)) {
         f.render_widget(Paragraph::new(crate::tr!("conversion-date-required")).style(theme.muted), chunks[1]);
     }
@@ -246,7 +246,7 @@ fn render_user_columns(
     f.render_widget(block, area);
 
     let mut rows = state
-        .state
+        .state()
         .columns
         .iter()
         .map(|column| {
@@ -297,7 +297,7 @@ fn render_user_columns(
     ))
     .row_highlight_style(row_highlight_style(theme))
     .highlight_symbol("");
-    f.render_stateful_widget(table, inner, &mut state.state.column_table_state);
+    f.render_stateful_widget(table, inner, &mut state.state_mut().column_table_state);
 }
 
 fn render_relations(
@@ -313,7 +313,7 @@ fn render_relations(
     f.render_widget(block, area);
 
     let mut rows = state
-        .state
+        .state()
         .relation_tables
         .iter()
         .map(|table_name| {
@@ -344,7 +344,7 @@ fn render_relations(
         ))
         .row_highlight_style(row_highlight_style(theme))
         .highlight_symbol("");
-    f.render_stateful_widget(table, inner, &mut state.state.link_table_state);
+    f.render_stateful_widget(table, inner, &mut state.state_mut().link_table_state);
 }
 
 fn render_definition_preview(
@@ -354,9 +354,9 @@ fn render_definition_preview(
     state: &mut AddTablePageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let has_focus = (state.state.step == AddTableStep::Columns
+    let has_focus = (state.state().step == AddTableStep::Columns
         && section_has_focus(focus_query, AddTableSection::Columns.id()))
-        || (state.state.step == AddTableStep::Options
+        || (state.state().step == AddTableStep::Options
             && section_has_focus(focus_query, AddTableSection::Preview.id()));
     let block = Pane::new("Table definition preview")
         .focused(has_focus)
@@ -364,11 +364,11 @@ fn render_definition_preview(
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let rows = preview_rows(&state.state, state.state.step, theme);
+    let rows = preview_rows(state.state(), state.state().step, theme);
     let table = Table::new(
         rows,
         [
-            Constraint::Length(if state.state.step == AddTableStep::Options {
+            Constraint::Length(if state.state().step == AddTableStep::Options {
                 9
             } else {
                 5
@@ -381,7 +381,7 @@ fn render_definition_preview(
     )
     .header(table_header(
         [
-            if state.state.step == AddTableStep::Options {
+            if state.state().step == AddTableStep::Options {
                 "Display".to_string()
             } else {
                 crate::tr!("table-header-sel")
@@ -397,7 +397,7 @@ fn render_definition_preview(
     .highlight_symbol("");
 
     if has_focus {
-        f.render_stateful_widget(table, inner, &mut state.state.preview_table_state);
+        f.render_stateful_widget(table, inner, &mut state.state_mut().preview_table_state);
     } else {
         f.render_widget(table, inner);
     }
@@ -531,7 +531,7 @@ fn render_buttons(
     state: &AddTablePageState,
     focus_query: &FocusQuery,
 ) {
-    let buttons: Vec<(AddTableButton, &str)> = match state.state.step {
+    let buttons: Vec<(AddTableButton, &str)> = match state.state().step {
         AddTableStep::Columns => vec![
             (AddTableButton::Continue, " Continue "),
             (AddTableButton::DeleteColumn, " Delete column "),

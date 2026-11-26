@@ -38,7 +38,6 @@ impl AddLogicSection {
 }
 
 pub struct AddLogicPageState {
-    pub state: AddLogicState,
     pub editor: FormEditor<AddLogicState>,
     pub script_editor: TextAreaState<AddLogicScriptProvider>,
     pub script_editor_fullscreen: bool,
@@ -133,11 +132,9 @@ fn parse_add_logic_picker_command_query(query: &str) -> PickerCommandQuery {
 impl Default for AddLogicPageState {
     fn default() -> Self {
         let state = AddLogicState::default();
-        let editor = FormEditor::new(state.clone());
         let script_editor = Self::build_script_editor(&state);
         Self {
-            state,
-            editor,
+            editor: FormEditor::new(state),
             script_editor,
             script_editor_fullscreen: false,
         }
@@ -152,7 +149,6 @@ include!("state/save.rs");
 impl fmt::Debug for AddLogicPageState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AddLogicPageState")
-            .field("state", &self.state)
             .field("editor", &self.editor)
             .field("script_editor_fullscreen", &self.script_editor_fullscreen)
             .field("script_editor_mode", &self.script_editor.mode())
@@ -212,13 +208,12 @@ impl ActionHandler for AddLogicPageState {
 
         match button {
             AddLogicButton::Enforcement => {
-                self.state.enforcement = match self.state.enforcement {
+                let state = self.state_mut();
+                state.enforcement = match state.enforcement {
                     ScriptEnforcement::Strict => ScriptEnforcement::Overridable,
                     ScriptEnforcement::Overridable => ScriptEnforcement::Strict,
                 };
-                self.state.has_unsaved_changes = true;
-                self.editor.data_provider_mut().enforcement = self.state.enforcement;
-                self.editor.data_provider_mut().has_unsaved_changes = true;
+                state.has_unsaved_changes = true;
                 Ok(PageOutcome::none())
             }
             AddLogicButton::Save => self

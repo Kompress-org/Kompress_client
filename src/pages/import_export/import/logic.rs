@@ -33,10 +33,9 @@ pub fn handle_preview_csv_action(
     state: &mut AppState,
     grpc: &mut GrpcClient,
 ) {
-    page.sync_from_editor();
     let result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(preview_csv(
-            &mut page.state,
+            page.state_mut(),
             &mut state.profile_tree,
             grpc,
         ))
@@ -44,12 +43,11 @@ pub fn handle_preview_csv_action(
     match result {
         Ok(message) => state.interaction.command_message = message,
         Err(error) => {
-            page.state.status_message =
+            page.state_mut().status_message =
                 crate::tr!("status-preview-failed", "error" => error.to_string());
-            state.interaction.command_message = page.state.status_message.clone();
+            state.interaction.command_message = page.state().status_message.clone();
         }
     }
-    page.sync_editor_from_state();
 }
 
 pub fn handle_export_head_action(
@@ -57,12 +55,11 @@ pub fn handle_export_head_action(
     state: &mut AppState,
     grpc: &mut GrpcClient,
 ) {
-    page.sync_from_editor();
     let client_paths = state.client_paths.clone();
     let output_dir = state.output_dir.clone();
     let result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(export_import_head(
-            &mut page.state,
+            page.state_mut(),
             &mut state.profile_tree,
             grpc,
             &client_paths,
@@ -72,12 +69,11 @@ pub fn handle_export_head_action(
     match result {
         Ok(message) => state.interaction.command_message = message,
         Err(error) => {
-            page.state.status_message =
+            page.state_mut().status_message =
                 crate::tr!("status-export-head-failed", "error" => error.to_string());
-            state.interaction.command_message = page.state.status_message.clone();
+            state.interaction.command_message = page.state().status_message.clone();
         }
     }
-    page.sync_editor_from_state();
 }
 
 pub fn handle_import_csv_action(
@@ -86,14 +82,13 @@ pub fn handle_import_csv_action(
     orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
 ) {
-    page.sync_from_editor();
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_loading(
         crate::tr!("loading-import-title"),
         crate::tr!("loading-processing-csv"),
     ));
     state.interaction.command_message = crate::tr!("loading-processing-csv");
 
-    let mut import_state = page.state.clone();
+    let mut import_state = page.state().clone();
     let mut profile_tree = state.profile_tree.clone();
     let mut grpc = grpc.clone();
     let sender = state.interaction.import_result_sender.clone();

@@ -23,7 +23,6 @@ pub const ADD_RULE_GUIDE_SECTION: tui_pages::SectionId = tui_pages::SectionId(0)
 
 #[derive(Debug)]
 pub struct AddValidationRulePageState {
-    pub state: AddValidationRuleState,
     pub editor: FormEditor<AddValidationRuleState>,
     pub guide: AddValidationRulePickerState,
     pub rule_type_confirmed: bool,
@@ -53,11 +52,9 @@ impl crate::pages::widgets::PageCanvasWidgets for AddValidationRulePageState {
 impl Default for AddValidationRulePageState {
     fn default() -> Self {
         let state = AddValidationRuleState::default();
-        let editor = FormEditor::new(state.clone());
         let guide = AddValidationRulePickerState::new(state.profile_name.clone());
         Self {
-            state,
-            editor,
+            editor: FormEditor::new(state),
             guide,
             rule_type_confirmed: false,
         }
@@ -67,24 +64,23 @@ impl Default for AddValidationRulePageState {
 impl AddValidationRulePageState {
     pub fn new(profile_name: String, set_local: bool, return_to_set: bool) -> Self {
         let state = AddValidationRuleState::new(profile_name, set_local, return_to_set);
-        let editor = FormEditor::new(state.clone());
         let guide = AddValidationRulePickerState::new(state.profile_name.clone());
         Self {
-            state,
-            editor,
+            editor: FormEditor::new(state),
             guide,
             rule_type_confirmed: false,
         }
     }
 
-    pub fn sync_from_editor(&mut self) {
-        self.state = self.editor.data_provider().clone();
+    pub fn state(&self) -> &AddValidationRuleState {
+        self.editor.data_provider()
     }
 
-    pub fn sync_editor_from_state(&mut self) {
-        *self.editor.data_provider_mut() = self.state.clone();
+    pub fn state_mut(&mut self) -> &mut AddValidationRuleState {
+        self.editor.data_provider_mut()
     }
 
+    /// Moves the guide cursor only; the draft takes a rule type when it is confirmed.
     pub fn sync_from_focus_query(&mut self, focus_query: &crate::focus_manager::FocusQuery) {
         if self.rule_type_confirmed {
             return;
@@ -99,14 +95,6 @@ impl AddValidationRulePageState {
         }
 
         self.guide.select_rule(*item);
-        self.apply_selected_guide_template();
-    }
-
-    pub fn handle_key_event(
-        &mut self,
-        key_event: crossterm::event::KeyEvent,
-    ) -> tui_pages::canvas::KeyEventOutcome {
-        self.editor.handle_key_event(key_event)
     }
 
     pub fn mode(&self) -> AppMode {
@@ -114,8 +102,9 @@ impl AddValidationRulePageState {
     }
 
     pub fn set_has_unsaved_changes(&mut self, changed: bool) {
-        self.state.has_unsaved_changes = changed;
-        self.state.validation.has_unsaved_changes = changed;
+        let state = self.state_mut();
+        state.has_unsaved_changes = changed;
+        state.validation.has_unsaved_changes = changed;
     }
 
     pub fn preview_text(&self) -> String {
@@ -123,9 +112,7 @@ impl AddValidationRulePageState {
     }
 
     fn validate_for_inline_save(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
-
-        if let Err(error) = build_inline_rule_item(&self.state, 0) {
+        if let Err(error) = build_inline_rule_item(self.state(), 0) {
             return Ok(Some(AppAction::ShowDialog {
                 title: crate::tr!("dialog-save-error-title"),
                 message: error.to_string(),
@@ -135,14 +122,12 @@ impl AddValidationRulePageState {
         }
 
         Ok(Some(AppAction::ReturnInlineValidationRuleToSet {
-            draft: self.state.clone(),
+            draft: self.state().clone(),
         }))
     }
 
     fn validate_for_global_save(&mut self) -> anyhow::Result<Option<AppAction>> {
-        self.sync_from_editor();
-
-        if let Err(error) = SaveValidationRuleDraft::try_from(&self.state) {
+        if let Err(error) = SaveValidationRuleDraft::try_from(self.state()) {
             return Ok(Some(AppAction::ShowDialog {
                 title: crate::tr!("dialog-save-error-title"),
                 message: error.to_string(),
@@ -152,12 +137,12 @@ impl AddValidationRulePageState {
         }
 
         Ok(Some(AppAction::TriggerSaveValidationRule {
-            draft: self.state.clone(),
+            draft: self.state().clone(),
         }))
     }
 
     fn validate_for_primary_save(&mut self) -> anyhow::Result<Option<AppAction>> {
-        if self.state.set_local {
+        if self.state().set_local {
             self.validate_for_inline_save()
         } else {
             self.validate_for_global_save()
@@ -166,7 +151,7 @@ impl AddValidationRulePageState {
 
     pub fn visible_buttons(&self) -> Vec<AddValidationRuleButton> {
         let mut buttons = Vec::new();
-        if self.state.set_local {
+        if self.state().set_local {
             buttons.push(AddValidationRuleButton::SaveInline);
         }
         buttons.push(AddValidationRuleButton::SaveGlobal);
@@ -192,16 +177,16 @@ impl AddValidationRulePageState {
     }
 
     fn reset_selected_rule_draft(&mut self) {
-        self.state = AddValidationRuleState::new(
-            self.state.profile_name.clone(),
-            self.state.set_local,
-            self.state.return_to_set,
+        let visual_kind = self.guide.selected_rule().visual_kind;
+        let state = self.state_mut();
+        *state = AddValidationRuleState::new(
+            state.profile_name.clone(),
+            state.set_local,
+            state.return_to_set,
         );
-        self.state
-            .set_visual_kind(self.guide.selected_rule().visual_kind);
-        Self::clear_builder_inputs(&mut self.state);
+        state.set_visual_kind(visual_kind);
+        Self::clear_builder_inputs(state);
         self.set_has_unsaved_changes(false);
-        self.sync_editor_from_state();
     }
 
     pub fn discard_selected_rule_and_return_to_picker(&mut self) -> FocusIntent {
@@ -233,18 +218,16 @@ impl AddValidationRulePageState {
         self.apply_selected_guide_template();
         let _ = self.editor.execute(CanvasAction::MoveFirstLine);
         self.set_has_unsaved_changes(false);
-        self.sync_editor_from_state();
         self.rule_type_confirmed = true;
         crate::focus_manager::register_page(self.page_spec())
     }
 
     fn apply_selected_guide_template(&mut self) {
-        self.sync_from_editor();
         let rule = self.guide.selected_rule();
-        self.state.set_visual_kind(rule.visual_kind);
-        self.state.validation.reset_builder_fields();
-        Self::clear_builder_inputs(&mut self.state);
-        self.sync_editor_from_state();
+        let state = self.state_mut();
+        state.set_visual_kind(rule.visual_kind);
+        state.validation.reset_builder_fields();
+        Self::clear_builder_inputs(state);
     }
 
     fn clear_builder_inputs(state: &mut AddValidationRuleState) {

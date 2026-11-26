@@ -20,10 +20,9 @@ pub async fn refresh_active_validation_set_rules(
     let mut needs_redraw = false;
 
     if let Some(draft) = app_state.pending_validation_set_draft.take() {
-        if draft.profile_name == page.state.profile_name {
-            page.state = draft;
+        if draft.profile_name == page.state().profile_name {
+            *page.state_mut() = draft;
             page.new_set_draft_active = true;
-            page.sync_editor_from_state();
             orchestrator
                 .apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
             needs_redraw = true;
@@ -43,8 +42,7 @@ pub async fn refresh_active_validation_set_rules(
         {
             Ok(response) => {
                 let rules = response.rules;
-                page.state.set_reusable_rules(rules.clone());
-                page.editor.data_provider_mut().set_reusable_rules(rules);
+                page.state_mut().set_reusable_rules(rules);
                 page.set_library_loaded();
                 needs_redraw = true;
             }
@@ -65,8 +63,7 @@ pub async fn refresh_active_validation_set_rules(
         match grpc_client.list_validation_sets(profile_name.clone()).await {
             Ok(response) => {
                 let sets = response.sets;
-                page.state.set_validation_sets(sets.clone());
-                page.editor.data_provider_mut().set_validation_sets(sets);
+                page.state_mut().set_validation_sets(sets);
                 page.set_library_loaded();
                 needs_redraw = true;
             }
