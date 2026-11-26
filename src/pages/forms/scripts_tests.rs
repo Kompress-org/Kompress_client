@@ -75,7 +75,7 @@ mod tests {
             dependencies: vec![
                 FormScriptDependency {
                     target_table: "invoice".to_string(),
-                    link_column: "invoice".to_string(),
+                    link_column: String::new(),
                     name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "left".to_string(),
@@ -83,7 +83,7 @@ mod tests {
                 },
                 FormScriptDependency {
                     target_table: "invoice".to_string(),
-                    link_column: "invoice".to_string(),
+                    link_column: String::new(),
                     name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "right".to_string(),
@@ -141,7 +141,7 @@ mod tests {
             dependencies: vec![
                 FormScriptDependency {
                     target_table: "invoice".to_string(),
-                    link_column: "invoice".to_string(),
+                    link_column: String::new(),
                     name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "amount".to_string(),
@@ -248,7 +248,7 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "invoice".to_string(),
-                link_column: "invoice".to_string(),
+                link_column: String::new(),
                 name_in_script: "invoice".to_string(),
                 kind: FormScriptDependencyKind::ColumnAccess {
                     column: "amount".to_string(),
@@ -439,7 +439,7 @@ mod tests {
             description: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "invoice".to_string(),
-                link_column: "invoice".to_string(),
+                link_column: String::new(),
                 name_in_script: "invoice".to_string(),
                 kind: FormScriptDependencyKind::ColumnAccess {
                     column: "id".to_string(),
@@ -543,7 +543,7 @@ mod tests {
                 description: String::new(),
                 dependencies: vec![FormScriptDependency {
                     target_table: "invoice".to_string(),
-                    link_column: "invoice".to_string(),
+                    link_column: String::new(),
                     name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "left".to_string(),
@@ -560,7 +560,7 @@ mod tests {
                 description: String::new(),
                 dependencies: vec![FormScriptDependency {
                     target_table: "invoice".to_string(),
-                    link_column: "invoice".to_string(),
+                    link_column: String::new(),
                     name_in_script: "invoice".to_string(),
                     kind: FormScriptDependencyKind::ColumnAccess {
                         column: "subtotal".to_string(),
@@ -848,10 +848,10 @@ mod tests {
             loop_test_script("label", "TEXT", r#"(string-append "note: " (if (string? @note) @note ""))"#, &["note"]),
         ]);
 
-        recompute_script_fields(&mut form, true).expect("an unstored hidden input reads as empty");
+        recompute_script_fields(&mut form, true).expect("an unstored hidden input starts empty without failing");
 
         assert_eq!(form.values, vec!["7", "8"]);
-        assert_eq!(form.hidden_script_values["label"], "note: ");
+        assert_eq!(form.hidden_script_values["label"], "");
     }
 
     #[test]

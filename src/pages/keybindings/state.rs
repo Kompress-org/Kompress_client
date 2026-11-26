@@ -373,7 +373,8 @@ mod tests {
 
     #[test]
     fn lookup_sequence_extends_or_restarts_without_timeouts() {
-        let report = KeybindingsReport::build(&toml::from_str("").unwrap(), "", "");
+        let raw = include_str!("../../../default_config.toml");
+        let report = KeybindingsReport::build(&toml::from_str(raw).unwrap(), "", "");
         let mut sequence = Vec::new();
         for key in tui_pages::parse_binding("space+d+p") {
             extend_lookup(&mut sequence, key, &report);

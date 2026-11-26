@@ -90,7 +90,7 @@ impl ComputedProvider for FormComputedProvider {
         for dep in &script.dependencies {
             match &dep.kind {
                 FormScriptDependencyKind::ColumnAccess { column }
-                    if dep.target_table == self.current_table =>
+                    if dep.target_table == self.current_table && dep.link_column.is_empty() =>
                 {
                     if let Some(index) = self.field_index_by_key.get(column) {
                         deps.push(*index);
