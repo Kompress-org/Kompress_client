@@ -67,9 +67,9 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
         ResolvedAction::Keybind(KeybindAction::DeleteEntry)
     );
     register_aliases!(
-        "archive_entry",
-        &commands.archive_entry,
-        ResolvedAction::Keybind(KeybindAction::ArchiveEntry)
+        "save_version",
+        &commands.save_version,
+        ResolvedAction::Keybind(KeybindAction::SaveVersion)
     );
     register_aliases!(
         "find_file_palette_toggle",
@@ -145,9 +145,9 @@ pub fn system_defaults() -> CommandRegistry {
             ResolvedAction::Keybind(KeybindAction::DeleteEntry),
         ),
         (
-            "archive_entry",
-            "archive",
-            ResolvedAction::Keybind(KeybindAction::ArchiveEntry),
+            "save_version",
+            "save-version",
+            ResolvedAction::Keybind(KeybindAction::SaveVersion),
         ),
         (
             "find_file_palette_toggle",
@@ -196,12 +196,12 @@ mod tests {
     use crate::interaction::action::{KeybindAction, ResolvedAction};
 
     #[test]
-    fn archive_command_resolves_to_archive_entry() {
+    fn save_version_alias_resolves_to_save_version() {
         let registry = system_defaults();
 
         assert_eq!(
-            registry.match_action("archive"),
-            Some(ResolvedAction::Keybind(KeybindAction::ArchiveEntry))
+            registry.match_action("save-version"),
+            Some(ResolvedAction::Keybind(KeybindAction::SaveVersion))
         );
     }
 }

@@ -93,7 +93,7 @@ include!("logic/delete.rs");
 #[cfg(test)]
 mod tests {
     use super::{
-        archive_confirmation_message, handle_form_action, handle_form_content_changed, step_entry,
+        save_version_confirmation_message, handle_form_action, handle_form_content_changed, step_entry,
     };
     use crate::executor::action::AppAction;
     use crate::executor::handler::tests::PageOutcomeExt as _;
@@ -237,14 +237,14 @@ mod tests {
     }
 
     #[test]
-    fn archive_confirmation_describes_the_saved_row_not_unsaved_edits() {
+    fn save_version_confirmation_describes_the_saved_row_not_unsaved_edits() {
         let mut form = form_state(1, 1);
         form.id = 42;
         form.baseline_values[0] = "ACME Ltd".to_string();
         form.values[0] = "Unsaved rename".to_string();
         form.has_unsaved_changes = true;
 
-        let message = archive_confirmation_message(&form);
+        let message = save_version_confirmation_message(&form);
 
         assert!(message.contains("Table: table"));
         assert!(message.contains("Row: 42"));

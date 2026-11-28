@@ -96,10 +96,10 @@ pub enum AppAction {
         path: String,
         record_id: i64,
     },
-    ConfirmArchiveFormRow {
+    ConfirmSaveFormRowVersion {
         path: String,
     },
-    ArchiveFormRow {
+    SaveFormRowVersion {
         path: String,
         save_after: bool,
     },

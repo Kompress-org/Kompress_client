@@ -231,7 +231,7 @@ pub struct PendingFormDelete {
 }
 
 #[derive(Debug, Clone)]
-pub struct PendingFormArchive {
+pub struct PendingFormVersionSave {
     pub path: String,
 }
 
@@ -299,7 +299,7 @@ pub struct AppState {
     pub forms_runtime: FormRuntime,
     pub pending_form_picker_selection: Option<PendingFormPickerSelection>,
     pub pending_form_delete: Option<PendingFormDelete>,
-    pub pending_form_archive: Option<PendingFormArchive>,
+    pub pending_form_version_save: Option<PendingFormVersionSave>,
     pub pending_post_as_new_path: Option<String>,
     pub pending_versioned_update_path: Option<String>,
     pub pending_missing_account: Option<PendingMissingAccount>,
@@ -405,7 +405,7 @@ impl AppState {
             forms_runtime: FormRuntime::new(),
             pending_form_picker_selection: None,
             pending_form_delete: None,
-            pending_form_archive: None,
+            pending_form_version_save: None,
             pending_post_as_new_path: None,
             pending_versioned_update_path: None,
             pending_missing_account: None,

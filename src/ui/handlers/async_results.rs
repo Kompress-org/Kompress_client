@@ -402,7 +402,7 @@ pub fn process_form_save_result(
                             "Referenced data is in use",
                             &format!("{:#}", failure.error),
                             vec![
-                                "Archive first".to_string(),
+                                "Save version first".to_string(),
                                 "Update anyway".to_string(),
                                 crate::tr!("common-cancel"),
                             ],

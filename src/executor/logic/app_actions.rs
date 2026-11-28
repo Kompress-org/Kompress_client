@@ -253,19 +253,19 @@ impl ActionExecutor {
                 ));
                 None
             }
-            AppAction::ConfirmArchiveFormRow { path } => {
+            AppAction::ConfirmSaveFormRowVersion { path } => {
                 let Some(form) = state.form_state_for_path_ref(&path) else {
                     return None;
                 };
-                let message = crate::pages::forms::logic::archive_confirmation_message(form);
-                state.pending_form_archive =
-                    Some(crate::state::app::state::PendingFormArchive { path });
+                let message = crate::pages::forms::logic::save_version_confirmation_message(form);
+                state.pending_form_version_save =
+                    Some(crate::state::app::state::PendingFormVersionSave { path });
                 orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
                     crate::dialog::DialogData::new(
-                        "Archive entry",
+                        "Save row version",
                         message,
-                        vec!["Archive".to_string(), crate::tr!("common-cancel")],
-                        crate::ui::handlers::context::DialogPurpose::ConfirmArchiveFormRow,
+                        vec!["Save version".to_string(), crate::tr!("common-cancel")],
+                        crate::ui::handlers::context::DialogPurpose::ConfirmSaveFormRowVersion,
                     ),
                 ));
                 None

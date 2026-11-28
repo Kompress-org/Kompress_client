@@ -287,7 +287,7 @@ mod tests {
         assert_eq!(command_bar.submit(), "theme custom");
 
         command_bar.clear();
-        command_bar.set_completions(vec![tui_pages::CompletionEntry::new("archive", "")]);
+        command_bar.set_completions(vec![tui_pages::CompletionEntry::new("save-version", "")]);
         assert_eq!(command_bar.submit(), "");
     }
 

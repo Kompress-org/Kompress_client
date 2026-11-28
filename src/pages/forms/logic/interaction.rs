@@ -23,7 +23,7 @@ pub fn handle_form_action(
     state: &AppState,
 ) -> PageOutcome {
     if state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) {
-        if matches!(action, ResolvedAction::Keybind(KeybindAction::ArchiveEntry | KeybindAction::DeleteEntry)) {
+        if matches!(action, ResolvedAction::Keybind(KeybindAction::SaveVersion | KeybindAction::DeleteEntry)) {
             return PageOutcome::none();
         }
         let result = handle_form_action_with_unsaved_state(action, path, false);
@@ -32,19 +32,19 @@ pub fn handle_form_action(
             PageOutcome::none()
         } else { result };
     }
-    if matches!(action, ResolvedAction::Keybind(KeybindAction::ArchiveEntry)) {
+    if matches!(action, ResolvedAction::Keybind(KeybindAction::SaveVersion)) {
         let Some(form) = state.form_state_for_path_ref(path) else {
             return PageOutcome::none();
         };
         if form.id <= 0 {
             return crate::executor::handler::app(AppAction::ShowDialog {
-                title: "Archive entry".to_string(),
-                message: "Only a saved row can be archived.".to_string(),
+                title: "Save row version".to_string(),
+                message: "Only a saved row can have a version saved.".to_string(),
                 buttons: vec![crate::tr!("common-ok")],
                 purpose: crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
             });
         }
-        return crate::executor::handler::app(AppAction::ConfirmArchiveFormRow {
+        return crate::executor::handler::app(AppAction::ConfirmSaveFormRowVersion {
             path: path.to_string(),
         });
     }
@@ -73,7 +73,7 @@ pub fn handle_form_action(
     handle_form_action_with_unsaved_state(action, path, has_unsaved_changes)
 }
 
-pub fn archive_confirmation_message(form: &FormState) -> String {
+pub fn save_version_confirmation_message(form: &FormState) -> String {
     const DISPLAYED_FIELDS: usize = 6;
     const DISPLAYED_VALUE_CHARS: usize = 60;
 
@@ -131,13 +131,13 @@ pub fn archive_confirmation_message(form: &FormState) -> String {
         saved_fields.join("\n")
     };
     let unsaved_note = if form.has_unsaved_changes() {
-        "\n\nUnsaved edits are not included; the last saved data shown above will be archived."
+        "\n\nUnsaved edits are not included; the version will contain the last saved data shown above."
     } else {
         ""
     };
 
     format!(
-        "Archive the current saved version?\n\nTable: {}\nRow: {}\nScope: {}\n\nSaved data:\n{}{}\n\nExisting references keep this archived version. New references use the next version.",
+        "Save a version of the current row?\n\nTable: {}\nRow: {}\nScope: {}\n\nSaved data:\n{}{}\n\nExisting references keep this saved version. New references use the next version.",
         form.table_name, form.id, scope, saved_data, unsaved_note
     )
 }
@@ -374,7 +374,7 @@ pub fn handle_side_effect(
         | AppAction::FormChangePosition { path, .. }
         | AppAction::FormFetchData { path, .. }
         | AppAction::TriggerDeleteFormRow { path, .. }
-        | AppAction::ArchiveFormRow { path, .. } => Some(path),
+        | AppAction::SaveFormRowVersion { path, .. } => Some(path),
         _ => None,
     };
     if path.is_some_and(|path| state.form_state_for_path_ref(path).is_some_and(|form| form.is_search)) {
@@ -478,13 +478,13 @@ pub fn handle_side_effect(
                 crate::pages::forms::cursor::apply_navigation_cursor(state, &path);
             }
         }
-        AppAction::ArchiveFormRow { path, save_after } => {
+        AppAction::SaveFormRowVersion { path, save_after } => {
             let Some(form) = state.form_state_for_path_ref(&path).cloned() else {
                 return tui_pages::ActionExecution::Failed;
             };
             let result = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(grpc.archive_table_data(
-                    common::proto::komp_ac::tables_data::ArchiveTableDataRequest {
+                tokio::runtime::Handle::current().block_on(grpc.save_row_version(
+                    common::proto::komp_ac::tables_data::SaveRowVersionRequest {
                         profile_name: form.profile_name,
                         table_name: form.table_name,
                         id: form.id,
@@ -498,7 +498,7 @@ pub fn handle_side_effect(
                         form.row_revision = response.row_revision;
                     }
                     state.interaction.command_message = format!(
-                        "Archived current version for profiles: {}",
+                        "Saved row version for profiles: {}",
                         if response.affected_profiles.is_empty() {
                             "none".to_string()
                         } else {
@@ -516,7 +516,7 @@ pub fn handle_side_effect(
                 }
                 Ok(_) => return tui_pages::ActionExecution::Failed,
                 Err(error) => {
-                    state.interaction.command_message = format!("Archive failed: {error:#}");
+                    state.interaction.command_message = format!("Saving the row version failed: {error:#}");
                     return tui_pages::ActionExecution::Failed;
                 }
             }

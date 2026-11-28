@@ -64,7 +64,7 @@ revert = ["r"]
 find_file_palette_toggle = ["ff"]
 print = ["print"]
 delete = ["delete"]
-archive_entry = ["archive"]
+save_version = ["save-version"]
 
 # Words a date field turns into a date, typed instead of the date itself.
 [date_words]

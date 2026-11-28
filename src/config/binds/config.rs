@@ -239,7 +239,7 @@ pub struct CommandAliases {
     #[serde(default)]
     pub delete_entry: Vec<String>,
     #[serde(default)]
-    pub archive_entry: Vec<String>,
+    pub save_version: Vec<String>,
     #[serde(default)]
     pub find_file_palette_toggle: Vec<String>,
     #[serde(default)]
