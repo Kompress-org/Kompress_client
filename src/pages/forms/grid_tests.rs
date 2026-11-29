@@ -35,6 +35,7 @@ mod tests {
         type Pages = PageFn<Self, FormGridState>;
         type Handler = GridHandler;
         type Hooks = CanvasHooks;
+        type PaneState = ();
     }
 
     struct GridHandler;

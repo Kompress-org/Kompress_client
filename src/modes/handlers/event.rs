@@ -34,6 +34,7 @@ impl TuiApplication for ClientTuiApplication {
     type Pages = ClientPageProvider;
     type Handler = ClientTuiActionHandler;
     type Hooks = CanvasHooks;
+    type PaneState = ();
 }
 
 pub type ClientTuiPages = TuiPages<ClientTuiApplication>;
