@@ -4,6 +4,7 @@
 
 use super::FormState;
 use common::proto::komp_ac::tables_data::ResolvedTableLinkStatus;
+use common::script_operations::LedgerEffectOperation;
 use komp_app::field_info::{
     BooleanLedgerOperator, ColumnCarryRule, ColumnInfo, ColumnLinkMode, ColumnValidationRules,
     FieldEditability, FieldOriginKind, ScriptInputKind, SourceScriptInfo,
@@ -134,6 +135,34 @@ pub(crate) fn column_info_rows(
 
     if !info.used_by.is_empty() {
         rows.push(("Used by".to_string(), info.used_by.join(", ")));
+    }
+    for source in &info.ledger_sources {
+        let sign = match source.operation {
+            LedgerEffectOperation::Add => "+",
+            LedgerEffectOperation::Subtract => "−",
+            LedgerEffectOperation::Boolean | LedgerEffectOperation::Enum => "←",
+        };
+        rows.push((
+            "Ledger source".to_string(),
+            format!(
+                "{sign} {}.{} (via {})",
+                source.table, source.column, source.link_column
+            ),
+        ));
+    }
+    for target in &info.ledger_targets {
+        let sign = match target.operation {
+            LedgerEffectOperation::Add => "+",
+            LedgerEffectOperation::Subtract => "−",
+            LedgerEffectOperation::Boolean | LedgerEffectOperation::Enum => "→",
+        };
+        rows.push((
+            "Updates ledger".to_string(),
+            format!(
+                "{sign} {}.{} (via {})",
+                target.target_table, target.target_column, target.link_column
+            ),
+        ));
     }
     if let Some(currency) = &info.fixed_currency {
         rows.push(("Fixed currency".to_string(), currency.clone()));

@@ -2092,6 +2092,8 @@ mod tests {
             rounded: false,
             quantity_ledger: false,
             boolean_ledger: None,
+            ledger_sources: Vec::new(),
+            ledger_targets: Vec::new(),
             fixed_currency: None,
             conversion_inputs: Vec::new(),
             validation: None,
@@ -2155,16 +2157,19 @@ mod tests {
                 ScriptInputKind::ThisRow {
                     column: "price".to_string(),
                     source_script: None,
+                    source_ledger: Vec::new(),
                 },
                 ScriptInputKind::ThisRow {
                     column: "quantity".to_string(),
                     source_script: None,
+                    source_ledger: Vec::new(),
                 },
                 ScriptInputKind::LinkedColumn {
                     link_column: "customer".to_string(),
                     target_table: "customers".to_string(),
                     column: "discount".to_string(),
                     source_script: None,
+                    source_ledger: Vec::new(),
                 },
                 ScriptInputKind::RelatedAggregate {
                     operation: AggregateOperation::Sum,
