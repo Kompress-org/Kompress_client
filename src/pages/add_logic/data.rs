@@ -16,6 +16,7 @@ pub struct AddLogicState {
     pub script_content: String,
     pub enforcement: ScriptEnforcement,
     pub description_input: String,
+    pub display_equation_input: String,
     pub has_unsaved_changes: bool,
     pub editor_keybinding_mode: EditorKeybindingMode,
     pub linked_table_names: Vec<String>,
@@ -32,7 +33,7 @@ pub struct AddLogicScriptProvider {
 }
 
 impl AddLogicState {
-    pub const INPUT_FIELD_COUNT: usize = 2;
+    pub const INPUT_FIELD_COUNT: usize = 3;
 
     pub fn new() -> Self {
         Self {
@@ -44,6 +45,7 @@ impl AddLogicState {
             script_content: String::new(),
             enforcement: ScriptEnforcement::Strict,
             description_input: String::new(),
+            display_equation_input: String::new(),
             has_unsaved_changes: false,
             editor_keybinding_mode: EditorKeybindingMode::default(),
             linked_table_names: Vec::new(),
@@ -115,11 +117,12 @@ impl DataProvider for AddLogicState {
     fn field_name(&self, index: usize) -> &str {
         // Locale is fixed at startup, so the localized labels are computed once
         // and stored for the program lifetime (the trait requires `&str`).
-        static LABELS: std::sync::OnceLock<[String; 2]> = std::sync::OnceLock::new();
+        static LABELS: std::sync::OnceLock<[String; 3]> = std::sync::OnceLock::new();
         let labels = LABELS.get_or_init(|| {
             [
                 crate::tr!("field-logic-name"),
                 crate::tr!("field-description"),
+                crate::tr!("field-display-equation"),
             ]
         });
         labels.get(index).map(String::as_str).unwrap_or("")
@@ -129,6 +132,7 @@ impl DataProvider for AddLogicState {
         match index {
             0 => &self.logic_name_input,
             1 => &self.description_input,
+            2 => &self.display_equation_input,
             _ => "",
         }
     }
@@ -137,6 +141,7 @@ impl DataProvider for AddLogicState {
         match index {
             0 => self.logic_name_input = value,
             1 => self.description_input = value,
+            2 => self.display_equation_input = value,
             _ => return,
         }
 

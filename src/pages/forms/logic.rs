@@ -333,6 +333,7 @@ mod tests {
             target_column_type: common::field_type::FieldType::Text,
             script: r#"(steel_get_column "table" "input")"#.to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "table".to_string(),
                 link_column: "table".to_string(),
