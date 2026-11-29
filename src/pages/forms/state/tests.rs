@@ -2145,7 +2145,8 @@ mod tests {
         total.script = Some(ColumnScriptInfo {
             id: 1,
             script: "(* price quantity)".to_string(),
-            formula_preview: "(* price quantity)".to_string(),
+            readable_formula: "price × quantity".to_string(),
+            formula_preview: "price × quantity".to_string(),
             description: "Line total".to_string(),
             client_evaluable: true,
             overridable: true,
@@ -2176,7 +2177,7 @@ mod tests {
             row("Origin", "Auto (editable)"),
             row("Editability", "Editable (auto)"),
             row("Description", "Line total"),
-            row("Formula", "(* price quantity)"),
+            row("Formula", "price × quantity"),
             row("Input", "price = 12 (modified)"),
             row("Input", "quantity = 2"),
             row("Input", "customers.discount via customer = Acme"),
@@ -2201,6 +2202,12 @@ mod tests {
         state.column_info.get_mut("total").unwrap().script.as_mut().unwrap().client_evaluable = false;
         let (_, rows) = state.semantic_data_menu(2).expect("server script data menu");
         assert!(rows.contains(&row("Origin", "Formula (server)")));
+
+        state.column_info.get_mut("total").unwrap().script.as_mut().unwrap().formula_preview =
+            String::new();
+        let (_, rows) = state.semantic_data_menu(2).expect("long script data menu");
+        assert!(!rows.iter().any(|(key, _)| key == "Formula"));
+        assert!(rows.contains(&row("Input", "quantity = 2")));
     }
 
     #[test]

@@ -33,7 +33,11 @@ pub(crate) fn column_info_rows(
         if !script.description.is_empty() {
             rows.push(("Description".to_string(), script.description.clone()));
         }
-        rows.push(("Formula".to_string(), script.formula_preview.clone()));
+        // An empty preview means the formula does not read cleanly on one
+        // line; the Input rows below say what it uses instead.
+        if !script.formula_preview.is_empty() {
+            rows.push(("Formula".to_string(), script.formula_preview.clone()));
+        }
         for input in &script.inputs {
             rows.push(("Input".to_string(), input_label(form, input)));
         }
