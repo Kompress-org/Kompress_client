@@ -447,10 +447,11 @@ impl UiService {
         }
 
         #[cfg(feature = "validation")]
-        match validation {
+        let validations = match validation {
             Ok(response) => {
-                let validation_set = build_form_validation_set(&form_state.fields, response.fields);
+                let validation_set = build_form_validation_set(&form_state.fields, response.fields.clone());
                 form_state.set_validation_rules(validation_set.canvas, validation_set.server);
+                response.fields
             }
             Err(error) => {
                 tracing::warn!(
@@ -459,8 +460,22 @@ impl UiService {
                     table_name,
                     error
                 );
+                Vec::new()
             }
-        }
+        };
+        #[cfg(not(feature = "validation"))]
+        let validations = Vec::<common::proto::komp_ac::table_validation::FieldValidation>::new();
+        form_state.column_info = komp_app::field_info::build_table_column_info(
+            table_name,
+            &table_structure,
+            &profile_details.tables,
+            &form_state.table_scripts,
+            &validations,
+        )
+        .context("Failed to describe the table's columns")?
+        .into_iter()
+        .map(|info| (info.name.clone(), info))
+        .collect();
 
         Ok(form_state)
     }

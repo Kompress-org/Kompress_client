@@ -109,6 +109,9 @@ pub struct FormState {
     pub link_display_map: HashMap<usize, String>,
     pub resolved_links: HashMap<String, ResolvedTableLink>,
     pub link_modes: HashMap<String, LinkMode>,
+    /// What each column is, keyed by data key, as `komp_app::field_info`
+    /// works it out from the schema. Empty until a table view loads it.
+    pub column_info: HashMap<String, komp_app::field_info::ColumnInfo>,
     pub(crate) accounting_period_details: Option<AccountingPeriodDetails>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub child_references: HashMap<usize, ChildReferenceField>,
