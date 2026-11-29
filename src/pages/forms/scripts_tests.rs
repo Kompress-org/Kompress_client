@@ -72,6 +72,7 @@ mod tests {
                 r#"(decimal-add (steel_get_column "invoice" "left") (steel_get_column "invoice" "right"))"#
                     .to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![
                 FormScriptDependency {
                     target_table: "invoice".to_string(),
@@ -138,6 +139,7 @@ mod tests {
             script: r#"(decimal-add (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
                 .to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![
                 FormScriptDependency {
                     target_table: "invoice".to_string(),
@@ -208,6 +210,7 @@ mod tests {
             script: r#"(decimal-add (steel_get_column "odberatel" "zlava") (steel_get_column "dodavatel" "zlava"))"#
                 .to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![
                 FormScriptDependency {
                     target_table: "adresar".to_string(),
@@ -246,6 +249,7 @@ mod tests {
             target_column_type: FieldType::Text,
             script: r#"(steel_get_column "invoice" "secret")"#.to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "invoice".to_string(),
                 link_column: String::new(),
@@ -292,6 +296,7 @@ mod tests {
             target_column_type: FieldType::Numeric,
             script: r#"(decimal-add @count(items.price via invoice) 1)"#.to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "items".to_string(),
                 link_column: "items".to_string(),
@@ -338,6 +343,7 @@ mod tests {
             target_column_type: FieldType::Text,
             script: "@min(items.price via invoice)".to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "items".to_string(),
                 link_column: "items".to_string(),
@@ -384,6 +390,7 @@ mod tests {
             target_column_type: FieldType::Money,
             script: "@sum(items.price via invoice)".to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "items".to_string(),
                 link_column: "items".to_string(),
@@ -437,6 +444,7 @@ mod tests {
             target_column_type: FieldType::Text,
             script: "@id".to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "invoice".to_string(),
                 link_column: String::new(),
@@ -475,6 +483,7 @@ mod tests {
             target_column_type: "text".to_string(),
             script: "\"value\"".to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![PbScriptDependency {
                 target_table: "invoice".to_string(),
                 link_column: "invoice".to_string(),
@@ -498,6 +507,7 @@ mod tests {
             target_column_type: "int".to_string(),
             script: r#"(quantity-add "product" "stock" 5)"#.to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![PbScriptDependency {
                 target_table: "product".to_string(),
                 link_column: "product".to_string(),
@@ -541,6 +551,7 @@ mod tests {
                 target_column_type: FieldType::Numeric,
                 script: "(decimal-add 1 1)".to_string(),
                 description: String::new(),
+                display_equation: String::new(),
                 dependencies: vec![FormScriptDependency {
                     target_table: "invoice".to_string(),
                     link_column: String::new(),
@@ -558,6 +569,7 @@ mod tests {
                 target_column_type: FieldType::Numeric,
                 script: "(decimal-add 1 1)".to_string(),
                 description: String::new(),
+                display_equation: String::new(),
                 dependencies: vec![FormScriptDependency {
                     target_table: "invoice".to_string(),
                     link_column: String::new(),
@@ -596,6 +608,7 @@ mod tests {
             target_column_type: FieldType::Numeric,
             script: "(decimal-add 1 1)".to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "department".to_string(),
                 link_column: "department".to_string(),
@@ -630,6 +643,7 @@ mod tests {
             target_column_type: FieldType::Numeric,
             script: r#"(steel_get_column "department" "bonus")"#.to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
                 target_table: "department".to_string(),
                 link_column: "department".to_string(),
@@ -667,6 +681,7 @@ mod tests {
             target_column_type: FieldType::Money,
             script: r#"(money-div (money-new "EUR" (decimal "0.03")) 2)"#.to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: Vec::new(),
             client_evaluable: true,
         }]);
@@ -689,6 +704,7 @@ mod tests {
             target_column_type: FieldType::parse(target_type).unwrap(),
             script: source.to_string(),
             description: String::new(),
+            display_equation: String::new(),
             dependencies: inputs.iter().map(|column| FormScriptDependency {
                 target_table: "invoice".to_string(),
                 link_column: String::new(),

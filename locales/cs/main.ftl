@@ -313,6 +313,7 @@ field-target-table = Cílová tabulka
 field-csv-path = Cesta CSV
 field-set-name = Název sady
 field-description = Popis
+field-display-equation = Zobrazená rovnice
 field-global-rule-name = Název globálního pravidla
 field-item-name = Název položky
 field-item-description = Popis položky

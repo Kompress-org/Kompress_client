@@ -57,6 +57,7 @@ pub async fn process_pending_table_structure_fetch(
                                     state.logic_name_input.clone_from(&script.target_column);
                                     state.script_content = script.script.clone();
                                     state.description_input = script.description;
+                                    state.display_equation_input = script.display_equation;
                                     page.script_editor.set_text(script.script);
                                 } else {
                                     *command_message = format!("Invalid script enforcement for '{}'", script.target_column);

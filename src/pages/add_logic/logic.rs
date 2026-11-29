@@ -18,6 +18,8 @@ pub struct SaveLogicDraft {
     pub script: String,
     pub enforcement: ScriptEnforcement,
     pub description: String,
+    /// Empty lets the server suggest one when it saves the script.
+    pub display_equation: String,
 }
 
 pub fn focus_intent_from_canvas_dispatch(
@@ -75,6 +77,7 @@ impl TryFrom<&AddLogicState> for SaveLogicDraft {
             script: expand_script_reference_shorthand(&value.script_content, current_table),
             enforcement: value.enforcement,
             description: value.description_input.trim().to_string(),
+            display_equation: value.display_equation_input.trim().to_string(),
         })
     }
 }
@@ -90,6 +93,7 @@ pub async fn handle_save_logic_action(
         target_column: draft.target_column.clone(),
         script: draft.script,
         description: draft.description,
+        display_equation: draft.display_equation,
         enforcement: draft.enforcement.to_proto(),
     };
 

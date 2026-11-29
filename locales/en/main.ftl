@@ -318,6 +318,7 @@ field-target-table = Target table
 field-csv-path = CSV path
 field-set-name = Set Name
 field-description = Description
+field-display-equation = Display Equation
 field-global-rule-name = Global Rule Name
 field-item-name = Item Name
 field-item-description = Item Description

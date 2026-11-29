@@ -160,6 +160,7 @@ impl FormState {
 
     /// Build automatic data-menu rows for the active field. Specialized fields
     /// include parsed semantic data; every other column still reports its type.
+    /// Rows from the column's schema description follow the field's own rows.
     pub fn semantic_data_menu(
         &self,
         field_index: usize,
@@ -167,6 +168,17 @@ impl FormState {
         if let Some(menu) = self.conversion_data_menu(field_index) {
             return Some(menu);
         }
+        let (title, mut rows) = self.field_data_menu(field_index)?;
+        if let Some(info) = self.column_info.get(&self.fields[field_index].data_key) {
+            rows.extend(super::column_info_menu::column_info_rows(self, field_index, info));
+        }
+        Some((title, rows))
+    }
+
+    fn field_data_menu(
+        &self,
+        field_index: usize,
+    ) -> Option<(String, Vec<(String, String)>)> {
         let field = self.fields.get(field_index)?;
         if self.table_name == "journal_books" && field.data_key == "accounting_period_id" {
             let mut rows = vec![("Type".to_string(), "Accounting period".to_string())];
@@ -387,6 +399,7 @@ impl FormState {
             link_display_map: HashMap::new(),
             resolved_links: HashMap::new(),
             link_modes: HashMap::new(),
+            column_info: HashMap::new(),
             accounting_period_details: None,
             reference_displays: HashMap::new(),
             child_references: HashMap::new(),

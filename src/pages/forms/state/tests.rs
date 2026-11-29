@@ -2054,4 +2054,282 @@ mod tests {
         ).is_err());
         assert_eq!(state.field_value(0), "Parent A");
     }
+
+    fn info_field(key: &str, is_link: bool) -> FieldDefinition {
+        FieldDefinition {
+            original_display_name: key.to_string(),
+            display_name: key.to_string(),
+            data_key: key.to_string(),
+            field_type: if is_link {
+                common::field_type::FieldType::BigInt
+            } else {
+                common::field_type::FieldType::Text
+            },
+            is_link,
+            is_computed: false,
+            link_target_table: is_link.then(|| "customers".to_string()),
+        }
+    }
+
+    fn plain_column_info(name: &str) -> komp_app::field_info::ColumnInfo {
+        use komp_app::field_info::{ColumnInfo, FieldEditability, FieldOriginKind};
+        ColumnInfo {
+            name: name.to_string(),
+            declared_type: common::field_type::FieldType::Text,
+            storage_type: Some("text".to_string()),
+            origin: FieldOriginKind::Plain,
+            filter_category: FieldOriginKind::Plain.filter_category(),
+            editability: FieldEditability::Editable,
+            link_target: None,
+            link_mode: None,
+            coupled_linked_columns: Vec::new(),
+            linked_value: None,
+            script: None,
+            used_by: Vec::new(),
+            child_reference: None,
+            unique: false,
+            rounded: false,
+            quantity_ledger: false,
+            boolean_ledger: None,
+            fixed_currency: None,
+            conversion_inputs: Vec::new(),
+            validation: None,
+            carry: None,
+        }
+    }
+
+    fn with_info(state: &mut FormState, info: komp_app::field_info::ColumnInfo) {
+        state.column_info.insert(info.name.clone(), info);
+    }
+
+    fn row(key: &str, value: &str) -> (String, String) {
+        (key.to_string(), value.to_string())
+    }
+
+    #[test]
+    fn data_menu_shows_a_script_with_live_inputs_and_its_override() {
+        use common::script_operations::{AggregateOperation, LedgerEffectOperation};
+        use komp_app::field_info::{
+            ColumnScriptInfo, FieldEditability, FieldOriginKind, ScriptInputKind,
+        };
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "orders".to_string(),
+            vec![
+                info_field("price", false),
+                info_field("quantity", false),
+                info_field("total", false),
+                info_field("customer", true),
+            ],
+        );
+        state.values[0] = "12".to_string();
+        state.baseline_values[0] = "10".to_string();
+        state.values[1] = "2".to_string();
+        state.baseline_values[1] = "2".to_string();
+        state.values[2] = "30".to_string();
+        state.link_display_map.insert(3, "Acme".to_string());
+        state.script_overrides.insert(
+            "total".to_string(),
+            crate::pages::forms::scripts::ScriptOverride {
+                expected: Some("24".to_string()),
+                actual: Some("30".to_string()),
+                ..Default::default()
+            },
+        );
+        let mut price = plain_column_info("price");
+        price.used_by = vec!["total".to_string()];
+        with_info(&mut state, price);
+        let mut total = plain_column_info("total");
+        total.origin = FieldOriginKind::ScriptOverridable;
+        total.editability = FieldEditability::AutoEditable;
+        total.script = Some(ColumnScriptInfo {
+            id: 1,
+            script: "(* price quantity)".to_string(),
+            readable_formula: "price × quantity".to_string(),
+            formula_preview: "price × quantity".to_string(),
+            description: "Line total".to_string(),
+            client_evaluable: true,
+            overridable: true,
+            inputs: vec![
+                ScriptInputKind::ThisRow { column: "price".to_string() },
+                ScriptInputKind::ThisRow { column: "quantity".to_string() },
+                ScriptInputKind::LinkedColumn {
+                    link_column: "customer".to_string(),
+                    target_table: "customers".to_string(),
+                    column: "discount".to_string(),
+                },
+                ScriptInputKind::RelatedAggregate {
+                    operation: AggregateOperation::Sum,
+                    via_table: "order_lines".to_string(),
+                    column: Some("amount".to_string()),
+                },
+                ScriptInputKind::QuantityEffect {
+                    operation: LedgerEffectOperation::Add,
+                    target_table: "stock".to_string(),
+                    column: "qty".to_string(),
+                },
+            ],
+        });
+        with_info(&mut state, total);
+
+        let (_, rows) = state.semantic_data_menu(2).expect("script data menu");
+        assert_eq!(&rows[1..], &[
+            row("Origin", "Auto (editable)"),
+            row("Editability", "Editable (auto)"),
+            row("Description", "Line total"),
+            row("Formula", "price × quantity"),
+            row("Input", "price = 12 (modified)"),
+            row("Input", "quantity = 2"),
+            row("Input", "customers.discount via customer = Acme"),
+            row("Input", "sum(order_lines.amount)"),
+            row("Input", "add(stock.qty)"),
+            row("Calculated", "24"),
+            row("Current", "30"),
+        ]);
+
+        let (_, rows) = state.semantic_data_menu(0).expect("input data menu");
+        assert_eq!(&rows[1..], &[row("Used by", "total")]);
+
+        let total = state.column_info.get_mut("total").unwrap();
+        total.origin = FieldOriginKind::ScriptStrict;
+        total.editability = FieldEditability::ReadOnly;
+        state.script_overrides.clear();
+        let (_, rows) = state.semantic_data_menu(2).expect("strict script data menu");
+        assert!(rows.contains(&row("Origin", "Formula (locked)")));
+        assert!(rows.contains(&row("Editability", "Read-only")));
+        assert!(!rows.iter().any(|(key, _)| key == "Calculated" || key == "Current"));
+
+        state.column_info.get_mut("total").unwrap().script.as_mut().unwrap().client_evaluable = false;
+        let (_, rows) = state.semantic_data_menu(2).expect("server script data menu");
+        assert!(rows.contains(&row("Origin", "Formula (server)")));
+
+        state.column_info.get_mut("total").unwrap().script.as_mut().unwrap().formula_preview =
+            String::new();
+        let (_, rows) = state.semantic_data_menu(2).expect("long script data menu");
+        assert!(!rows.iter().any(|(key, _)| key == "Formula"));
+        assert!(rows.contains(&row("Input", "quantity = 2")));
+    }
+
+    #[test]
+    fn data_menu_lists_the_values_a_copied_link_also_fills() {
+        use komp_app::field_info::{ColumnLinkMode, FieldOriginKind};
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![info_field("customer", true)],
+        );
+        state.link_modes.insert("customer".to_string(), LinkMode::Copied);
+        let mut customer = plain_column_info("customer");
+        customer.origin = FieldOriginKind::LinkCopied;
+        customer.link_target = Some("customers".to_string());
+        customer.link_mode = Some(ColumnLinkMode::Copied);
+        customer.coupled_linked_columns = vec!["customer_name".to_string(), "vat".to_string()];
+        with_info(&mut state, customer);
+
+        let (_, rows) = state.semantic_data_menu(0).expect("link data menu");
+
+        assert_eq!(rows, vec![
+            row("Type", "bigint"),
+            row("Link mode", "COPIED"),
+            row("Origin", "Copied → customers"),
+            row("Also fills", "customer_name, vat"),
+        ]);
+    }
+
+    #[test]
+    fn data_menu_shows_where_a_linked_value_comes_from() {
+        use komp_app::field_info::{ColumnLinkMode, FieldOriginKind, LinkedValueSource};
+        use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![info_field("customer_name", false)],
+        );
+        state.resolved_links.insert("customer".to_string(), ResolvedTableLink {
+            id: 7,
+            status: ResolvedTableLinkStatus::Superseded as i32,
+            ..Default::default()
+        });
+        let mut name = plain_column_info("customer_name");
+        name.origin = FieldOriginKind::LinkedValue;
+        name.linked_value = Some(LinkedValueSource {
+            link_column: "customer".to_string(),
+            source_column: "name".to_string(),
+            source_table: Some("customers".to_string()),
+            mode: Some(ColumnLinkMode::Copied),
+        });
+        with_info(&mut state, name);
+
+        let (_, rows) = state.semantic_data_menu(0).expect("copied linked value data menu");
+        assert_eq!(&rows[1..], &[
+            row("Origin", "From customer → name (Copied)"),
+            row("Source", "customer → customers.name"),
+            row("Mode", "Copied"),
+            row("Status", "Newer version available"),
+        ]);
+
+        let source = state.column_info.get_mut("customer_name").unwrap().linked_value.as_mut().unwrap();
+        source.mode = Some(ColumnLinkMode::Lookup);
+        let (_, rows) = state.semantic_data_menu(0).expect("lookup linked value data menu");
+        assert_eq!(&rows[1..], &[
+            row("Origin", "From customer → name (Lookup)"),
+            row("Source", "customer → customers.name"),
+            row("Mode", "Lookup"),
+        ]);
+
+        // A display column without its own mode reads the way its link does.
+        state.column_info.get_mut("customer_name").unwrap().linked_value.as_mut().unwrap().mode = None;
+        let mut customer = plain_column_info("customer");
+        customer.link_mode = Some(ColumnLinkMode::Copied);
+        with_info(&mut state, customer);
+        let (_, rows) = state.semantic_data_menu(0).expect("display column data menu");
+        assert!(rows.contains(&row("Mode", "Copied")));
+        assert!(rows.contains(&row("Status", "Newer version available")));
+    }
+
+    #[test]
+    fn data_menu_lists_validation_rules_carry_rule_and_flags() {
+        use komp_app::field_info::{ColumnCarryRule, ColumnValidationRules, FieldEditability};
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "items".to_string(),
+            vec![info_field("code", false)],
+        );
+        let mut code = plain_column_info("code");
+        code.editability = FieldEditability::Locked;
+        code.unique = true;
+        code.rounded = true;
+        code.validation = Some(ColumnValidationRules {
+            required: true,
+            required_by: vec!["kind".to_string()],
+            locked: true,
+            min_length: Some(2),
+            max_length: Some(8),
+            has_pattern: true,
+            pattern_description: Some("Letters".to_string()),
+            allowed_values: vec!["AB".to_string(), "CD".to_string()],
+            mask_pattern: Some("AA-00".to_string()),
+            external_validation: true,
+        });
+        code.carry = Some(ColumnCarryRule::Increment { source_column: None });
+        with_info(&mut state, code);
+
+        let (_, rows) = state.semantic_data_menu(0).expect("validated data menu");
+        assert_eq!(&rows[1..], &[
+            row("Editability", "Locked"),
+            row("Unique", "Yes"),
+            row("Rounded", "Yes"),
+            row(
+                "Rules",
+                "Required, Required by kind, Length 2–8, Pattern: Letters, One of AB | CD, Mask AA-00, External validation",
+            ),
+            row("New row", "Increment"),
+        ]);
+
+        state.column_info.get_mut("code").unwrap().carry = Some(ColumnCarryRule::Copy {
+            source_column: Some("previous_code".to_string()),
+        });
+        let (_, rows) = state.semantic_data_menu(0).expect("copy carry data menu");
+        assert_eq!(rows.last(), Some(&row("New row", "Copy from previous_code")));
+    }
 }
