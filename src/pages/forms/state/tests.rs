@@ -2152,8 +2152,14 @@ mod tests {
             client_evaluable: true,
             overridable: true,
             inputs: vec![
-                ScriptInputKind::ThisRow { column: "price".to_string() },
-                ScriptInputKind::ThisRow { column: "quantity".to_string() },
+                ScriptInputKind::ThisRow {
+                    column: "price".to_string(),
+                    source_script: None,
+                },
+                ScriptInputKind::ThisRow {
+                    column: "quantity".to_string(),
+                    source_script: None,
+                },
                 ScriptInputKind::LinkedColumn {
                     link_column: "customer".to_string(),
                     target_table: "customers".to_string(),

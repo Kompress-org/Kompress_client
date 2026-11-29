@@ -40,20 +40,31 @@ pub(crate) fn column_info_rows(
         }
         for input in &script.inputs {
             rows.push(("Input".to_string(), input_label(form, input)));
-            if let ScriptInputKind::LinkedColumn {
-                source_script: Some(source),
-                ..
-            } = input
-            {
-                rows.push((
-                    "Source formula".to_string(),
-                    format!(
-                        "{}.{}: {}",
-                        source.table,
-                        source.column,
-                        source_formula_text(source)
-                    ),
-                ));
+            match input {
+                ScriptInputKind::ThisRow {
+                    source_script: Some(source),
+                    ..
+                } => {
+                    rows.push((
+                        "Source formula".to_string(),
+                        format!("{}: {}", source.column, source_formula_text(source)),
+                    ));
+                }
+                ScriptInputKind::LinkedColumn {
+                    source_script: Some(source),
+                    ..
+                } => {
+                    rows.push((
+                        "Source formula".to_string(),
+                        format!(
+                            "{}.{}: {}",
+                            source.table,
+                            source.column,
+                            source_formula_text(source)
+                        ),
+                    ));
+                }
+                _ => {}
             }
         }
         if let Some(field) = form.fields.get(field_index)
@@ -233,7 +244,7 @@ fn editability_label(editability: FieldEditability) -> Option<&'static str> {
 
 fn input_label(form: &FormState, input: &ScriptInputKind) -> String {
     match input {
-        ScriptInputKind::ThisRow { column } => {
+        ScriptInputKind::ThisRow { column, .. } => {
             format!("{column} = {}", live_value(form, column))
         }
         ScriptInputKind::LinkedColumn {
