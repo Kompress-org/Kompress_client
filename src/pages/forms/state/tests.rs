@@ -2082,6 +2082,7 @@ mod tests {
             editability: FieldEditability::Editable,
             link_target: None,
             link_mode: None,
+            link_display_script: None,
             coupled_linked_columns: Vec::new(),
             linked_value: None,
             script: None,
@@ -2157,6 +2158,7 @@ mod tests {
                     link_column: "customer".to_string(),
                     target_table: "customers".to_string(),
                     column: "discount".to_string(),
+                    source_script: None,
                 },
                 ScriptInputKind::RelatedAggregate {
                     operation: AggregateOperation::Sum,
@@ -2257,6 +2259,7 @@ mod tests {
             source_column: "name".to_string(),
             source_table: Some("customers".to_string()),
             mode: Some(ColumnLinkMode::Copied),
+            source_script: None,
         });
         with_info(&mut state, name);
 

@@ -6,7 +6,7 @@ use super::FormState;
 use common::proto::komp_ac::tables_data::ResolvedTableLinkStatus;
 use komp_app::field_info::{
     BooleanLedgerOperator, ColumnCarryRule, ColumnInfo, ColumnLinkMode, ColumnValidationRules,
-    FieldEditability, FieldOriginKind, ScriptInputKind,
+    FieldEditability, FieldOriginKind, ScriptInputKind, SourceScriptInfo,
 };
 
 /// Rows describing `info`, the column shown at `field_index` of `form`.
@@ -40,6 +40,21 @@ pub(crate) fn column_info_rows(
         }
         for input in &script.inputs {
             rows.push(("Input".to_string(), input_label(form, input)));
+            if let ScriptInputKind::LinkedColumn {
+                source_script: Some(source),
+                ..
+            } = input
+            {
+                rows.push((
+                    "Source formula".to_string(),
+                    format!(
+                        "{}.{}: {}",
+                        source.table,
+                        source.column,
+                        source_formula_text(source)
+                    ),
+                ));
+            }
         }
         if let Some(field) = form.fields.get(field_index)
             && let Some(entry) = form
@@ -58,6 +73,18 @@ pub(crate) fn column_info_rows(
                 form.values.get(field_index).cloned().unwrap_or_default(),
             ));
         }
+    }
+
+    if let Some(source) = &info.link_display_script {
+        rows.push((
+            "Source formula".to_string(),
+            format!(
+                "{}.{}: {}",
+                source.table,
+                source.column,
+                source_formula_text(source)
+            ),
+        ));
     }
 
     if !info.coupled_linked_columns.is_empty() {
@@ -88,6 +115,9 @@ pub(crate) fn column_info_rows(
             {
                 rows.push(("Status".to_string(), "Newer version available".to_string()));
             }
+        }
+        if let Some(script) = &source.source_script {
+            rows.push(("Source formula".to_string(), source_formula_text(script)));
         }
     }
 
@@ -180,6 +210,18 @@ fn mode_label(mode: ColumnLinkMode) -> &'static str {
     }
 }
 
+fn source_formula_text(source: &SourceScriptInfo) -> String {
+    if !source.formula_preview.is_empty() {
+        source.formula_preview.clone()
+    } else {
+        source
+            .readable_formula
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
 fn editability_label(editability: FieldEditability) -> Option<&'static str> {
     match editability {
         FieldEditability::Editable => None,
@@ -198,6 +240,7 @@ fn input_label(form: &FormState, input: &ScriptInputKind) -> String {
             link_column,
             target_table,
             column,
+            ..
         } => {
             let value = form
                 .fields
