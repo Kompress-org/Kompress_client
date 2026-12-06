@@ -8,15 +8,13 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
-use std::str::FromStr;
-use ui_guide::protocol::{ActionKeys, CommandWords};
-use ui_guide::snapshot::{ActiveKey, ModeBinding, UiSnapshot, effective_keys, mode_kind};
-use ui_guide::types::{
-    ActionId, ClientKind, CommandAlias, FocusKind, Language, ModeKind, OverlayKind, PageKind,
+use ui_guide::snapshot::{
+    ActiveKey, ModeBinding, TABLE_FORM_PAGE, UiSnapshot, effective_keys, mode_kind,
 };
+use ui_guide::types::{ClientKind, FocusKind, Language, ModeKind, OverlayKind, is_slug};
 
 pub(crate) struct KeyRow {
-    action: ActionId,
+    action: String,
     description: String,
     /// `(mode, key sequence)`, as the user's configuration binds them.
     bindings: Vec<(String, String)>,
@@ -37,8 +35,6 @@ impl TuiGuide {
         }
         let keys = key_rows(config)?;
         let publisher = GuidePublisher::default();
-        publisher.set_action_keys(action_keys(&keys));
-        publisher.set_commands(command_words(config));
         let task = komp_app::ui_guide::start(&config.ui_guide, ClientKind::Tui, publisher.clone());
         Ok(Some(Self {
             publisher,
@@ -68,7 +64,7 @@ impl TuiGuide {
         let mut snapshot = UiSnapshot {
             client_kind: ClientKind::Tui,
             logged_in: token.is_some(),
-            page: page_kind(&router.current),
+            page: page_kind(&router.current).to_string(),
             current_table: None,
             mode: modes
                 .iter()
@@ -98,34 +94,34 @@ fn language(language: ConfigLanguage) -> Language {
     }
 }
 
-pub(crate) fn page_kind(page: &Page) -> PageKind {
+pub(crate) fn page_kind(page: &Page) -> &'static str {
     match page {
-        Page::Welcome(_) => PageKind::Welcome,
-        Page::Connections(_) => PageKind::Connections,
-        Page::Intro(_) => PageKind::Intro,
-        Page::Auth(_) => PageKind::Auth,
-        Page::Login(_) => PageKind::Login,
-        Page::Register(_) => PageKind::Register,
-        Page::ChangePassword(_) => PageKind::ChangePassword,
-        Page::SshAuth(_) => PageKind::SshAuth,
-        Page::Security(_) => PageKind::Security,
-        Page::Admin(_) => PageKind::Admin,
-        Page::NonAdmin(_) => PageKind::NonAdmin,
-        Page::Keybindings(_) => PageKind::KeybindingDiagnostics,
-        Page::Print(_) => PageKind::Print,
-        Page::PrintPreview(_) => PageKind::PrintPreview,
-        Page::AddValidation(_) => PageKind::AddValidation,
-        Page::AddValidationSet(_) => PageKind::AddValidationSet,
-        Page::AddValidationRule(_) => PageKind::AddValidationRule,
-        Page::AddValidationRulePicker(_) => PageKind::AddValidationRulePicker,
-        Page::AddLogic(_) => PageKind::AddLogic,
-        Page::AddTable(_) => PageKind::AddTable,
-        Page::Import(_) => PageKind::Import,
-        Page::Export(_) => PageKind::Export,
-        Page::Form(_) => PageKind::TableForm,
-        Page::PostingTemplates(_) | Page::PostingTemplate(_) => PageKind::PostingTemplates,
-        Page::Accounting(_) => PageKind::Accounting,
-        Page::Preview(_) => PageKind::Preview,
+        Page::Welcome(_) => "welcome",
+        Page::Connections(_) => "connections",
+        Page::Intro(_) => "intro",
+        Page::Auth(_) => "auth",
+        Page::Login(_) => "login",
+        Page::Register(_) => "register",
+        Page::ChangePassword(_) => "change_password",
+        Page::SshAuth(_) => "ssh_auth",
+        Page::Security(_) => "security",
+        Page::Admin(_) => "admin",
+        Page::NonAdmin(_) => "non_admin",
+        Page::Keybindings(_) => "keybinding_diagnostics",
+        Page::Print(_) => "print",
+        Page::PrintPreview(_) => "print_preview",
+        Page::AddValidation(_) => "add_validation",
+        Page::AddValidationSet(_) => "add_validation_set",
+        Page::AddValidationRule(_) => "add_validation_rule",
+        Page::AddValidationRulePicker(_) => "add_validation_rule_picker",
+        Page::AddLogic(_) => "add_logic",
+        Page::AddTable(_) => "add_table",
+        Page::Import(_) => "import",
+        Page::Export(_) => "export",
+        Page::Form(_) => TABLE_FORM_PAGE,
+        Page::PostingTemplates(_) | Page::PostingTemplate(_) => "posting_templates",
+        Page::Accounting(_) => "accounting",
+        Page::Preview(_) => "preview",
     }
 }
 
@@ -163,88 +159,19 @@ fn overlay_kind(focus: &ClientFocusManager, target: Option<&FocusTarget>) -> Ove
     }
 }
 
-/// Only actions in the guide's vocabulary pass: macros and anything else are not offered.
+/// Only valid snake_case action identifiers pass: macros and anything else are not offered.
 pub(crate) fn key_rows(config: &Config) -> Result<Vec<KeyRow>> {
-    let rows = crate::command_palette::keybindings::bound_actions(config).map_err(|e| anyhow!(e))?;
+    let rows =
+        crate::command_palette::keybindings::bound_actions(config).map_err(|e| anyhow!(e))?;
     Ok(rows
         .into_iter()
-        .filter_map(|row| {
-            Some(KeyRow {
-                action: ActionId::from_str(row.name).ok()?,
-                description: row.description.to_string(),
-                bindings: row.bindings,
-            })
+        .filter(|row| is_slug(row.name))
+        .map(|row| KeyRow {
+            action: row.name.to_string(),
+            description: row.description.to_string(),
+            bindings: row.bindings,
         })
         .collect())
-}
-
-/// The modes a user is in when not typing, best first: `global` works on every such page.
-const RESTING_MODES: [&str; 4] = ["global", "general", "common", "nor"];
-
-/// One action's keys from the first resting mode that binds it, so a key from another
-/// mode is never offered. An action no resting mode binds keeps what it has.
-fn resting_keys(row: &KeyRow) -> Vec<String> {
-    let of_mode = |wanted: &str| -> Vec<String> {
-        row.bindings
-            .iter()
-            .filter(|(mode, _)| mode == wanted)
-            .map(|(_, key)| key.clone())
-            .collect()
-    };
-    let mut keys = RESTING_MODES
-        .iter()
-        .map(|mode| of_mode(mode))
-        .find(|keys| !keys.is_empty())
-        .unwrap_or_else(|| row.bindings.iter().map(|(_, key)| key.clone()).collect());
-    keys.sort();
-    keys.dedup();
-    keys
-}
-
-/// Moving focus has to work from buttons and out of form fields alike, and `Tab` only
-/// cycles inside a form, so only keys that move down in both count.
-fn focus_keys(rows: &[KeyRow], keys: Vec<String>) -> Vec<String> {
-    let Some(field) = rows.iter().find(|row| row.action == ActionId::MoveDown) else {
-        return keys;
-    };
-    let in_fields = |key: &String| {
-        field
-            .bindings
-            .iter()
-            .any(|(mode, bound)| mode == "nor" && bound == key)
-    };
-    let both: Vec<String> = keys.iter().filter(|key| in_fields(key)).cloned().collect();
-    if both.is_empty() { keys } else { both }
-}
-
-pub(crate) fn action_keys(rows: &[KeyRow]) -> Vec<ActionKeys> {
-    rows.iter()
-        .map(|row| {
-            let keys = resting_keys(row);
-            ActionKeys {
-                action: row.action,
-                keys: if row.action == ActionId::NavDown {
-                    focus_keys(rows, keys)
-                } else {
-                    keys
-                },
-            }
-        })
-        .collect()
-}
-
-/// A built-in word always works and an alias from the config is added to it.
-pub(crate) fn command_words(config: &Config) -> Vec<CommandWords> {
-    let words = |alias: CommandAlias, configured: &[String]| {
-        let mut words = vec![alias.as_str().to_string()];
-        words.extend(configured.iter().cloned());
-        words.dedup();
-        CommandWords { alias, words }
-    };
-    vec![
-        words(CommandAlias::FindFile, &config.commands.find_file_palette_toggle),
-        words(CommandAlias::Print, &config.commands.print),
-    ]
 }
 
 pub(crate) fn active_keys(rows: &[KeyRow], modes: &[String]) -> Vec<ActiveKey> {
@@ -254,23 +181,12 @@ pub(crate) fn active_keys(rows: &[KeyRow], modes: &[String]) -> Vec<ActiveKey> {
             row.bindings.iter().map(|(mode, key)| ModeBinding {
                 mode,
                 key,
-                action: row.action,
+                action: &row.action,
                 description: &row.description,
             })
         })
         .collect();
     effective_keys(modes, &bindings)
-}
-
-/// The page a guide destination is, as the client names its pages.
-#[cfg(test)]
-pub(crate) fn destination_page(id: ui_guide::types::DestinationId) -> PageKind {
-    ui_guide::catalog::data::seed()
-        .destinations
-        .iter()
-        .find(|d| d.destination.id == id && d.clients.contains(&ClientKind::Tui))
-        .map(|d| d.page)
-        .expect("a TUI destination")
 }
 
 #[cfg(test)]
@@ -280,7 +196,7 @@ mod ui_guide_tests {
 
     fn row() -> KeyRow {
         KeyRow {
-            action: ActionId::Save,
+            action: "save".into(),
             description: "Save".into(),
             bindings: vec![
                 ("nor".into(), "ctrl+s".into()),
@@ -302,19 +218,13 @@ mod ui_guide_tests {
     #[test]
     fn ui_guide_a_key_means_what_the_first_mode_says() {
         let exit = KeyRow {
-            action: ActionId::Exit,
+            action: "exit".into(),
             description: "Exit".into(),
             bindings: vec![("common".into(), "ctrl+s".into())],
         };
         let active = active_keys(&[exit, row()], &["nor".into(), "common".into()]);
         assert_eq!(active.len(), 1);
-        assert!(matches!(active[0].action, ActiveAction::Action(ActionId::Save)));
-    }
-
-    #[test]
-    fn ui_guide_action_keys_list_each_key_once() {
-        // `general` comes before `nor`, so the key bound only in `nor` is not offered.
-        assert_eq!(action_keys(&[row()])[0].keys, ["g s"]);
+        assert!(matches!(active[0].action, ActiveAction::Action(ref id) if id == "save"));
     }
 
     #[test]
@@ -322,7 +232,7 @@ mod ui_guide_tests {
         let mut snapshot = UiSnapshot {
             client_kind: ClientKind::Tui,
             logged_in: true,
-            page: PageKind::Intro,
+            page: "intro".into(),
             current_table: None,
             mode: ModeKind::General,
             focus: FocusKind::None,
@@ -332,46 +242,8 @@ mod ui_guide_tests {
         };
         snapshot.set_current_table(Some("orders"));
         assert!(snapshot.current_table.is_none());
-        snapshot.page = PageKind::TableForm;
+        snapshot.page = TABLE_FORM_PAGE.into();
         snapshot.set_current_table(Some("orders"));
         assert_eq!(snapshot.current_table.unwrap().as_str(), "orders");
-    }
-
-    /// A step with no key leaves the user stuck, so with the shipped config every action
-    /// the catalog can ask for has to have one.
-    #[test]
-    fn ui_guide_tui_catalog_actions_exist_in_the_client() {
-        use ui_guide::catalog::StepKind;
-        let config: Config = toml::from_str(include_str!("../default_config.toml")).unwrap();
-        let known = action_keys(&key_rows(&config).unwrap());
-        let has_key = |action: &ActionId| {
-            known
-                .iter()
-                .any(|entry| entry.action == *action && !entry.keys.is_empty())
-        };
-        let catalog = ui_guide::catalog::data::seed();
-        let edges = catalog
-            .edges
-            .iter()
-            .filter(|edge| edge.client == ClientKind::Tui)
-            .map(|edge| &edge.step);
-        let steps = catalog
-            .workflows
-            .iter()
-            .flat_map(|workflow| &workflow.variants)
-            .filter(|variant| variant.client == ClientKind::Tui)
-            .flat_map(|variant| &variant.steps);
-        let mut missing: Vec<&str> = edges
-            .chain(steps)
-            .filter_map(|step| match step {
-                StepKind::Action(action) if !has_key(action) => {
-                    Some(action.as_str())
-                }
-                _ => None,
-            })
-            .collect();
-        missing.sort();
-        missing.dedup();
-        assert!(missing.is_empty(), "no key in the shipped config: {missing:?}");
     }
 }
