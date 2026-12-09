@@ -9,7 +9,8 @@ use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
 use ui_guide::snapshot::{
-    ActiveKey, ModeBinding, NavEntry, TABLE_FORM_PAGE, UiSnapshot, effective_keys, mode_kind,
+    ActiveKey, ModeBinding, NavEntry, ScreenSection, TABLE_FORM_PAGE, UiSnapshot, effective_keys,
+    mode_kind,
 };
 use ui_guide::types::{
     AvailabilityActor, ClientKind, FocusKind, ItemAvailability, Language, ModeKind, OverlayKind,
@@ -64,6 +65,8 @@ impl TuiGuide {
         .map(|mode| mode.as_str().to_string())
         .collect();
         let token = app_state.auth_state.auth_token.clone();
+        let (screen_title, screen_sections, screen_actions) =
+            screen_context(&router.current, token.is_some());
         let mut snapshot = UiSnapshot {
             client_kind: ClientKind::Tui,
             logged_in: token.is_some(),
@@ -77,6 +80,9 @@ impl TuiGuide {
             overlay: overlay_kind(focus, target.as_ref()),
             active_keys: active_keys(&self.keys, &modes),
             navigation: navigation_entries(app_state),
+            screen_title,
+            screen_sections,
+            screen_actions,
             language: self.language,
         };
         // Only the table name: the form path also holds the profile.
@@ -237,6 +243,183 @@ fn navigation_entries(app_state: &AppState) -> Vec<NavEntry> {
     ]
 }
 
+fn screen_context(page: &Page, logged_in: bool) -> (Option<String>, Vec<ScreenSection>, Vec<String>) {
+    use crate::pages::add_table::data::AddTableStep;
+    match page {
+        Page::Welcome(_) => (None, Vec::new(), Vec::new()),
+        Page::Connections(_) => (None, Vec::new(), Vec::new()),
+        Page::Intro(_) => (
+            Some(crate::tr!("intro-forms-title")),
+            Vec::new(),
+            vec![
+                crate::tr!("intro-btn-continue"),
+                crate::tr!("intro-btn-admin"),
+                crate::tr!("intro-btn-auth"),
+                crate::tr!("intro-btn-document-archive"),
+                crate::tr!("intro-btn-posting-templates"),
+                crate::tr!("intro-btn-keybindings"),
+            ],
+        ),
+        Page::Auth(_) => {
+            let mut actions = vec![
+                crate::tr!("intro-btn-login"),
+                crate::tr!("intro-btn-register"),
+                crate::tr!("password-button-change"),
+                crate::tr!("password-button-reset"),
+            ];
+            if logged_in {
+                actions.push(crate::tr!("common-logout"));
+            }
+            actions.push(crate::tr!("common-cancel"));
+            (Some(crate::tr!("auth-title")), Vec::new(), actions)
+        }
+        Page::Login(_) => (Some(crate::tr!("login-title")), Vec::new(), Vec::new()),
+        Page::Register(_) => (Some(crate::tr!("register-title")), Vec::new(), Vec::new()),
+        Page::ChangePassword(_) => (Some(crate::tr!("password-title")), Vec::new(), Vec::new()),
+        Page::SshAuth(_) => (Some(crate::tr!("auth-title")), Vec::new(), Vec::new()),
+        Page::Security(_) => (Some(crate::tr!("auth-title")), Vec::new(), Vec::new()),
+        Page::Admin(_) => (
+            Some(crate::tr!("admin-title")),
+            vec![
+                ScreenSection {
+                    id: "profiles".into(),
+                    label: crate::tr!("admin-profiles-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "details".into(),
+                    label: crate::tr!("admin-details-title"),
+                    active: false,
+                    availability: None,
+                },
+            ],
+            vec![
+                crate::tr!("admin-btn-add-logic"),
+                crate::tr!("admin-btn-add-validation"),
+                crate::tr!("admin-btn-add-rules"),
+                crate::tr!("admin-btn-add-table"),
+                crate::tr!("common-import"),
+                crate::tr!("common-export"),
+            ],
+        ),
+        Page::NonAdmin(_) => (
+            Some(crate::tr!("admin-title")),
+            vec![
+                ScreenSection {
+                    id: "profiles".into(),
+                    label: crate::tr!("admin-profiles-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "details".into(),
+                    label: crate::tr!("admin-details-title"),
+                    active: false,
+                    availability: None,
+                },
+            ],
+            vec![crate::tr!("common-print"), crate::tr!("common-cancel")],
+        ),
+        Page::Keybindings(_) => (
+            Some(crate::tr!("palette-keybindings-title")),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Page::Print(_) => (
+            Some(crate::tr!("print-title")),
+            vec![
+                ScreenSection {
+                    id: "templates".into(),
+                    label: crate::tr!("print-templates-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "targets".into(),
+                    label: crate::tr!("print-targets-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "sources".into(),
+                    label: crate::tr!("print-sources-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "selection".into(),
+                    label: crate::tr!("print-selection-title"),
+                    active: false,
+                    availability: None,
+                },
+            ],
+            vec![crate::tr!("common-export"), crate::tr!("common-cancel")],
+        ),
+        Page::PrintPreview(_) => (
+            Some(crate::tr!("print-title")),
+            Vec::new(),
+            vec![
+                crate::tr!("common-edit"),
+                crate::tr!("common-save"),
+                crate::tr!("common-close"),
+            ],
+        ),
+        Page::AddValidation(_)
+        | Page::AddValidationSet(_)
+        | Page::AddValidationRule(_)
+        | Page::AddValidationRulePicker(_) => (
+            Some(crate::tr!("add-validation-title")),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Page::AddLogic(_) => (Some(crate::tr!("add-logic-title")), Vec::new(), Vec::new()),
+        Page::AddTable(state) => {
+            let step = state.state().step;
+            (
+                Some(crate::tr!("add-table-title")),
+                vec![
+                    ScreenSection {
+                        id: "columns".into(),
+                        label: "Columns".into(),
+                        active: step == AddTableStep::Columns,
+                        availability: None,
+                    },
+                    ScreenSection {
+                        id: "options".into(),
+                        label: "Options".into(),
+                        active: step == AddTableStep::Options,
+                        availability: None,
+                    },
+                ],
+                Vec::new(),
+            )
+        }
+        Page::Import(_) => (
+            Some(crate::tr!("import-title")),
+            Vec::new(),
+            vec![
+                crate::tr!("common-preview"),
+                crate::tr!("common-import"),
+                crate::tr!("common-cancel"),
+            ],
+        ),
+        Page::Export(_) => (
+            Some(crate::tr!("export-title")),
+            Vec::new(),
+            vec![crate::tr!("common-export"), crate::tr!("common-cancel")],
+        ),
+        Page::Form(_) => (Some(crate::tr!("intro-forms-title")), Vec::new(), Vec::new()),
+        Page::PostingTemplates(_) | Page::PostingTemplate(_) => (
+            Some(crate::tr!("intro-btn-posting-templates")),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Page::Accounting(_) => (None, Vec::new(), Vec::new()),
+        Page::Preview(_) => (Some(crate::tr!("common-preview")), Vec::new(), Vec::new()),
+    }
+}
+
 /// Only valid snake_case action identifiers pass: macros and anything else are not offered.
 pub(crate) fn key_rows(config: &Config) -> Result<Vec<KeyRow>> {
     let rows =
@@ -317,6 +500,9 @@ mod ui_guide_tests {
             overlay: OverlayKind::None,
             active_keys: Vec::new(),
             navigation: Vec::new(),
+            screen_title: None,
+            screen_sections: Vec::new(),
+            screen_actions: Vec::new(),
             language: Language::English,
         };
         snapshot.set_current_table(Some("orders"));
