@@ -9,9 +9,12 @@ use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
 use ui_guide::snapshot::{
-    ActiveKey, ModeBinding, TABLE_FORM_PAGE, UiSnapshot, effective_keys, mode_kind,
+    ActiveKey, ModeBinding, NavEntry, TABLE_FORM_PAGE, UiSnapshot, effective_keys, mode_kind,
 };
-use ui_guide::types::{ClientKind, FocusKind, Language, ModeKind, OverlayKind, is_slug};
+use ui_guide::types::{
+    AvailabilityActor, ClientKind, FocusKind, ItemAvailability, Language, ModeKind, OverlayKind,
+    is_slug,
+};
 
 pub(crate) struct KeyRow {
     action: String,
@@ -73,6 +76,7 @@ impl TuiGuide {
             focus: focus_kind(target.as_ref()),
             overlay: overlay_kind(focus, target.as_ref()),
             active_keys: active_keys(&self.keys, &modes),
+            navigation: navigation_entries(app_state),
             language: self.language,
         };
         // Only the table name: the form path also holds the profile.
@@ -159,6 +163,80 @@ fn overlay_kind(focus: &ClientFocusManager, target: Option<&FocusTarget>) -> Ove
     }
 }
 
+fn navigation_entries(app_state: &AppState) -> Vec<NavEntry> {
+    let entry = |page: &str, label: String, section: Option<&str>, availability| NavEntry {
+        page: page.to_string(),
+        label,
+        section: section.map(str::to_string),
+        availability,
+    };
+    let logged_in = app_state.auth_state.auth_token.is_some();
+    if !logged_in {
+        return vec![
+            entry("login", crate::tr!("intro-btn-login"), None, ItemAvailability::Ready),
+            entry("register", crate::tr!("intro-btn-register"), None, ItemAvailability::Ready),
+            entry(
+                "keybinding_diagnostics",
+                crate::tr!("intro-btn-keybindings"),
+                None,
+                ItemAvailability::Ready,
+            ),
+        ];
+    }
+    let is_admin = app_state
+        .auth_state
+        .role
+        .as_ref()
+        .is_some_and(|role| role.is_admin());
+    let admin_availability = if is_admin {
+        ItemAvailability::Ready
+    } else {
+        ItemAvailability::NoAccess {
+            ask: AvailabilityActor::Administrator,
+        }
+    };
+    let admin_section = Some("Admin");
+    vec![
+        entry(TABLE_FORM_PAGE, crate::tr!("intro-btn-continue"), None, ItemAvailability::Ready),
+        entry(
+            if is_admin { "admin" } else { "non_admin" },
+            crate::tr!("intro-btn-admin"),
+            None,
+            ItemAvailability::Ready,
+        ),
+        entry("auth", crate::tr!("intro-btn-auth"), None, ItemAvailability::Ready),
+        entry(
+            "posting_templates",
+            crate::tr!("intro-btn-posting-templates"),
+            None,
+            ItemAvailability::Ready,
+        ),
+        entry("print", crate::tr!("common-print"), None, ItemAvailability::Ready),
+        entry(
+            "change_password",
+            crate::tr!("password-button-change"),
+            None,
+            ItemAvailability::Ready,
+        ),
+        entry(
+            "keybinding_diagnostics",
+            crate::tr!("intro-btn-keybindings"),
+            None,
+            ItemAvailability::Ready,
+        ),
+        entry("add_table", crate::tr!("admin-btn-add-table"), admin_section, admin_availability),
+        entry("add_logic", crate::tr!("admin-btn-add-logic"), admin_section, admin_availability),
+        entry(
+            "add_validation",
+            crate::tr!("admin-btn-add-validation"),
+            admin_section,
+            admin_availability,
+        ),
+        entry("import", crate::tr!("common-import"), admin_section, admin_availability),
+        entry("export", crate::tr!("common-export"), admin_section, admin_availability),
+    ]
+}
+
 /// Only valid snake_case action identifiers pass: macros and anything else are not offered.
 pub(crate) fn key_rows(config: &Config) -> Result<Vec<KeyRow>> {
     let rows =
@@ -238,6 +316,7 @@ mod ui_guide_tests {
             focus: FocusKind::None,
             overlay: OverlayKind::None,
             active_keys: Vec::new(),
+            navigation: Vec::new(),
             language: Language::English,
         };
         snapshot.set_current_table(Some("orders"));
