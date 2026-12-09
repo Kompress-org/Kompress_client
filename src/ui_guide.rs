@@ -8,15 +8,17 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
 use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
-use std::str::FromStr;
-use ui_guide::protocol::{ActionKeys, CommandWords};
-use ui_guide::snapshot::{ActiveKey, ModeBinding, UiSnapshot, effective_keys, mode_kind};
+use ui_guide::snapshot::{
+    ActiveKey, ModeBinding, NavEntry, ScreenSection, TABLE_FORM_PAGE, UiSnapshot, effective_keys,
+    mode_kind,
+};
 use ui_guide::types::{
-    ActionId, ClientKind, CommandAlias, FocusKind, Language, ModeKind, OverlayKind, PageKind,
+    AvailabilityActor, ClientKind, FocusKind, ItemAvailability, Language, ModeKind, OverlayKind,
+    is_slug,
 };
 
 pub(crate) struct KeyRow {
-    action: ActionId,
+    action: String,
     description: String,
     /// `(mode, key sequence)`, as the user's configuration binds them.
     bindings: Vec<(String, String)>,
@@ -37,8 +39,6 @@ impl TuiGuide {
         }
         let keys = key_rows(config)?;
         let publisher = GuidePublisher::default();
-        publisher.set_action_keys(action_keys(&keys));
-        publisher.set_commands(command_words(config));
         let task = komp_app::ui_guide::start(&config.ui_guide, ClientKind::Tui, publisher.clone());
         Ok(Some(Self {
             publisher,
@@ -65,10 +65,12 @@ impl TuiGuide {
         .map(|mode| mode.as_str().to_string())
         .collect();
         let token = app_state.auth_state.auth_token.clone();
+        let (screen_title, screen_sections, screen_actions) =
+            screen_context(&router.current, token.is_some());
         let mut snapshot = UiSnapshot {
             client_kind: ClientKind::Tui,
             logged_in: token.is_some(),
-            page: page_kind(&router.current),
+            page: page_kind(&router.current).to_string(),
             current_table: None,
             mode: modes
                 .iter()
@@ -77,6 +79,10 @@ impl TuiGuide {
             focus: focus_kind(target.as_ref()),
             overlay: overlay_kind(focus, target.as_ref()),
             active_keys: active_keys(&self.keys, &modes),
+            navigation: navigation_entries(app_state),
+            screen_title,
+            screen_sections,
+            screen_actions,
             language: self.language,
         };
         // Only the table name: the form path also holds the profile.
@@ -98,34 +104,34 @@ fn language(language: ConfigLanguage) -> Language {
     }
 }
 
-pub(crate) fn page_kind(page: &Page) -> PageKind {
+pub(crate) fn page_kind(page: &Page) -> &'static str {
     match page {
-        Page::Welcome(_) => PageKind::Welcome,
-        Page::Connections(_) => PageKind::Connections,
-        Page::Intro(_) => PageKind::Intro,
-        Page::Auth(_) => PageKind::Auth,
-        Page::Login(_) => PageKind::Login,
-        Page::Register(_) => PageKind::Register,
-        Page::ChangePassword(_) => PageKind::ChangePassword,
-        Page::SshAuth(_) => PageKind::SshAuth,
-        Page::Security(_) => PageKind::Security,
-        Page::Admin(_) => PageKind::Admin,
-        Page::NonAdmin(_) => PageKind::NonAdmin,
-        Page::Keybindings(_) => PageKind::KeybindingDiagnostics,
-        Page::Print(_) => PageKind::Print,
-        Page::PrintPreview(_) => PageKind::PrintPreview,
-        Page::AddValidation(_) => PageKind::AddValidation,
-        Page::AddValidationSet(_) => PageKind::AddValidationSet,
-        Page::AddValidationRule(_) => PageKind::AddValidationRule,
-        Page::AddValidationRulePicker(_) => PageKind::AddValidationRulePicker,
-        Page::AddLogic(_) => PageKind::AddLogic,
-        Page::AddTable(_) => PageKind::AddTable,
-        Page::Import(_) => PageKind::Import,
-        Page::Export(_) => PageKind::Export,
-        Page::Form(_) => PageKind::TableForm,
-        Page::PostingTemplates(_) | Page::PostingTemplate(_) => PageKind::PostingTemplates,
-        Page::Accounting(_) => PageKind::Accounting,
-        Page::Preview(_) => PageKind::Preview,
+        Page::Welcome(_) => "welcome",
+        Page::Connections(_) => "connections",
+        Page::Intro(_) => "intro",
+        Page::Auth(_) => "auth",
+        Page::Login(_) => "login",
+        Page::Register(_) => "register",
+        Page::ChangePassword(_) => "change_password",
+        Page::SshAuth(_) => "ssh_auth",
+        Page::Security(_) => "security",
+        Page::Admin(_) => "admin",
+        Page::NonAdmin(_) => "non_admin",
+        Page::Keybindings(_) => "keybinding_diagnostics",
+        Page::Print(_) => "print",
+        Page::PrintPreview(_) => "print_preview",
+        Page::AddValidation(_) => "add_validation",
+        Page::AddValidationSet(_) => "add_validation_set",
+        Page::AddValidationRule(_) => "add_validation_rule",
+        Page::AddValidationRulePicker(_) => "add_validation_rule_picker",
+        Page::AddLogic(_) => "add_logic",
+        Page::AddTable(_) => "add_table",
+        Page::Import(_) => "import",
+        Page::Export(_) => "export",
+        Page::Form(_) => TABLE_FORM_PAGE,
+        Page::PostingTemplates(_) | Page::PostingTemplate(_) => "posting_templates",
+        Page::Accounting(_) => "accounting",
+        Page::Preview(_) => "preview",
     }
 }
 
@@ -163,88 +169,270 @@ fn overlay_kind(focus: &ClientFocusManager, target: Option<&FocusTarget>) -> Ove
     }
 }
 
-/// Only actions in the guide's vocabulary pass: macros and anything else are not offered.
+fn navigation_entries(app_state: &AppState) -> Vec<NavEntry> {
+    let entry = |page: &str, label: String, section: Option<&str>, availability| NavEntry {
+        page: page.to_string(),
+        label,
+        section: section.map(str::to_string),
+        availability,
+    };
+    let logged_in = app_state.auth_state.auth_token.is_some();
+    if !logged_in {
+        return vec![
+            entry("login", crate::tr!("intro-btn-login"), None, ItemAvailability::Ready),
+            entry("register", crate::tr!("intro-btn-register"), None, ItemAvailability::Ready),
+            entry(
+                "keybinding_diagnostics",
+                crate::tr!("intro-btn-keybindings"),
+                None,
+                ItemAvailability::Ready,
+            ),
+        ];
+    }
+    let is_admin = app_state
+        .auth_state
+        .role
+        .as_ref()
+        .is_some_and(|role| role.is_admin());
+    let admin_availability = if is_admin {
+        ItemAvailability::Ready
+    } else {
+        ItemAvailability::NoAccess {
+            ask: AvailabilityActor::Administrator,
+        }
+    };
+    let admin_section = Some("Admin");
+    vec![
+        entry(TABLE_FORM_PAGE, crate::tr!("intro-btn-continue"), None, ItemAvailability::Ready),
+        entry(
+            if is_admin { "admin" } else { "non_admin" },
+            crate::tr!("intro-btn-admin"),
+            None,
+            ItemAvailability::Ready,
+        ),
+        entry("auth", crate::tr!("intro-btn-auth"), None, ItemAvailability::Ready),
+        entry(
+            "posting_templates",
+            crate::tr!("intro-btn-posting-templates"),
+            None,
+            ItemAvailability::Ready,
+        ),
+        entry("print", crate::tr!("common-print"), None, ItemAvailability::Ready),
+        entry(
+            "change_password",
+            crate::tr!("password-button-change"),
+            None,
+            ItemAvailability::Ready,
+        ),
+        entry(
+            "keybinding_diagnostics",
+            crate::tr!("intro-btn-keybindings"),
+            None,
+            ItemAvailability::Ready,
+        ),
+        entry("add_table", crate::tr!("admin-btn-add-table"), admin_section, admin_availability),
+        entry("add_logic", crate::tr!("admin-btn-add-logic"), admin_section, admin_availability),
+        entry(
+            "add_validation",
+            crate::tr!("admin-btn-add-validation"),
+            admin_section,
+            admin_availability,
+        ),
+        entry("import", crate::tr!("common-import"), admin_section, admin_availability),
+        entry("export", crate::tr!("common-export"), admin_section, admin_availability),
+    ]
+}
+
+fn screen_context(page: &Page, logged_in: bool) -> (Option<String>, Vec<ScreenSection>, Vec<String>) {
+    use crate::pages::add_table::data::AddTableStep;
+    match page {
+        Page::Welcome(_) => (None, Vec::new(), Vec::new()),
+        Page::Connections(_) => (None, Vec::new(), Vec::new()),
+        Page::Intro(_) => (
+            Some(crate::tr!("intro-forms-title")),
+            Vec::new(),
+            vec![
+                crate::tr!("intro-btn-continue"),
+                crate::tr!("intro-btn-admin"),
+                crate::tr!("intro-btn-auth"),
+                crate::tr!("intro-btn-document-archive"),
+                crate::tr!("intro-btn-posting-templates"),
+                crate::tr!("intro-btn-keybindings"),
+            ],
+        ),
+        Page::Auth(_) => {
+            let mut actions = vec![
+                crate::tr!("intro-btn-login"),
+                crate::tr!("intro-btn-register"),
+                crate::tr!("password-button-change"),
+                crate::tr!("password-button-reset"),
+            ];
+            if logged_in {
+                actions.push(crate::tr!("common-logout"));
+            }
+            actions.push(crate::tr!("common-cancel"));
+            (Some(crate::tr!("auth-title")), Vec::new(), actions)
+        }
+        Page::Login(_) => (Some(crate::tr!("login-title")), Vec::new(), Vec::new()),
+        Page::Register(_) => (Some(crate::tr!("register-title")), Vec::new(), Vec::new()),
+        Page::ChangePassword(_) => (Some(crate::tr!("password-title")), Vec::new(), Vec::new()),
+        Page::SshAuth(_) => (Some(crate::tr!("auth-title")), Vec::new(), Vec::new()),
+        Page::Security(_) => (Some(crate::tr!("auth-title")), Vec::new(), Vec::new()),
+        Page::Admin(_) => (
+            Some(crate::tr!("admin-title")),
+            vec![
+                ScreenSection {
+                    id: "profiles".into(),
+                    label: crate::tr!("admin-profiles-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "details".into(),
+                    label: crate::tr!("admin-details-title"),
+                    active: false,
+                    availability: None,
+                },
+            ],
+            vec![
+                crate::tr!("admin-btn-add-logic"),
+                crate::tr!("admin-btn-add-validation"),
+                crate::tr!("admin-btn-add-rules"),
+                crate::tr!("admin-btn-add-table"),
+                crate::tr!("common-import"),
+                crate::tr!("common-export"),
+            ],
+        ),
+        Page::NonAdmin(_) => (
+            Some(crate::tr!("admin-title")),
+            vec![
+                ScreenSection {
+                    id: "profiles".into(),
+                    label: crate::tr!("admin-profiles-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "details".into(),
+                    label: crate::tr!("admin-details-title"),
+                    active: false,
+                    availability: None,
+                },
+            ],
+            vec![crate::tr!("common-print"), crate::tr!("common-cancel")],
+        ),
+        Page::Keybindings(_) => (
+            Some(crate::tr!("palette-keybindings-title")),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Page::Print(_) => (
+            Some(crate::tr!("print-title")),
+            vec![
+                ScreenSection {
+                    id: "templates".into(),
+                    label: crate::tr!("print-templates-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "targets".into(),
+                    label: crate::tr!("print-targets-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "sources".into(),
+                    label: crate::tr!("print-sources-title"),
+                    active: false,
+                    availability: None,
+                },
+                ScreenSection {
+                    id: "selection".into(),
+                    label: crate::tr!("print-selection-title"),
+                    active: false,
+                    availability: None,
+                },
+            ],
+            vec![crate::tr!("common-export"), crate::tr!("common-cancel")],
+        ),
+        Page::PrintPreview(_) => (
+            Some(crate::tr!("print-title")),
+            Vec::new(),
+            vec![
+                crate::tr!("common-edit"),
+                crate::tr!("common-save"),
+                crate::tr!("common-close"),
+            ],
+        ),
+        Page::AddValidation(_)
+        | Page::AddValidationSet(_)
+        | Page::AddValidationRule(_)
+        | Page::AddValidationRulePicker(_) => (
+            Some(crate::tr!("add-validation-title")),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Page::AddLogic(_) => (Some(crate::tr!("add-logic-title")), Vec::new(), Vec::new()),
+        Page::AddTable(state) => {
+            let step = state.state().step;
+            (
+                Some(crate::tr!("add-table-title")),
+                vec![
+                    ScreenSection {
+                        id: "columns".into(),
+                        label: "Columns".into(),
+                        active: step == AddTableStep::Columns,
+                        availability: None,
+                    },
+                    ScreenSection {
+                        id: "options".into(),
+                        label: "Options".into(),
+                        active: step == AddTableStep::Options,
+                        availability: None,
+                    },
+                ],
+                Vec::new(),
+            )
+        }
+        Page::Import(_) => (
+            Some(crate::tr!("import-title")),
+            Vec::new(),
+            vec![
+                crate::tr!("common-preview"),
+                crate::tr!("common-import"),
+                crate::tr!("common-cancel"),
+            ],
+        ),
+        Page::Export(_) => (
+            Some(crate::tr!("export-title")),
+            Vec::new(),
+            vec![crate::tr!("common-export"), crate::tr!("common-cancel")],
+        ),
+        Page::Form(_) => (Some(crate::tr!("intro-forms-title")), Vec::new(), Vec::new()),
+        Page::PostingTemplates(_) | Page::PostingTemplate(_) => (
+            Some(crate::tr!("intro-btn-posting-templates")),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Page::Accounting(_) => (None, Vec::new(), Vec::new()),
+        Page::Preview(_) => (Some(crate::tr!("common-preview")), Vec::new(), Vec::new()),
+    }
+}
+
+/// Only valid snake_case action identifiers pass: macros and anything else are not offered.
 pub(crate) fn key_rows(config: &Config) -> Result<Vec<KeyRow>> {
-    let rows = crate::command_palette::keybindings::bound_actions(config).map_err(|e| anyhow!(e))?;
+    let rows =
+        crate::command_palette::keybindings::bound_actions(config).map_err(|e| anyhow!(e))?;
     Ok(rows
         .into_iter()
-        .filter_map(|row| {
-            Some(KeyRow {
-                action: ActionId::from_str(row.name).ok()?,
-                description: row.description.to_string(),
-                bindings: row.bindings,
-            })
+        .filter(|row| is_slug(row.name))
+        .map(|row| KeyRow {
+            action: row.name.to_string(),
+            description: row.description.to_string(),
+            bindings: row.bindings,
         })
         .collect())
-}
-
-/// The modes a user is in when not typing, best first: `global` works on every such page.
-const RESTING_MODES: [&str; 4] = ["global", "general", "common", "nor"];
-
-/// One action's keys from the first resting mode that binds it, so a key from another
-/// mode is never offered. An action no resting mode binds keeps what it has.
-fn resting_keys(row: &KeyRow) -> Vec<String> {
-    let of_mode = |wanted: &str| -> Vec<String> {
-        row.bindings
-            .iter()
-            .filter(|(mode, _)| mode == wanted)
-            .map(|(_, key)| key.clone())
-            .collect()
-    };
-    let mut keys = RESTING_MODES
-        .iter()
-        .map(|mode| of_mode(mode))
-        .find(|keys| !keys.is_empty())
-        .unwrap_or_else(|| row.bindings.iter().map(|(_, key)| key.clone()).collect());
-    keys.sort();
-    keys.dedup();
-    keys
-}
-
-/// Moving focus has to work from buttons and out of form fields alike, and `Tab` only
-/// cycles inside a form, so only keys that move down in both count.
-fn focus_keys(rows: &[KeyRow], keys: Vec<String>) -> Vec<String> {
-    let Some(field) = rows.iter().find(|row| row.action == ActionId::MoveDown) else {
-        return keys;
-    };
-    let in_fields = |key: &String| {
-        field
-            .bindings
-            .iter()
-            .any(|(mode, bound)| mode == "nor" && bound == key)
-    };
-    let both: Vec<String> = keys.iter().filter(|key| in_fields(key)).cloned().collect();
-    if both.is_empty() { keys } else { both }
-}
-
-pub(crate) fn action_keys(rows: &[KeyRow]) -> Vec<ActionKeys> {
-    rows.iter()
-        .map(|row| {
-            let keys = resting_keys(row);
-            ActionKeys {
-                action: row.action,
-                keys: if row.action == ActionId::NavDown {
-                    focus_keys(rows, keys)
-                } else {
-                    keys
-                },
-            }
-        })
-        .collect()
-}
-
-/// A built-in word always works and an alias from the config is added to it.
-pub(crate) fn command_words(config: &Config) -> Vec<CommandWords> {
-    let words = |alias: CommandAlias, configured: &[String]| {
-        let mut words = vec![alias.as_str().to_string()];
-        words.extend(configured.iter().cloned());
-        words.dedup();
-        CommandWords { alias, words }
-    };
-    vec![
-        words(CommandAlias::FindFile, &config.commands.find_file_palette_toggle),
-        words(CommandAlias::Print, &config.commands.print),
-    ]
 }
 
 pub(crate) fn active_keys(rows: &[KeyRow], modes: &[String]) -> Vec<ActiveKey> {
@@ -254,23 +442,12 @@ pub(crate) fn active_keys(rows: &[KeyRow], modes: &[String]) -> Vec<ActiveKey> {
             row.bindings.iter().map(|(mode, key)| ModeBinding {
                 mode,
                 key,
-                action: row.action,
+                action: &row.action,
                 description: &row.description,
             })
         })
         .collect();
     effective_keys(modes, &bindings)
-}
-
-/// The page a guide destination is, as the client names its pages.
-#[cfg(test)]
-pub(crate) fn destination_page(id: ui_guide::types::DestinationId) -> PageKind {
-    ui_guide::catalog::data::seed()
-        .destinations
-        .iter()
-        .find(|d| d.destination.id == id && d.clients.contains(&ClientKind::Tui))
-        .map(|d| d.page)
-        .expect("a TUI destination")
 }
 
 #[cfg(test)]
@@ -280,7 +457,7 @@ mod ui_guide_tests {
 
     fn row() -> KeyRow {
         KeyRow {
-            action: ActionId::Save,
+            action: "save".into(),
             description: "Save".into(),
             bindings: vec![
                 ("nor".into(), "ctrl+s".into()),
@@ -302,19 +479,13 @@ mod ui_guide_tests {
     #[test]
     fn ui_guide_a_key_means_what_the_first_mode_says() {
         let exit = KeyRow {
-            action: ActionId::Exit,
+            action: "exit".into(),
             description: "Exit".into(),
             bindings: vec![("common".into(), "ctrl+s".into())],
         };
         let active = active_keys(&[exit, row()], &["nor".into(), "common".into()]);
         assert_eq!(active.len(), 1);
-        assert!(matches!(active[0].action, ActiveAction::Action(ActionId::Save)));
-    }
-
-    #[test]
-    fn ui_guide_action_keys_list_each_key_once() {
-        // `general` comes before `nor`, so the key bound only in `nor` is not offered.
-        assert_eq!(action_keys(&[row()])[0].keys, ["g s"]);
+        assert!(matches!(active[0].action, ActiveAction::Action(ref id) if id == "save"));
     }
 
     #[test]
@@ -322,56 +493,22 @@ mod ui_guide_tests {
         let mut snapshot = UiSnapshot {
             client_kind: ClientKind::Tui,
             logged_in: true,
-            page: PageKind::Intro,
+            page: "intro".into(),
             current_table: None,
             mode: ModeKind::General,
             focus: FocusKind::None,
             overlay: OverlayKind::None,
             active_keys: Vec::new(),
+            navigation: Vec::new(),
+            screen_title: None,
+            screen_sections: Vec::new(),
+            screen_actions: Vec::new(),
             language: Language::English,
         };
         snapshot.set_current_table(Some("orders"));
         assert!(snapshot.current_table.is_none());
-        snapshot.page = PageKind::TableForm;
+        snapshot.page = TABLE_FORM_PAGE.into();
         snapshot.set_current_table(Some("orders"));
         assert_eq!(snapshot.current_table.unwrap().as_str(), "orders");
-    }
-
-    /// A step with no key leaves the user stuck, so with the shipped config every action
-    /// the catalog can ask for has to have one.
-    #[test]
-    fn ui_guide_tui_catalog_actions_exist_in_the_client() {
-        use ui_guide::catalog::StepKind;
-        let config: Config = toml::from_str(include_str!("../default_config.toml")).unwrap();
-        let known = action_keys(&key_rows(&config).unwrap());
-        let has_key = |action: &ActionId| {
-            known
-                .iter()
-                .any(|entry| entry.action == *action && !entry.keys.is_empty())
-        };
-        let catalog = ui_guide::catalog::data::seed();
-        let edges = catalog
-            .edges
-            .iter()
-            .filter(|edge| edge.client == ClientKind::Tui)
-            .map(|edge| &edge.step);
-        let steps = catalog
-            .workflows
-            .iter()
-            .flat_map(|workflow| &workflow.variants)
-            .filter(|variant| variant.client == ClientKind::Tui)
-            .flat_map(|variant| &variant.steps);
-        let mut missing: Vec<&str> = edges
-            .chain(steps)
-            .filter_map(|step| match step {
-                StepKind::Action(action) if !has_key(action) => {
-                    Some(action.as_str())
-                }
-                _ => None,
-            })
-            .collect();
-        missing.sort();
-        missing.dedup();
-        assert!(missing.is_empty(), "no key in the shipped config: {missing:?}");
     }
 }
