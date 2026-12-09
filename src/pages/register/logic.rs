@@ -7,7 +7,7 @@ use crate::services::auth::AuthClient;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::ui::handlers::context::DialogPurpose;
-use common::proto::komp_ac::auth::AuthResponse;
+use common::proto::kompress::auth::AuthResponse;
 use tokio::spawn;
 use tracing::{error, info};
 

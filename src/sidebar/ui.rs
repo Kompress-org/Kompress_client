@@ -1,7 +1,7 @@
 // src/sidebar/ui.rs
 use crate::components::utils::text::truncate_string;
 use crate::config::colors::themes::Theme;
-use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+use common::proto::kompress::table_definition::ProfileTreeResponse;
 use ratatui::style::{Color, Modifier};
 use ratatui::text::{Line, Span};
 use ratatui::{
@@ -365,7 +365,7 @@ pub fn render_sidebar(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::table_definition::profile_tree_response::{Profile, Table};
+    use common::proto::kompress::table_definition::profile_tree_response::{Profile, Table};
 
     fn profile_tree() -> ProfileTreeResponse {
         let global = Table {
@@ -450,7 +450,7 @@ mod tests {
         let invoice = &mut tree.profiles[1].tables[0];
         invoice.depends_on = (0..count)
             .map(|index| {
-                common::proto::komp_ac::table_definition::profile_tree_response::Dependency {
+                common::proto::kompress::table_definition::profile_tree_response::Dependency {
                     table_name: "customers".to_string(),
                     column_name: format!("customer_{}", index),
                 }

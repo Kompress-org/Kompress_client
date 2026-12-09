@@ -230,7 +230,7 @@ impl AddValidationPageState {
 
     pub fn selected_preview_rule_items(
         &self,
-    ) -> Option<&[common::proto::komp_ac::table_validation::ValidationSetRuleItem]> {
+    ) -> Option<&[common::proto::kompress::table_validation::ValidationSetRuleItem]> {
         let entry = self.selected_library_entry()?;
         self.rule_items_for_library_entry(entry)
     }
@@ -238,7 +238,7 @@ impl AddValidationPageState {
     pub fn rule_items_for_library_entry(
         &self,
         entry: AddValidationLibraryEntry,
-    ) -> Option<&[common::proto::komp_ac::table_validation::ValidationSetRuleItem]> {
+    ) -> Option<&[common::proto::kompress::table_validation::ValidationSetRuleItem]> {
         if !matches!(entry.kind, AddValidationLibraryEntryKind::ValidationSet) {
             return None;
         }

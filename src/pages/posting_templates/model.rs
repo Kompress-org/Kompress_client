@@ -1,7 +1,7 @@
 use crate::pages::accounting::report::ReportDocument;
 use anyhow::{Context, Result, ensure};
 use common::iso_money::{money_from_proto_in as read_money_proto_in, money_text};
-use common::proto::komp_ac::posting_templates::{
+use common::proto::kompress::posting_templates::{
     self as api, PostingSide, PostingTemplateInputKind,
 };
 
@@ -118,7 +118,7 @@ pub struct Preview {
 }
 
 pub fn preview(raw: api::PostingTemplatePreview) -> Result<Preview> {
-    let amount = |value: Option<&common::proto::komp_ac::common::Money>| -> Result<String> {
+    let amount = |value: Option<&common::proto::kompress::common::Money>| -> Result<String> {
         let money = read_money_proto_in(
             value.context(crate::tr!("posting-template-missing-money"))?,
             &raw.currency,

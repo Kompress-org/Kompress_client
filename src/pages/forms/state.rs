@@ -1,4 +1,4 @@
-use common::proto::komp_ac::tables_data::ScriptOverrideWarning;
+use common::proto::kompress::tables_data::ScriptOverrideWarning;
 // src/pages/forms/state.rs
 
 use crate::config::form_navigation::UnfilteredNavigationMode;
@@ -8,13 +8,13 @@ use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
 use common::carry::{CarryDestination, CarryRule, CarryRules};
-use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
-use common::proto::komp_ac::search::search_response::Hit;
-use common::proto::komp_ac::search::{ChildConstraint, ColumnConstraint, LinkedConstraint, SearchOrder};
+use common::proto::kompress::accounting::{AccountingPeriod, AccountingPeriodStatus};
+use common::proto::kompress::search::search_response::Hit;
+use common::proto::kompress::search::{ChildConstraint, ColumnConstraint, LinkedConstraint, SearchOrder};
 #[cfg(feature = "validation")]
-use common::proto::komp_ac::table_validation::FieldValidation;
-use common::proto::komp_ac::table_definition::{LinkMode, MoneyRounding};
-use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
+use common::proto::kompress::table_validation::FieldValidation;
+use common::proto::kompress::table_definition::{LinkMode, MoneyRounding};
+use common::proto::kompress::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
 use email_address::EmailAddress;
 use iban::{Iban, IbanLike};
 use jiff::civil;
@@ -82,9 +82,9 @@ pub struct FormState {
     pub phone_country: Option<PhoneNumberCountry>,
     pub jiff_date_order: JiffDateOrder,
     /// `[date_words]` from config.toml: words a date field reads as a date.
-    pub date_words: komp_app::date_words::DateWords,
+    pub date_words: kompress_app::date_words::DateWords,
     /// The profile's accounting period, which completes a date typed as `0101`.
-    pub accounting_year: Option<komp_app::short_date::AccountingYear>,
+    pub accounting_year: Option<kompress_app::short_date::AccountingYear>,
     pub values: Vec<String>,
     /// Snapshot of `values` as of the last load/save. The unsaved marker is
     /// derived by comparing `values` against this, so reverting an edit back
@@ -102,16 +102,16 @@ pub struct FormState {
     pub autocomplete_suggestions: Vec<Hit>,
     pub(crate) suggestion_catalog: Vec<CatalogSuggestionTable>,
     pub(crate) option_suggestions: HashMap<usize, Vec<SuggestionItem>>,
-    pub company_source_fields: HashMap<usize, (usize, HashMap<String, common::proto::komp_ac::companies::CompanyDirectory>)>,
+    pub company_source_fields: HashMap<usize, (usize, HashMap<String, common::proto::kompress::companies::CompanyDirectory>)>,
     pub company_autocomplete: super::companies::CompanyAutocomplete,
     pub selected_suggestion_index: Option<usize>,
     pub autocomplete_loading: bool,
     pub link_display_map: HashMap<usize, String>,
     pub resolved_links: HashMap<String, ResolvedTableLink>,
     pub link_modes: HashMap<String, LinkMode>,
-    /// What each column is, keyed by data key, as `komp_app::field_info`
+    /// What each column is, keyed by data key, as `kompress_app::field_info`
     /// works it out from the schema. Empty until a table view loads it.
-    pub column_info: HashMap<String, komp_app::field_info::ColumnInfo>,
+    pub column_info: HashMap<String, kompress_app::field_info::ColumnInfo>,
     pub(crate) accounting_period_details: Option<AccountingPeriodDetails>,
     pub reference_displays: HashMap<usize, ReferenceDisplayFields>,
     pub child_references: HashMap<usize, ChildReferenceField>,
@@ -126,7 +126,7 @@ pub struct FormState {
     pub link_projection_states: HashMap<usize, LinkProjectionState>,
     /// Every link of the table that copies values, including copied columns the
     /// form does not show. A save resolves them as the server does.
-    pub linked_value_sources: Vec<komp_app::scripts::LinkedValueSource>,
+    pub linked_value_sources: Vec<kompress_app::scripts::LinkedValueSource>,
     /// Copied values a save loaded for columns the form does not show.
     pub hidden_linked_values: HashMap<String, String>,
     pub app_mode: AppMode,
@@ -171,7 +171,7 @@ pub struct ReferenceSuggestionResult {
     pub field_index: usize,
     pub query: String,
     pub result: Result<Vec<Hit>, String>,
-    pub companies: Option<Vec<common::proto::komp_ac::companies::CompanySuggestion>>,
+    pub companies: Option<Vec<common::proto::kompress::companies::CompanySuggestion>>,
     pub company_generation: Option<(std::sync::Arc<std::sync::atomic::AtomicU64>, u64)>,
 }
 
@@ -193,7 +193,7 @@ pub struct LoadedFormRecord {
 }
 
 pub(super) fn journal_id_from_module_records(
-    records: &[common::proto::komp_ac::common::ModuleRecordReference],
+    records: &[common::proto::kompress::common::ModuleRecordReference],
 ) -> Option<i64> {
     records
         .iter()
@@ -219,7 +219,7 @@ impl LoadedFormRecord {
     }
 
     pub fn from_table_response(
-        response: common::proto::komp_ac::tables_data::GetTableDataResponse,
+        response: common::proto::kompress::tables_data::GetTableDataResponse,
         position: u64,
     ) -> Self {
         Self {

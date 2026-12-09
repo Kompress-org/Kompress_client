@@ -1,7 +1,7 @@
 mod tests {
     use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
-    use common::proto::komp_ac::table_validation::{
+    use common::proto::kompress::table_validation::{
         ValidationRuleDefinition, ValidationSetDefinition,
     };
 
@@ -213,13 +213,13 @@ mod tests {
         page.state_mut().set_validation_sets(vec![ValidationSetDefinition {
             name: "base".to_string(),
             description: None,
-            rule_items: vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            rule_items: vec![common::proto::kompress::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some("required".to_string()),
                 description: None,
                 source: Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(
-                        common::proto::komp_ac::table_validation::FieldValidation {
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::InlineValidation(
+                        common::proto::kompress::table_validation::FieldValidation {
                             data_key: String::new(),
                             limits: None,
                             pattern: None,
@@ -375,7 +375,7 @@ mod tests {
                 id: Some(0),
                 name: "required".to_string(),
                 description: Some("must exist".to_string()),
-                validation: Some(common::proto::komp_ac::table_validation::FieldValidation {
+                validation: Some(common::proto::kompress::table_validation::FieldValidation {
                     data_key: String::new(),
                     limits: None,
                     pattern: None,
@@ -387,12 +387,12 @@ mod tests {
                     required_by: Vec::new(),
                 }),
             }]);
-        page.state_mut().rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+        page.state_mut().rule_items = vec![common::proto::kompress::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some("required".to_string()),
             description: Some("must exist".to_string()),
             source: Some(
-                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                     "required".to_string(),
                 ),
             ),
@@ -686,13 +686,13 @@ mod tests {
                 description: None,
                 validation: None,
             }]);
-        page.state_mut().rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+        page.state_mut().rule_items = vec![common::proto::kompress::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some("private-required".to_string()),
             description: None,
             source: Some(
-                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(
-                    common::proto::komp_ac::table_validation::FieldValidation {
+                common::proto::kompress::table_validation::validation_set_rule_item::Source::InlineValidation(
+                    common::proto::kompress::table_validation::FieldValidation {
                         data_key: String::new(),
                         limits: None,
                         pattern: None,
@@ -723,13 +723,13 @@ mod tests {
     #[test]
     fn selecting_private_rule_keeps_remove_rule_hidden() {
         let mut page = AddValidationSetPageState::default();
-        page.state_mut().rule_items = vec![common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+        page.state_mut().rule_items = vec![common::proto::kompress::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some("private-required".to_string()),
             description: None,
             source: Some(
-                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(
-                    common::proto::komp_ac::table_validation::FieldValidation {
+                common::proto::kompress::table_validation::validation_set_rule_item::Source::InlineValidation(
+                    common::proto::kompress::table_validation::FieldValidation {
                         data_key: String::new(),
                         limits: None,
                         pattern: None,
@@ -781,13 +781,13 @@ mod tests {
         let mut page = AddValidationSetPageState::default();
         page.state_mut().set_name_input = "new-set".to_string();
         page.state_mut().rule_items = vec![
-            common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            common::proto::kompress::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some("private-a".to_string()),
                 description: None,
                 source: Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(
-                        common::proto::komp_ac::table_validation::FieldValidation {
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::InlineValidation(
+                        common::proto::kompress::table_validation::FieldValidation {
                             data_key: String::new(),
                             limits: None,
                             pattern: None,
@@ -801,13 +801,13 @@ mod tests {
                     ),
                 ),
             },
-            common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            common::proto::kompress::table_validation::ValidationSetRuleItem {
                 position: 1,
                 name: Some("private-b".to_string()),
                 description: None,
                 source: Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(
-                        common::proto::komp_ac::table_validation::FieldValidation {
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::InlineValidation(
+                        common::proto::kompress::table_validation::FieldValidation {
                             data_key: String::new(),
                             limits: None,
                             pattern: None,
@@ -865,22 +865,22 @@ mod tests {
             },
         ]);
         page.state_mut().rule_items = vec![
-            common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            common::proto::kompress::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some("required".to_string()),
                 description: None,
                 source: Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                         "required".to_string(),
                     ),
                 ),
             },
-            common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            common::proto::kompress::table_validation::ValidationSetRuleItem {
                 position: 1,
                 name: Some("max-8".to_string()),
                 description: None,
                 source: Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                         "max-8".to_string(),
                     ),
                 ),
@@ -1049,9 +1049,9 @@ mod tests {
                 id: Some(1),
                 name: "min-2".to_string(),
                 description: None,
-                validation: Some(common::proto::komp_ac::table_validation::FieldValidation {
+                validation: Some(common::proto::kompress::table_validation::FieldValidation {
                     data_key: String::new(),
-                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                    limits: Some(common::proto::kompress::table_validation::CharacterLimits {
                         min: 2,
                         max: 8,
                         warn_at: None,
@@ -1070,9 +1070,9 @@ mod tests {
                 id: Some(2),
                 name: "min-4".to_string(),
                 description: None,
-                validation: Some(common::proto::komp_ac::table_validation::FieldValidation {
+                validation: Some(common::proto::kompress::table_validation::FieldValidation {
                     data_key: String::new(),
-                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                    limits: Some(common::proto::kompress::table_validation::CharacterLimits {
                         min: 4,
                         max: 10,
                         warn_at: None,
@@ -1089,22 +1089,22 @@ mod tests {
             },
         ]);
         page.state_mut().rule_items = vec![
-            common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            common::proto::kompress::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some("min-2".to_string()),
                 description: None,
                 source: Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                         "min-2".to_string(),
                     ),
                 ),
             },
-            common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            common::proto::kompress::table_validation::ValidationSetRuleItem {
                 position: 1,
                 name: Some("min-4".to_string()),
                 description: None,
                 source: Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                         "min-4".to_string(),
                     ),
                 ),

@@ -5,7 +5,7 @@ use tracing::{error, info, warn};
 use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use common::proto::komp_ac::table_validation::TableValidationResponse;
+use common::proto::kompress::table_validation::TableValidationResponse;
 
 async fn fetch_table_context(
     grpc_client: &mut GrpcClient,
@@ -47,8 +47,8 @@ async fn fetch_assignment_options(
     grpc_client: &mut GrpcClient,
     profile_name: &str,
 ) -> Result<(
-    Vec<common::proto::komp_ac::table_validation::ValidationRuleDefinition>,
-    Vec<common::proto::komp_ac::table_validation::ValidationSetDefinition>,
+    Vec<common::proto::kompress::table_validation::ValidationRuleDefinition>,
+    Vec<common::proto::kompress::table_validation::ValidationSetDefinition>,
 )> {
     let rules = grpc_client
         .list_validation_rules(profile_name.to_string())

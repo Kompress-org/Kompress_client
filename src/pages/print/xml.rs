@@ -161,7 +161,7 @@ mod tests {
     #[test]
     fn xml_output_is_created_in_the_configured_output_directory() {
         let root = std::env::temp_dir().join(format!(
-            "komp_ac_print_xml_{}_{}",
+            "kompress_print_xml_{}_{}",
             std::process::id(),
             uuid::Uuid::new_v4()
         ));

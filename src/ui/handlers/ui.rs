@@ -126,7 +126,7 @@ pub async fn run_ui() -> Result<()> {
     let mut terminal = TerminalCore::new().context("Failed to initialize terminal")?;
     let needs_connection = crate::connection_management::selected_id().is_err();
     let channel = if needs_connection {
-        tonic::transport::Endpoint::from_static(komp_app::transport::DEFAULT_GRPC_ENDPOINT)
+        tonic::transport::Endpoint::from_static(kompress_app::transport::DEFAULT_GRPC_ENDPOINT)
             .connect_lazy()
     } else {
         crate::connection_management::channel().await?
@@ -161,7 +161,7 @@ pub async fn run_ui() -> Result<()> {
             import_result_sender.clone(),
         )?;
         state.server_endpoint = crate::connection_management::endpoint()
-            .unwrap_or_else(|_| komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
+            .unwrap_or_else(|_| kompress_app::transport::DEFAULT_GRPC_ENDPOINT.into());
         state.form_navigation = form_navigation.clone();
         state.configure_output_directory(&config)?;
         state.load_theme(&config.colors.theme)?;

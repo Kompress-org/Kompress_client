@@ -8,11 +8,11 @@ use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result, ensure};
 use common::iso_money::{format_decimal, money_from_decimal, money_from_proto, money_text};
-use common::proto::komp_ac::accounting::{
+use common::proto::kompress::accounting::{
     CarryForwardAllocation, CarryForwardIssue, CarryForwardIssueKind, ListCarryForwardResponse,
     ListPeriodBalancesResponse, OpeningBalanceStatus,
 };
-use common::proto::komp_ac::common::Money;
+use common::proto::kompress::common::Money;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Layout, Rect},
@@ -757,7 +757,7 @@ mod tests {
 
     #[test]
     fn blockers_are_scrollable_rows_even_when_revaluation_is_unavailable() {
-        let period = Period::try_from(common::proto::komp_ac::accounting::AccountingPeriod {
+        let period = Period::try_from(common::proto::kompress::accounting::AccountingPeriod {
             id: 1,
             profile_name: "a".into(),
             period_start: "2026-01-01".into(),
@@ -782,7 +782,7 @@ mod tests {
 
     #[test]
     fn opening_lists_what_flows_into_each_account_then_unchanged_and_not_carried() {
-        use common::proto::komp_ac::accounting::CarryForwardSource;
+        use common::proto::kompress::accounting::CarryForwardSource;
         let allocation =
             |line_id: i64, source: &str, target: &str, amount: &str| CarryForwardAllocation {
                 transfer_id: 1,

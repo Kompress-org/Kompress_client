@@ -6,7 +6,7 @@ use std::sync::{
 use std::time::Duration;
 
 use common::company_registry::{DIRECTORY_TABLE, RegistryClient, merge_suggestions};
-use common::proto::komp_ac::companies::*;
+use common::proto::kompress::companies::*;
 use tui_pages::canvas::SuggestionItem;
 
 use crate::editor_instance::EditorInstanceId;
@@ -298,7 +298,7 @@ pub struct SelectionResult {
     result: Result<
         (
             SelectCompanyResponse,
-            Option<common::proto::komp_ac::tables_data::GetTableDataResponse>,
+            Option<common::proto::kompress::tables_data::GetTableDataResponse>,
         ),
         String,
     >,

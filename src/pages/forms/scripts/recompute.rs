@@ -25,7 +25,7 @@ pub async fn refresh_script_context(
         .script_row_data()
         .map_err(anyhow::Error::msg)?;
     let schema = grpc_client.get_table_structure(form_state.profile_name.clone(), form_state.table_name.clone()).await?;
-    let row_data = komp_app::value::convert_hydration_data(&row_data, &schema).map_err(anyhow::Error::msg)?;
+    let row_data = kompress_app::value::convert_hydration_data(&row_data, &schema).map_err(anyhow::Error::msg)?;
     let response = grpc_client
         .hydrate_script_dependencies(
             form_state.profile_name.clone(),
@@ -74,7 +74,7 @@ pub fn recompute_script_fields(
             form_state.column_money_rounding.get(&script.target_column).copied().unwrap_or_default(),
         )
     }).collect();
-    let calculate = |scripts: &[FormTableScript], row_data| komp_app::scripts::calculate_script_field_updates(
+    let calculate = |scripts: &[FormTableScript], row_data| kompress_app::scripts::calculate_script_field_updates(
         &form_state.table_name,
         scripts,
         row_data,

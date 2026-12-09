@@ -12,7 +12,7 @@ use crate::picker::{
     ClientPickerMode, PickerData, PickerEntry, PickerField, PickerScope, client_field_weights,
 };
 use crate::ui::handlers::context::DialogPurpose;
-use common::proto::komp_ac::table_validation::FieldValidation;
+use common::proto::kompress::table_validation::FieldValidation;
 use ratatui::widgets::ListState;
 use tui_pages::define_buttons;
 

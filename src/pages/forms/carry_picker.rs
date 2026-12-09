@@ -454,7 +454,7 @@ pub fn source_values(
 }
 
 pub fn child_filter(foreign_key: &str, parent_id: i64) -> FormFilter {
-    use common::proto::komp_ac::search::{
+    use common::proto::kompress::search::{
         ColumnConstraint, MatchMode, SearchOrder, SearchOrderDirection,
     };
     FormFilter {

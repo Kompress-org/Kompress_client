@@ -2,8 +2,8 @@ use client::pages::import_export::import::data::ImportData;
 use client::pages::import_export::import::logic::import_csv;
 use client::services::auth::AuthClient;
 use client::services::grpc_client::GrpcClient;
-use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-use common::proto::komp_ac::table_definition::{ColumnDefinition, PostTableDefinitionRequest};
+use common::proto::kompress::table_definition::ProfileTreeResponse;
+use common::proto::kompress::table_definition::{ColumnDefinition, PostTableDefinitionRequest};
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -54,7 +54,7 @@ fn write_csv(path: &std::path::Path, profile_name: &str, row_count: usize) -> an
 }
 
 #[tokio::test]
-#[ignore = "requires a live komp_ac server on localhost:50051"]
+#[ignore = "requires a live kompress server on localhost:50051"]
 async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
     let row_count = std::env::var("IMPORT_LARGE_CSV_ROWS")
         .ok()

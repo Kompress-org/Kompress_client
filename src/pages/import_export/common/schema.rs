@@ -1,1 +1,1 @@
-pub use komp_app::import_export::exportable_columns;
+pub use kompress_app::import_export::exportable_columns;

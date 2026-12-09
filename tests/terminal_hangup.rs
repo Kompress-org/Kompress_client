@@ -147,7 +147,7 @@ fn wait_for_tui(master: &mut File, client: &mut Child) {
 #[test]
 fn client_exits_when_its_terminal_goes_away() {
     let home = RemoveOnDrop(std::env::temp_dir().join(format!(
-        "komp_ac_terminal_hangup_{}",
+        "kompress_terminal_hangup_{}",
         std::process::id()
     )));
     fs::create_dir_all(&home.0).unwrap();

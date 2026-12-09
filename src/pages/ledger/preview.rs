@@ -3,7 +3,7 @@ use crate::config::colors::themes::Theme;
 use crate::pages::forms::FormState;
 use crate::pages::preview::{PreviewDocument, PreviewTarget};
 use crate::services::grpc_client::GrpcClient;
-use common::proto::komp_ac::accounting::Journal;
+use common::proto::kompress::accounting::Journal;
 use ratatui::{Frame, layout::Rect};
 use std::sync::Arc;
 

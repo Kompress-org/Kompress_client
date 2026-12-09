@@ -31,10 +31,10 @@ mod tests {
                 ),
                 HydratedScriptValue {
                     value: common::cell_input::convert_input_value(value, match operation {
-                        AggregateOperation::Exists | AggregateOperation::Any | AggregateOperation::All => common::proto::komp_ac::common::CellKind::Boolean,
-                        AggregateOperation::Count | AggregateOperation::CountDistinct | AggregateOperation::CountRows => common::proto::komp_ac::common::CellKind::Integer,
-                        _ if currency.is_some() => common::proto::komp_ac::common::CellKind::Money,
-                        _ => common::proto::komp_ac::common::CellKind::Decimal,
+                        AggregateOperation::Exists | AggregateOperation::Any | AggregateOperation::All => common::proto::kompress::common::CellKind::Boolean,
+                        AggregateOperation::Count | AggregateOperation::CountDistinct | AggregateOperation::CountRows => common::proto::kompress::common::CellKind::Integer,
+                        _ if currency.is_some() => common::proto::kompress::common::CellKind::Money,
+                        _ => common::proto::kompress::common::CellKind::Decimal,
                     }, field_type.as_ref().unwrap_or(&FieldType::Numeric), currency.unwrap_or("")).unwrap(),
                     field_type,
                 },
@@ -127,7 +127,7 @@ mod tests {
         form.script_dependency_cache.column_values.insert(
             ("department".to_string(), 7, "bonus".to_string()),
             HydratedScriptValue {
-                value: common::proto::komp_ac::common::CellValue { kind: Some(common::proto::komp_ac::common::cell_value::Kind::Decimal("2".into())) },
+                value: common::proto::kompress::common::CellValue { kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal("2".into())) },
                 field_type: Some(FieldType::Numeric),
             },
         );
@@ -197,7 +197,7 @@ mod tests {
             form.script_dependency_cache.column_values.insert(
                 ("adresar".to_string(), row_id, "zlava".to_string()),
                 HydratedScriptValue {
-                    value: common::proto::komp_ac::common::CellValue { kind: Some(common::proto::komp_ac::common::cell_value::Kind::Decimal(value.into())) },
+                    value: common::proto::kompress::common::CellValue { kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal(value.into())) },
                     field_type: Some(FieldType::Numeric),
                 },
             );
@@ -512,10 +512,10 @@ mod tests {
                 target_table: "product".to_string(),
                 link_column: "product".to_string(),
                 name_in_script: "product".to_string(),
-                dependency_type: common::proto::komp_ac::table_script::ScriptDependencyKind::LedgerEffect.into(),
+                dependency_type: common::proto::kompress::table_script::ScriptDependencyKind::LedgerEffect.into(),
                 column: "stock".to_string(),
-                operation: Some(common::proto::komp_ac::table_script::script_dependency::Operation::LedgerOperation(
-                    common::proto::komp_ac::table_script::LedgerEffectOperation::Add.into(),
+                operation: Some(common::proto::kompress::table_script::script_dependency::Operation::LedgerOperation(
+                    common::proto::kompress::table_script::LedgerEffectOperation::Add.into(),
                 )),
                 via_table: String::new(),
             }],
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn money_target_rounding_reaches_both_form_computation_paths() {
-        use common::proto::komp_ac::table_definition::MoneyRounding;
+        use common::proto::kompress::table_definition::MoneyRounding;
         let mut form = FormState::new(
             "finance".to_string(),
             "invoice".to_string(),
@@ -969,7 +969,7 @@ mod tests {
         form.id = 1;
         form.values = ["10", "7", "14", "0"].map(str::to_owned).to_vec();
         initialize_script_overrides(&mut form, vec![
-            common::proto::komp_ac::tables_data::ScriptOverrideWarning {
+            common::proto::kompress::tables_data::ScriptOverrideWarning {
                 column: "unit".into(), expected_value: "9".into(), actual_value: "7".into(),
                 overridden_at: "2026-11-21T00:00:00Z".into(),
             },

@@ -6,7 +6,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::ui::handlers::context::DialogPurpose;
 use anyhow::{Result, anyhow};
-use common::proto::komp_ac::table_validation::{
+use common::proto::kompress::table_validation::{
     FieldValidation, UpsertValidationRuleRequest, ValidationRuleDefinition, ValidationSetRuleItem,
     validation_set_rule_item,
 };

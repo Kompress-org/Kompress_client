@@ -342,7 +342,7 @@ impl ActionExecutor {
             AppAction::OpenDocumentArchive => {
                 let response = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(grpc.get_documents(
-                        common::proto::komp_ac::document_data::GetDocumentsRequest {
+                        common::proto::kompress::document_data::GetDocumentsRequest {
                             profile_name: state.selected_profile.clone().unwrap_or_default(),
                             schema_id: None,
                             limit: 200,

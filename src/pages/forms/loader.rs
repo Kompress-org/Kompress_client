@@ -115,7 +115,7 @@ pub async fn ensure_form_loaded_and_count(
 async fn accounting_year(
     grpc_client: &mut GrpcClient,
     profile: &str,
-) -> Option<komp_app::short_date::AccountingYear> {
+) -> Option<kompress_app::short_date::AccountingYear> {
     let periods = match grpc_client.list_accounting_periods(profile.to_string()).await {
         Ok(response) => response.periods,
         Err(error) => {
@@ -126,7 +126,7 @@ async fn accounting_year(
     let [period] = periods.as_slice() else {
         return None;
     };
-    komp_app::short_date::AccountingYear::new(
+    kompress_app::short_date::AccountingYear::new(
         period.period_start.parse().ok()?,
         period.period_end.parse().ok()?,
     )

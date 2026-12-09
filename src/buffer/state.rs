@@ -3,7 +3,7 @@
 use crate::editor_instance::EditorInstanceId;
 use crate::pages::preview::PreviewTarget;
 use crate::state::pages::auth::{UserRole, normalize_view_for_role};
-use common::proto::komp_ac::document_data::{DocumentTemplateVersion, SourceRecord};
+use common::proto::kompress::document_data::{DocumentTemplateVersion, SourceRecord};
 use tui_pages::{PaneId, PaneSession, PaneSplit};
 
 pub type WorkspacePane = PaneSession<AppView>;

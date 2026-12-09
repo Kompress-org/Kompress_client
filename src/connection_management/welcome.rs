@@ -75,7 +75,7 @@ impl WelcomePage {
             Constraint::Min(0),
         ])
         .split(columns[1]);
-        let block = Pane::new("komp_ac").block(theme);
+        let block = Pane::new("Kompress").block(theme);
         let inner = block.inner(rows[0]);
         frame.render_widget(block, rows[0]);
         let server_rows =

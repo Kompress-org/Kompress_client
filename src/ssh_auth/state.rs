@@ -11,7 +11,7 @@ use crate::{
     state::app::state::AppState,
 };
 use anyhow::{Result, ensure};
-use komp_app::ssh_auth::AgentOptions;
+use kompress_app::ssh_auth::AgentOptions;
 use tokio::task::JoinHandle;
 use tui_pages::{
     canvas::{DataProvider, FormEditor, SuggestionItem, SuggestionTrigger},

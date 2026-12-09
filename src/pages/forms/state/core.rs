@@ -2,8 +2,8 @@ impl FormState {
     pub fn convert_save_data(
         &self,
         data: &HashMap<String, String>,
-        schema: &common::proto::komp_ac::table_structure::TableStructureResponse,
-    ) -> Result<HashMap<String, common::proto::komp_ac::common::CellValue>, String> {
+        schema: &common::proto::kompress::table_structure::TableStructureResponse,
+    ) -> Result<HashMap<String, common::proto::kompress::common::CellValue>, String> {
         data.iter().map(|(field, raw)| {
             let column = schema.columns.iter().find(|column| &column.name == field)
                 .ok_or_else(|| format!("Unknown column '{field}'"))?;
@@ -13,8 +13,8 @@ impl FormState {
                     .and_then(|index| self.values.get(index))
                     .or_else(|| self.stored_row_data.get(name)).map(String::as_str)
             });
-            let kind = common::proto::komp_ac::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
-            komp_app::value::convert_input_value(raw, kind, &field_type, currency, field)
+            let kind = common::proto::kompress::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
+            kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)
                 .map(|value| (field.clone(), value))
         }).collect()
     }
@@ -57,7 +57,7 @@ impl FormState {
     pub fn currency_group_name(group: &common::money_layout::MoneyGroup) -> Option<&str> {
         match &group.currency {
             common::money_layout::CurrencyField::Column { name, .. }
-                if group.fill == common::proto::komp_ac::common::CurrencyFill::DefaultFromSource => Some(name),
+                if group.fill == common::proto::kompress::common::CurrencyFill::DefaultFromSource => Some(name),
             common::money_layout::CurrencyField::Source { name } => Some(name),
             _ => None,
         }
@@ -334,7 +334,7 @@ impl FormState {
                     &field.field_type,
                     None,
                     JiffDateOrder::YearMonthDay,
-                    &komp_app::date_words::DateWords::default(),
+                    &kompress_app::date_words::DateWords::default(),
                     None,
                     None,
                 )
@@ -376,7 +376,7 @@ impl FormState {
             user_timezone: None,
             phone_country: None,
             jiff_date_order: JiffDateOrder::YearMonthDay,
-            date_words: komp_app::date_words::DateWords::default(),
+            date_words: kompress_app::date_words::DateWords::default(),
             accounting_year: None,
             baseline_values: values.clone(),
             values,
@@ -455,12 +455,12 @@ impl FormState {
         self.rebuild_field_semantics();
     }
 
-    pub fn set_date_words(&mut self, date_words: komp_app::date_words::DateWords) {
+    pub fn set_date_words(&mut self, date_words: kompress_app::date_words::DateWords) {
         self.date_words = date_words;
         self.rebuild_field_semantics();
     }
 
-    pub fn set_accounting_year(&mut self, year: Option<komp_app::short_date::AccountingYear>) {
+    pub fn set_accounting_year(&mut self, year: Option<kompress_app::short_date::AccountingYear>) {
         self.accounting_year = year;
         self.rebuild_field_semantics();
     }

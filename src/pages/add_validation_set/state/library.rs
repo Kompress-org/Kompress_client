@@ -140,7 +140,7 @@ impl AddValidationSetPageState {
                 matches!(
                     item.source.as_ref(),
                     Some(
-                        common::proto::komp_ac::table_validation::validation_set_rule_item::Source::InlineValidation(_)
+                        common::proto::kompress::table_validation::validation_set_rule_item::Source::InlineValidation(_)
                     )
                 )
                 .then_some(AddValidationSetDraftRuleEntry::PrivateRule { rule_item_index })
@@ -226,14 +226,14 @@ impl AddValidationSetPageState {
                 matches!(
                     item.source.as_ref(),
                     Some(
-                        common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                        common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                             rule_name,
                         )
                     ) if rule_name == &rule.name
                 ) || matches!(
                     item.source.as_ref(),
                     Some(
-                        common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleId(
+                        common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleId(
                             rule_id,
                         )
                     ) if rule.id == Some(*rule_id)
@@ -254,14 +254,14 @@ impl AddValidationSetPageState {
             matches!(
                 item.source.as_ref(),
                 Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                         rule_name,
                     )
                 ) if rule_name == &rule.name
             ) || matches!(
                 item.source.as_ref(),
                 Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleId(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleId(
                         rule_id,
                     )
                 ) if rule.id == Some(*rule_id)
@@ -280,7 +280,7 @@ impl AddValidationSetPageState {
         let rule = self.state().reusable_rules.get(entry.index)?.clone();
 
         if !self.draft_has_global_rule_entry(entry) {
-            self.state_mut().rule_items.push(common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+            self.state_mut().rule_items.push(common::proto::kompress::table_validation::ValidationSetRuleItem {
                 position: 0,
                 name: Some(rule.name.clone()),
                 description: rule
@@ -288,7 +288,7 @@ impl AddValidationSetPageState {
                     .clone()
                     .filter(|description| !description.trim().is_empty()),
                 source: Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                         rule.name.clone(),
                     ),
                 ),
@@ -328,14 +328,14 @@ impl AddValidationSetPageState {
             !(matches!(
                 item.source.as_ref(),
                 Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                         rule_name,
                     )
                 ) if rule_name == &rule.name
             ) || matches!(
                 item.source.as_ref(),
                 Some(
-                    common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleId(
+                    common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleId(
                         rule_id,
                     )
                 ) if rule.id == Some(*rule_id)
@@ -560,7 +560,7 @@ impl AddValidationSetPageState {
                 }
                 AddValidationSetLibraryEntryKind::GlobalRule => {
                     if let Some(rule) = self.state().reusable_rules.get(entry.index) {
-                        seeded_items.push(common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                        seeded_items.push(common::proto::kompress::table_validation::ValidationSetRuleItem {
                             position: 0,
                             name: Some(rule.name.clone()),
                             description: rule
@@ -568,7 +568,7 @@ impl AddValidationSetPageState {
                                 .clone()
                                 .filter(|description| !description.trim().is_empty()),
                             source: Some(
-                                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                                common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                                     rule.name.clone(),
                                 ),
                             ),
@@ -635,7 +635,7 @@ impl AddValidationSetPageState {
 
     pub fn selected_preview_rule_items(
         &self,
-    ) -> Option<&[common::proto::komp_ac::table_validation::ValidationSetRuleItem]> {
+    ) -> Option<&[common::proto::kompress::table_validation::ValidationSetRuleItem]> {
         let entry = self.selected_library_entry()?;
         if !matches!(entry.kind, AddValidationSetLibraryEntryKind::ValidationSet) {
             return None;
@@ -650,7 +650,7 @@ impl AddValidationSetPageState {
     pub fn rule_items_for_library_entry(
         &self,
         entry: AddValidationSetLibraryEntry,
-    ) -> Option<&[common::proto::komp_ac::table_validation::ValidationSetRuleItem]> {
+    ) -> Option<&[common::proto::kompress::table_validation::ValidationSetRuleItem]> {
         if !matches!(entry.kind, AddValidationSetLibraryEntryKind::ValidationSet) {
             return None;
         }

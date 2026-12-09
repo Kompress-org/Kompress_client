@@ -125,7 +125,7 @@ pub(crate) fn validate(form: &FormState) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::pages::forms::FieldDefinition;
-    use common::proto::komp_ac::search::search_response::Hit;
+    use common::proto::kompress::search::search_response::Hit;
     use tui_pages::canvas::{DataProvider, SuggestionQuery, SuggestionTrigger};
 
     fn form() -> FormState {

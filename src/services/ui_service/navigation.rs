@@ -56,7 +56,7 @@ impl UiService {
         form_state: &mut FormState,
         delta: i32,
     ) -> Result<String> {
-        use common::proto::komp_ac::tables_data::RowIdDirection;
+        use common::proto::kompress::tables_data::RowIdDirection;
 
         if form_state.id == 0 && delta < 0 {
             return Self::load_last_table_data(grpc_client, form_state).await;

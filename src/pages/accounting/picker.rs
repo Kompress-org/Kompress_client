@@ -9,7 +9,7 @@ use crate::{
     state::app::state::AppState,
 };
 use anyhow::{Context, Result, bail, ensure};
-use common::proto::komp_ac::accounting::JournalSummary;
+use common::proto::kompress::accounting::JournalSummary;
 use tui_pages::canvas::DataProvider;
 
 pub fn show(focus: &mut ClientFocusManager, picker: PickerData) {

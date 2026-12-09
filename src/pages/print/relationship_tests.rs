@@ -4,8 +4,8 @@ mod relationship_tests {
         direct_source_for_target, enabled_templates, shortest_print_path, target_table_and_column,
         targets_from_field_paths,
     };
-    use common::proto::komp_ac::document_data::DocumentTemplateVersion;
-    use common::proto::komp_ac::table_definition::{
+    use common::proto::kompress::document_data::DocumentTemplateVersion;
+    use common::proto::kompress::table_definition::{
         ProfileTreeResponse,
         profile_tree_response::{Dependency, Profile, Table},
     };
@@ -74,7 +74,7 @@ mod relationship_tests {
                 })
                 .collect(),
             row_display_columns: vec!["id".to_string()],
-            table_kind: common::proto::komp_ac::table_definition::ManagedTableKind::Dynamic.into(),
+            table_kind: common::proto::kompress::table_definition::ManagedTableKind::Dynamic.into(),
             global: false,
             profile_name: "test_profile".to_string(),
         }

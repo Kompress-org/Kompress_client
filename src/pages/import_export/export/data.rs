@@ -118,4 +118,4 @@ impl DataProvider for ExportData {
     }
 }
 
-pub use komp_app::import_export::parse_target_tables;
+pub use kompress_app::import_export::parse_target_tables;

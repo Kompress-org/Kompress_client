@@ -5,7 +5,7 @@ mod tests {
     };
     use crate::services::grpc_client::PostOperation;
     use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer};
-    use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
+    use common::proto::kompress::search::{ColumnConstraint, MatchMode, search_response::Hit};
     use std::collections::{BTreeMap, HashMap, HashSet};
     use tui_pages::canvas::{
         AppMode, DataProvider, FieldSemantic, FieldVisibility, FieldVisibilityContext,
@@ -16,8 +16,8 @@ mod tests {
 
     #[test]
     fn source_currency_is_loaded_and_used_for_money_without_being_written() {
-        use common::proto::komp_ac::common::{CellKind, CurrencyFill, cell_value::Kind};
-        use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
+        use common::proto::kompress::common::{CellKind, CurrencyFill, cell_value::Kind};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
         let columns = vec![
             TableColumn {
                 name: "Debit".into(), field_type: "money".into(), cell_kind: CellKind::Money as i32,
@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn fixed_currency_is_shown_but_never_written_or_passed_to_scripts() {
-        use common::proto::komp_ac::table_structure::TableColumn;
+        use common::proto::kompress::table_structure::TableColumn;
         let columns = [TableColumn {
             name: "Amount".into(), field_type: "money".into(), currency: "EUR".into(), ..Default::default()
         }];
@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn sales_catalog_suggestions_follow_the_selected_table_and_store_stable_ids() {
-        use common::proto::komp_ac::table_definition::{
+        use common::proto::kompress::table_definition::{
             ColumnBehavior, ColumnDefinition, TableDetail,
         };
 
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn bank_catalog_suggestions_follow_account_and_source_tables_with_renamed_fields() {
-        use common::proto::komp_ac::table_definition::{
+        use common::proto::kompress::table_definition::{
             ColumnBehavior, ColumnDefinition, TableDetail,
         };
 
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn bank_choices_use_server_values_and_aliases() {
-        use common::proto::komp_ac::table_definition::{
+        use common::proto::kompress::table_definition::{
             ColumnBehavior, OptionValueAlias, TableDetail,
         };
 
@@ -297,7 +297,7 @@ mod tests {
 
     #[test]
     fn allowed_value_suggestions_use_server_aliases_and_owner_profile() {
-        use common::proto::komp_ac::table_definition::{
+        use common::proto::kompress::table_definition::{
             ColumnBehavior, OptionValueAlias, TableDetail,
         };
 
@@ -387,8 +387,8 @@ mod tests {
 
     #[test]
     fn profile_reference_refresh_preserves_the_row_and_retargets_child_links() {
-        use common::proto::komp_ac::table_definition::ChildReferenceDefinition;
-        use common::proto::komp_ac::table_structure::TableColumn;
+        use common::proto::kompress::table_definition::ChildReferenceDefinition;
+        use common::proto::kompress::table_structure::TableColumn;
 
         let reference = |profile: &str, alias: &str, child: &str, link: &str| TableColumn {
             name: alias.to_string(),
@@ -752,19 +752,19 @@ mod tests {
         assert!(rows.contains(&("Link mode".to_string(), "COPIED".to_string())));
         state.resolved_links.insert(
             "customer".to_string(),
-            common::proto::komp_ac::tables_data::ResolvedTableLink {
+            common::proto::kompress::tables_data::ResolvedTableLink {
                 id: 7,
                 saved: Some(
-                    common::proto::komp_ac::tables_data::ResolvedTableLinkVersion {
+                    common::proto::kompress::tables_data::ResolvedTableLinkVersion {
                         version: 2,
                         data: HashMap::from([("vat".to_string(), "123".to_string())]),
                         ..Default::default()
                     },
                 ),
-                status: common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Superseded
+                status: common::proto::kompress::tables_data::ResolvedTableLinkStatus::Superseded
                     as i32,
                 newer: Some(
-                    common::proto::komp_ac::tables_data::ResolvedTableLinkUpdate {
+                    common::proto::kompress::tables_data::ResolvedTableLinkUpdate {
                         version: 7,
                         data: HashMap::from([("vat".to_string(), "456".to_string())]),
                         changed_fields: vec!["vat".to_string()],
@@ -790,7 +790,7 @@ mod tests {
         state.link_modes.insert("customer".to_string(), LinkMode::Copied);
 
         let link = state.resolved_links.get_mut("customer").unwrap();
-        link.status = common::proto::komp_ac::tables_data::ResolvedTableLinkStatus::Deleted as i32;
+        link.status = common::proto::kompress::tables_data::ResolvedTableLinkStatus::Deleted as i32;
         link.newer = None;
         let (_, deleted_rows) = state.semantic_data_menu(0).expect("deleted link data menu");
         assert!(deleted_rows.contains(&("Status".to_string(), "Current row deleted".to_string(),)));
@@ -838,7 +838,7 @@ mod tests {
 
     #[test]
     fn configured_today_word_in_a_date_field_becomes_today_only_with_a_known_timezone() {
-        let words = komp_app::date_words::DateWords::from_config(
+        let words = kompress_app::date_words::DateWords::from_config(
             "[date_words]\ntoday = [\"today\", \"dnes\"]",
         )
         .unwrap();
@@ -865,7 +865,7 @@ mod tests {
             .into_iter()
             .map(|diagnostic| diagnostic.message)
             .collect::<Vec<_>>();
-        assert_eq!(hints, [komp_app::date_words::TODAY_WORD_HINT]);
+        assert_eq!(hints, [kompress_app::date_words::TODAY_WORD_HINT]);
 
         let instant = ClientFieldSemantic::Jiff(
             JiffFieldType::Instant { precision: 0 }.with_date_order(JiffDateOrder::DayMonthYear),
@@ -878,7 +878,7 @@ mod tests {
 
     #[test]
     fn a_day_and_month_take_the_year_of_the_accounting_period() {
-        let business = komp_app::short_date::AccountingYear::new(
+        let business = kompress_app::short_date::AccountingYear::new(
             "2025-07-01".parse().unwrap(),
             "2026-06-30".parse().unwrap(),
         );
@@ -895,7 +895,7 @@ mod tests {
             .into_iter()
             .map(|diagnostic| diagnostic.message)
             .collect::<Vec<_>>();
-        assert_eq!(hints, [komp_app::short_date::NOT_IN_PERIOD_HINT]);
+        assert_eq!(hints, [kompress_app::short_date::NOT_IN_PERIOD_HINT]);
         assert!(field.canonical_value("2902").is_err());
 
         let month_first = JiffFieldType::Date.with_date_order(JiffDateOrder::YearMonthDay);
@@ -909,7 +909,7 @@ mod tests {
 
     #[test]
     fn accounting_period_menu_keeps_the_id_and_clears_details_on_navigation() {
-        use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
+        use common::proto::kompress::accounting::{AccountingPeriod, AccountingPeriodStatus};
         let mut field = semantic_field("bigint");
         field.data_key = "accounting_period_id".into();
         let mut state = FormState::new("rok_2017".into(), "journal_books".into(), vec![field]);
@@ -935,7 +935,7 @@ mod tests {
 
     #[test]
     fn accounting_period_menu_rejects_mismatched_or_invalid_details() {
-        use common::proto::komp_ac::accounting::{AccountingPeriod, AccountingPeriodStatus};
+        use common::proto::kompress::accounting::{AccountingPeriod, AccountingPeriodStatus};
         let mut field = semantic_field("bigint");
         field.data_key = "accounting_period_id".into();
         let mut state = FormState::new("rok_2017".into(), "journal_books".into(), vec![field.clone()]);
@@ -1029,13 +1029,13 @@ mod tests {
         state.set_validation_rules(
             vec![None],
             vec![Some(
-                common::proto::komp_ac::table_validation::FieldValidation {
+                common::proto::kompress::table_validation::FieldValidation {
                     data_key: "code".to_string(),
-                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                    limits: Some(common::proto::kompress::table_validation::CharacterLimits {
                         min: 0,
                         max: 12,
                         warn_at: None,
-                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                        count_mode: common::proto::kompress::table_validation::CountMode::Chars
                             as i32,
                     }),
                     pattern: None,
@@ -1072,19 +1072,19 @@ mod tests {
         state.set_validation_rules(
             vec![None],
             vec![Some(
-                common::proto::komp_ac::table_validation::FieldValidation {
+                common::proto::kompress::table_validation::FieldValidation {
                     data_key: "phone".to_string(),
-                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                    limits: Some(common::proto::kompress::table_validation::CharacterLimits {
                         min: 0,
                         max: 10,
                         warn_at: None,
-                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                        count_mode: common::proto::kompress::table_validation::CountMode::Chars
                             as i32,
                     }),
                     pattern: None,
                     allowed_values: None,
                     external_validation_enabled: false,
-                    mask: Some(common::proto::komp_ac::table_validation::DisplayMask {
+                    mask: Some(common::proto::kompress::table_validation::DisplayMask {
                         pattern: "(###) ###-####".to_string(),
                         input_char: "#".to_string(),
                         template_char: None,
@@ -1120,13 +1120,13 @@ mod tests {
         state.set_validation_rules(
             vec![None],
             vec![Some(
-                common::proto::komp_ac::table_validation::FieldValidation {
+                common::proto::kompress::table_validation::FieldValidation {
                     data_key: "code".to_string(),
-                    limits: Some(common::proto::komp_ac::table_validation::CharacterLimits {
+                    limits: Some(common::proto::kompress::table_validation::CharacterLimits {
                         min: 0,
                         max: 0,
                         warn_at: None,
-                        count_mode: common::proto::komp_ac::table_validation::CountMode::Chars
+                        count_mode: common::proto::kompress::table_validation::CountMode::Chars
                             as i32,
                     }),
                     pattern: None,
@@ -1380,7 +1380,7 @@ mod tests {
 
     #[test]
     fn loaded_link_projections_use_saved_data_without_another_lookup() {
-        use common::proto::komp_ac::tables_data::{
+        use common::proto::kompress::tables_data::{
             ResolvedTableLink, ResolvedTableLinkStatus, ResolvedTableLinkUpdate,
             ResolvedTableLinkVersion,
         };
@@ -1451,7 +1451,7 @@ mod tests {
 
     #[test]
     fn restricted_link_projections_preserve_omitted_values_without_another_lookup() {
-        use common::proto::komp_ac::tables_data::{
+        use common::proto::kompress::tables_data::{
             ResolvedTableLink, ResolvedTableLinkStatus, ResolvedTableLinkVersion,
         };
 
@@ -1579,7 +1579,7 @@ mod tests {
     #[test]
     fn saved_linked_values_fill_shown_fields_and_feed_hidden_ones_to_scripts() {
         let mut state = projected_customer_form();
-        state.linked_value_sources = vec![komp_app::scripts::LinkedValueSource {
+        state.linked_value_sources = vec![kompress_app::scripts::LinkedValueSource {
             link_column: "customer_id".to_string(),
             target_table: "customer".to_string(),
             columns: vec![
@@ -2071,8 +2071,8 @@ mod tests {
         }
     }
 
-    fn plain_column_info(name: &str) -> komp_app::field_info::ColumnInfo {
-        use komp_app::field_info::{ColumnInfo, FieldEditability, FieldOriginKind};
+    fn plain_column_info(name: &str) -> kompress_app::field_info::ColumnInfo {
+        use kompress_app::field_info::{ColumnInfo, FieldEditability, FieldOriginKind};
         ColumnInfo {
             name: name.to_string(),
             declared_type: common::field_type::FieldType::Text,
@@ -2101,7 +2101,7 @@ mod tests {
         }
     }
 
-    fn with_info(state: &mut FormState, info: komp_app::field_info::ColumnInfo) {
+    fn with_info(state: &mut FormState, info: kompress_app::field_info::ColumnInfo) {
         state.column_info.insert(info.name.clone(), info);
     }
 
@@ -2112,7 +2112,7 @@ mod tests {
     #[test]
     fn data_menu_shows_a_script_with_live_inputs_and_its_override() {
         use common::script_operations::{AggregateOperation, LedgerEffectOperation};
-        use komp_app::field_info::{
+        use kompress_app::field_info::{
             ColumnScriptInfo, FieldEditability, FieldOriginKind, ScriptInputKind,
         };
         let mut state = FormState::new(
@@ -2225,7 +2225,7 @@ mod tests {
 
     #[test]
     fn data_menu_lists_the_values_a_copied_link_also_fills() {
-        use komp_app::field_info::{ColumnLinkMode, FieldOriginKind};
+        use kompress_app::field_info::{ColumnLinkMode, FieldOriginKind};
         let mut state = FormState::new(
             "profile".to_string(),
             "invoice".to_string(),
@@ -2251,8 +2251,8 @@ mod tests {
 
     #[test]
     fn data_menu_shows_where_a_linked_value_comes_from() {
-        use komp_app::field_info::{ColumnLinkMode, FieldOriginKind, LinkedValueSource};
-        use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
+        use kompress_app::field_info::{ColumnLinkMode, FieldOriginKind, LinkedValueSource};
+        use common::proto::kompress::tables_data::{ResolvedTableLink, ResolvedTableLinkStatus};
         let mut state = FormState::new(
             "profile".to_string(),
             "invoice".to_string(),
@@ -2303,7 +2303,7 @@ mod tests {
 
     #[test]
     fn data_menu_lists_validation_rules_carry_rule_and_flags() {
-        use komp_app::field_info::{ColumnCarryRule, ColumnValidationRules, FieldEditability};
+        use kompress_app::field_info::{ColumnCarryRule, ColumnValidationRules, FieldEditability};
         let mut state = FormState::new(
             "profile".to_string(),
             "items".to_string(),

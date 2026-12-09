@@ -35,7 +35,7 @@ pub struct DocumentArchiveEntry {
     pub template_kind: Option<String>,
     pub template_path: Option<String>,
     pub data_json: String,
-    pub change_kind: common::proto::komp_ac::document_data::DocumentDataChangeKind,
+    pub change_kind: common::proto::kompress::document_data::DocumentDataChangeKind,
     pub updated_at: String,
 }
 

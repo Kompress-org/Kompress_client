@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail, ensure};
 use common::iso_money::{IsoMoney, money_from_strings};
-use common::proto::komp_ac::accounting::{
+use common::proto::kompress::accounting::{
     AccountingPeriod, AccountingPeriodStatus, AccountingPeriodType,
     ConfigureAccountingPeriodRequest, ReportStatementClass,
 };

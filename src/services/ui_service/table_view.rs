@@ -334,7 +334,7 @@ impl UiService {
             .filter(|column| current_column_types.get(&column.name)
                 .is_some_and(|kind| kind.link_target().is_some()))
             .map(|column| {
-                common::proto::komp_ac::table_definition::LinkMode::try_from(column.link_mode)
+                common::proto::kompress::table_definition::LinkMode::try_from(column.link_mode)
                     .map(|mode| (column.name.clone(), mode))
                     .with_context(|| format!("Invalid link mode for column '{}'", column.name))
             })
@@ -381,7 +381,7 @@ impl UiService {
         form_state.set_reference_displays(reference_displays);
         form_state.set_link_projection_fields(projection_fields);
         form_state.linked_value_sources = table_detail
-            .map(komp_app::scripts::linked_value_sources)
+            .map(kompress_app::scripts::linked_value_sources)
             .transpose()?
             .unwrap_or_default();
         form_state.set_read_only_fields(
@@ -421,7 +421,7 @@ impl UiService {
             .into_iter()
             .flat_map(|table| table.columns.iter())
             .map(|column| {
-                common::proto::komp_ac::table_definition::MoneyRounding::try_from(column.rounding)
+                common::proto::kompress::table_definition::MoneyRounding::try_from(column.rounding)
                     .map(|rounding| (column.name.clone(), rounding))
                     .with_context(|| format!("Invalid money rounding for '{}'", column.name))
             })
@@ -464,8 +464,8 @@ impl UiService {
             }
         };
         #[cfg(not(feature = "validation"))]
-        let validations = Vec::<common::proto::komp_ac::table_validation::FieldValidation>::new();
-        form_state.column_info = komp_app::field_info::build_table_column_info(
+        let validations = Vec::<common::proto::kompress::table_validation::FieldValidation>::new();
+        form_state.column_info = kompress_app::field_info::build_table_column_info(
             table_name,
             &table_structure,
             &profile_details.tables,

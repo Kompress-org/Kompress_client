@@ -4,7 +4,7 @@ use super::state::FormState;
 use crate::config::colors::themes::Theme;
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result};
-use common::proto::komp_ac::search2::{Search2Request, Search2Response};
+use common::proto::kompress::search2::{Search2Request, Search2Response};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},

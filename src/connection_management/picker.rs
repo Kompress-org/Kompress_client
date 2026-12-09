@@ -2,7 +2,7 @@ use crate::components::{Pane, render_button};
 use crate::focus_manager::FORM_EDITOR;
 use crate::interaction::action::ResolvedAction;
 use anyhow::{Context, Result};
-use komp_app::connection_management::{Connection, Registry, Store, runtime::VerifiedConnection};
+use kompress_app::connection_management::{Connection, Registry, Store, runtime::VerifiedConnection};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
@@ -356,7 +356,7 @@ impl ConnectionPage {
                         .await
                         .map(OperationResult::Opened),
                     Operation::Detect => {
-                        komp_app::connection_management::runtime::detect_local(&store)
+                        kompress_app::connection_management::runtime::detect_local(&store)
                             .await
                             .map(OperationResult::Detected)
                     }
@@ -743,7 +743,7 @@ mod tests {
         }
     }
     fn fixture() -> (Fixture, State) {
-        let path = std::env::temp_dir().join(format!("komp-connection-page-{}", Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("kompress-connection-page-{}", Uuid::new_v4()));
         let state = State {
             store: Some(Store::new(path.clone())),
             registry: Registry::default(),

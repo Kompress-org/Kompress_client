@@ -7,7 +7,7 @@ use crate::{
     state::app::state::AppState,
 };
 use anyhow::Result;
-use komp_app::ssh_auth;
+use kompress_app::ssh_auth;
 
 pub enum Outcome {
     AgentKeys(Vec<(String, String)>),
@@ -16,7 +16,7 @@ pub enum Outcome {
     Verified,
     Removed(bool),
     SessionEnded(String),
-    Login(common::proto::komp_ac::auth::LoginResponse),
+    Login(common::proto::kompress::auth::LoginResponse),
 }
 
 pub fn start(page: &mut SshPage, operation: Operation, focus: &mut ClientFocusManager) {

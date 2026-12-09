@@ -12,8 +12,8 @@ use crate::{
     state::app::state::AppState,
 };
 use anyhow::{Result, ensure};
-use common::proto::komp_ac::auth::{LoginResponse, TotpSetup, TwoFactorStatus};
-use komp_app::two_factor;
+use common::proto::kompress::auth::{LoginResponse, TotpSetup, TwoFactorStatus};
+use kompress_app::two_factor;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
@@ -25,8 +25,8 @@ use tui_pages::{
     define_buttons,
 };
 
-fn parse_rule(value: &str) -> Result<Option<common::proto::komp_ac::auth::AuthenticationPolicy>> {
-    use common::proto::komp_ac::auth::{
+fn parse_rule(value: &str) -> Result<Option<common::proto::kompress::auth::AuthenticationPolicy>> {
+    use common::proto::kompress::auth::{
         AuthenticationGroup, AuthenticationMethod as M, AuthenticationPolicy,
     };
     if value.trim().is_empty() {
@@ -91,8 +91,8 @@ fn whole_units(seconds: u32, unit: jiff::Unit) -> String {
         .unwrap_or_default()
 }
 
-fn show_rule(rule: Option<&common::proto::komp_ac::auth::AuthenticationPolicy>) -> String {
-    use common::proto::komp_ac::auth::AuthenticationMethod as M;
+fn show_rule(rule: Option<&common::proto::kompress::auth::AuthenticationPolicy>) -> String {
+    use common::proto::kompress::auth::AuthenticationMethod as M;
     rule.map(|rule| {
         rule.groups
             .iter()
@@ -196,7 +196,7 @@ impl Fields {
         self.code.clear();
         self.recovery.clear();
     }
-    fn proof(&self) -> Result<common::proto::komp_ac::auth::SecondFactorProof> {
+    fn proof(&self) -> Result<common::proto::kompress::auth::SecondFactorProof> {
         ensure!(
             self.code.trim().is_empty() || self.recovery.trim().is_empty(),
             "Enter an authenticator code or a recovery code, not both"
@@ -285,12 +285,12 @@ enum Outcome {
     Login(LoginResponse),
     Saved,
     Settings(
-        common::proto::komp_ac::auth::SecuritySettings,
+        common::proto::kompress::auth::SecuritySettings,
         TwoFactorStatus,
     ),
     Loaded(
         TwoFactorStatus,
-        common::proto::komp_ac::auth::SecuritySettings,
+        common::proto::kompress::auth::SecuritySettings,
     ),
     ActionVerified(TwoFactorStatus),
     SetupCancelled,
@@ -424,7 +424,7 @@ impl SecurityPage {
                     options.mode(0o600);
                 }
                 let mut file = options.open(fields.export_path.trim())?;
-                file.write_all(format!("komp_ac recovery codes\nEach code can be used once, with your password or SSH key. Keep them somewhere safe.\n\n{}\n", codes.join("\n")).as_bytes())?;
+                file.write_all(format!("Kompress recovery codes\nEach code can be used once, with your password or SSH key. Keep them somewhere safe.\n\n{}\n", codes.join("\n")).as_bytes())?;
                 file.sync_all()?;
                 return Ok(Outcome::Saved);
             }
@@ -436,9 +436,9 @@ impl SecurityPage {
                 ),
                 Operation::SaveSettings => {
                     let scope = match fields.scope.trim() {
-                        "user" => common::proto::komp_ac::auth::SecurityPolicyScope::User,
+                        "user" => common::proto::kompress::auth::SecurityPolicyScope::User,
                         "server" if fields.can_edit => {
-                            common::proto::komp_ac::auth::SecurityPolicyScope::Server
+                            common::proto::kompress::auth::SecurityPolicyScope::Server
                         }
                         _ => anyhow::bail!("Use user scope; only superadmin can use server scope"),
                     };
@@ -464,8 +464,8 @@ impl SecurityPage {
                     Outcome::Settings(
                         two_factor::save_settings(
                             &session,
-                            common::proto::komp_ac::auth::SetSecuritySettingsRequest {
-                                policy: Some(common::proto::komp_ac::auth::SecuritySettings {
+                            common::proto::kompress::auth::SetSecuritySettingsRequest {
+                                policy: Some(common::proto::kompress::auth::SecuritySettings {
                                     allow_persistent_sign_in: yes_no(&fields.allow_persistent)?,
                                     idle_timeout_seconds: optional(&fields.idle_minutes, jiff::Unit::Minute)?,
                                     reauthenticate_after_seconds: optional(
@@ -904,14 +904,14 @@ mod tests {
         fields.code = "123456".into();
         assert!(matches!(
             fields.proof().unwrap().value,
-            Some(common::proto::komp_ac::auth::second_factor_proof::Value::AuthenticatorCode(_))
+            Some(common::proto::kompress::auth::second_factor_proof::Value::AuthenticatorCode(_))
         ));
         fields.recovery = "ABCD".into();
         assert!(fields.proof().is_err());
         fields.code.clear();
         assert!(matches!(
             fields.proof().unwrap().value,
-            Some(common::proto::komp_ac::auth::second_factor_proof::Value::RecoveryCode(_))
+            Some(common::proto::kompress::auth::second_factor_proof::Value::RecoveryCode(_))
         ));
     }
 }

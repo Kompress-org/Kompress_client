@@ -15,7 +15,7 @@ use crate::utils::columns::is_system_column;
 use anyhow::{Context, Result, bail};
 use std::sync::Arc;
 
-use common::proto::komp_ac::tables_data::{
+use common::proto::kompress::tables_data::{
     RowNavigation, RowNavigationMode as ProtoRowNavigationMode,
 };
 

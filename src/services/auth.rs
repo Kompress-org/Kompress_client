@@ -1,1 +1,1 @@
-pub use komp_app::auth::AuthClient;
+pub use kompress_app::auth::AuthClient;

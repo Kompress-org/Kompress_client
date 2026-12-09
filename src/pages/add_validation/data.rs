@@ -1,4 +1,4 @@
-use common::proto::komp_ac::table_validation::{
+use common::proto::kompress::table_validation::{
     FieldValidation, ValidationRuleDefinition, ValidationSetDefinition,
 };
 use std::collections::HashMap;

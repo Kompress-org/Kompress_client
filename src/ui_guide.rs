@@ -7,7 +7,7 @@ use crate::navigation::{Page, Router};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
-use komp_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
+use kompress_app::ui_guide::{GuidePublisher, GuideSession, GuideTask};
 use ui_guide::snapshot::{
     ActiveKey, ModeBinding, NavEntry, ScreenSection, TABLE_FORM_PAGE, UiSnapshot, effective_keys,
     mode_kind,
@@ -39,7 +39,7 @@ impl TuiGuide {
         }
         let keys = key_rows(config)?;
         let publisher = GuidePublisher::default();
-        let task = komp_app::ui_guide::start(&config.ui_guide, ClientKind::Tui, publisher.clone());
+        let task = kompress_app::ui_guide::start(&config.ui_guide, ClientKind::Tui, publisher.clone());
         Ok(Some(Self {
             publisher,
             keys,

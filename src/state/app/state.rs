@@ -23,11 +23,11 @@ use crate::state::pages::auth::{AuthState, UserRole};
 use crate::table_scope::{TableCatalog, TableScope};
 use anyhow::{Context, Result, bail};
 use common::carry::{CarryRule, CarryRules, CarryTransfer, MyCarryRules};
-use common::proto::komp_ac::carry_rules::{
+use common::proto::kompress::carry_rules::{
     ResetMyCarryRulesRequest, SetCarryRulesRequest, SetMyCarryRulesRequest,
 };
-use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-use common::proto::komp_ac::table_structure::TableStructureResponse;
+use common::proto::kompress::table_definition::ProfileTreeResponse;
+use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::BTreeMap;
 use std::collections::{BTreeSet, HashMap};
 use std::env;
@@ -326,7 +326,7 @@ impl AppState {
     pub fn set_table_catalog(
         &mut self,
         scope: TableScope,
-        tables: Vec<common::proto::komp_ac::table_definition::profile_tree_response::Table>,
+        tables: Vec<common::proto::kompress::table_definition::profile_tree_response::Table>,
     ) {
         self.table_catalog = Some(TableCatalog { scope, tables });
     }
@@ -385,7 +385,7 @@ impl AppState {
             },
             form_navigation: FormNavigationConfig::default(),
             server_endpoint: env::var("GRPC_ENDPOINT")
-                .unwrap_or_else(|_| komp_app::transport::DEFAULT_GRPC_ENDPOINT.to_string()),
+                .unwrap_or_else(|_| kompress_app::transport::DEFAULT_GRPC_ENDPOINT.to_string()),
             auth_state: AuthState::new(),
             theme_manager,
             theme,

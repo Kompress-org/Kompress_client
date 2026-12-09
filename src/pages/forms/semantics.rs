@@ -5,9 +5,9 @@ pub enum ClientFieldSemantic {
     /// period completes a date typed as only its day and month.
     Jiff(
         JiffField,
-        komp_app::date_words::DateWords,
+        kompress_app::date_words::DateWords,
         Option<String>,
-        Option<komp_app::short_date::AccountingYear>,
+        Option<kompress_app::short_date::AccountingYear>,
     ),
     Phone(PhoneNumberField),
     Iban(IbanField),
@@ -23,9 +23,9 @@ impl ClientFieldSemantic {
         logical_type: &common::field_type::FieldType,
         phone_country: Option<PhoneNumberCountry>,
         jiff_date_order: JiffDateOrder,
-        date_words: &komp_app::date_words::DateWords,
+        date_words: &kompress_app::date_words::DateWords,
         timezone: Option<&str>,
-        accounting_year: Option<komp_app::short_date::AccountingYear>,
+        accounting_year: Option<kompress_app::short_date::AccountingYear>,
     ) -> Option<Self> {
         use common::field_type::FieldType;
         let temporal = match logical_type {
@@ -123,8 +123,8 @@ impl ClientFieldSemantic {
             return None;
         }
         let order = match field.date_order() {
-            JiffDateOrder::DayMonthYear => komp_app::short_date::ShortDateOrder::DayMonth,
-            JiffDateOrder::YearMonthDay => komp_app::short_date::ShortDateOrder::MonthDay,
+            JiffDateOrder::DayMonthYear => kompress_app::short_date::ShortDateOrder::DayMonth,
+            JiffDateOrder::YearMonthDay => kompress_app::short_date::ShortDateOrder::MonthDay,
         };
         year.complete(raw, order)
     }
@@ -311,7 +311,7 @@ impl FieldSemantic for ClientFieldSemantic {
         // A today word only stays in the field when today could not be known.
         if self.holds_today_word(raw) {
             return vec![FieldSemanticDiagnostic::error(
-                komp_app::date_words::TODAY_WORD_HINT,
+                kompress_app::date_words::TODAY_WORD_HINT,
             )];
         }
         match self.short_date(raw) {

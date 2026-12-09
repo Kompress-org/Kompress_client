@@ -15,7 +15,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use common::iso_money::money_text;
-use common::proto::komp_ac::accounting::*;
+use common::proto::kompress::accounting::*;
 use jiff::Span;
 
 pub fn context_profile(state: &AppState, router: &Router) -> Option<String> {

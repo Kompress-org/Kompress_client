@@ -70,7 +70,7 @@ pub async fn templates(grpc: &mut GrpcClient, profile: &str) -> Result<super::st
 }
 
 pub async fn field(grpc: &mut GrpcClient, key: &Key, page: &PageState) -> Result<PickerData> {
-    use common::proto::komp_ac::posting_templates::PostingTemplateInputKind as Kind;
+    use common::proto::kompress::posting_templates::PostingTemplateInputKind as Kind;
     let field = &page.editor.data_provider().fields[page.editor.current_field()];
     let FieldKey::Input(index) = field.key else {
         bail!("{}", crate::tr!("posting-template-no-picker"));
@@ -79,7 +79,7 @@ pub async fn field(grpc: &mut GrpcClient, key: &Key, page: &PageState) -> Result
     let rows = match input.kind {
         Kind::Account => {
             let response = grpc
-                .search_table(common::proto::komp_ac::search2::Search2Request {
+                .search_table(common::proto::kompress::search2::Search2Request {
                     profile_name: key.0.clone(),
                     table_name: "ledger_accounts".into(),
                     text_query: Some(field.value.trim().into()),

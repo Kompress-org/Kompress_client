@@ -1,8 +1,8 @@
 use super::model::{Description, Preview};
-use common::proto::komp_ac::posting_templates::{
+use common::proto::kompress::posting_templates::{
     ApplyPostingTemplateRequest, PostingTemplateInputKind,
 };
-use komp_app::transport::PostOperation;
+use kompress_app::transport::PostOperation;
 use std::collections::HashMap;
 use tui_pages::canvas::{DataProvider, FormEditor};
 

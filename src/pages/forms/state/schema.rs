@@ -30,7 +30,7 @@ pub(crate) struct CatalogSuggestionTable {
 impl FormState {
     pub fn set_catalog_suggestions(
         &mut self,
-        tables: &[common::proto::komp_ac::table_definition::TableDetail],
+        tables: &[common::proto::kompress::table_definition::TableDetail],
     ) {
         self.suggestion_catalog = tables
             .iter()
@@ -69,8 +69,8 @@ impl FormState {
                     && let Some(link) = self.fields.iter().position(|field| field.data_key == behavior.generated_from)
                 {
                     let options = behavior.company_source_options.iter().filter_map(|option| {
-                        let directory = common::proto::komp_ac::companies::CompanyDirectory::try_from(option.directory).ok()?;
-                        (directory != common::proto::komp_ac::companies::CompanyDirectory::Unspecified)
+                        let directory = common::proto::kompress::companies::CompanyDirectory::try_from(option.directory).ok()?;
+                        (directory != common::proto::kompress::companies::CompanyDirectory::Unspecified)
                             .then(|| (option.value.clone(), directory))
                     }).collect();
                     self.company_source_fields.insert(index, (link, options));
@@ -398,7 +398,7 @@ impl FormState {
     pub fn refresh_child_references(
         &mut self,
         profile_name: &str,
-        columns: &[common::proto::komp_ac::table_structure::TableColumn],
+        columns: &[common::proto::kompress::table_structure::TableColumn],
         hidden_columns: &HashSet<&str>,
     ) -> anyhow::Result<()> {
         let references = columns.iter().filter_map(|column| {

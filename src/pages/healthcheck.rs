@@ -5,7 +5,7 @@ use crate::{
     picker::{ClientPickerMode, PickerData, PickerEntry},
     state::app::state::AppState,
 };
-use common::proto::komp_ac::exchange_rates::ListWaitingConversionsResponse;
+use common::proto::kompress::exchange_rates::ListWaitingConversionsResponse;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingRecord {
@@ -121,7 +121,7 @@ pub fn activate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::exchange_rates::WaitingConversion;
+    use common::proto::kompress::exchange_rates::WaitingConversion;
 
     #[test]
     fn healthcheck_empty_says_everything_has_a_rate() {

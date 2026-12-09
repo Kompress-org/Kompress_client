@@ -10,7 +10,7 @@ use crate::pages::add_validation_rule_picker::data::{
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
-use common::proto::komp_ac::table_validation::{
+use common::proto::kompress::table_validation::{
     ApplyValidationSetRequest, CharacterConstraint, CharacterConstraintKind, CharacterLimits,
     CountMode, DisplayMask, FieldValidation, MaskStorageMode, PatternPosition, PatternPositionKind,
     PatternRule, PatternRules, ReplaceTableValidationRequest, ValidationRuleDefinition,
@@ -426,7 +426,7 @@ pub fn build_field_validation(state: &AddValidationState) -> Result<FieldValidat
         if allowed_value_items.is_empty() {
             None
         } else {
-            Some(common::proto::komp_ac::table_validation::AllowedValues {
+            Some(common::proto::kompress::table_validation::AllowedValues {
                 values: allowed_value_items,
                 allow_empty,
                 case_insensitive,

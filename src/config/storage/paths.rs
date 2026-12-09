@@ -19,7 +19,7 @@ pub struct ClientPaths {
 
 impl ClientPaths {
     pub fn discover() -> Result<Self> {
-        let project = ProjectDirs::from("com", "komp-ac", APP_NAME)
+        let project = ProjectDirs::from("com", "kompress", APP_NAME)
             .ok_or_else(|| anyhow!("Could not determine per-user application directories"))?;
         Ok(Self {
             config_dir: project.config_dir().to_path_buf(),
@@ -185,10 +185,10 @@ pub fn default_output_dir() -> PathBuf {
         .or_else(dirs::document_dir)
         .or_else(dirs::home_dir)
         .unwrap_or_else(std::env::temp_dir)
-        .join("komp_ac_exports")
+        .join("kompress_exports")
 }
 
-pub use komp_app::import_export::{sanitise_generated_filename, validate_output_filename};
+pub use kompress_app::import_export::{sanitise_generated_filename, validate_output_filename};
 
 fn create_output_dir(directory: &Path) -> Result<()> {
     fs::create_dir_all(directory).with_context(|| {
@@ -205,7 +205,7 @@ mod tests {
 
     fn temporary_paths(test_name: &str) -> (PathBuf, ClientPaths) {
         let root = std::env::temp_dir().join(format!(
-            "komp_ac_{test_name}_{}_{}",
+            "kompress_{test_name}_{}_{}",
             std::process::id(),
             uuid::Uuid::new_v4()
         ));

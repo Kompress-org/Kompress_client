@@ -59,7 +59,7 @@ impl EventHandler {
     ) -> Result<Self> {
         let (autocomplete_tx, autocomplete_rx) = unbounded_channel();
 
-        // komp-app parses the application's keybindings; the client supplies
+        // kompress-app parses the application's keybindings; the client supplies
         // the TUI-only canvas preset before handing structured data to tui-pages.
         let keybinding_config = config.keybinding_config()?;
         let exit_inheritance = actions::exit_inheritance();

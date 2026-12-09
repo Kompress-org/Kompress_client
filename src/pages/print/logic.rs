@@ -9,7 +9,7 @@ use crate::picker::{
 };
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
-use common::proto::komp_ac::document_data::{
+use common::proto::kompress::document_data::{
     Document, DocumentTemplateVersion, GetDocumentRequest, GetDocumentVersionRequest,
     SaveDocumentRequest, SourceRecord, UpdateDocumentRequest,
 };
@@ -403,8 +403,8 @@ fn refresh_latest_saved_preview(
 
 fn parse_document_change_kind(
     value: i32,
-) -> anyhow::Result<common::proto::komp_ac::document_data::DocumentDataChangeKind> {
-    use common::proto::komp_ac::document_data::DocumentDataChangeKind;
+) -> anyhow::Result<common::proto::kompress::document_data::DocumentDataChangeKind> {
+    use common::proto::kompress::document_data::DocumentDataChangeKind;
     let change_kind = DocumentDataChangeKind::try_from(value)?;
     if change_kind == DocumentDataChangeKind::Unspecified {
         anyhow::bail!("Document snapshot change kind is unspecified");
@@ -788,7 +788,7 @@ mod tests {
     #[test]
     fn rendering_a_text_preview_does_not_write_an_output_file() {
         let root = std::env::temp_dir().join(format!(
-            "komp_ac_print_preview_{}_{}",
+            "kompress_print_preview_{}_{}",
             std::process::id(),
             uuid::Uuid::new_v4()
         ));
@@ -817,7 +817,7 @@ mod request_tests {
 
     #[test]
     fn archive_rejects_invalid_snapshot_change_kinds() {
-        use common::proto::komp_ac::document_data::{Document, DocumentDataChangeKind};
+        use common::proto::kompress::document_data::{Document, DocumentDataChangeKind};
         for invalid in [0, -1, 3, 999] {
             assert!(
                 super::build_document_picker(

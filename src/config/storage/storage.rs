@@ -2,9 +2,9 @@
 use crate::state::pages::auth::AuthState;
 use anyhow::Result;
 
-pub const APP_NAME: &str = "komp_ac_client";
+pub const APP_NAME: &str = "kompress_client";
 
-pub use komp_app::session::StoredAuthData;
+pub use kompress_app::session::StoredAuthData;
 
 pub fn save_selected_profile(selected_profile: Option<String>) -> Result<()> {
     crate::connection_management::selected_profile(selected_profile)

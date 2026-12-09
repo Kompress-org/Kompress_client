@@ -9,7 +9,7 @@ use tui_pages::canvas::{
     ValidationConfig, ValidationConfigBuilder,
 };
 
-use common::proto::komp_ac::table_validation::{
+use common::proto::kompress::table_validation::{
     AllowedValues as PbAllowedValues, CharacterConstraint, CharacterConstraintKind,
     CountMode as PbCountMode, DisplayMask as PbDisplayMask, FieldValidation, MaskStorageMode,
     PatternPosition, PatternPositionKind, PatternRules,

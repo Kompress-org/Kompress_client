@@ -84,7 +84,7 @@ pub fn handle(
 
 pub fn apply(
     key: Key,
-    request: common::proto::komp_ac::posting_templates::ApplyPostingTemplateRequest,
+    request: common::proto::kompress::posting_templates::ApplyPostingTemplateRequest,
     state: &mut AppState,
     grpc: &mut GrpcClient,
 ) -> Option<AppAction> {
@@ -136,7 +136,7 @@ pub async fn open_template(
     {
         let raw = grpc
             .describe_posting_template(
-                common::proto::komp_ac::posting_templates::DescribePostingTemplateRequest {
+                common::proto::kompress::posting_templates::DescribePostingTemplateRequest {
                     profile_name: key.0.clone(),
                     template_id: id,
                 },

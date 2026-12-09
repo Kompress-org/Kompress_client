@@ -3,10 +3,10 @@ use super::{
     ContextualCommand,
 };
 use anyhow::{Context, Result, bail};
-use common::proto::komp_ac::table_definition::{
+use common::proto::kompress::table_definition::{
     self as proto, table_definition_client::TableDefinitionClient,
 };
-use komp_app::transport::authenticated_request;
+use kompress_app::transport::authenticated_request;
 use tui_pages::CompletionEntry;
 
 pub enum ServerCommand {
@@ -399,7 +399,7 @@ impl ServerCommand {
                         let response = auth
                             .list_internal_errors(
                                 &token,
-                                common::proto::komp_ac::auth::ListInternalErrorsRequest {
+                                common::proto::kompress::auth::ListInternalErrorsRequest {
                                     offset,
                                     limit: 20,
                                     ..Default::default()

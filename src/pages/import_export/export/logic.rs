@@ -8,7 +8,7 @@ use crate::pages::import_export::export::state::ExportPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, bail};
-use komp_app::import_export::{
+use kompress_app::import_export::{
     CSV_EXPORT_PREVIEW_ROW_LIMIT, ExportTable, MAX_EXPORT_POSITION, export_column_header_row,
     export_table_header_row, maximum_export_row_count,
 };

@@ -256,7 +256,7 @@ pub struct CommandAliases {
 /// `config.toml`. The user binds action names to keys here without caring which
 /// engine ultimately owns each action; [`Config::keybinding_config`] does
 /// that split when feeding tui-pages.
-pub use komp_app::keybindings::AppKeybindings;
+pub use kompress_app::keybindings::AppKeybindings;
 
 #[derive(Debug, Deserialize, Serialize, Default)]
 pub struct Config {
@@ -277,7 +277,7 @@ pub struct Config {
     #[serde(default)]
     pub commands: CommandAliases,
     #[serde(default)]
-    pub date_words: komp_app::date_words::DateWords,
+    pub date_words: kompress_app::date_words::DateWords,
     #[serde(default)]
     pub storage: StorageConfig,
     #[serde(default)]
@@ -314,7 +314,7 @@ impl Config {
     }
 
     /// Build the structured keybinding configuration consumed by tui-pages.
-    /// komp-app performs the application-to-generic keymap translation, while
+    /// kompress-app performs the application-to-generic keymap translation, while
     /// this TUI client supplies its canvas preset.
     ///
     /// tui-pages does the canvas-vs-keymap split itself: any binding in a modal

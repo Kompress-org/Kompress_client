@@ -1,5 +1,5 @@
 use common::field_type::{AccountingField, FieldType};
-use common::proto::komp_ac::table_definition::{
+use common::proto::kompress::table_definition::{
     ColumnTypeSpelling, LinkMode, list_column_types_response::ColumnType as ProtoColumnType,
 };
 use ratatui::widgets::TableState;
@@ -64,8 +64,8 @@ pub struct ColumnDefinition {
     /// Transient UI flag: column is marked with `[*]` for deletion.
     pub selected: bool,
     pub required: bool,
-    pub conversion: Option<common::proto::komp_ac::table_definition::ConversionDefinition>,
-    pub ledger_postings: Vec<common::proto::komp_ac::table_definition::LedgerPostingDefinition>,
+    pub conversion: Option<common::proto::kompress::table_definition::ConversionDefinition>,
+    pub ledger_postings: Vec<common::proto::kompress::table_definition::LedgerPostingDefinition>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -452,7 +452,7 @@ impl AddTableState {
             if !self.required_dates().any(|column| column.name == self.conversion_date_input) {
                 return Some(crate::tr!("conversion-date-required"));
             }
-            Some(common::proto::komp_ac::table_definition::ConversionDefinition {
+            Some(common::proto::kompress::table_definition::ConversionDefinition {
                 column: self.conversion_name_input.trim().to_string(),
                 target_currency: self.conversion_target(),
                 date_column: self.conversion_date_input.clone(),
@@ -476,7 +476,7 @@ impl AddTableState {
             } else {
                 String::new()
             };
-            vec![common::proto::komp_ac::table_definition::LedgerPostingDefinition {
+            vec![common::proto::kompress::table_definition::LedgerPostingDefinition {
                 link_column: link.to_string(),
                 target_column: self.posting_target_input.trim().to_string(),
                 date_column,

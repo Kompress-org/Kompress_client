@@ -1,5 +1,5 @@
 use super::{model, state::*};
-use common::proto::komp_ac::posting_templates::{
+use common::proto::kompress::posting_templates::{
     self as api, PostingSide, PostingTemplateInputKind as Kind,
 };
 use tui_pages::canvas::DataProvider;
@@ -39,7 +39,7 @@ fn fill(page: &mut PageState, document: &str, value: &str) {
 }
 fn raw_preview() -> api::PostingTemplatePreview {
     let money = || {
-        Some(common::proto::komp_ac::common::Money {
+        Some(common::proto::kompress::common::Money {
             amount: "10.5".into(),
             currency: "EUR".into(),
         })

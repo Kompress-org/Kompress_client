@@ -484,7 +484,7 @@ pub fn handle_side_effect(
             };
             let result = tokio::task::block_in_place(|| {
                 tokio::runtime::Handle::current().block_on(grpc.save_row_version(
-                    common::proto::komp_ac::tables_data::SaveRowVersionRequest {
+                    common::proto::kompress::tables_data::SaveRowVersionRequest {
                         profile_name: form.profile_name,
                         table_name: form.table_name,
                         id: form.id,

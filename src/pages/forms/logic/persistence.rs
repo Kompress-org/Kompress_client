@@ -48,7 +48,7 @@ pub struct AsyncFormSaveResult {
     pub script_dependency_cache: ScriptDependencyCache,
     /// Link labels refreshed after the save, e.g. a new conversion proof.
     pub link_display_map: HashMap<usize, String>,
-    pub resolved_links: HashMap<String, common::proto::komp_ac::tables_data::ResolvedTableLink>,
+    pub resolved_links: HashMap<String, common::proto::kompress::tables_data::ResolvedTableLink>,
     pub conversion_proofs: HashMap<i64, crate::pages::forms::conversion_info::ProofDetails>,
     pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     pub profile_name: String,

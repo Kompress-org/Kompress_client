@@ -94,7 +94,7 @@ impl ContextualCommand for ExchangeRatesCommand {
                     let schema = context.grpc.get_table_structure(
                         (*profile_name).to_string(), CURRENCY_SOURCES_TABLE.to_string(),
                     ).await?;
-                    let data = komp_app::value::convert_and_validate_data(&HashMap::from([
+                    let data = kompress_app::value::convert_and_validate_data(&HashMap::from([
                         ("foreign_currency".to_string(), currency.clone()),
                         ("source_id".to_string(), (*source_id).to_string()),
                         ("is_default".to_string(), make_default.to_string()),

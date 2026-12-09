@@ -8,8 +8,8 @@ use crate::picker::{
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::{AppState, PendingFormPickerSelection, PendingFormTarget};
 use anyhow::{Context, Result};
-use common::proto::komp_ac::search::{SearchOrder, search_response::Hit};
-use komp_app::picker_query::{
+use common::proto::kompress::search::{SearchOrder, search_response::Hit};
+use kompress_app::picker_query::{
     FormPickerColumnOption, FormPickerQueryContext, FormPickerTargetLink, PICKER_IGNORED_KEYS,
     ParsedFormPickerQuery, active_target_column_display_names, apply_default_order,
     apply_picker_field_filters, column_options_from_schema, order_by_columns,

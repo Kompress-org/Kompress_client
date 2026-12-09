@@ -1,6 +1,6 @@
 mod tests {
     use super::*;
-    use common::proto::komp_ac::search2::search2_response::Hit;
+    use common::proto::kompress::search2::search2_response::Hit;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use tui_pages::{
         ActionContext, ActionOutcome, FocusTarget, PageSpec, RuntimeContext,
@@ -90,10 +90,10 @@ mod tests {
             field("customer", "Customer"),
         ]);
         form.refresh_child_references("sales", &[
-            common::proto::komp_ac::table_structure::TableColumn {
+            common::proto::kompress::table_structure::TableColumn {
                 name: "Invoice lines".into(),
                 field_type: common::field_type::FieldType::ChildReference.to_string(),
-                child_reference: Some(common::proto::komp_ac::table_definition::ChildReferenceDefinition {
+                child_reference: Some(common::proto::kompress::table_definition::ChildReferenceDefinition {
                     profile_name: "sales".into(), table_name: "lines".into(), link_column: "invoice_id".into(),
                 }),
                 ..Default::default()

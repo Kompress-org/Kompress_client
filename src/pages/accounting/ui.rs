@@ -66,7 +66,7 @@ pub fn render(frame: &mut Frame, area: Rect, page: &AccountingPage, theme: &Them
 mod tests {
     use super::*;
     use crate::pages::accounting::{model::Period, state::Permissions};
-    use common::proto::komp_ac::accounting::{
+    use common::proto::kompress::accounting::{
         AccountingPeriod, AccountingPeriodStatus, AccountingPeriodType, ProfileApproval,
     };
 

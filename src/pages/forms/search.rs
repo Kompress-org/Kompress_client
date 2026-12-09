@@ -5,7 +5,7 @@ use crate::focus_manager::{ClientFocusManager, FocusIntent, FocusManagerExt};
 use crate::navigation::{NavigationCoordinator, NavigationEvent, Router};
 use crate::picker::{ClientPickerExt, PickerData};
 use crate::state::app::state::AppState;
-use common::proto::komp_ac::search::{ChildConstraint, ColumnConstraint, LinkedConstraint};
+use common::proto::kompress::search::{ChildConstraint, ColumnConstraint, LinkedConstraint};
 use tui_pages::canvas::FormEditor;
 
 #[derive(Debug, Clone)]
@@ -95,7 +95,7 @@ pub fn constraints(form: &FormState) -> FilterConditions {
                 link_column: field.data_key.clone(),
                 query: text.to_string(),
             });
-        } else if let Some(constraint) = komp_app::picker_query::search_field_constraint(
+        } else if let Some(constraint) = kompress_app::picker_query::search_field_constraint(
             &field.data_key, value, field.is_link && form.link_display_map.contains_key(&index),
         ) {
             conditions.must.push(constraint);
@@ -263,7 +263,7 @@ pub fn discard(state: &mut AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::search::MatchMode;
+    use common::proto::kompress::search::MatchMode;
     use crate::pages::forms::FieldDefinition;
     use tui_pages::canvas::DataProvider;
 

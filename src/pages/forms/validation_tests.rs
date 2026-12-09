@@ -1,6 +1,6 @@
 mod tests {
     use super::*;
-    use common::proto::komp_ac::table_validation::{
+    use common::proto::kompress::table_validation::{
         AllowedValues, CharacterConstraint, CharacterLimits as PbCharacterLimits, PatternPosition,
         PatternRule,
     };

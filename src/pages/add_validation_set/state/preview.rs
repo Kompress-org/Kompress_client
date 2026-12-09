@@ -12,12 +12,12 @@ impl AddValidationSetPageState {
                     let Some(rule) = self.state().reusable_rules.get(entry.index) else {
                         return crate::tr!("preview-select-rule");
                     };
-                    let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                    let item = common::proto::kompress::table_validation::ValidationSetRuleItem {
                         position: 0,
                         name: Some(rule.name.clone()),
                         description: rule.description.clone(),
                         source: Some(
-                            common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                            common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                                 rule.name.clone(),
                             ),
                         ),
@@ -56,12 +56,12 @@ impl AddValidationSetPageState {
                     let Some(rule) = self.state().reusable_rules.get(entry.index) else {
                         return Ok(None);
                     };
-                    let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                    let item = common::proto::kompress::table_validation::ValidationSetRuleItem {
                         position: 0,
                         name: Some(rule.name.clone()),
                         description: rule.description.clone(),
                         source: Some(
-                            common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                            common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                                 rule.name.clone(),
                             ),
                         ),
@@ -93,12 +93,12 @@ impl AddValidationSetPageState {
         let Some(rule) = self.state().reusable_rules.get(entry.index) else {
             return Ok(None);
         };
-        let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+        let item = common::proto::kompress::table_validation::ValidationSetRuleItem {
             position: 0,
             name: Some(rule.name.clone()),
             description: rule.description.clone(),
             source: Some(
-                common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                     rule.name.clone(),
                 ),
             ),
@@ -155,12 +155,12 @@ impl AddValidationSetPageState {
                 let Some(rule) = self.state().reusable_rules.get(entry.index) else {
                     return Ok(None);
                 };
-                let item = common::proto::komp_ac::table_validation::ValidationSetRuleItem {
+                let item = common::proto::kompress::table_validation::ValidationSetRuleItem {
                     position: 0,
                     name: Some(rule.name.clone()),
                     description: rule.description.clone(),
                     source: Some(
-                        common::proto::komp_ac::table_validation::validation_set_rule_item::Source::GlobalRuleName(
+                        common::proto::kompress::table_validation::validation_set_rule_item::Source::GlobalRuleName(
                             rule.name.clone(),
                         ),
                     ),

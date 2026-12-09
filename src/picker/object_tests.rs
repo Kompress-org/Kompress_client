@@ -1,9 +1,9 @@
 mod tests {
     use super::*;
     use crate::table_scope::TableScope;
-    use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-    use common::proto::komp_ac::table_definition::profile_tree_response::{Dependency, Profile, Table};
-    use common::proto::komp_ac::table_structure::{TableColumn, TableStructureResponse};
+    use common::proto::kompress::table_definition::ProfileTreeResponse;
+    use common::proto::kompress::table_definition::profile_tree_response::{Dependency, Profile, Table};
+    use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
     use std::sync::Arc;
 
     fn build_app_state() -> AppState {
@@ -45,7 +45,7 @@ mod tests {
                                 })
                                 .collect(),
                             row_display_columns: vec!["id".to_string()],
-                            table_kind: common::proto::komp_ac::table_definition::ManagedTableKind::Dynamic.into(),
+                            table_kind: common::proto::kompress::table_definition::ManagedTableKind::Dynamic.into(),
                             global: false,
                             profile_name: "finance".to_string(),
                         },
@@ -54,7 +54,7 @@ mod tests {
                             name: "customer".to_string(),
                             depends_on: vec![],
                             row_display_columns: vec!["id".to_string()],
-                            table_kind: common::proto::komp_ac::table_definition::ManagedTableKind::Dynamic.into(),
+                            table_kind: common::proto::kompress::table_definition::ManagedTableKind::Dynamic.into(),
                             global: false,
                             profile_name: "finance".to_string(),
                         },
@@ -67,7 +67,7 @@ mod tests {
                         name: "shipment".to_string(),
                         depends_on: vec![],
                         row_display_columns: vec!["id".to_string()],
-                        table_kind: common::proto::komp_ac::table_definition::ManagedTableKind::Dynamic.into(),
+                        table_kind: common::proto::kompress::table_definition::ManagedTableKind::Dynamic.into(),
                         global: false,
                         profile_name: "ops".to_string(),
                     }],

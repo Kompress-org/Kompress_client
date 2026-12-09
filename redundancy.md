@@ -1,4 +1,4 @@
-# Redundancy Analysis — komp_ac client
+# Redundancy Analysis — kompress client
 
 > This document catalogs functions, modules, and patterns in the client crate that — in my opinion — are redundant abstractions: dead code, thin wrappers, duplicated logic, single-use helpers, and unnecessary indirection layers. Read-only analysis from 2026-07-05.
 

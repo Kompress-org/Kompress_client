@@ -2,7 +2,7 @@ mod tests {
     use crate::executor::handler::tests::PageOutcomeExt as _;
     use super::*;
     use crate::executor::action::AppAction;
-    use common::proto::komp_ac::table_definition::{
+    use common::proto::kompress::table_definition::{
         ColumnTypeSpelling, list_column_types_response::ColumnType,
     };
     use tui_pages::canvas::DataProvider;
@@ -161,7 +161,7 @@ mod tests {
         page.state_mut()
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
-                link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
+                link_mode: common::proto::kompress::table_definition::LinkMode::Lookup,
                 quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
@@ -196,7 +196,7 @@ mod tests {
         page.state_mut()
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
-                link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
+                link_mode: common::proto::kompress::table_definition::LinkMode::Lookup,
                 quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
@@ -229,7 +229,7 @@ mod tests {
         page.state_mut()
             .columns
             .push(crate::pages::add_table::data::ColumnDefinition {
-                link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
+                link_mode: common::proto::kompress::table_definition::LinkMode::Lookup,
                 quantity_ledger: false,
                 name: "total".to_string(),
                 data_type: "int".to_string(),
@@ -258,7 +258,7 @@ mod tests {
         let mut page = AddTablePageState::new("books".into());
         for (name, conversion) in [("price", true), ("date", false)] {
             page.state_mut().columns.push(ColumnDefinition {
-                link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
+                link_mode: common::proto::kompress::table_definition::LinkMode::Lookup,
                 name: name.into(),
                 data_type: if conversion { "money" } else { "date" }.into(),
                 indexed: false,
@@ -267,7 +267,7 @@ mod tests {
                 currency: "EUR".into(),
                 selected: false,
                 required: !conversion,
-                conversion: conversion.then(|| common::proto::komp_ac::table_definition::ConversionDefinition {
+                conversion: conversion.then(|| common::proto::kompress::table_definition::ConversionDefinition {
                     column: "Converted price".into(),
                     target_currency: "EUR".into(),
                     date_column: "date".into(),

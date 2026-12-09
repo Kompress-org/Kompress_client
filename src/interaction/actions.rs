@@ -23,7 +23,7 @@ use crate::interaction::action::{
     ResolvedAction,
 };
 use crate::pages::keybindings::state::KeysAction;
-use komp_app::key_functions::{FUNCTIONS, KeyFunction};
+use kompress_app::key_functions::{FUNCTIONS, KeyFunction};
 use tui_pages::keybindings::NavigationAction;
 use tui_pages::{
     BindableActionInfo, InputRegistry, InteractionIntent, InteractionMovement, KeyChord,
@@ -562,7 +562,7 @@ pub fn builtin_defaults(
         tui_pages::bind_builtin_general_defaults(preset, reg.map_mut(mode))?;
     }
     let actions = action_registry();
-    for (mode, bindings) in komp_app::builtin_keys::load().map_err(anyhow::Error::msg)? {
+    for (mode, bindings) in kompress_app::builtin_keys::load().map_err(anyhow::Error::msg)? {
         for (name, keys) in bindings {
             let action = actions.resolve(&name)
                 .ok_or_else(|| anyhow::anyhow!("Unknown built-in action: {mode}.{name}"))?;

@@ -17,7 +17,7 @@ use crate::pages::add_validation_set::state::{
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
-use common::proto::komp_ac::table_validation::{
+use common::proto::kompress::table_validation::{
     DeleteValidationRuleRequest, DeleteValidationSetRequest, UpsertValidationSetRequest,
     ValidationRuleDefinition, ValidationSetDefinition, ValidationSetRuleItem,
     validation_set_rule_item,
@@ -219,7 +219,7 @@ fn ensure_singleton_rule(field_name: &'static str, already_seen: &mut bool) -> R
 fn resolve_global_rule_validation_by_name<'a>(
     state: &'a AddValidationSetState,
     rule_name: &str,
-) -> Result<&'a common::proto::komp_ac::table_validation::FieldValidation> {
+) -> Result<&'a common::proto::kompress::table_validation::FieldValidation> {
     let rule = state
         .reusable_rules
         .iter()
@@ -234,7 +234,7 @@ fn resolve_global_rule_validation_by_name<'a>(
 fn resolve_global_rule_validation_by_id(
     state: &AddValidationSetState,
     rule_id: i64,
-) -> Result<&common::proto::komp_ac::table_validation::FieldValidation> {
+) -> Result<&common::proto::kompress::table_validation::FieldValidation> {
     let rule = state
         .reusable_rules
         .iter()
@@ -248,7 +248,7 @@ fn resolve_global_rule_validation_by_id(
 
 fn resolve_global_rule_validation(
     rule: &ValidationRuleDefinition,
-) -> Result<&common::proto::komp_ac::table_validation::FieldValidation> {
+) -> Result<&common::proto::kompress::table_validation::FieldValidation> {
     rule.validation.as_ref().ok_or_else(|| {
         anyhow!(crate::tr!("error-global-rule-no-payload", "name" => rule.name.clone()))
     })
@@ -426,7 +426,7 @@ fn preview_rule_name(item: &ValidationSetRuleItem) -> String {
 fn resolve_rule_item_validation<'a>(
     state: &'a AddValidationSetState,
     item: &'a ValidationSetRuleItem,
-) -> Result<&'a common::proto::komp_ac::table_validation::FieldValidation> {
+) -> Result<&'a common::proto::kompress::table_validation::FieldValidation> {
     match item.source.as_ref() {
         Some(validation_set_rule_item::Source::GlobalRuleName(rule_name)) => {
             resolve_global_rule_validation_by_name(state, rule_name)
@@ -440,7 +440,7 @@ fn resolve_rule_item_validation<'a>(
 }
 
 fn infer_rule_visual_kind(
-    validation: &common::proto::komp_ac::table_validation::FieldValidation,
+    validation: &common::proto::kompress::table_validation::FieldValidation,
 ) -> RuleVisualKind {
     if validation.mask.is_some() {
         return RuleVisualKind::Mask;

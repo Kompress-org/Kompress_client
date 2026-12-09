@@ -29,7 +29,7 @@ pub struct AddLogicState {
 #[derive(Debug)]
 pub struct AddLogicScriptProvider {
     text: TextAreaProvider,
-    references: komp_app::logic::ReferenceContext,
+    references: kompress_app::logic::ReferenceContext,
 }
 
 impl AddLogicState {

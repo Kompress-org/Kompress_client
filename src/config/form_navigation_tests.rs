@@ -3,7 +3,7 @@ mod tests {
 
     fn temporary_config(contents: &str) -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "komp_ac_form_navigation_{}_{}.toml",
+            "kompress_form_navigation_{}_{}.toml",
             std::process::id(),
             uuid::Uuid::new_v4()
         ));

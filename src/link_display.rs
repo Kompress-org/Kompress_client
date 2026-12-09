@@ -15,7 +15,7 @@
 //! The `:{id}` suffix is never dropped: it is the only part guaranteed to
 //! identify the row, so width is taken from the display parts instead.
 
-use common::proto::komp_ac::search::search_response::Hit;
+use common::proto::kompress::search::search_response::Hit;
 use unicode_width::UnicodeWidthStr;
 
 /// Separator between display parts. Also the width charged for each gap.

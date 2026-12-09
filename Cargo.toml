@@ -20,7 +20,7 @@ tui-pages = { version = "0.8.12", path = "../tui-pages", features = [
 anyhow = { workspace = true }
 async-trait = "0.1.89"
 common = { path = "../common" }
-komp-app = { path = "../komp-app" }
+kompress-app = { path = "../kompress-app" }
 ratatui = { workspace = true }
 crossterm = { workspace = true }
 prost-types = { workspace = true }

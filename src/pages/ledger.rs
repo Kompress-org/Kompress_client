@@ -2,8 +2,8 @@ pub mod preview;
 
 use crate::config::colors::themes::Theme;
 use common::iso_money::money_from_proto;
-use common::proto::komp_ac::accounting::{Journal, JournalSide};
-use common::proto::komp_ac::common::Money;
+use common::proto::kompress::accounting::{Journal, JournalSide};
+use common::proto::kompress::common::Money;
 use ratatui::{
     Frame,
     layout::{Constraint, Rect},

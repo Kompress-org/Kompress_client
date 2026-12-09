@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the **komp_ac client** — a terminal-based (TUI) accounting and
+All notable changes to the **kompress client** — a terminal-based (TUI) accounting and
 bookkeeping application — are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -60,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Shared application abstractions** — gRPC, import, navigation, keybinding,
-  value, and form logic were organized around `komp-app`.
+  value, and form logic were organized around `kompress-app`.
 - **Decimal configuration** — precision and decimal-count settings were
   removed or constrained to match server-supported behavior.
 
@@ -1221,7 +1221,7 @@ Over 620 commits from initial project creation through v0.5.0. Key milestones:
 
 ## About This Repository
 
-**komp_ac/client** is a terminal-based (TUI) accounting and bookkeeping client written
+**kompress/client** is a terminal-based (TUI) accounting and bookkeeping client written
 in Rust. It connects to a gRPC backend server and provides a keyboard-driven, modal
 editing interface for managing structured financial records.
 
@@ -1323,7 +1323,7 @@ The project has undergone three major architectural phases:
 
 - `validation` (default) — enables field validation in forms.
 - `ui-debug` — enables an on-screen debug overlay with FPS and log messages, plus a
-  file logger to `/tmp/komp_ac_debug.log`.
+  file logger to `/tmp/kompress_debug.log`.
 
 ### Changelog maintanance
 

@@ -116,7 +116,7 @@ fn archive_entry(
         template_kind: Some("Text".to_string()),
         template_path: Some(format!("/templates/{template_name}.txt")),
         data_json: format!(r#"{{"run":{document_run_id}}}"#),
-        change_kind: common::proto::komp_ac::document_data::DocumentDataChangeKind::Generated,
+        change_kind: common::proto::kompress::document_data::DocumentDataChangeKind::Generated,
         version_number: 1,
         updated_at: updated_at.to_string(),
     }
@@ -236,7 +236,7 @@ fn form_close_buffer_without_unsaved_changes_closes_current_buffer() {
 fn add_table_selecting_columns_section_defers_to_declared_count() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state_mut().columns.push(ColumnDefinition {
-        link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
+        link_mode: common::proto::kompress::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
         data_type: "text".to_string(),
@@ -270,7 +270,7 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state_mut().step = AddTableStep::Options;
     page.state_mut().columns.push(ColumnDefinition {
-        link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
+        link_mode: common::proto::kompress::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
         data_type: "text".to_string(),
@@ -305,7 +305,7 @@ fn add_table_selecting_preview_item_changes_display_columns() {
     let mut page = AddTablePageState::new("profile".to_string());
     page.state_mut().step = AddTableStep::Options;
     page.state_mut().columns.push(ColumnDefinition {
-        link_mode: common::proto::komp_ac::table_definition::LinkMode::Lookup,
+        link_mode: common::proto::kompress::table_definition::LinkMode::Lookup,
         quantity_ledger: false,
         name: "name".to_string(),
         data_type: "text".to_string(),

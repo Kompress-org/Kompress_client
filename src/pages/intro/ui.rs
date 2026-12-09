@@ -48,7 +48,7 @@ pub fn render_intro(
         .split(content_area);
 
     let title = Line::from(vec![
-        Span::styled("komp_ac", theme.active_item),
+        Span::styled("Kompress", theme.active_item),
         Span::styled(" v", theme.text),
         Span::styled(env!("CARGO_PKG_VERSION"), theme.text),
     ]);

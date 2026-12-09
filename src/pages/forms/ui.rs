@@ -227,7 +227,7 @@ mod tests {
 
 
 #[cfg(feature = "validation")]
-fn requirement_reason(rule: &common::proto::komp_ac::table_validation::FieldValidation) -> Option<String> {
+fn requirement_reason(rule: &common::proto::kompress::table_validation::FieldValidation) -> Option<String> {
     (!rule.required_by.is_empty())
         .then(|| crate::tr!("column-required-by", "columns" => rule.required_by.join(", ")))
 }
@@ -238,7 +238,7 @@ mod requirement_tests {
 
     #[test]
     fn effective_requirement_reason_uses_server_display_names() {
-        let mut rule = common::proto::komp_ac::table_validation::FieldValidation {
+        let mut rule = common::proto::kompress::table_validation::FieldValidation {
             required: true, required_by: vec!["Total".into(), "Tax".into()], ..Default::default()
         };
         assert_eq!(requirement_reason(&rule), Some(crate::tr!("column-required-by", "columns" => "Total, Tax")));

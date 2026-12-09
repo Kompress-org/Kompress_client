@@ -1,11 +1,11 @@
-pub use komp_app::scripts::{
+pub use kompress_app::scripts::{
     TableScript as FormTableScript, ScriptDependency as FormScriptDependency,
     ScriptDependencyKind as FormScriptDependencyKind, ScriptDependencyCache,
     scripts_from_response as form_scripts_from_response,
 };
-use komp_app::scripts::prepare_client_script_context;
+use kompress_app::scripts::prepare_client_script_context;
 #[cfg(test)]
-use komp_app::scripts::HydratedScriptValue;
+use kompress_app::scripts::HydratedScriptValue;
 
 #[derive(Debug, Clone, Default)]
 pub struct FormComputedProvider {
@@ -35,7 +35,7 @@ impl ScriptOverride {
 
 pub fn initialize_script_overrides(
     form: &mut FormState,
-    warnings: Vec<common::proto::komp_ac::tables_data::ScriptOverrideWarning>,
+    warnings: Vec<common::proto::kompress::tables_data::ScriptOverrideWarning>,
 ) {
     let previous = std::mem::take(&mut form.script_overrides);
     if form.id == 0 {

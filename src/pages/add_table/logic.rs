@@ -3,7 +3,7 @@ use crate::pages::add_table::data::{AddTableState, MoneyMode};
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Result, anyhow};
-use common::proto::komp_ac::table_definition::{
+use common::proto::kompress::table_definition::{
     ColumnDefinition as ProtoColumnDefinition, LinkMode, LinkedValueDefinition, MoneyRounding,
     PostTableDefinitionRequest,
 };
@@ -131,7 +131,7 @@ pub fn handle_save_side_effect(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::table_definition::LinkMode;
+    use common::proto::kompress::table_definition::LinkMode;
 
     #[test]
     fn table_request_preserves_selected_link_modes() {

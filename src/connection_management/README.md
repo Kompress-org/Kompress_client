@@ -22,7 +22,7 @@ through the existing `connections list/add/edit/...` commands.
 Run `client connections` to open the picker directly, with **Quit** instead of
 Return. `--connection ID`, `--remember`, and `--device-label NAME` still apply to
 normal startup. Both clients use the same saved registry and transport/identity
-checks from `komp-app::connection_management`.
+checks from `kompress-app::connection_management`.
 
 Welcome, Connections, and Login use the client's shared panes, buttons, theme, focus,
 canvas editor, dialogs, and normal status and command panels. Connection checks

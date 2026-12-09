@@ -1,1 +1,1 @@
-pub use komp_app::grpc::{GrpcClient, PostOperation};
+pub use kompress_app::grpc::{GrpcClient, PostOperation};

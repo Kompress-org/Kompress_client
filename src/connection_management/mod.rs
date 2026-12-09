@@ -3,8 +3,8 @@ pub(crate) mod picker;
 pub(crate) mod welcome;
 
 use anyhow::{Context, Result, bail, ensure};
-use common::proto::komp_ac::{auth::LoginResponse, connection_management::ClientKind};
-use komp_app::connection_management::{
+use common::proto::kompress::{auth::LoginResponse, connection_management::ClientKind};
+use kompress_app::connection_management::{
     Connection, ManagedSession, Startup, Store, runtime::VerifiedConnection,
 };
 use std::{
@@ -55,7 +55,7 @@ static PREPARED: tokio::sync::Mutex<Option<VerifiedConnection>> =
     tokio::sync::Mutex::const_new(None);
 static SESSION: Mutex<Option<Arc<ManagedSession>>> = Mutex::new(None);
 static PENDING_LOGIN: tokio::sync::Mutex<
-    Option<komp_app::connection_management::runtime::PendingLogin>,
+    Option<kompress_app::connection_management::runtime::PendingLogin>,
 > = tokio::sync::Mutex::const_new(None);
 static PROFILE: Mutex<Option<String>> = Mutex::new(None);
 static LOCKED_ACCOUNT: Mutex<Option<String>> = Mutex::new(None);
@@ -147,7 +147,7 @@ pub(crate) async fn channel() -> Result<tonic::transport::Channel> {
     if let Some(session) = current {
         return Ok(session.channel.clone());
     }
-    komp_app::transport::connect_channel(&endpoint()?).await
+    kompress_app::transport::connect_channel(&endpoint()?).await
 }
 
 /// Parse connection commands before starting the client page runtime. The
@@ -191,13 +191,13 @@ pub async fn prepare() -> Result<bool> {
 }
 fn configured_endpoint() -> Result<String> {
     if let Ok(endpoint) = std::env::var("GRPC_ENDPOINT") {
-        return komp_app::connection_management::model::normalize_endpoint(&endpoint);
+        return kompress_app::connection_management::model::normalize_endpoint(&endpoint);
     }
     let path = crate::config::storage::ClientPaths::discover()?.config_file();
     let source = match std::fs::read_to_string(path) {
         Ok(source) => source,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(komp_app::transport::DEFAULT_GRPC_ENDPOINT.into());
+            return Ok(kompress_app::transport::DEFAULT_GRPC_ENDPOINT.into());
         }
         Err(error) => return Err(error.into()),
     };
@@ -206,12 +206,12 @@ fn configured_endpoint() -> Result<String> {
         .get("connection")
         .and_then(|value| value.get("grpc_endpoint"));
     match endpoint {
-        Some(value) => komp_app::connection_management::model::normalize_endpoint(
+        Some(value) => kompress_app::connection_management::model::normalize_endpoint(
             value
                 .as_str()
                 .context("connection.grpc_endpoint must be a server address")?,
         ),
-        None => Ok(komp_app::transport::DEFAULT_GRPC_ENDPOINT.into()),
+        None => Ok(kompress_app::transport::DEFAULT_GRPC_ENDPOINT.into()),
     }
 }
 
@@ -261,7 +261,7 @@ async fn manage(args: &[String]) -> Result<()> {
                     .context("Connection not found")?;
                 ensure!(!c.managed, "Administrator-managed connection");
                 c.name = value(2)?.into();
-                c.endpoint = komp_app::connection_management::model::normalize_endpoint(value(3)?)?;
+                c.endpoint = kompress_app::connection_management::model::normalize_endpoint(value(3)?)?;
                 Ok(())
             })?;
         }
@@ -271,7 +271,7 @@ async fn manage(args: &[String]) -> Result<()> {
             ensure!(!c.managed, "Administrator-managed connection");
             let _lease = store.exclusive_lease(id)?;
             if let Some(server) = c.server_id {
-                komp_app::connection_management::credentials::forget_all(&store, id, server)?;
+                kompress_app::connection_management::credentials::forget_all(&store, id, server)?;
             }
             store.update(|r| r.remove(id))?;
         }
@@ -398,7 +398,7 @@ pub async fn login(username: String, password: String, remember: bool) -> Result
 pub async fn ssh_login(
     username: String,
     fingerprint: String,
-    agent: komp_app::ssh_auth::AgentOptions,
+    agent: kompress_app::ssh_auth::AgentOptions,
     remember: bool,
 ) -> Result<LoginResponse> {
     cancel_verification().await;
@@ -429,9 +429,9 @@ pub async fn ssh_login(
     accept_login(attempt).await
 }
 async fn accept_login(
-    attempt: komp_app::connection_management::runtime::LoginAttempt,
+    attempt: kompress_app::connection_management::runtime::LoginAttempt,
 ) -> Result<LoginResponse> {
-    use komp_app::connection_management::runtime::LoginAttempt;
+    use kompress_app::connection_management::runtime::LoginAttempt;
     match attempt {
         LoginAttempt::Complete(session) => finish_login(session).await,
         LoginAttempt::SecondFactor(pending) => {
@@ -445,7 +445,7 @@ async fn accept_login(
     }
 }
 pub async fn complete_verification(
-    proof: common::proto::komp_ac::auth::SecondFactorProof,
+    proof: common::proto::kompress::auth::SecondFactorProof,
 ) -> Result<LoginResponse> {
     let mut pending = PENDING_LOGIN.lock().await;
     let session = pending
@@ -479,7 +479,7 @@ pub(crate) async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginRe
             "Sign in with the account that owns the preserved work. Restart the TUI to use a different account."
         );
     }
-    let mut auth = komp_app::auth::AuthClient::with_channel(session.channel.clone()).await?;
+    let mut auth = kompress_app::auth::AuthClient::with_channel(session.channel.clone()).await?;
     let authorization = auth.get_authorization(&session.handle).await?;
     let result = LoginResponse {
         requires_security_setup: view.requires_security_setup,
@@ -495,12 +495,12 @@ pub(crate) async fn finish_login(session: Arc<ManagedSession>) -> Result<LoginRe
     *SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))? = Some(session);
     Ok(result)
 }
-pub fn stored_auth() -> Result<Option<komp_app::session::StoredAuthData>> {
+pub fn stored_auth() -> Result<Option<kompress_app::session::StoredAuthData>> {
     let Some(session) = SESSION.lock().map_err(|_| anyhow::anyhow!("SESSION state lock poisoned"))?.clone() else {
         return Ok(None);
     };
     let v = session.view()?;
-    Ok(Some(komp_app::session::StoredAuthData {
+    Ok(Some(kompress_app::session::StoredAuthData {
         access_token: session.handle.clone(),
         user_id: v.user_id,
         role: v.role,

@@ -3,10 +3,10 @@
 
 use super::FormState;
 use common::field_type::{FieldType, RateMode};
-use common::proto::komp_ac::common::Money;
-use common::proto::komp_ac::table_definition::ColumnDefinition;
-use common::proto::komp_ac::table_structure::{CompanionRole, TableColumn};
-use common::proto::komp_ac::exchange_rates::{ExchangeRateDateRule, ExchangeRateSelection, ExchangeRateSource, PreviewDirectConversionRequest, PreviewDirectConversionResponse};
+use common::proto::kompress::common::Money;
+use common::proto::kompress::table_definition::ColumnDefinition;
+use common::proto::kompress::table_structure::{CompanionRole, TableColumn};
+use common::proto::kompress::exchange_rates::{ExchangeRateDateRule, ExchangeRateSelection, ExchangeRateSource, PreviewDirectConversionRequest, PreviewDirectConversionResponse};
 use std::collections::HashMap;
 
 const CONVERSIONS: &str = "conversions";
@@ -309,8 +309,8 @@ impl FormState {
         }
     }
 
-    pub(crate) fn rate_picker_constraints(&self, field: usize) -> Vec<common::proto::komp_ac::search::ColumnConstraint> {
-        use common::proto::komp_ac::search::{ColumnConstraint, MatchMode};
+    pub(crate) fn rate_picker_constraints(&self, field: usize) -> Vec<common::proto::kompress::search::ColumnConstraint> {
+        use common::proto::kompress::search::{ColumnConstraint, MatchMode};
         let Some(conversion) = self.conversions.iter().find(|conversion| conversion.rate == Some(field)) else { return Vec::new(); };
         if conversion.mode(self) != Ok(RateMode::DateAndRate) { return Vec::new(); }
         let date = conversion.rate_date.and_then(|index| self.canonical_server_value(index, &self.values[index]).ok())
@@ -318,7 +318,7 @@ impl FormState {
         date.into_iter().map(|date| ColumnConstraint { column: "rate_date".into(), query: date, mode: MatchMode::Exact as i32 }).collect()
     }
 
-    pub(crate) fn rate_hit_allowed(&self, field: usize, hit: &common::proto::komp_ac::search::search_response::Hit) -> bool {
+    pub(crate) fn rate_hit_allowed(&self, field: usize, hit: &common::proto::kompress::search::search_response::Hit) -> bool {
         let Some(conversion) = self.conversions.iter().find(|conversion| conversion.rate == Some(field)) else { return true; };
         let mode = conversion.mode(self);
         if !matches!(mode, Ok(RateMode::Rate | RateMode::DateAndRate)) { return false; }
@@ -621,7 +621,7 @@ fn proof_rows(id: i64, proof: &ProofDetails) -> Vec<(String, String)> {
 }
 
 fn proof_conversion(
-    response: common::proto::komp_ac::tables_data::GetTableDataResponse,
+    response: common::proto::kompress::tables_data::GetTableDataResponse,
 ) -> HashMap<String, String> {
     let mut conversion = response.data;
     if let Some((_, name)) = response.row_display_columns.iter()
@@ -767,7 +767,7 @@ mod tests {
                 _ => CompanionRole::Unspecified,
             } as i32,
             currency_column: if kind == "money" { "currency".into() } else { String::new() },
-            currency_fill: if kind == "money" { common::proto::komp_ac::common::CurrencyFill::LockedToSource as i32 } else { 0 },
+            currency_fill: if kind == "money" { common::proto::kompress::common::CurrencyFill::LockedToSource as i32 } else { 0 },
             currency_source_link: if kind == "money" { "Renamed account".into() } else { String::new() },
             ..Default::default()
         });
@@ -886,7 +886,7 @@ mod tests {
     fn conversion_selector_menu_shows_name_or_missing_users_id() {
         let id = "bd3a22cf-e055-4d88-8bf6-a34e29dc96dc";
         for name in [Some("alice"), None] {
-            let response = common::proto::komp_ac::tables_data::GetTableDataResponse {
+            let response = common::proto::kompress::tables_data::GetTableDataResponse {
                 data: HashMap::from([("selected_by_user_id".into(), id.into())]),
                 row_display_columns: name.map(|_| vec!["selected_by_user_id".into()]).unwrap_or_default(),
                 row_display_values: name.map(|name| vec![name.into()]).unwrap_or_default(),
@@ -975,7 +975,7 @@ mod tests {
 
     #[test]
     fn roles_find_aliased_companions_among_unrelated_money_and_links() {
-        use common::proto::komp_ac::table_definition::ConversionDefinition;
+        use common::proto::kompress::table_definition::ConversionDefinition;
         let columns = [
             ("amount", "money", "", CompanionRole::Unspecified),
             ("unrelated money", "money", "amount", CompanionRole::Unspecified),
@@ -1034,7 +1034,7 @@ mod tests {
     #[test]
     fn date_and_rate_filters_and_clears_a_saved_rate_when_its_date_differs() {
         use tui_pages::canvas::DataProvider;
-        use common::proto::komp_ac::search::search_response::Hit;
+        use common::proto::kompress::search::search_response::Hit;
         let mut form = choice_form();
         form.set_field_value(5, RateMode::DateAndRate.as_str().into());
         form.set_field_value(6, "2026-10-30".into());
@@ -1126,7 +1126,7 @@ mod tests {
 
     #[test]
     fn saved_rate_preview_uses_the_links_exact_version() {
-        use common::proto::komp_ac::tables_data::{ResolvedTableLink, ResolvedTableLinkVersion};
+        use common::proto::kompress::tables_data::{ResolvedTableLink, ResolvedTableLinkVersion};
         let mut form = choice_form();
         form.values[5] = "rate".into();
         form.values[7] = "42".into();
@@ -1142,7 +1142,7 @@ mod tests {
 
     #[test]
     fn rate_picker_hides_other_pairs_in_either_conversion_direction() {
-        use common::proto::komp_ac::search::search_response::Hit;
+        use common::proto::kompress::search::search_response::Hit;
         let mut form = choice_form();
         form.values[5] = "rate".into();
         let hit = |foreign: &str| Hit { content_json: serde_json::json!({

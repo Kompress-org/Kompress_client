@@ -22,8 +22,8 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use crate::table_scope::TableCatalog;
 use crate::utils::columns::is_system_column;
-use common::proto::komp_ac::search::{ColumnConstraint, MatchMode, search_response::Hit};
-use common::proto::komp_ac::table_definition::profile_tree_response::Profile;
+use common::proto::kompress::search::{ColumnConstraint, MatchMode, search_response::Hit};
+use common::proto::kompress::table_definition::profile_tree_response::Profile;
 use std::collections::{HashMap, HashSet};
 
 const ADMIN_PICKER_ROW_RESULT_LIMIT: u32 = 25;
@@ -209,8 +209,8 @@ pub fn build_admin_picker_for_catalog(
 
 fn visible_tables(
     app_state: &AppState,
-    tables: &[common::proto::komp_ac::table_definition::profile_tree_response::Table],
-) -> Vec<common::proto::komp_ac::table_definition::profile_tree_response::Table> {
+    tables: &[common::proto::kompress::table_definition::profile_tree_response::Table],
+) -> Vec<common::proto::kompress::table_definition::profile_tree_response::Table> {
     tables
         .iter()
         .filter(|table| {

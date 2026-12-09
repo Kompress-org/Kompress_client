@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use toml_edit::{DocumentMut, InlineTable, Item, Table, Value, value};
 
-pub use komp_app::navigation::UnfilteredNavigationMode;
+pub use kompress_app::navigation::UnfilteredNavigationMode;
 
 /// How a form navigates rows and where the cursor lands after a row change.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]

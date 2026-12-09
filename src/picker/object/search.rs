@@ -1,4 +1,4 @@
-use komp_app::picker_query::{AdminRowSearchQuery, parse_admin_row_search_query};
+use kompress_app::picker_query::{AdminRowSearchQuery, parse_admin_row_search_query};
 
 #[derive(Debug, Clone, Eq, Hash, PartialEq)]
 struct ColumnSearchTarget {
@@ -362,7 +362,7 @@ fn json_value_to_string(value: &serde_json::Value) -> String {
 pub struct AsyncPickerCatalogRefresh {
     pub scope: crate::table_scope::TableScope,
     pub result: Result<
-        Vec<common::proto::komp_ac::table_definition::profile_tree_response::Table>,
+        Vec<common::proto::kompress::table_definition::profile_tree_response::Table>,
         String,
     >,
 }

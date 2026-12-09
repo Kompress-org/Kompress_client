@@ -9,7 +9,7 @@ use crate::picker::object::{AsyncAdminObjectPickerRowsResult, AsyncPickerCatalog
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::Result;
-use common::proto::komp_ac::table_structure::GetTableStructureResponse;
+use common::proto::kompress::table_structure::GetTableStructureResponse;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -63,8 +63,8 @@ struct AsyncConversionPreview {
     editor_instance: EditorInstanceId,
     edit_version: u64,
     amount: usize,
-    request: common::proto::komp_ac::exchange_rates::PreviewDirectConversionRequest,
-    result: std::result::Result<common::proto::komp_ac::exchange_rates::PreviewDirectConversionResponse, String>,
+    request: common::proto::kompress::exchange_rates::PreviewDirectConversionRequest,
+    result: std::result::Result<common::proto::kompress::exchange_rates::PreviewDirectConversionResponse, String>,
     custom_rate_date: Option<(i64, String)>,
 }
 

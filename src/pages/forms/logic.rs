@@ -12,7 +12,7 @@ use crate::pages::forms::validation::validate_form_before_save;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow};
-use common::proto::komp_ac::table_structure::TableStructureResponse;
+use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tui_pages::canvas::CanvasAction;
@@ -74,7 +74,7 @@ pub async fn load_link_projections(
         return Ok(());
     }
     let row_data = form_state.script_row_data().map_err(anyhow::Error::msg)?;
-    let values = komp_app::scripts::saved_linked_values(
+    let values = kompress_app::scripts::saved_linked_values(
         grpc_client,
         &form_state.profile_name,
         &form_state.linked_value_sources,

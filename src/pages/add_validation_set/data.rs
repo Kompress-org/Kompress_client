@@ -1,5 +1,5 @@
 use crate::pages::add_validation::data::AddValidationState;
-use common::proto::komp_ac::table_validation::{
+use common::proto::kompress::table_validation::{
     ValidationRuleDefinition, ValidationSetDefinition, ValidationSetRuleItem,
     validation_set_rule_item,
 };

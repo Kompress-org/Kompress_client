@@ -6,9 +6,9 @@ use crate::pages::import_export::import::state::ImportPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, bail};
-use common::proto::komp_ac::table_definition::ProfileTreeResponse;
-use common::proto::komp_ac::tables_data::{StageTableDataImportRequest, TableDataImportRow};
-use komp_app::import_export::{
+use common::proto::kompress::table_definition::ProfileTreeResponse;
+use common::proto::kompress::tables_data::{StageTableDataImportRequest, TableDataImportRow};
+use kompress_app::import_export::{
     CSV_IMPORT_PREVIEW_ROW_LIMIT, ImportHeader, ImportTable, ResolvedImportTarget,
     column_header_row, load_import_tables_for_profile, profile_has_tables, profile_header_row,
     resolve_import_target_from_reader as resolve_shared_import_target, resolve_import_row_currencies, row_to_table_data,
@@ -424,7 +424,7 @@ async fn ensure_profile_tree_loaded(
 fn candidate_profiles<'a>(
     profile_tree: &'a ProfileTreeResponse,
     selected_profile: &str,
-) -> Result<Vec<&'a common::proto::komp_ac::table_definition::profile_tree_response::Profile>> {
+) -> Result<Vec<&'a common::proto::kompress::table_definition::profile_tree_response::Profile>> {
     if selected_profile.is_empty() {
         return Ok(profile_tree.profiles.iter().collect());
     }
@@ -573,7 +573,7 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
 }
 
 /// A stored row the way `Table:id` opens it, with what the row displays.
-fn row_name(row: &common::proto::komp_ac::tables_data::ImportRowReference) -> String {
+fn row_name(row: &common::proto::kompress::tables_data::ImportRowReference) -> String {
     if row.label.is_empty() {
         crate::tr!("import-failure-row-plain", "table" => row.table.as_str(), "id" => row.row_id)
     } else {
@@ -669,7 +669,7 @@ mod tests {
 
     #[test]
     fn import_failure_preserves_problem_and_row_through_context() {
-        let problem = common::proto::komp_ac::tables_data::ImportRowProblem {
+        let problem = common::proto::kompress::tables_data::ImportRowProblem {
             title: "linked record not found".to_string(),
             column: "C.Zakazky".to_string(),
             received: Some(" 1003 ".to_string()),
@@ -700,7 +700,7 @@ mod tests {
 
     #[test]
     fn import_failure_shows_script_reads_and_exact_database_row() {
-        use common::proto::komp_ac::tables_data::{ImportRowProblem, ImportRowReference, ImportScriptInput};
+        use common::proto::kompress::tables_data::{ImportRowProblem, ImportRowReference, ImportScriptInput};
         let row = ImportRowReference {
             profile_name: "global".into(), table: "Skladova_karta".into(), row_id: 12,
             label: "Karta 12".into(), column: "Nakupna_cena".into(),
@@ -739,10 +739,10 @@ mod tests {
 
     #[test]
     fn import_failure_names_linked_database_row_without_script_details() {
-        let problem = common::proto::komp_ac::tables_data::ImportRowProblem {
+        let problem = common::proto::kompress::tables_data::ImportRowProblem {
             database: "Odberatel = \"Firma s.r.o.\"".into(),
             database_source: "Zakazka:9007199254740993 shown as \"1003\" → Odberatel, via C.Zakazky".into(),
-            database_row: Some(common::proto::komp_ac::tables_data::ImportRowReference {
+            database_row: Some(common::proto::kompress::tables_data::ImportRowReference {
                 profile_name: "profile".into(), table: "Zakazka".into(), row_id: 9007199254740993,
                 label: "1003".into(), column: "Odberatel".into(),
             }),
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn import_failure_localizes_empty_cells_without_quotes() {
-        let problem = common::proto::komp_ac::tables_data::ImportRowProblem {
+        let problem = common::proto::kompress::tables_data::ImportRowProblem {
             title: "value required".to_string(),
             received: Some(String::new()),
             ..Default::default()
@@ -795,7 +795,7 @@ mod tests {
     fn export_head_path_uses_csv_stem() {
         let mut state = ImportData::new("profile".to_string(), "table".to_string());
         state.csv_path = "data.csv".to_string();
-        let root = std::env::temp_dir().join("komp_ac_export_head_path_stem");
+        let root = std::env::temp_dir().join("kompress_export_head_path_stem");
         let paths = ClientPaths::from_roots(root.clone(), root.clone(), root.clone());
 
         let path = resolve_export_head_path(&state, &state.target_tables, &paths, &root).unwrap();
@@ -814,7 +814,7 @@ mod tests {
     fn export_head_path_uses_directory_when_csv_name_is_not_specified() {
         let mut state = ImportData::new("profile".to_string(), "table".to_string());
         state.csv_path = format!("folder{}", std::path::MAIN_SEPARATOR);
-        let root = std::env::temp_dir().join("komp_ac_export_head_path_directory");
+        let root = std::env::temp_dir().join("kompress_export_head_path_directory");
         let paths = ClientPaths::from_roots(root.clone(), root.clone(), root.clone());
 
         let path = resolve_export_head_path(&state, &state.target_tables, &paths, &root).unwrap();

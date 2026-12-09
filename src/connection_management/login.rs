@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use komp_app::connection_management::{
+use kompress_app::connection_management::{
     Connection, Registry, model::ServerIdentityChanged, runtime::VerifiedConnection,
 };
 use uuid::Uuid;
@@ -145,7 +145,7 @@ impl LoginConnection {
                 "Disconnect before trusting a different server"
             );
             let store = super::store()?;
-            komp_app::connection_management::runtime::trust_server_identity(
+            kompress_app::connection_management::runtime::trust_server_identity(
                 &store,
                 id,
                 changed.expected,
@@ -194,7 +194,7 @@ impl LoginConnection {
         let connection = self.connection.clone();
         self.task = Some(tokio::spawn(async move {
             if current {
-                komp_app::connection_management::runtime::probe(
+                kompress_app::connection_management::runtime::probe(
                     connection.as_ref().context("Selected server is unavailable")?,
                 )
                 .await?;
@@ -244,7 +244,7 @@ impl LoginConnection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use komp_app::connection_management::Startup;
+    use kompress_app::connection_management::Startup;
 
     #[test]
     fn changed_identity_requests_confirmation_without_trusting_it() {

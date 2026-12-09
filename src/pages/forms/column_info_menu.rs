@@ -1,11 +1,11 @@
 //! Data-menu rows describing a column, worded from the typed
-//! [`ColumnInfo`] that `komp_app::field_info` builds for both clients.
+//! [`ColumnInfo`] that `kompress_app::field_info` builds for both clients.
 //! Nothing here classifies a column; it only phrases what is already known.
 
 use super::FormState;
-use common::proto::komp_ac::tables_data::ResolvedTableLinkStatus;
+use common::proto::kompress::tables_data::ResolvedTableLinkStatus;
 use common::script_operations::LedgerEffectOperation;
-use komp_app::field_info::{
+use kompress_app::field_info::{
     BooleanLedgerOperator, ColumnCarryRule, ColumnInfo, ColumnLinkMode, ColumnValidationRules,
     FieldEditability, FieldOriginKind, ScriptInputKind, SourceScriptInfo,
 };

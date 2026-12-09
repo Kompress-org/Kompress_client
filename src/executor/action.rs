@@ -12,7 +12,7 @@ pub enum AppAction {
     Ui(tui_pages::TuiEffect<crate::modes::handlers::event::ClientTuiApplication>),
     Accounting(crate::pages::accounting::AccountingAction),
     PostingTemplate(crate::pages::posting_templates::state::Key, crate::pages::posting_templates::state::Action),
-    PostingTemplateApply(crate::pages::posting_templates::state::Key, common::proto::komp_ac::posting_templates::ApplyPostingTemplateRequest),
+    PostingTemplateApply(crate::pages::posting_templates::state::Key, common::proto::kompress::posting_templates::ApplyPostingTemplateRequest),
     AccountingMutation(crate::pages::accounting::state::Mutation),
     // LOGIN
     /// Request to perform a login over gRPC

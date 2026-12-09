@@ -380,15 +380,15 @@ fn every_default_page_has_at_least_one_focus_target() {
 #[test]
 fn posting_templates_focus_form_then_preview_and_preserve_buffer_identity() {
     use client::{buffer::AppView, navigation::Router, pages::posting_templates::{state::PageState, widgets}};
-    use common::proto::komp_ac::posting_templates::PostingTemplateDescription;
+    use common::proto::kompress::posting_templates::PostingTemplateDescription;
     let mut app = crate::common::app_state();
     let key = ("company".to_string(), 7);
     let description = PostingTemplateDescription { currency: "EUR".into(), ..Default::default() }.try_into().unwrap();
     app.posting_templates.pages.insert(key.clone(), PageState::new(description, Some("Europe/Bratislava")));
     assert_eq!(widgets::page_spec(&app, &key).focus_targets, vec![FocusTarget::Component(client::focus_manager::FORM_EDITOR)]);
-    let money = || Some(common::proto::komp_ac::common::Money { amount: "0".into(), currency: "EUR".into() });
+    let money = || Some(common::proto::kompress::common::Money { amount: "0".into(), currency: "EUR".into() });
     let request = app.posting_templates.pages[&key].request(&key);
-    let preview = client::pages::posting_templates::model::preview(common::proto::komp_ac::posting_templates::PostingTemplatePreview {
+    let preview = client::pages::posting_templates::model::preview(common::proto::kompress::posting_templates::PostingTemplatePreview {
         currency: "EUR".into(), total_debit: money(), total_credit: money(), ..Default::default()
     }).unwrap();
     app.posting_templates.pages.get_mut(&key).unwrap().preview = Some((request, preview));

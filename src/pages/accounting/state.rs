@@ -1,6 +1,6 @@
 use super::model::{Period, kind_label};
 use super::report::ReportDocument;
-use common::proto::komp_ac::{accounting::*, auth::AuthorizationSnapshot};
+use common::proto::kompress::{accounting::*, auth::AuthorizationSnapshot};
 use std::collections::HashMap;
 use tui_pages::canvas::{ComputedContext, ComputedProvider, DataProvider, FormEditor};
 
@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn permissions_follow_grants_instead_of_role_names() {
-        use common::proto::komp_ac::auth::Permission;
+        use common::proto::kompress::auth::Permission;
         let permissions = Permissions {
             snapshot: AuthorizationSnapshot {
                 role: "custom-accountant".into(),

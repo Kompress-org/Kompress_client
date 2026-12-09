@@ -1,19 +1,19 @@
-use common::proto::komp_ac::table_definition::profile_tree_response::Table;
+use common::proto::kompress::table_definition::profile_tree_response::Table;
 use std::fmt;
 
 /// System tables belong to the modules; the dynamic ones are the user's own.
 pub fn is_system_table(table: &Table) -> bool {
-    use common::proto::komp_ac::table_definition::ManagedTableKind;
+    use common::proto::kompress::table_definition::ManagedTableKind;
     table.table_kind != i32::from(ManagedTableKind::Dynamic)
 }
 
 pub fn is_locked_system_table(table: &Table) -> bool {
-    use common::proto::komp_ac::table_definition::ManagedTableKind;
+    use common::proto::kompress::table_definition::ManagedTableKind;
     table.table_kind == i32::from(ManagedTableKind::SystemLocked)
 }
 
 fn validate_table_kind(value: i32) -> anyhow::Result<()> {
-    use common::proto::komp_ac::table_definition::ManagedTableKind;
+    use common::proto::kompress::table_definition::ManagedTableKind;
     match ManagedTableKind::try_from(value) {
         Ok(ManagedTableKind::Dynamic
         | ManagedTableKind::SystemEditable
@@ -23,8 +23,8 @@ fn validate_table_kind(value: i32) -> anyhow::Result<()> {
 }
 
 pub fn validate_catalog(
-    catalog: common::proto::komp_ac::table_definition::GetTableCatalogResponse,
-) -> anyhow::Result<common::proto::komp_ac::table_definition::GetTableCatalogResponse> {
+    catalog: common::proto::kompress::table_definition::GetTableCatalogResponse,
+) -> anyhow::Result<common::proto::kompress::table_definition::GetTableCatalogResponse> {
     for table in &catalog.tables {
         validate_table_kind(table.table_kind)?;
     }
@@ -32,8 +32,8 @@ pub fn validate_catalog(
 }
 
 pub fn validate_profile_details(
-    details: common::proto::komp_ac::table_definition::GetProfileDetailsResponse,
-) -> anyhow::Result<common::proto::komp_ac::table_definition::GetProfileDetailsResponse> {
+    details: common::proto::kompress::table_definition::GetProfileDetailsResponse,
+) -> anyhow::Result<common::proto::kompress::table_definition::GetProfileDetailsResponse> {
     for table in &details.tables {
         validate_table_kind(table.table_kind)?;
     }
@@ -42,7 +42,7 @@ pub fn validate_profile_details(
 
 pub async fn load_profile_tree(
     grpc: &mut crate::services::grpc_client::GrpcClient,
-) -> anyhow::Result<common::proto::komp_ac::table_definition::ProfileTreeResponse> {
+) -> anyhow::Result<common::proto::kompress::table_definition::ProfileTreeResponse> {
     let mut tree = grpc.get_profile_tree().await?;
     for profile in &tree.profiles {
         for table in &profile.tables {
@@ -52,7 +52,7 @@ pub async fn load_profile_tree(
     let catalog = validate_catalog(grpc.get_table_catalog(None).await?)?;
     tree.profiles.insert(
         0,
-        common::proto::komp_ac::table_definition::profile_tree_response::Profile {
+        common::proto::kompress::table_definition::profile_tree_response::Profile {
             name: tree.shared_profile_name.clone(),
             tables: catalog.tables,
         },
@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn metadata_rejects_invalid_table_kinds() {
-        use common::proto::komp_ac::table_definition::{
+        use common::proto::kompress::table_definition::{
             GetProfileDetailsResponse, GetTableCatalogResponse, TableDetail,
         };
         for value in [0, -1, 4, 999] {
@@ -142,7 +142,7 @@ mod tests {
 
     #[test]
     fn metadata_preserves_valid_table_kinds() {
-        use common::proto::komp_ac::table_definition::{
+        use common::proto::kompress::table_definition::{
             GetProfileDetailsResponse, GetTableCatalogResponse, ManagedTableKind, TableDetail,
         };
         for kind in [

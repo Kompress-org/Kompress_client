@@ -3,7 +3,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, ensure};
 use common::iso_money::{IsoMoney, money_from_proto};
-use common::proto::komp_ac::accounting::JournalSummary;
+use common::proto::kompress::accounting::JournalSummary;
 use jiff::civil::Date;
 use std::collections::HashSet;
 
@@ -12,7 +12,7 @@ pub async fn permissions(grpc: &GrpcClient) -> Result<Permissions> {
         .auth_token
         .as_deref()
         .context("Sign in to open accounting")?;
-    let mut auth = komp_app::auth::AuthClient::with_channel(grpc.channel()).await?;
+    let mut auth = kompress_app::auth::AuthClient::with_channel(grpc.channel()).await?;
     Ok(Permissions {
         snapshot: auth.get_authorization(token).await?,
     })
@@ -194,7 +194,7 @@ pub fn matches_journal(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::proto::komp_ac::accounting::{
+    use common::proto::kompress::accounting::{
         AccountingPeriod, AccountingPeriodStatus, AccountingPeriodType,
     };
 
@@ -214,7 +214,7 @@ mod tests {
             period_start: "2026-01-01".into(),
             period_end: "2026-01-31".into(),
             currency: "EUR".into(),
-            balance: Some(common::proto::komp_ac::common::Money {
+            balance: Some(common::proto::kompress::common::Money {
                 amount: "0.00".into(),
                 currency: "EUR".into(),
             }),

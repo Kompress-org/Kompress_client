@@ -6,7 +6,7 @@ use crate::focus_manager::FocusTarget;
 use crate::pages::admin::main::NonAdminState;
 use crate::pages::admin::main::state::NonAdminButton;
 use crate::state::app::state::AppState;
-use common::proto::komp_ac::table_definition::ProfileTreeResponse;
+use common::proto::kompress::table_definition::ProfileTreeResponse;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
