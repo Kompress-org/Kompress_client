@@ -84,6 +84,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
                 conversion: None,
                 ledger_postings: Vec::new(),
                 child_reference: None,
+                accounting: None,
             }],
             indexes: Vec::new(),
             row_display_columns: Vec::new(),
