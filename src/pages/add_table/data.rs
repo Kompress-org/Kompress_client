@@ -64,6 +64,8 @@ pub struct ColumnDefinition {
     /// Transient UI flag: column is marked with `[*]` for deletion.
     pub selected: bool,
     pub required: bool,
+    /// A COPIED linked value the user may override per row.
+    pub overridable: bool,
     pub conversion: Option<common::proto::kompress::table_definition::ConversionDefinition>,
     pub ledger_postings: Vec<common::proto::kompress::table_definition::LedgerPostingDefinition>,
 }
@@ -126,6 +128,7 @@ pub struct AddTableState {
     pub column_name_input: String,
     pub column_type_input: String,
     pub column_link_mode_input: String,
+    pub column_overridable_input: String,
     pub temporal_type_input: String,
     pub gtin_type_input: String,
     pub column_indexing_input: String,
@@ -180,6 +183,7 @@ impl Default for AddTableState {
             column_name_input: String::new(),
             column_type_input: String::new(),
             column_link_mode_input: LinkMode::Lookup.label().to_string(),
+            column_overridable_input: "no".to_string(),
             temporal_type_input: String::new(),
             gtin_type_input: String::new(),
             column_indexing_input: "no".to_string(),
@@ -203,7 +207,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 23;
+    const FIELD_COUNT: usize = 24;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -228,6 +232,7 @@ impl AddTableState {
     const POSTING_TARGET_FIELD_INDEX: usize = 20;
     const POSTING_DATE_FIELD_INDEX: usize = 21;
     const LINK_MODE_FIELD_INDEX: usize = 22;
+    const OVERRIDABLE_FIELD_INDEX: usize = 23;
 
     fn conversion_enabled(&self) -> bool {
         FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())
@@ -256,6 +261,13 @@ impl AddTableState {
                 })
             })
             && self.link_columns().next().is_some()
+    }
+
+    /// Whether the column being added is a COPIED linked value, the only kind
+    /// a row may override.
+    fn overridable_available(&self) -> bool {
+        parse_projection_type(&self.column_type_input).is_some()
+            && LinkMode::from_label(&self.column_link_mode_input) == Some(LinkMode::Copied)
     }
 
     fn posting_enabled(&self) -> bool {
@@ -523,6 +535,7 @@ impl AddTableState {
             currency,
             selected: false,
             required: parsed_type == Some(FieldType::Date) && self.column_required_input == "yes",
+            overridable: self.overridable_available() && self.column_overridable_input == "yes",
             conversion,
             ledger_postings,
         });
@@ -538,6 +551,7 @@ impl AddTableState {
         self.column_name_input.clear();
         self.column_type_input.clear();
         self.column_link_mode_input = LinkMode::Lookup.label().to_string();
+        self.column_overridable_input = "no".to_string();
         self.temporal_type_input.clear();
         self.gtin_type_input.clear();
         self.column_indexing_input = "no".to_string();

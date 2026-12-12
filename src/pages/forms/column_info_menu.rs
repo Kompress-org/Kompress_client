@@ -79,7 +79,8 @@ pub(crate) fn column_info_rows(
                 .as_deref()
                 .or(entry.expected.as_deref())
                 .unwrap_or_default();
-            rows.push(("Calculated".to_string(), calculated.to_string()));
+            let label = if form.is_overridable_copy(&field.data_key) { "Copied" } else { "Calculated" };
+            rows.push((label.to_string(), calculated.to_string()));
             rows.push((
                 "Current".to_string(),
                 form.values.get(field_index).cloned().unwrap_or_default(),

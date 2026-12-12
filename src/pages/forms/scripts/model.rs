@@ -52,11 +52,27 @@ pub fn initialize_script_overrides(
         });
     }
     for warning in warnings {
+        let copied = warning.source()
+            == common::proto::kompress::tables_data::OverrideSource::CopiedLinkedValue;
         let entry = form.script_overrides.entry(warning.column).or_default();
         entry.preserved = false;
         entry.expected = Some(warning.expected_value);
         entry.actual = Some(warning.actual_value);
-        entry.overridden_at = Some(warning.overridden_at);
+        entry.overridden_at = (!copied).then_some(warning.overridden_at);
+    }
+    // An overridable copied value the row does not override shows its copy.
+    for index in 0..form.fields.len() {
+        let column = form.fields[index].data_key.clone();
+        if !form.is_overridable_copy(&column) || form.script_overrides.contains_key(&column) {
+            continue;
+        }
+        if let Ok(copied) = form.canonical_server_value(index, &form.values[index]) {
+            form.script_overrides.insert(column, ScriptOverride {
+                expected: Some(copied),
+                preserved: true,
+                ..Default::default()
+            });
+        }
     }
 }
 
@@ -69,6 +85,22 @@ fn matches_calculation(actual: &str, expected: &str, field_type: &common::field_
 
 pub fn mark_script_override(form: &mut FormState, index: usize) {
     let Some(field) = form.fields.get(index) else { return; };
+    if form.is_overridable_copy(&field.data_key) {
+        // An overridable copied value keeps its copy as `expected`; emptied or
+        // equal to the copy, it is no override.
+        let copied = form.script_overrides.get(&field.data_key).and_then(|entry| entry.expected.clone());
+        let value = &form.values[index];
+        let overridden = !value.trim().is_empty() && !copied.as_ref()
+            .is_some_and(|copied| matches_calculation(value, copied, &field.field_type));
+        form.script_overrides.insert(field.data_key.clone(), ScriptOverride {
+            expected: copied,
+            actual: overridden.then(|| value.clone()),
+            preserved: !overridden,
+            ..Default::default()
+        });
+        form.invalidate_pending_computed_recompute();
+        return;
+    }
     if !form.table_scripts.iter().any(|script| {
         script.target_column == field.data_key && !script.enforcement.is_strict()
     }) {
@@ -101,7 +133,15 @@ pub fn reset_script_override(form: &mut FormState, index: usize) -> bool {
         return false;
     };
     let Ok(value) = form.editor_value_from_server(index, &expected) else { return false; };
-    form.script_overrides.remove(&field.data_key);
+    if form.is_overridable_copy(&field.data_key) {
+        form.script_overrides.insert(field.data_key.clone(), ScriptOverride {
+            expected: Some(expected),
+            preserved: true,
+            ..Default::default()
+        });
+    } else {
+        form.script_overrides.remove(&field.data_key);
+    }
     form.set_field_value_with_mode(index, value, true);
     clear_dependent_script_fields(form, index);
     form.invalidate_pending_computed_recompute();

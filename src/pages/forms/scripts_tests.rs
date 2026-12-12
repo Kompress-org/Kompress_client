@@ -972,6 +972,7 @@ mod tests {
             common::proto::kompress::tables_data::ScriptOverrideWarning {
                 column: "unit".into(), expected_value: "9".into(), actual_value: "7".into(),
                 overridden_at: "2026-11-21T00:00:00Z".into(),
+                ..Default::default()
             },
         ]);
         recompute_script_fields(&mut form, false).unwrap();

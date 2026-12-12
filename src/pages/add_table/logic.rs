@@ -22,6 +22,7 @@ fn table_columns(add_table_state: &AddTableState) -> Vec<ProtoColumnDefinition> 
                     link_column,
                     source_column,
                     mode: column.link_mode as i32,
+                    overridable: column.overridable,
                 }),
                 ..Default::default()
             },
@@ -169,11 +170,32 @@ mod tests {
             link_column: link.into(),
             source_column: source.into(),
             mode: mode as i32,
+            overridable: false,
         });
         assert_eq!(columns[2].linked_value, linked("C.Karty", "Nakupna_cena", LinkMode::Copied));
         assert_eq!(columns[3].linked_value, linked("C.Karty", "Balenie", LinkMode::Lookup));
         assert!(columns[2..].iter().all(|column| column.field_type.is_empty()
             && column.link_mode == LinkMode::Lookup as i32));
+    }
+
+    #[test]
+    fn only_copied_linked_values_are_sent_as_overridable() {
+        let mut state = AddTableState::default();
+        for (name, field_type, mode) in [
+            ("C", "link(Zakazka)", "LOOKUP"),
+            ("Cena", "from(C.Cena)", "COPIED"),
+            ("Nazov", "from(C.Nazov)", "LOOKUP"),
+        ] {
+            state.column_name_input = name.into();
+            state.column_type_input = field_type.into();
+            state.column_link_mode_input = mode.into();
+            state.column_overridable_input = "yes".into();
+            state.add_column_from_inputs();
+        }
+        let columns = table_columns(&state);
+        assert!(columns[1].linked_value.as_ref().is_some_and(|linked| linked.overridable));
+        assert!(columns[2].linked_value.as_ref().is_some_and(|linked| !linked.overridable));
+        assert_eq!(state.column_overridable_input, "no");
     }
 
     #[test]

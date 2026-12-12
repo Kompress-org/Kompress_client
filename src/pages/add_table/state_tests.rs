@@ -170,6 +170,7 @@ mod tests {
                 currency: String::new(),
                 selected: false,
                 required: false,
+                overridable: false,
                 conversion: None,
                 ledger_postings: Vec::new(),
             });
@@ -205,6 +206,7 @@ mod tests {
                 currency: String::new(),
                 selected: false,
                 required: false,
+                overridable: false,
                 conversion: None,
                 ledger_postings: Vec::new(),
             });
@@ -238,6 +240,7 @@ mod tests {
                 currency: String::new(),
                 selected: false,
                 required: false,
+                overridable: false,
                 conversion: None,
                 ledger_postings: Vec::new(),
             });
@@ -267,6 +270,7 @@ mod tests {
                 currency: "EUR".into(),
                 selected: false,
                 required: !conversion,
+                overridable: false,
                 conversion: conversion.then(|| common::proto::kompress::table_definition::ConversionDefinition {
                     column: "Converted price".into(),
                     target_currency: "EUR".into(),

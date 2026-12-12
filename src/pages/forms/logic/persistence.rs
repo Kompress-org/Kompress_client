@@ -267,6 +267,8 @@ async fn persist_form_state(
         data_map.retain(|column, _| !form_state.script_overrides.get(column)
             .is_some_and(|entry| entry.preserved || entry.overridden_at.is_some()));
     }
+    data_map.retain(|column, _| !form_state.is_overridable_copy(column));
+    data_map.extend(form_state.copied_override_writes().map_err(|error| anyhow!(error))?);
     // The server accepts the write only if it matches its own calculation, so once it
     // succeeds this is the stored row that scripts and links read until the next load.
     let mut saved_row = form_state.script_row_data().map_err(|error| anyhow!(error))?;

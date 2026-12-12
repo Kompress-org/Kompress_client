@@ -186,12 +186,13 @@ impl FormState {
             if let Some(value) = self.values.get_mut(field_index) {
                 value.clear();
             }
+            self.forget_copied_override(field_index);
         }
         if let Some(link_column) = self.fields.get(reference_field).map(|field| &field.data_key) {
             for source in &self.linked_value_sources {
                 if source.link_column == *link_column {
-                    for (column, _) in &source.columns {
-                        self.hidden_linked_values.remove(column);
+                    for copied in &source.columns {
+                        self.hidden_linked_values.remove(&copied.output);
                     }
                 }
             }
