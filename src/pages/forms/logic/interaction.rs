@@ -358,6 +358,48 @@ pub fn handle_form_editor_hook_change(
     }
 }
 
+/// A changed date outside the accounting period is allowed, but it is often a
+/// typo, so the save waits for the user to confirm it. `true` when the dialog
+/// is shown.
+fn ask_about_dates_outside_period(
+    state: &mut crate::state::app::state::AppState,
+    orchestrator: &mut crate::focus_manager::ClientFocusManager,
+    path: &str,
+    delta: Option<i32>,
+) -> bool {
+    let Some(form) = state.form_state_for_path_ref(path) else {
+        return false;
+    };
+    let Some(outside) = form.dates_outside_period() else {
+        return false;
+    };
+    let dates = outside.dates.iter()
+        .map(|(index, _, _)| (*index, form.values[*index].clone()))
+        .collect();
+    let list = outside.dates.iter()
+        .map(|(_, name, date)| format!("{name}: {date}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let message = crate::tr!(
+        "dialog-date-outside-period-message",
+        "start" => outside.period_start,
+        "end" => outside.period_end
+    );
+    state.pending_date_outside_period = Some(crate::state::app::state::PendingDateOutsidePeriod {
+        path: path.to_string(),
+        delta,
+        dates,
+    });
+    crate::dialog::functions::show_dialog(
+        orchestrator,
+        &crate::tr!("dialog-date-outside-period-title"),
+        &format!("{message}\n\n{list}"),
+        vec![crate::tr!("dialog-date-outside-period-save"), crate::tr!("common-cancel")],
+        crate::ui::handlers::context::DialogPurpose::ConfirmDateOutsidePeriod,
+    );
+    true
+}
+
 /// This is the entry point for side effects.
 /// It handles state mutations and async gRPC orchestration.
 pub fn handle_side_effect(
@@ -379,6 +421,16 @@ pub fn handle_side_effect(
     };
     if path.is_some_and(|path| state.form_state_for_path_ref(path).is_some_and(|form| form.is_search)) {
         state.interaction.command_message = "Filter fields → save applies · Ctrl+g cancels".to_string();
+        return tui_pages::ActionExecution::Completed;
+    }
+    let save = match &intent {
+        AppAction::FormSave { path } => Some((path, None)),
+        AppAction::FormSaveAndChangePosition { path, delta } => Some((path, Some(*delta))),
+        _ => None,
+    };
+    if let Some((path, delta)) = save
+        && ask_about_dates_outside_period(state, orchestrator, path, delta)
+    {
         return tui_pages::ActionExecution::Completed;
     }
     match intent {

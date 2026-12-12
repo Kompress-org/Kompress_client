@@ -224,6 +224,16 @@ pub struct PendingMissingAccount {
     pub currency: String,
 }
 
+/// A save waiting for the user to confirm dates outside the accounting period.
+#[derive(Debug, Clone)]
+pub struct PendingDateOutsidePeriod {
+    pub path: String,
+    /// The position change that follows the save, as in `FormSaveAndChangePosition`.
+    pub delta: Option<i32>,
+    /// The field index and typed value of each date asked about, in form order.
+    pub dates: Vec<(usize, String)>,
+}
+
 #[derive(Debug, Clone)]
 pub struct PendingFormDelete {
     pub path: String,
@@ -303,6 +313,7 @@ pub struct AppState {
     pub pending_post_as_new_path: Option<String>,
     pub pending_versioned_update_path: Option<String>,
     pub pending_missing_account: Option<PendingMissingAccount>,
+    pub pending_date_outside_period: Option<PendingDateOutsidePeriod>,
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
 }
@@ -409,6 +420,7 @@ impl AppState {
             pending_post_as_new_path: None,
             pending_versioned_update_path: None,
             pending_missing_account: None,
+            pending_date_outside_period: None,
 
             #[cfg(feature = "ui-debug")]
             debug_state: None,

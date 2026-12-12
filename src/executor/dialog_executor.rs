@@ -28,6 +28,7 @@ impl ActionExecutor {
                 state.posting_templates.discard = None;
                 state.accounting.pending = None;
                 state.accounting.pending_discard = None;
+                state.pending_date_outside_period = None;
                 return None;
             }
         };
@@ -219,6 +220,33 @@ impl ActionExecutor {
                         form.confirm_versioned_update = true;
                     }
                     return Some(AppAction::FormSave { path });
+                }
+                state.interaction.command_message = crate::tr!("status-save-cancelled");
+            }
+
+            Some(DialogPurpose::ConfirmDateOutsidePeriod) => {
+                let pending = state.pending_date_outside_period.take()?;
+                if index == 0 {
+                    if let Some(form) = state.form_state_for_path(&pending.path) {
+                        form.confirmed_dates_outside_period.extend(pending.dates);
+                    }
+                    return Some(match pending.delta {
+                        Some(delta) => AppAction::FormSaveAndChangePosition { path: pending.path, delta },
+                        None => AppAction::FormSave { path: pending.path },
+                    });
+                }
+                if let Some(&(field_index, _)) = pending.dates.first()
+                    && let Some(editor) = state.editor_for_path(&pending.path)
+                    && let Err(error) = editor.transition_to_field(field_index)
+                {
+                    tracing::warn!("Unable to focus the date field: {error}");
+                }
+                if let Some(orchestrator) = orchestrator {
+                    orchestrator.apply_client_focus_intent(crate::focus_manager::focus_set(
+                        crate::focus_manager::FocusTarget::Component(
+                            crate::focus_manager::FORM_EDITOR,
+                        ),
+                    ));
                 }
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }

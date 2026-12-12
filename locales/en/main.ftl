@@ -166,6 +166,11 @@ dialog-save-error-title = Save error
 dialog-server-error-title = Server request failed
 dialog-computed-values-changed-title = Computed values changed
 dialog-computed-values-changed-message = Related data changed while saving. Computed fields are being refreshed with the latest server data. Review them and save again.
+dialog-date-outside-period-title = Date outside the accounting period
+dialog-date-outside-period-message =
+    The accounting period is from { $start } through { $end }.
+    These dates are outside it. Save them anyway?
+dialog-date-outside-period-save = Save anyway
 dialog-computed-refresh-failed-title = Computed value unavailable
 dialog-import-success-title = Import successful
 dialog-import-failed-title = Import failed

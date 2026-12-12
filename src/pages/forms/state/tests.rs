@@ -908,6 +908,43 @@ mod tests {
     }
 
     #[test]
+    fn a_save_asks_about_changed_dates_outside_the_accounting_period() {
+        let mut delivered = semantic_field("date");
+        delivered.data_key = "delivered".into();
+        let mut state = FormState::new(
+            "rok_2017".into(),
+            "Skladova_karta".into(),
+            vec![semantic_field("date"), semantic_field("text"), delivered],
+        );
+        state.set_jiff_date_order(JiffDateOrder::DayMonthYear);
+        state.values[0] = "01012012".into();
+        assert_eq!(state.dates_outside_period(), None, "without a period nothing is asked");
+
+        state.set_accounting_year(kompress_app::short_date::AccountingYear::new(
+            "2017-01-01".parse().unwrap(),
+            "2017-12-31".parse().unwrap(),
+        ));
+        let outside = state.dates_outside_period().unwrap();
+        assert_eq!((outside.period_start.as_str(), outside.period_end.as_str()), ("01-01-2017", "31-12-2017"));
+        assert_eq!(outside.dates, vec![(0, "date".to_string(), "01-01-2012".to_string())]);
+
+        for inside in ["0101", "3112", "15062017", ""] {
+            state.values[0] = inside.into();
+            assert_eq!(state.dates_outside_period(), None, "{inside}");
+        }
+
+        state.values[0] = "01012012".into();
+        state.confirmed_dates_outside_period.push((0, "01012012".into()));
+        assert_eq!(state.dates_outside_period(), None, "a confirmed date is not asked about again");
+        state.values[0] = "02012012".into();
+        assert!(state.dates_outside_period().is_some(), "another date is asked about");
+
+        state.sync_baseline();
+        assert!(state.confirmed_dates_outside_period.is_empty());
+        assert_eq!(state.dates_outside_period(), None, "a date saved with the row is not asked about again");
+    }
+
+    #[test]
     fn accounting_period_menu_keeps_the_id_and_clears_details_on_navigation() {
         use common::proto::kompress::accounting::{AccountingPeriod, AccountingPeriodStatus};
         let mut field = semantic_field("bigint");

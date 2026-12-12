@@ -361,6 +361,7 @@ impl FormState {
             is_global: false,
             confirm_versioned_update: false,
             confirmed_affected_profiles: Vec::new(),
+            confirmed_dates_outside_period: Vec::new(),
             total_count: 0,
             current_position: 1,
             loaded_position: 1,
@@ -463,6 +464,53 @@ impl FormState {
     pub fn set_accounting_year(&mut self, year: Option<kompress_app::short_date::AccountingYear>) {
         self.accounting_year = year;
         self.rebuild_field_semantics();
+    }
+
+    /// The changed date fields whose date is outside the accounting period and
+    /// was not confirmed yet, or `None` when there are none or the profile has
+    /// no accounting period.
+    pub fn dates_outside_period(&self) -> Option<DatesOutsidePeriod> {
+        let year = self.accounting_year?;
+        let show = |index: usize, date: civil::Date| {
+            self.field_semantics
+                .get(index)
+                .and_then(Option::as_ref)
+                .map_or_else(
+                    || date.to_string(),
+                    |semantic| semantic.display_value(&semantic.presentation_value(&date.to_string())),
+                )
+        };
+        let dates = self
+            .fields
+            .iter()
+            .enumerate()
+            .filter(|(index, field)| {
+                field.field_type == common::field_type::FieldType::Date
+                    && !field.is_computed
+                    && self.values.get(*index) != self.baseline_values.get(*index)
+                    && !self.confirmed_dates_outside_period.iter()
+                        .any(|(confirmed, value)| confirmed == index && self.values.get(*index) == Some(value))
+                    && !self.is_reference_display(*index)
+                    && !self.is_child_reference(*index)
+                    && !self.quantity_ledger_fields.contains(index)
+                    && !self.server_owned_fields.contains(index)
+                    && !self.read_only_fields.contains(index)
+            })
+            .filter_map(|(index, field)| {
+                let date = self
+                    .canonical_server_value(index, &self.values[index])
+                    .ok()?
+                    .parse::<civil::Date>()
+                    .ok()?;
+                (!year.contains(date)).then(|| (index, field.display_name.clone(), show(index, date)))
+            })
+            .collect::<Vec<_>>();
+        let &(first, ..) = dates.first()?;
+        Some(DatesOutsidePeriod {
+            period_start: show(first, year.start()),
+            period_end: show(first, year.end()),
+            dates,
+        })
     }
 
     fn rebuild_field_semantics(&mut self) {

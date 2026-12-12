@@ -161,6 +161,11 @@ dialog-save-error-title = Chyba uloženia
 dialog-server-error-title = Požiadavka na server zlyhala
 dialog-computed-values-changed-title = Vypočítané hodnoty sa zmenili
 dialog-computed-values-changed-message = Súvisiace údaje sa počas ukladania zmenili. Vypočítané polia sa obnovujú najnovšími údajmi zo servera. Skontrolujte ich a uložte záznam znova.
+dialog-date-outside-period-title = Dátum mimo účtovného obdobia
+dialog-date-outside-period-message =
+    Účtovné obdobie je od { $start } do { $end }.
+    Tieto dátumy sú mimo neho. Chcete ich napriek tomu uložiť?
+dialog-date-outside-period-save = Napriek tomu uložiť
 dialog-computed-refresh-failed-title = Vypočítaná hodnota nie je dostupná
 dialog-import-success-title = Import úspešný
 dialog-import-failed-title = Import zlyhal

@@ -58,6 +58,9 @@ pub struct FormState {
     pub is_global: bool,
     pub confirm_versioned_update: bool,
     pub confirmed_affected_profiles: Vec<String>,
+    /// Dates outside the accounting period the user agreed to save, as field
+    /// index and typed value. Kept until the row is saved or loaded again.
+    pub confirmed_dates_outside_period: Vec<(usize, String)>,
     /// Highest visible row id in ID mode; exact visible-row count in position
     /// mode or when `active_filter` is set.
     pub total_count: u64,
@@ -173,6 +176,16 @@ pub struct ReferenceSuggestionResult {
     pub result: Result<Vec<Hit>, String>,
     pub companies: Option<Vec<common::proto::kompress::companies::CompanySuggestion>>,
     pub company_generation: Option<(std::sync::Arc<std::sync::atomic::AtomicU64>, u64)>,
+}
+
+/// Changed date fields whose date is outside the accounting period, written as
+/// the form shows dates. Such a date is allowed, but a save asks first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatesOutsidePeriod {
+    pub period_start: String,
+    pub period_end: String,
+    /// The field index, field name and date of each one, in form order.
+    pub dates: Vec<(usize, String, String)>,
 }
 
 #[derive(Debug, Clone)]

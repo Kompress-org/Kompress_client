@@ -39,6 +39,7 @@ impl FormState {
     pub fn sync_baseline(&mut self) {
         self.baseline_values = self.values.clone();
         self.has_unsaved_changes = false;
+        self.confirmed_dates_outside_period.clear();
     }
 
     /// Derive the unsaved marker by comparing current values against the saved
