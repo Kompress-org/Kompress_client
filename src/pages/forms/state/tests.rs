@@ -1582,10 +1582,13 @@ mod tests {
         state.linked_value_sources = vec![kompress_app::scripts::LinkedValueSource {
             link_column: "customer_id".to_string(),
             target_table: "customer".to_string(),
-            columns: vec![
-                ("text".to_string(), "vat".to_string()),
-                ("discount".to_string(), "discount".to_string()),
-            ],
+            columns: [("text", "vat"), ("discount", "discount")]
+                .map(|(output, source)| kompress_app::scripts::CopiedColumn {
+                    output: output.to_string(),
+                    source: source.to_string(),
+                    overridable: false,
+                })
+                .to_vec(),
         }];
         state.set_field_value(0, "43".to_string());
         let _ = state.begin_link_projection_loads();
@@ -1602,6 +1605,75 @@ mod tests {
 
         state.set_field_value(0, "44".to_string());
         assert!(!state.script_row_data().unwrap().contains_key("discount"), "another link drops them");
+    }
+
+    #[test]
+    fn an_overridable_copy_keeps_its_override_until_its_link_moves() {
+        use common::proto::kompress::tables_data::{OverrideSource, ScriptOverrideWarning};
+        let mut state = FormState::new(
+            "profile".to_string(),
+            "invoice".to_string(),
+            vec![
+                FieldDefinition {
+                    original_display_name: "customer".to_string(),
+                    display_name: "customer".to_string(),
+                    data_key: "customer_id".to_string(),
+                    field_type: common::field_type::FieldType::BigInt,
+                    is_link: true,
+                    is_computed: false,
+                    link_target_table: Some("customer".to_string()),
+                },
+                semantic_field("text"),
+            ],
+        );
+        state.linked_value_sources = vec![kompress_app::scripts::LinkedValueSource {
+            link_column: "customer_id".to_string(),
+            target_table: "customer".to_string(),
+            columns: vec![kompress_app::scripts::CopiedColumn {
+                output: "text".to_string(),
+                source: "vat".to_string(),
+                overridable: true,
+            }],
+        }];
+        state.set_link_projection_fields(HashMap::from([
+            (0, vec![(1, "vat".to_string())]),
+        ]));
+        assert!(state.server_owned_fields.is_empty(), "an overridable copy stays editable");
+        state.update_from_response(LoadedFormRecord::from_position_response(HashMap::from([
+            ("id".to_string(), "7".to_string()),
+            ("customer_id".to_string(), "42".to_string()),
+            ("text".to_string(), "50".to_string()),
+        ]), 1).with_script_overrides(vec![ScriptOverrideWarning {
+            column: "text".to_string(),
+            expected_value: "10".to_string(),
+            actual_value: "50".to_string(),
+            source: OverrideSource::CopiedLinkedValue as i32,
+            ..Default::default()
+        }])).unwrap();
+        let writes = |state: &FormState| state.copied_override_writes().unwrap();
+
+        assert!(state.script_overrides["text"].has_visible_override());
+        assert_eq!(state.script_overrides["text"].overridden_at, None);
+        assert_eq!(writes(&state), HashMap::from([("text".to_string(), "50".to_string())]));
+
+        assert!(crate::pages::forms::scripts::reset_script_override(&mut state, 1));
+        assert_eq!(state.field_value(1), "10");
+        assert_eq!(writes(&state), HashMap::from([("text".to_string(), String::new())]), "a reset is written empty");
+
+        state.set_field_value(1, "60".to_string());
+        assert!(state.script_overrides["text"].has_visible_override());
+        assert_eq!(writes(&state), HashMap::from([("text".to_string(), "60".to_string())]));
+        state.set_field_value(1, "10".to_string());
+        assert!(!state.script_overrides["text"].has_visible_override(), "the copy is no override");
+
+        state.set_field_value(1, "60".to_string());
+        state.set_field_value(0, "43".to_string());
+        let _ = state.begin_link_projection_loads();
+        let linked = HashMap::from([("vat".to_string(), "20".to_string())]);
+        assert!(state.finish_link_projection_load(0, 43, Some(&linked)));
+        assert_eq!(state.field_value(1), "20", "another linked row replaces the override");
+        assert!(!state.script_overrides["text"].has_visible_override());
+        assert_eq!(writes(&state), HashMap::from([("text".to_string(), String::new())]));
     }
 
     #[test]
@@ -2270,6 +2342,7 @@ mod tests {
             source_column: "name".to_string(),
             source_table: Some("customers".to_string()),
             mode: Some(ColumnLinkMode::Copied),
+            overridable: false,
             source_script: None,
         });
         with_info(&mut state, name);

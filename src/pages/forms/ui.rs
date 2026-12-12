@@ -26,11 +26,17 @@ pub fn render_form_page(
     let form = editor.data_provider();
     let index = editor.current_field();
     let override_help = form.fields.get(index)
-        .and_then(|field| form.script_overrides.get(&field.data_key))
-        .filter(|entry| !form.is_search && entry.has_visible_override())
-        .map(|entry| crate::tr!("forms-script-override",
-            "actual" => form.get_display_value_for_field(index),
-            "expected" => entry.live_expected.as_deref().or(entry.expected.as_deref()).unwrap_or_default()));
+        .and_then(|field| Some((field, form.script_overrides.get(&field.data_key)?)))
+        .filter(|(_, entry)| !form.is_search && entry.has_visible_override())
+        .map(|(field, entry)| {
+            let actual = form.get_display_value_for_field(index);
+            let expected = entry.live_expected.as_deref().or(entry.expected.as_deref()).unwrap_or_default();
+            if form.is_overridable_copy(&field.data_key) {
+                crate::tr!("forms-copied-override", "actual" => actual, "expected" => expected)
+            } else {
+                crate::tr!("forms-script-override", "actual" => actual, "expected" => expected)
+            }
+        });
     let help = override_help.or_else(|| super::revaluation::help(form, index));
     #[cfg(feature = "validation")]
     let help = {

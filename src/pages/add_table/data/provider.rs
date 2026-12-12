@@ -14,6 +14,7 @@ impl DataProvider for AddTableState {
             Self::COLUMN_NAME_FIELD_INDEX => "Column name",
             Self::COLUMN_TYPE_FIELD_INDEX => "Column type",
             Self::LINK_MODE_FIELD_INDEX => "Link mode",
+            Self::OVERRIDABLE_FIELD_INDEX => "Overridable",
             Self::TEMPORAL_TYPE_FIELD_INDEX => "Temporal type",
             Self::GTIN_TYPE_FIELD_INDEX => "GTIN type",
             Self::COLUMN_INDEXING_FIELD_INDEX => "Indexing",
@@ -43,6 +44,7 @@ impl DataProvider for AddTableState {
             Self::COLUMN_NAME_FIELD_INDEX => &self.column_name_input,
             Self::COLUMN_TYPE_FIELD_INDEX => &self.column_type_input,
             Self::LINK_MODE_FIELD_INDEX => &self.column_link_mode_input,
+            Self::OVERRIDABLE_FIELD_INDEX => &self.column_overridable_input,
             Self::TEMPORAL_TYPE_FIELD_INDEX => &self.temporal_type_input,
             Self::GTIN_TYPE_FIELD_INDEX => &self.gtin_type_input,
             Self::COLUMN_INDEXING_FIELD_INDEX => &self.column_indexing_input,
@@ -85,6 +87,7 @@ impl DataProvider for AddTableState {
                 }
             }
             Self::LINK_MODE_FIELD_INDEX => self.column_link_mode_input = value,
+            Self::OVERRIDABLE_FIELD_INDEX => self.column_overridable_input = value,
             Self::TEMPORAL_TYPE_FIELD_INDEX => self.temporal_type_input = value,
             Self::GTIN_TYPE_FIELD_INDEX => self.gtin_type_input = value,
             Self::COLUMN_INDEXING_FIELD_INDEX => self.column_indexing_input = value,
@@ -108,6 +111,7 @@ impl DataProvider for AddTableState {
             Self::LINK_MODE_FIELD_INDEX => FieldVisibility::when(
                 FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.link_target().is_some())
                     || parse_projection_type(&self.column_type_input).is_some()),
+            Self::OVERRIDABLE_FIELD_INDEX => FieldVisibility::when(self.overridable_available()),
             Self::REQUIRED_FIELD_INDEX => FieldVisibility::when(
                 self.canonical_column_type_input().is_some_and(|kind|
                     FieldType::parse(&kind).is_ok_and(|kind| kind == FieldType::Date))),
@@ -138,7 +142,7 @@ impl DataProvider for AddTableState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX
+        if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::OVERRIDABLE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX
             | Self::POSTING_LINK_FIELD_INDEX | Self::POSTING_DATE_FIELD_INDEX) {
             return true;
         }
@@ -156,7 +160,7 @@ impl DataProvider for AddTableState {
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
-        if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX
+        if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::OVERRIDABLE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX
             | Self::POSTING_LINK_FIELD_INDEX | Self::POSTING_DATE_FIELD_INDEX) {
             return SuggestionTrigger::WhenFieldStarts;
         }
@@ -189,7 +193,7 @@ impl DataProvider for AddTableState {
                 .map(|column| SuggestionItem { display_text: column.name.clone(), value_to_store: column.name.clone() }).collect()
         } else if field_index == Self::CONVERSION_TARGET_FIELD_INDEX {
             currency_suggestions(query)
-        } else if field_index == Self::REQUIRED_FIELD_INDEX {
+        } else if field_index == Self::REQUIRED_FIELD_INDEX || field_index == Self::OVERRIDABLE_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if field_index == Self::CONVERT_FIELD_INDEX {
             fixed_suggestions(query, if self.required_dates().next().is_some() { INDEXING_VALUES } else { &["no"] })

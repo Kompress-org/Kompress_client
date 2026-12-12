@@ -556,6 +556,24 @@ impl FormState {
         Ok(row_data)
     }
 
+    /// What a save writes to the copied values the row may override: an override
+    /// is written, a value moved back to its copy is written empty so the server
+    /// resets it, and an untouched one is left out so the server keeps it.
+    pub fn copied_override_writes(&self) -> Result<HashMap<String, String>, String> {
+        let mut writes = HashMap::new();
+        for (index, field) in self.fields.iter().enumerate() {
+            if !self.is_overridable_copy(&field.data_key) {
+                continue;
+            }
+            if self.script_overrides.get(&field.data_key).is_some_and(|entry| !entry.preserved) {
+                writes.insert(field.data_key.clone(), self.canonical_server_value(index, &self.values[index])?);
+            } else if self.baseline_values.get(index) != Some(&self.values[index]) {
+                writes.insert(field.data_key.clone(), String::new());
+            }
+        }
+        Ok(writes)
+    }
+
     pub fn canonical_row_data(&self) -> Result<HashMap<String, String>, String> {
         self.canonical_values(|index| {
             !self.is_reference_display(index)

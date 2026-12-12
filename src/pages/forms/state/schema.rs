@@ -170,6 +170,13 @@ impl FormState {
             .keys()
             .copied()
             .collect::<HashSet<_>>();
+        let overridable_copies = self
+            .linked_value_sources
+            .iter()
+            .flat_map(|source| &source.columns)
+            .filter(|column| column.overridable)
+            .map(|column| column.output.clone())
+            .collect::<HashSet<_>>();
 
         for (index, field) in self.fields.iter_mut().enumerate() {
             field.is_computed = self.quantity_ledger_fields.contains(&index)
@@ -180,7 +187,9 @@ impl FormState {
                 || computed_targets.contains(field.data_key.as_str());
             field.display_name = if child_reference_fields.contains(&index) {
                 format!("{} [ch]", field.original_display_name)
-            } else if self.server_owned_fields.contains(&index) {
+            } else if self.server_owned_fields.contains(&index)
+                || overridable_copies.contains(&field.data_key)
+            {
                 format!("{} [linked]", field.original_display_name)
             } else if reference_display_fields.contains(&index) {
                 format!("{} [link]", field.original_display_name)
@@ -215,10 +224,21 @@ impl FormState {
         self.sync_baseline();
     }
 
+    /// Whether `column` is a copied linked value the row may override.
+    pub fn is_overridable_copy(&self, column: &str) -> bool {
+        self.linked_value_sources
+            .iter()
+            .flat_map(|source| &source.columns)
+            .any(|copied| copied.overridable && copied.output == column)
+    }
+
+    /// Set `linked_value_sources` first: a value the row may override stays editable.
     pub fn set_link_projection_fields(&mut self, fields: HashMap<usize, Vec<(usize, String)>>) {
         self.server_owned_fields = fields
             .values()
             .flat_map(|fields| fields.iter().map(|(index, _)| *index))
+            .filter(|index| !self.fields.get(*index)
+                .is_some_and(|field| self.is_overridable_copy(&field.data_key)))
             .collect();
         self.link_projection_fields = fields;
         for index in &self.server_owned_fields {
@@ -244,6 +264,24 @@ impl FormState {
             if let Some(source_value) = data.get(&source_column)
                 && field_index < self.values.len()
             {
+                let column = self.fields[field_index].data_key.clone();
+                if self.is_overridable_copy(&column) {
+                    // The row keeps its override while its link stays on the same row.
+                    let same_row = self.link_projection_states.get(&reference_field)
+                        == Some(&LinkProjectionState::Loaded(id));
+                    if same_row
+                        && let Some(entry) = self.script_overrides.get_mut(&column)
+                        && !entry.preserved
+                    {
+                        entry.expected = Some(source_value.clone());
+                        continue;
+                    }
+                    self.script_overrides.insert(column, super::scripts::ScriptOverride {
+                        expected: Some(source_value.clone()),
+                        preserved: true,
+                        ..Default::default()
+                    });
+                }
                 let previous = self.values[field_index].clone();
                 self.values[field_index] = self
                     .editor_value_from_server(field_index, source_value)
@@ -301,6 +339,7 @@ impl FormState {
                         if let Some(value) = self.values.get_mut(projected) {
                             value.clear();
                         }
+                        self.forget_copied_override(projected);
                     }
                     cleared = true;
                 }
@@ -322,6 +361,14 @@ impl FormState {
             });
         }
         (loads, cleared)
+    }
+
+    /// Drops what the form knows about an overridable value whose link was emptied.
+    fn forget_copied_override(&mut self, field_index: usize) {
+        let column = &self.fields[field_index].data_key;
+        if self.is_overridable_copy(column) {
+            self.script_overrides.remove(column);
+        }
     }
 
     /// Puts the copied values a save resolved into the form: shown columns get

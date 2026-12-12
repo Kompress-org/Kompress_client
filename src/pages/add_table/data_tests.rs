@@ -389,6 +389,7 @@ mod tests {
             currency: String::new(),
             selected: false,
             required: false,
+            overridable: false,
             conversion: None,
             ledger_postings: Vec::new(),
         });

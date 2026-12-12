@@ -95,3 +95,4 @@ column-required-by = szükséges ehhez: { $columns }
 add-logic-enforcement-strict = Szigorú számítás
 add-logic-enforcement-overridable = Felülírható számítás
 forms-script-override = Felülírva { $actual } · Várt érték { $expected } · :reset_calculated
+forms-copied-override = Felülírva { $actual } · Másolt érték { $expected } · :reset_calculated

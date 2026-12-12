@@ -74,6 +74,16 @@ pub async fn load_link_projections(
         return Ok(());
     }
     let row_data = form_state.script_row_data().map_err(anyhow::Error::msg)?;
+    // An overridable value's `expected` is the copy behind it.
+    let overrides = kompress_app::scripts::CopiedOverrides {
+        submitted: form_state.copied_override_writes().map_err(anyhow::Error::msg)?,
+        stored_copied: form_state
+            .script_overrides
+            .iter()
+            .filter(|(column, _)| form_state.is_overridable_copy(column))
+            .filter_map(|(column, entry)| Some((column.clone(), entry.expected.clone()?)))
+            .collect(),
+    };
     let values = kompress_app::scripts::saved_linked_values(
         grpc_client,
         &form_state.profile_name,
@@ -81,6 +91,7 @@ pub async fn load_link_projections(
         &form_state.stored_row_data,
         &row_data,
         &std::collections::HashSet::new(),
+        &overrides,
     )
     .await?;
     form_state.apply_saved_linked_values(values);

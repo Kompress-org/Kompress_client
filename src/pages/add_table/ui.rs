@@ -453,8 +453,12 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
             let option = if common::field_type::FieldType::parse(&column.data_type)
                 .is_ok_and(|kind| kind.link_target().is_some())
                 || super::data::parse_projection_type(&column.data_type).is_some() {
-                let mode = column.link_mode.label();
-                if option.is_empty() { mode.to_string() } else { format!("{option}, {mode}") }
+                let mode = if column.overridable {
+                    format!("{}, overridable", column.link_mode.label())
+                } else {
+                    column.link_mode.label().to_string()
+                };
+                if option.is_empty() { mode } else { format!("{option}, {mode}") }
             } else {
                 option
             };

@@ -119,6 +119,7 @@ impl UiService {
                     column.name.clone(),
                     link_column.to_string(),
                     source_column.to_string(),
+                    projection.overridable,
                 ))
             })
             .collect::<Vec<_>>();
@@ -307,7 +308,7 @@ impl UiService {
                     data_key: projection.0.clone(),
                     field_type: current_column_types[&projection.0].clone(),
                     is_link: false,
-                    is_computed: true,
+                    is_computed: !projection.3,
                     link_target_table: None,
                 });
                 owned.push((field_index, projection.2.clone()));
@@ -379,11 +380,11 @@ impl UiService {
         form_state.is_global = is_global;
         form_state.owner_profile = owner_profile;
         form_state.set_reference_displays(reference_displays);
-        form_state.set_link_projection_fields(projection_fields);
         form_state.linked_value_sources = table_detail
             .map(kompress_app::scripts::linked_value_sources)
             .transpose()?
             .unwrap_or_default();
+        form_state.set_link_projection_fields(projection_fields);
         form_state.set_read_only_fields(
             form_state.fields.iter().enumerate()
                 .filter(|(_, field)| table_structure.columns.iter()
