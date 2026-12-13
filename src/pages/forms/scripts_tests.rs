@@ -69,7 +69,7 @@ mod tests {
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
             script:
-                r#"(decimal-add (steel_get_column "invoice" "left") (steel_get_column "invoice" "right"))"#
+                r#"(decimal-add (steel_get_column "left") (steel_get_column "right"))"#
                     .to_string(),
             description: String::new(),
             display_equation: String::new(),
@@ -136,7 +136,7 @@ mod tests {
             id: 2,
             target_column: "total".to_string(),
             target_column_type: FieldType::Numeric,
-            script: r#"(decimal-add (steel_get_column "invoice" "amount") (steel_get_column "department" "bonus"))"#
+            script: r#"(decimal-add (steel_get_column "amount") (steel_get_column "department" "bonus"))"#
                 .to_string(),
             description: String::new(),
             display_equation: String::new(),
@@ -247,7 +247,7 @@ mod tests {
             id: 1,
             target_column: "total".to_string(),
             target_column_type: FieldType::Text,
-            script: r#"(steel_get_column "invoice" "secret")"#.to_string(),
+            script: r#"(steel_get_column "secret")"#.to_string(),
             description: String::new(),
             display_equation: String::new(),
             dependencies: vec![FormScriptDependency {
@@ -769,7 +769,7 @@ mod tests {
         form.values = vec!["10".to_string(), "saved".to_string()];
         form.set_table_scripts(vec![
             loop_test_script("first", "INT", "(decimal-add 1 2)", &[]),
-            loop_test_script("second", "TEXT", r#"(steel_get_column "invoice" "secret")"#, &[]),
+            loop_test_script("second", "TEXT", r#"(steel_get_column "secret")"#, &[]),
         ]);
         form.sync_baseline();
 
