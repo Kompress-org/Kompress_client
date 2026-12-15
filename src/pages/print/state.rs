@@ -265,7 +265,7 @@ impl PrintPreviewState {
                 PrintPreviewButton::Save.into(),
                 ResolvedAction::Activate(PrintPreviewButton::Save.into()),
             );
-        } else if !self.is_archive_index() {
+        } else if self.data.draft_version.is_some() && !self.is_archive_index() {
             builder = builder.button(
                 PrintPreviewButton::Edit.into(),
                 ResolvedAction::Activate(PrintPreviewButton::Edit.into()),
@@ -404,7 +404,7 @@ impl ActionHandler for PrintPreviewState {
         };
 
         match button {
-            PrintPreviewButton::Edit if !self.is_archive_index() => {
+            PrintPreviewButton::Edit if self.data.draft_version.is_some() && !self.is_archive_index() => {
                 self.editing = true;
                 Ok(crate::executor::handler::focus(
                     crate::focus_manager::register_page(self.page_spec()),
@@ -444,6 +444,8 @@ pub(crate) fn load_archive_entry(data: &mut PrintPreviewData, entry: DocumentArc
     data.document_run_id = entry.document_run_id;
     data.schema_id = entry.schema_id;
     data.version_number = entry.version_number;
+    data.document_version = entry.document_version;
+    data.draft_version = entry.draft_version;
     data.source_records = entry.source_records;
     data.template_name = entry.template_name;
     data.template_kind = entry.template_kind;

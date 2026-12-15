@@ -349,6 +349,7 @@ impl ActionExecutor {
                             template_name: None,
                             source_profile_name: None,
                             source_table_name: None,
+                            source_record_id: None,
                         },
                     ))
                 });

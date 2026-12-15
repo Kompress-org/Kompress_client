@@ -11,7 +11,7 @@ use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use common::proto::kompress::document_data::{
     Document, DocumentTemplateVersion, GetDocumentRequest, GetDocumentVersionRequest,
-    SaveDocumentRequest, SourceRecord, UpdateDocumentRequest,
+    DocumentState, PrepareDocumentRequest, UpdateDocumentRequest,
 };
 use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
@@ -123,55 +123,49 @@ pub fn handle_export_json_action(
     orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
 ) {
-    let export_json = match page.build_export_json(app_state) {
-        Ok(value) => value,
+    let Some(context) = &page.context else {
+        show_export_failed(app_state, orchestrator, "Select a saved record first.".into());
+        return;
+    };
+    let (name, expected_template_version_id) = match selected_document_template(page) {
+        Ok(template) => template,
         Err(message) => {
             show_export_failed(app_state, orchestrator, message);
             return;
         }
     };
-
-    let text = match serde_json::to_string_pretty(&export_json) {
-        Ok(text) => text,
-        Err(error) => {
-            show_export_failed(
-                app_state,
-                orchestrator,
-                format!("Failed to encode print JSON: {error}"),
-            );
-            return;
-        }
+    let request = PrepareDocumentRequest {
+        profile_name: context.profile_name.clone(),
+        template_name: name.to_string(),
+        expected_template_version_id,
+        record_id: context.row_id,
     };
-
-    let request = match build_save_document_request(page, app_state, text.clone()) {
-        Ok(request) => request,
-        Err(message) => {
-            show_export_failed(app_state, orchestrator, message);
-            return;
-        }
-    };
-    let source_records = request.source_records.clone();
-    let template_name = page
-        .selected_template()
-        .map(|template| template.name.clone());
-    let template_kind = Some(PrintTemplateKind::Typst.label().to_string());
-    let template_path = page
-        .selected_template()
-        .map(|template| template.template_path.display().to_string());
-    let save_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.save_document(request))
+    let result = tokio::task::block_in_place(|| {
+        tokio::runtime::Handle::current().block_on(grpc.get_record_document(request))
     });
-    let response = match save_result {
-        Ok(response) => response,
+    let response = match result {
+        Ok(result) => match result.document {
+            Some(document) if document.state == i32::from(DocumentState::Finalized) => document,
+            _ => {
+                show_export_failed(app_state, orchestrator, "Finalize the document in Documents before exporting.".into());
+                return;
+            }
+        },
         Err(error) => {
-            show_export_failed(
-                app_state,
-                orchestrator,
-                format!("Failed to save generated print JSON: {error:#}"),
-            );
+            show_export_failed(app_state, orchestrator, format!("Could not open the document: {error:#}"));
             return;
         }
     };
+    let export_json = match serde_json::from_str(&response.data_json) {
+        Ok(data) => data,
+        Err(error) => {
+            show_export_failed(app_state, orchestrator, format!("Invalid document data: {error}"));
+            return;
+        }
+    };
+    let template_name = Some(name.to_string());
+    let template_kind = Some(PrintTemplateKind::Typst.label().to_string());
+    let template_path = page.selected_template().map(|template| template.template_path.display().to_string());
 
     let xml_path = match super::xml::write_xml_output(
         page,
@@ -201,33 +195,29 @@ pub fn handle_export_json_action(
         }
     };
 
-    let mut message = match output_path.as_deref() {
+    let message = match output_path.as_deref() {
         Some(text_path) => format!(
-            "Generated print JSON saved. XML written to {}. Text written to {}.",
+            "XML written to {}. Text written to {}.",
             xml_path.display(),
             text_path
         ),
         None => format!(
-            "Generated print JSON saved. XML written to {}.",
+            "XML written to {}.",
             xml_path.display()
         ),
     };
-    let unresolved_count = page.unresolved_target_count();
-    if unresolved_count > 0 {
-        message.push_str(&format!(
-            " Warning: {unresolved_count} values still need adjustment in the editor."
-        ));
-    }
     app_state.pending_print_preview = Some(PrintPreviewData {
         context: page.context.clone(),
         document_run_id: response.document_id,
-        schema_id: None,
+        schema_id: Some(response.schema_id),
         version_number: response.version_number,
-        source_records,
+        document_version: response.document_version,
+        draft_version: None,
+        source_records: response.source_records,
         template_name,
         template_kind,
         template_path,
-        data_json: text,
+        data_json: response.data_json,
         rendered_output,
         output_path,
         archive_entries: Vec::new(),
@@ -247,6 +237,7 @@ pub fn handle_save_preview_action(
     orchestrator: &mut ClientFocusManager,
     grpc: &mut GrpcClient,
 ) {
+    if page.data.draft_version.is_none() { return; }
     let adjusted_json = page.edited_json();
     let data_json = match serde_json::to_string_pretty(&adjusted_json) {
         Ok(data_json) => data_json,
@@ -398,7 +389,7 @@ fn refresh_latest_saved_preview(
         }
     };
     page.replace_with_archive_entry(entry);
-    page.editing = true;
+    page.editing = page.data.draft_version.is_some();
 }
 
 fn parse_document_change_kind(
@@ -414,6 +405,7 @@ fn parse_document_change_kind(
 
 pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<DocumentArchiveEntry> {
     let change_kind = parse_document_change_kind(item.change_kind)?;
+    let draft_version = draft_version(&item)?;
     Ok(DocumentArchiveEntry {
         snapshot_id: item.snapshot_id,
         document_run_id: item.document_id,
@@ -425,8 +417,18 @@ pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<Docume
         data_json: item.data_json,
         change_kind,
         version_number: item.version_number,
+        document_version: item.document_version,
+        draft_version,
         updated_at: item.updated_at,
     })
+}
+
+fn draft_version(document: &Document) -> anyhow::Result<Option<i32>> {
+    match DocumentState::try_from(document.state)? {
+        DocumentState::Draft => Ok(Some(document.draft_version)),
+        DocumentState::Finalized => Ok(None),
+        DocumentState::Unspecified => anyhow::bail!("Document state is unspecified"),
+    }
 }
 
 pub(crate) fn build_document_picker(
@@ -438,7 +440,8 @@ pub(crate) fn build_document_picker(
         .into_iter()
         .map(|document| {
             parse_document_change_kind(document.change_kind)?;
-            Ok(document_picker_entry(document))
+            let draft = draft_version(&document)?;
+            Ok(document_picker_entry(document, draft))
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
     let mut picker = PickerData::with_entries(entries).with_field_weights(client_field_weights());
@@ -478,7 +481,11 @@ pub(crate) fn selected_document_id(picker: &PickerData) -> Option<i64> {
         .and_then(|field| field.value.parse::<i64>().ok())
 }
 
-fn document_picker_entry(document: Document) -> PickerEntry {
+fn document_picker_entry(document: Document, draft: Option<i32>) -> PickerEntry {
+    let version = match draft {
+        Some(revision) => format!("{} · draft {}", document.document_version, revision),
+        None => document.document_version.to_string(),
+    };
     let template_name = format!("template-version-{}", document.template_version_id);
     let schema = document.schema_id.to_string();
     let source_records = document
@@ -495,12 +502,12 @@ fn document_picker_entry(document: Document) -> PickerEntry {
     let data_preview = compact_json_preview(&document.data_json);
     let label = format!(
         "{} #{} v{}",
-        template_name, document.document_id, document.version_number
+        template_name, document.document_id, version
     );
     let preview_lines = vec![
         format!("document {}", document.document_id),
         format!("snapshot {}", document.snapshot_id),
-        format!("version  {}", document.version_number),
+        format!("version  {}", version),
         format!("schema   {}", schema),
         format!("template {}", template_name),
         "kind     Typst".to_string(),
@@ -519,7 +526,7 @@ fn document_picker_entry(document: Document) -> PickerEntry {
     PickerEntry::new(label, preview_lines).with_fields(vec![
         PickerField::new("document_id", document.document_id.to_string()),
         PickerField::new("snapshot_id", document.snapshot_id.to_string()),
-        PickerField::new("version", document.version_number.to_string()),
+        PickerField::new("version", version),
         PickerField::new("schema", schema),
         PickerField::new("template", template_name),
         PickerField::new("kind", "Typst"),
@@ -542,31 +549,11 @@ fn compact_json_preview(data_json: &str) -> String {
     preview
 }
 
-fn build_save_document_request(
-    page: &PrintState,
-    app_state: &AppState,
-    data_json: String,
-) -> Result<SaveDocumentRequest, String> {
-    let (template_name, expected_template_version_id) = selected_document_template(page)?;
-    Ok(SaveDocumentRequest {
-        profile_name: page
-            .context
-            .as_ref()
-            .ok_or_else(|| "A document profile is required".to_string())?
-            .profile_name
-            .clone(),
-        source_records: source_records(page, app_state),
-        template_name: template_name.to_string(),
-        data_json,
-        expected_template_version_id,
-    })
-}
-
 fn selected_document_template(page: &PrintState) -> Result<(&str, i64), String> {
     let template = page
         .selected_template()
         .filter(|template| template.kind == PrintTemplateKind::Typst)
-        .ok_or_else(|| "Select a Typst template before generating a document".to_string())?;
+        .ok_or_else(|| "Select a Typst template before opening a document".to_string())?;
     let expected_template_version_id = template
         .template_version_id
         .filter(|id| *id > 0)
@@ -574,70 +561,6 @@ fn selected_document_template(page: &PrintState) -> Result<(&str, i64), String> 
             "The selected Typst template does not have an enabled server version".to_string()
         })?;
     Ok((&template.name, expected_template_version_id))
-}
-
-fn source_records(page: &PrintState, app_state: &AppState) -> Vec<SourceRecord> {
-    let mut seen = HashSet::new();
-    let mut records = Vec::new();
-
-    if let Some(context) = &page.context {
-        push_source_record(
-            &mut records,
-            &mut seen,
-            app_state,
-            &context.profile_name,
-            &context.table_name,
-            context.row_id,
-        );
-    }
-
-    for row in page
-        .selected_array_rows
-        .values()
-        .flat_map(|rows| rows.iter())
-    {
-        push_source_record(
-            &mut records,
-            &mut seen,
-            app_state,
-            &row.profile_name,
-            &row.table_name,
-            row.record_id,
-        );
-    }
-
-    records
-}
-
-fn push_source_record(
-    records: &mut Vec<SourceRecord>,
-    seen: &mut HashSet<(String, String, i64)>,
-    app_state: &AppState,
-    profile_name: &str,
-    table_name: &str,
-    record_id: i64,
-) {
-    let key = (profile_name.to_string(), table_name.to_string(), record_id);
-    if !seen.insert(key) {
-        return;
-    }
-
-    records.push(SourceRecord {
-        profile_name: profile_name.to_string(),
-        table_name: table_name.to_string(),
-        table_def_id: table_def_id(app_state, profile_name, table_name).unwrap_or_default(),
-        record_id,
-    });
-}
-
-fn table_def_id(app_state: &AppState, profile_name: &str, table_name: &str) -> Option<i64> {
-    app_state
-        .profile_tree
-        .profiles
-        .iter()
-        .find(|profile| profile.name == profile_name)
-        .and_then(|profile| profile.tables.iter().find(|table| table.name == table_name))
-        .map(|table| table.id)
 }
 
 fn render_preview_output(
@@ -844,6 +767,7 @@ mod request_tests {
         ] {
             let picker = super::build_document_picker(
                 vec![Document {
+                    state: super::DocumentState::Draft.into(),
                     change_kind: kind.into(),
                     ..Default::default()
                 }],
@@ -853,11 +777,13 @@ mod request_tests {
             .unwrap();
             assert_eq!(picker.rows.entries().len(), 1);
             let entry = super::document_to_archive_entry(Document {
+                state: super::DocumentState::Finalized.into(),
                 change_kind: kind.into(),
                 ..Default::default()
             })
             .unwrap();
             assert_eq!(entry.change_kind, kind);
+            assert_eq!(entry.draft_version, None);
         }
     }
 

@@ -118,6 +118,8 @@ fn archive_entry(
         data_json: format!(r#"{{"run":{document_run_id}}}"#),
         change_kind: common::proto::kompress::document_data::DocumentDataChangeKind::Generated,
         version_number: 1,
+        document_version: 1,
+        draft_version: Some(1),
         updated_at: updated_at.to_string(),
     }
 }

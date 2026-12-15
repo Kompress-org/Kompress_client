@@ -404,8 +404,9 @@ fn document_metadata_title(state: &PrintPreviewState) -> Option<Line<'static>> {
         .unwrap_or("(no category)");
     Some(
         Line::from(format!(
-            " category: {} | version: {} ",
-            category, state.data.version_number
+            " category: {} | v{}{} ",
+            category, state.data.document_version,
+            state.data.draft_version.map(|n| format!(" · draft {n}")).unwrap_or_default()
         ))
         .right_aligned(),
     )
@@ -525,7 +526,7 @@ fn render_print_preview_buttons(
     state: &PrintPreviewState,
     focus_query: &FocusQuery,
 ) {
-    let buttons = if state.is_archive_index() {
+    let buttons = if state.is_archive_index() || state.data.draft_version.is_none() {
         vec![(PrintPreviewButton::Close, crate::tr!("common-close"))]
     } else if state.editing {
         vec![

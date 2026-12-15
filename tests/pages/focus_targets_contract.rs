@@ -141,6 +141,13 @@ fn documents_focus_targets_are_exact() {
     let mut data = PrintPreviewData::empty();
     data.document_run_id = 1;
     data.rendered_output = "document".to_string();
+    assert_eq!(
+        PrintPreviewState::new(data.clone()).page_spec().focus_targets,
+        vec![FocusTarget::Button(client::focus_manager::Control::Button(
+            (PrintPreviewButton::Close).into()
+        ))]
+    );
+    data.draft_version = Some(1);
 
     assert_eq!(
         PrintPreviewState::new(data).page_spec().focus_targets,
