@@ -669,6 +669,7 @@ pub fn toggle_document_picker(
                 template_name: template_name.clone(),
                 source_profile_name: None,
                 source_table_name: None,
+                source_record_id: None,
             }),
         )
     });
