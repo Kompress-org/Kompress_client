@@ -10,8 +10,7 @@ use crate::picker::{
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use common::proto::kompress::document_data::{
-    Document, DocumentTemplateVersion, GetDocumentRequest, GetDocumentVersionRequest,
-    DocumentState, PrepareDocumentRequest, UpdateDocumentRequest,
+    Document, DocumentTemplateVersion, DocumentState, PrepareDocumentRequest,
 };
 use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
@@ -147,7 +146,7 @@ pub fn handle_export_json_action(
         Ok(result) => match result.document {
             Some(document) if document.state == i32::from(DocumentState::Finalized) => document,
             _ => {
-                show_export_failed(app_state, orchestrator, "Finalize the document in Documents before exporting.".into());
+                show_export_failed(app_state, orchestrator, "Issue the document in Documents before exporting.".into());
                 return;
             }
         },
@@ -231,167 +230,6 @@ pub fn handle_export_json_action(
     )));
 }
 
-pub fn handle_save_preview_action(
-    page: &mut crate::pages::print::state::PrintPreviewState,
-    app_state: &mut AppState,
-    orchestrator: &mut ClientFocusManager,
-    grpc: &mut GrpcClient,
-) {
-    if page.data.draft_version.is_none() { return; }
-    let adjusted_json = page.edited_json();
-    let data_json = match serde_json::to_string_pretty(&adjusted_json) {
-        Ok(data_json) => data_json,
-        Err(error) => {
-            show_export_failed(
-                app_state,
-                orchestrator,
-                format!("Failed to encode adjusted print JSON: {error}"),
-            );
-            return;
-        }
-    };
-    let request = UpdateDocumentRequest {
-        profile_name: page
-            .data
-            .source_records
-            .first()
-            .map(|source| source.profile_name.clone())
-            .unwrap_or_default(),
-        expected_version_number: page.data.version_number,
-        document_id: page.data.document_run_id,
-        data_json: data_json.clone(),
-    };
-    let save_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.update_document(request))
-    });
-    let response = match save_result {
-        Ok(response) => response,
-        Err(error) => {
-            show_export_failed(
-                app_state,
-                orchestrator,
-                format!("Failed to save adjusted print JSON: {error:#}"),
-            );
-            return;
-        }
-    };
-
-    refresh_latest_saved_preview(
-        page,
-        response.document_id,
-        response.version_number,
-        app_state,
-        orchestrator,
-        grpc,
-    );
-
-    let message = format!("Saved adjusted print snapshot {}.", response.snapshot_id);
-    app_state.interaction.command_message = message.clone();
-    orchestrator.apply_client_focus_intent(crate::focus_manager::register_page(page.page_spec()));
-    orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
-        &crate::tr!("dialog-export-success-title"),
-        &message,
-        vec![crate::tr!("common-ok")],
-        crate::ui::handlers::context::DialogPurpose::PrintExportSuccess,
-    )));
-}
-
-fn refresh_latest_saved_preview(
-    page: &mut crate::pages::print::state::PrintPreviewState,
-    document_run_id: i64,
-    expected_version: i32,
-    app_state: &mut AppState,
-    orchestrator: &mut ClientFocusManager,
-    grpc: &mut GrpcClient,
-) {
-    let archive_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(
-            grpc.get_document(GetDocumentRequest {
-                profile_name: page
-                    .data
-                    .source_records
-                    .first()
-                    .map(|source| source.profile_name.clone())
-                    .unwrap_or_default(),
-                document_id: document_run_id,
-            }),
-        )
-    });
-    let response = match archive_result {
-        Ok(response) => response,
-        Err(error) => {
-            show_export_failed(
-                app_state,
-                orchestrator,
-                format!("Saved, but failed to reload latest document snapshot: {error:#}"),
-            );
-            return;
-        }
-    };
-
-    let Some(mut item) = response.document else {
-        show_export_failed(
-            app_state,
-            orchestrator,
-            format!(
-                "Saved, but the latest document snapshot for run {document_run_id} was not returned."
-            ),
-        );
-        return;
-    };
-
-    if item.version_number < expected_version {
-        let version_result = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(
-                grpc.get_document_version(GetDocumentVersionRequest {
-                    profile_name: page
-                        .data
-                        .source_records
-                        .first()
-                        .map(|source| source.profile_name.clone())
-                        .unwrap_or_default(),
-                    document_id: document_run_id,
-                    version_number: expected_version,
-                }),
-            )
-        });
-        let response = match version_result {
-            Ok(response) => response,
-            Err(error) => {
-                show_export_failed(
-                    app_state,
-                    orchestrator,
-                    format!(
-                        "Saved, but failed to reload document version {expected_version}: {error:#}"
-                    ),
-                );
-                return;
-            }
-        };
-        let Some(versioned_item) = response.document else {
-            show_export_failed(
-                app_state,
-                orchestrator,
-                format!(
-                    "Saved, but document version {expected_version} for run {document_run_id} was not returned."
-                ),
-            );
-            return;
-        };
-        item = versioned_item;
-    }
-
-    let entry = match document_to_archive_entry(item) {
-        Ok(entry) => entry,
-        Err(error) => {
-            show_export_failed(app_state, orchestrator, error.to_string());
-            return;
-        }
-    };
-    page.replace_with_archive_entry(entry);
-    page.editing = page.data.draft_version.is_some();
-}
-
 fn parse_document_change_kind(
     value: i32,
 ) -> anyhow::Result<common::proto::kompress::document_data::DocumentDataChangeKind> {
@@ -403,15 +241,23 @@ fn parse_document_change_kind(
     Ok(change_kind)
 }
 
+fn template_label(document: &Document) -> String {
+    document.history.iter()
+        .find(|issue| issue.finalized && issue.last_revision == document.version_number)
+        .and_then(|issue| issue.template_version)
+        .map_or_else(|| "Template".to_string(), |version| format!("Template v{version}"))
+}
+
 pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<DocumentArchiveEntry> {
     let change_kind = parse_document_change_kind(item.change_kind)?;
     let draft_version = draft_version(&item)?;
+    let template_name = template_label(&item);
     Ok(DocumentArchiveEntry {
         snapshot_id: item.snapshot_id,
         document_run_id: item.document_id,
         schema_id: Some(item.schema_id),
         source_records: item.source_records,
-        template_name: Some(format!("template-version-{}", item.template_version_id)),
+        template_name: Some(template_name),
         template_kind: Some(PrintTemplateKind::Typst.label().to_string()),
         template_path: None,
         data_json: item.data_json,
@@ -483,10 +329,10 @@ pub(crate) fn selected_document_id(picker: &PickerData) -> Option<i64> {
 
 fn document_picker_entry(document: Document, draft: Option<i32>) -> PickerEntry {
     let version = match draft {
-        Some(revision) => format!("{} · draft {}", document.document_version, revision),
-        None => document.document_version.to_string(),
+        Some(_) => "Draft".to_string(),
+        None => format!("v{}", document.document_version),
     };
-    let template_name = format!("template-version-{}", document.template_version_id);
+    let template_name = template_label(&document);
     let schema = document.schema_id.to_string();
     let source_records = document
         .source_records
@@ -501,7 +347,7 @@ fn document_picker_entry(document: Document, draft: Option<i32>) -> PickerEntry 
         .join(" ");
     let data_preview = compact_json_preview(&document.data_json);
     let label = format!(
-        "{} #{} v{}",
+        "{} #{} · {}",
         template_name, document.document_id, version
     );
     let preview_lines = vec![
@@ -577,7 +423,7 @@ fn render_preview_output(
     match template.kind {
         PrintTemplateKind::Text => render_text_preview(page, export_json),
         PrintTemplateKind::Typst => Ok((
-            "Preview is not available for Typst templates yet.".to_string(),
+            serde_json::to_string_pretty(export_json).map_err(|error| error.to_string())?,
             None,
         )),
     }
@@ -591,7 +437,7 @@ pub(crate) fn render_preview_output_from_data(
         return render_text_preview_for_path(data.template_path.as_deref(), export_json);
     }
     Ok((
-        "Preview is not available for Typst templates yet.".to_string(),
+        serde_json::to_string_pretty(export_json).map_err(|error| error.to_string())?,
         None,
     ))
 }
@@ -737,6 +583,21 @@ mod request_tests {
     use super::selected_document_template;
     use crate::pages::print::state::{PrintState, PrintTemplate, PrintTemplateKind};
     use std::path::PathBuf;
+
+    #[test]
+    fn preview_shows_the_template_number_of_the_selected_issue() {
+        use common::proto::kompress::document_data::{Document, DocumentEdition};
+        let document = Document {
+            template_version_id: 501,
+            version_number: 4,
+            history: vec![
+                DocumentEdition { last_revision: 4, finalized: true, template_version: Some(2), ..Default::default() },
+                DocumentEdition { last_revision: 7, finalized: true, template_version: Some(3), ..Default::default() },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(super::template_label(&document), "Template v2");
+    }
 
     #[test]
     fn archive_rejects_invalid_snapshot_change_kinds() {

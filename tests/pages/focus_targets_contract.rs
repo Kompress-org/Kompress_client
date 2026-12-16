@@ -153,9 +153,6 @@ fn documents_focus_targets_are_exact() {
         PrintPreviewState::new(data).page_spec().focus_targets,
         vec![
             FocusTarget::Button(client::focus_manager::Control::Button(
-                (PrintPreviewButton::Edit).into()
-            )),
-            FocusTarget::Button(client::focus_manager::Control::Button(
                 (PrintPreviewButton::Close).into()
             )),
         ]

@@ -2,18 +2,17 @@ use crate::components::{Pane, PaneGroup, PaneLayoutContext, PaneSpec, render_but
 use crate::config::colors::themes::Theme;
 use crate::focus_manager::{FocusQuery, FocusTarget};
 use crate::pages::print::state::{
-    PrintButton, PrintPreviewButton, PrintPreviewOutputSpan, PrintPreviewState, PrintSection,
+    PrintButton, PrintPreviewButton, PrintPreviewState, PrintSection,
     PrintState, PrintTemplateKind,
 };
 use crate::state::app::state::AppState;
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Modifier, Style},
+    style::Modifier,
     text::{Line, Span, Text},
     widgets::{Block, BorderType, Borders, List, ListItem, Paragraph, Wrap},
 };
-use tui_pages::canvas::{CanvasFormEditorHost, render_canvas};
 
 pub fn render_print_page(
     f: &mut Frame,
@@ -318,7 +317,7 @@ pub fn render_print_preview_page(
     area: Rect,
     theme: &Theme,
     state: &mut PrintPreviewState,
-    pane_layout: &mut PaneLayoutContext<'_>,
+    _pane_layout: &mut PaneLayoutContext<'_>,
     focus_query: &FocusQuery,
 ) {
     let mut page_block = Block::default()
@@ -343,52 +342,16 @@ pub fn render_print_preview_page(
         .output_path
         .as_ref()
         .map(|path| format!("Generated Output: {path}"))
-        .unwrap_or_else(|| "Generated Output".to_string());
-    let focused_path = focused_preview_path(state, focus_query).map(str::to_owned);
-    if state.editing {
-        pane_layout.activate(
-            "editor",
-            if focus_query.is_on_canvas() {
-                "data"
-            } else {
-                "output"
-            },
-        );
-        let panes = PaneGroup::horizontal([
-            PaneSpec::new("output", 45).min_size(20),
-            PaneSpec::new("data", 55).min_size(20),
-        ])
-        .split(rows[0], pane_layout, "editor");
-        let output_block = Pane::new(output_title).block(theme);
-        f.render_widget(
-            Paragraph::new(highlighted_preview_text(
-                state.data.rendered_output.as_str(),
-                focused_path.as_deref(),
-                &state.output_spans,
-                theme,
-            ))
-            .block(output_block)
+        .unwrap_or_else(|| "Document data".to_string());
+    f.render_widget(
+        Paragraph::new(state.data.rendered_output.as_str())
+            .block(Pane::new(output_title).block(theme))
             .wrap(Wrap { trim: false }),
-            panes[0],
-        );
-
-        let block = Pane::new("Editable Data")
-            .focused(focus_query.is_on_canvas())
-            .block(theme);
-        let inner = block.inner(panes[1]);
-        f.render_widget(block, panes[1]);
-        render_canvas(f, inner, &state.editor, &theme.styles);
-    } else {
-        let output_block = Pane::new(output_title).block(theme);
-        f.render_widget(
-            Paragraph::new(state.data.rendered_output.as_str())
-                .block(output_block)
-                .wrap(Wrap { trim: false }),
-            rows[0],
-        );
-    }
-
-    render_print_preview_buttons(f, rows[1], theme, state, focus_query);
+        rows[0],
+    );
+    let close = PrintPreviewButton::Close;
+    let focused = focus_query.is_focused(&FocusTarget::Button(close.into()));
+    render_button(f, rows[1], &crate::tr!("common-close"), focused, theme);
 }
 
 fn document_metadata_title(state: &PrintPreviewState) -> Option<Line<'static>> {
@@ -402,156 +365,11 @@ fn document_metadata_title(state: &PrintPreviewState) -> Option<Line<'static>> {
         .as_deref()
         .filter(|name| !name.trim().is_empty())
         .unwrap_or("(no category)");
-    Some(
-        Line::from(format!(
-            " category: {} | v{}{} ",
-            category, state.data.document_version,
-            state.data.draft_version.map(|n| format!(" · draft {n}")).unwrap_or_default()
-        ))
-        .right_aligned(),
-    )
-}
-
-fn focused_preview_path<'a>(
-    state: &'a PrintPreviewState,
-    focus_query: &FocusQuery,
-) -> Option<&'a str> {
-    if !state.editing {
-        return None;
-    }
-
-    if focus_query.is_on_canvas() {
-        return state.field_path(state.editor.current_field());
-    }
-
-    match focus_query.current.as_ref() {
-        Some(FocusTarget::Component(_)) => state.field_path(state.editor.current_field()),
-        _ => None,
-    }
-    .filter(|path| !path.is_empty())
-}
-
-fn highlighted_preview_text(
-    output: &str,
-    path: Option<&str>,
-    spans: &[PrintPreviewOutputSpan],
-    theme: &Theme,
-) -> Text<'static> {
-    let Some(path) = path else {
-        return Text::from(output.to_string());
+    let status = match state.data.draft_version {
+        Some(_) => "Draft".to_string(),
+        None => format!("v{}", state.data.document_version),
     };
-
-    let matching_spans = spans
-        .iter()
-        .filter(|span| span.path == path && span.start < span.end && span.end <= output.len())
-        .collect::<Vec<_>>();
-    if matching_spans.is_empty() {
-        return Text::from(output.to_string());
-    }
-
-    let highlight_style = theme.warning.add_modifier(Modifier::BOLD);
-    let mut lines = Vec::new();
-    let mut line_start = 0;
-    for line in output.split('\n') {
-        let line_end = line_start + line.len();
-        lines.push(highlighted_preview_line(
-            line,
-            line_start,
-            line_end,
-            &matching_spans,
-            theme.text,
-            highlight_style,
-        ));
-        line_start = line_end + 1;
-    }
-    Text::from(lines)
-}
-
-fn highlighted_preview_line(
-    line: &str,
-    line_start: usize,
-    line_end: usize,
-    spans: &[&PrintPreviewOutputSpan],
-    text_style: Style,
-    highlight_style: Style,
-) -> Line<'static> {
-    let mut line_segments = Vec::new();
-    let mut text_index = line_start;
-
-    for span in spans_for_line(spans, line_start, line_end) {
-        let highlight_start = span.start.max(line_start);
-        let highlight_end = span.end.min(line_end);
-
-        if highlight_start > text_index {
-            let start = text_index - line_start;
-            let end = highlight_start - line_start;
-            line_segments.push(Span::styled(line[start..end].to_string(), text_style));
-        }
-
-        let start = highlight_start - line_start;
-        let end = highlight_end - line_start;
-        line_segments.push(Span::styled(line[start..end].to_string(), highlight_style));
-        text_index = highlight_end;
-    }
-
-    if text_index < line_end {
-        let start = text_index - line_start;
-        line_segments.push(Span::styled(line[start..].to_string(), text_style));
-    }
-    if line_segments.is_empty() {
-        line_segments.push(Span::styled(String::new(), text_style));
-    }
-
-    Line::from(line_segments)
-}
-
-fn spans_for_line<'a>(
-    spans: &'a [&PrintPreviewOutputSpan],
-    line_start: usize,
-    line_end: usize,
-) -> Vec<&'a PrintPreviewOutputSpan> {
-    let mut line_spans = spans
-        .iter()
-        .copied()
-        .filter(|span| span.start < line_end && span.end > line_start)
-        .collect::<Vec<_>>();
-    line_spans.sort_by_key(|span| span.start);
-    line_spans
-}
-
-fn render_print_preview_buttons(
-    f: &mut Frame,
-    area: Rect,
-    theme: &Theme,
-    state: &PrintPreviewState,
-    focus_query: &FocusQuery,
-) {
-    let buttons = if state.is_archive_index() || state.data.draft_version.is_none() {
-        vec![(PrintPreviewButton::Close, crate::tr!("common-close"))]
-    } else if state.editing {
-        vec![
-            (PrintPreviewButton::Save, crate::tr!("common-save")),
-            (PrintPreviewButton::Close, crate::tr!("common-close")),
-        ]
-    } else {
-        vec![
-            (PrintPreviewButton::Edit, crate::tr!("common-edit")),
-            (PrintPreviewButton::Close, crate::tr!("common-close")),
-        ]
-    };
-    let constraints = buttons
-        .iter()
-        .map(|_| Constraint::Ratio(1, buttons.len() as u32))
-        .collect::<Vec<_>>();
-    let chunks = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints(constraints)
-        .split(area);
-
-    for (index, (button, label)) in buttons.iter().enumerate() {
-        let focused = focus_query.is_focused(&FocusTarget::Button((*button).into()));
-        render_button(f, chunks[index], label, focused, theme);
-    }
+    Some(Line::from(format!(" {category} · {status} ")).right_aligned())
 }
 
 fn section_has_focus(focus_query: &FocusQuery, section: PrintSection) -> bool {

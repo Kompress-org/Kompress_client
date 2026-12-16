@@ -377,24 +377,6 @@ impl ActionExecutor {
                     }
                 }
             }
-            AppAction::SavePrintPreview => {
-                if let Page::PrintPreview(page) = &mut router.current {
-                    crate::pages::print::logic::handle_save_preview_action(
-                        page,
-                        state,
-                        orchestrator,
-                        grpc,
-                    );
-                    let active_index = buffer.active_index;
-                    if let Some(active_view) = buffer.history.get_mut(active_index) {
-                        *active_view = AppView::PrintPreview {
-                            data: page.data.clone(),
-                        };
-                        pane_editors.sync_editor_pane(buffer);
-                    }
-                }
-                None
-            }
             AppAction::ToggleAddValidationLibrarySearch => {
                 if let Page::AddValidation(page) = &mut router.current {
                     crate::pages::add_validation::logic::toggle_library_search(page, orchestrator);
