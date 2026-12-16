@@ -149,7 +149,6 @@ pub enum AppAction {
     RunPrintJsonExport,
     OpenDocumentArchive,
     OpenPostingTemplates,
-    SavePrintPreview,
     OpenPreview {
         kind: String,
     },

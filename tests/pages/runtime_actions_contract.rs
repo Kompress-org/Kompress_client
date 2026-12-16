@@ -178,9 +178,6 @@ fn documents_archive_opens_latest_document_preview() {
         page.page_spec().focus_targets,
         vec![
             FocusTarget::Button(client::focus_manager::Control::Button(
-                (PrintPreviewButton::Edit).into()
-            )),
-            FocusTarget::Button(client::focus_manager::Control::Button(
                 (PrintPreviewButton::Close).into()
             )),
         ]

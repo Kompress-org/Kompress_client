@@ -1,7 +1,6 @@
 use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
-use crate::focus_manager::FORM_EDITOR;
 use crate::focus_manager::{ClientPageSpec, FocusTarget};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::forms::FormState;
@@ -13,11 +12,10 @@ use ratatui::widgets::ListState;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use tui_pages::canvas::{DataProvider, FormEditor};
 use tui_pages::define_buttons;
 
 define_buttons!(PrintButton { Export, Cancel });
-define_buttons!(PrintPreviewButton { Edit, Save, Close });
+define_buttons!(PrintPreviewButton { Close });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrintSection {
@@ -157,86 +155,22 @@ pub struct PrintState {
 #[derive(Debug)]
 pub struct PrintPreviewState {
     pub data: PrintPreviewData,
-    pub editing: bool,
-    pub editor: FormEditor<PrintPreviewFormState>,
-    pub output_spans: Vec<PrintPreviewOutputSpan>,
 }
 
-impl crate::pages::widgets::PageCanvasWidgets for PrintPreviewState {
-    fn canvas_form_editor_ref<'a>(
-        &'a self,
-        _app_state: &'a AppState,
-        _focus: Option<&FocusTarget>,
-        id: tui_pages::ComponentId,
-    ) -> Option<&'a dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR && self.editing)
-            .then_some(&self.editor as &dyn tui_pages::canvas::CanvasFormEditorHost)
-    }
-
-    fn canvas_form_editor<'a>(
-        &'a mut self,
-        _app_state: &'a mut AppState,
-        _focus: Option<&FocusTarget>,
-        id: tui_pages::ComponentId,
-    ) -> Option<&'a mut dyn tui_pages::canvas::CanvasFormEditorHost> {
-        (id == FORM_EDITOR && self.editing)
-            .then_some(&mut self.editor as &mut dyn tui_pages::canvas::CanvasFormEditorHost)
-    }
-}
+impl crate::pages::widgets::PageCanvasWidgets for PrintPreviewState {}
 
 impl PrintPreviewState {
-    pub fn new(data: PrintPreviewData) -> Self {
-        let mut data = data;
+    pub fn new(mut data: PrintPreviewData) -> Self {
         if data.is_documents_index() {
             load_latest_archive_entry(&mut data);
         }
-        let editor = FormEditor::new(PrintPreviewFormState::from_json_text(&data.data_json));
-        let output_spans = preview_output_spans(&data);
-        Self {
-            data,
-            editing: false,
-            editor,
-            output_spans,
-        }
+        Self { data }
     }
 
     pub fn is_archive_index(&self) -> bool {
         self.data.is_documents_index()
     }
-
-    pub fn edited_json(&self) -> Value {
-        self.editor.data_provider().to_json()
-    }
-
-    pub fn field_value(&self, index: usize) -> Option<&str> {
-        let provider = self.editor.data_provider();
-        if index < provider.field_count() {
-            Some(provider.field_value(index))
-        } else {
-            None
-        }
-    }
-
-    pub fn field_path(&self, index: usize) -> Option<&str> {
-        self.editor
-            .data_provider()
-            .fields
-            .get(index)
-            .map(|field| field.label.as_str())
-    }
-
-    pub fn refresh_output_spans(&mut self) {
-        self.output_spans = preview_output_spans(&self.data);
-    }
-
-    pub(crate) fn replace_with_archive_entry(&mut self, entry: DocumentArchiveEntry) {
-        load_archive_entry(&mut self.data, entry);
-        self.editor = FormEditor::new(PrintPreviewFormState::from_json_text(&self.data.data_json));
-        self.refresh_output_spans();
-    }
 }
-
-include!("preview_data.rs");
 
 include!("state/workflow.rs");
 impl PrintState {
@@ -258,20 +192,7 @@ impl PrintState {
 
 impl PrintPreviewState {
     pub fn page_spec(&self) -> crate::focus_manager::ClientPageSpec {
-        let mut builder = ClientPageSpec::new();
-        if self.editing {
-            builder = builder.target(FocusTarget::Component(FORM_EDITOR));
-            builder = builder.button(
-                PrintPreviewButton::Save.into(),
-                ResolvedAction::Activate(PrintPreviewButton::Save.into()),
-            );
-        } else if self.data.draft_version.is_some() && !self.is_archive_index() {
-            builder = builder.button(
-                PrintPreviewButton::Edit.into(),
-                ResolvedAction::Activate(PrintPreviewButton::Edit.into()),
-            );
-        }
-        builder.button(
+        ClientPageSpec::new().button(
             PrintPreviewButton::Close.into(),
             ResolvedAction::Activate(PrintPreviewButton::Close.into()),
         )
@@ -404,16 +325,6 @@ impl ActionHandler for PrintPreviewState {
         };
 
         match button {
-            PrintPreviewButton::Edit if self.data.draft_version.is_some() && !self.is_archive_index() => {
-                self.editing = true;
-                Ok(crate::executor::handler::focus(
-                    crate::focus_manager::register_page(self.page_spec()),
-                ))
-            }
-            PrintPreviewButton::Save => {
-                Ok(crate::executor::handler::app(AppAction::SavePrintPreview))
-            }
-            PrintPreviewButton::Edit => Ok(PageOutcome::none()),
             PrintPreviewButton::Close => {
                 Ok(crate::executor::handler::app(AppAction::CloseCurrentBuffer))
             }
