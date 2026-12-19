@@ -21,6 +21,7 @@ pub struct CompanyAutocomplete {
     pub pending: HashMap<usize, CompanySuggestion>,
     pub verifying: HashMap<usize, u64>,
     pub field_versions: HashMap<usize, u64>,
+    pub selected: HashMap<usize, (i64, i64)>,
     pub unaccepted: HashSet<usize>,
     pub task: Option<Arc<tokio::task::AbortHandle>>,
 }
@@ -34,6 +35,7 @@ impl Clone for CompanyAutocomplete {
             pending: HashMap::new(),
             verifying: HashMap::new(),
             field_versions: self.field_versions.clone(),
+            selected: self.selected.clone(),
             unaccepted: self.unaccepted.clone(),
             task: None,
         }
@@ -57,6 +59,7 @@ impl CompanyAutocomplete {
 
     pub fn edit(&mut self, field: usize) {
         self.invalidate();
+        self.selected.remove(&field);
         self.pending.remove(&field);
         self.verifying.remove(&field);
         let version = self.field_versions.entry(field).or_default();
@@ -350,15 +353,10 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 let row = if selection.preview_changed {
                     None
                 } else {
-                    Some(
-                        client
-                            .get_table_data(
-                                profile,
-                                DIRECTORY_TABLE.into(),
-                                selection.id,
-                            )
-                            .await?,
-                    )
+                    let row = client.get_table_data(profile, DIRECTORY_TABLE.into(), selection.id).await?;
+                    anyhow::ensure!(row.row_version == selection.version && selection.version > 0,
+                        "Company changed during selection. Repeat the lookup.");
+                    Some(row)
                 };
                 Ok::<_, anyhow::Error>((selection, row))
             })
@@ -425,8 +423,20 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                     .entry(update.field)
                     .or_default() += 1;
                 form.company_autocomplete.unaccepted.remove(&update.field);
+                form.company_autocomplete.selected.insert(update.field, (selection.id, selection.version));
                 form.apply_link_hydration(update.field, &row.row_display_values, selection.id);
                 form.apply_link_projection_hydration(update.field, selection.id, &row.data);
+                let column = form.fields[update.field].data_key.clone();
+                use common::proto::kompress::tables_data::{ResolvedTableLink, ResolvedTableLinkVersion};
+                form.resolved_links.insert(column, ResolvedTableLink {
+                    id: selection.id,
+                    saved: Some(ResolvedTableLinkVersion {
+                        version: selection.version, data: row.data,
+                        row_display_values: row.row_display_values, row_display_columns: row.row_display_columns,
+                    }),
+                    ..Default::default()
+                });
+                form.recompute_unsaved_changes();
                 refresh.push(update.editor);
                 app.interaction.command_message = update
                     .company
@@ -517,9 +527,12 @@ mod tests {
     fn row_reset_discards_pending_company_state() {
         let mut state = CompanyAutocomplete::default();
         state.unaccepted.insert(0);
+        state.selected.insert(1, (42, 3));
+        assert_eq!(state.clone().selected.get(&1), Some(&(42, 3)));
         let generation = state.generation.clone();
         state.reset();
         assert!(state.unaccepted.is_empty());
+        assert!(state.selected.is_empty());
         assert!(!Arc::ptr_eq(&state.generation, &generation));
     }
 
