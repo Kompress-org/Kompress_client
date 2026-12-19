@@ -511,8 +511,10 @@ impl FormState {
                 || (self.proof_id(conversion).is_none() && conversion.status(self) == AmountStatus::WillConvert)
                 || [conversion.amount, conversion.currency_field, conversion.date,
                     conversion.mode, conversion.rate_date, conversion.rate].into_iter().flatten().any(|index| {
-                        changed(index) || self.fields.get(index).is_some_and(|field| field.is_computed
-                            && !self.read_only_fields.contains(&index))
+                        changed(index) || self.fields.get(index).is_some_and(|field| {
+                            (field.is_computed && !self.read_only_fields.contains(&index))
+                                || self.table_scripts.iter().any(|script| script.target_column == field.data_key)
+                        })
                     })
             {
                 return true;
@@ -1090,6 +1092,25 @@ mod tests {
         form.values[2].clear();
         form.sync_baseline();
         assert!(form.needs_rate_review());
+    }
+
+    #[test]
+    fn script_targets_are_reviewed_even_when_not_calculated_by_the_editor() {
+        let mut form = choice_form();
+        form.values[2] = "123".into();
+        form.sync_baseline();
+        form.table_scripts.push(crate::pages::forms::FormTableScript {
+            id: 1, enforcement: Default::default(), target_column: "amount".into(),
+            target_column_type: FieldType::Money, script: String::new(),
+            description: String::new(), display_equation: String::new(),
+            dependencies: Vec::new(), client_evaluable: false,
+        });
+        for index in [0, 3, 4, 5, 6, 7] {
+            form.table_scripts[0].target_column = form.fields[index].data_key.clone();
+            assert!(form.needs_rate_review());
+        }
+        form.table_scripts[0].target_column = "unrelated".into();
+        assert!(!form.needs_rate_review());
     }
 
     #[test]
