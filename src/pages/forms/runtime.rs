@@ -32,7 +32,7 @@ pub enum ComputedFieldUpdateKind {
 #[derive(Debug, Clone)]
 pub struct ComputedFieldApplication {
     pub row_revision: Option<i64>,
-    pub script_overrides: std::collections::HashMap<String, super::scripts::ScriptOverride>,
+    pub value_overrides: std::collections::HashMap<String, super::scripts::FormOverride>,
     pub hidden_script_values: std::collections::HashMap<String, String>,
     pub values: Vec<(usize, String)>,
     pub script_dependency_cache: Option<ScriptDependencyCache>,
@@ -475,7 +475,7 @@ pub fn schedule_local_recompute(
             Some(error) => Err(error),
             None => Ok(ComputedFieldApplication {
                 row_revision: None,
-                script_overrides: form_state.script_overrides,
+                value_overrides: form_state.value_overrides,
                 hidden_script_values: form_state.hidden_script_values,
                 values,
                 script_dependency_cache: None,
@@ -833,7 +833,7 @@ pub fn process_pending_updates(
 
         match update.outcome {
             Ok(application) => {
-                form_state.script_overrides = application.script_overrides;
+                form_state.value_overrides = application.value_overrides;
                 form_state.hidden_script_values = application.hidden_script_values;
                 if let Some(row_revision) = application.row_revision {
                     form_state.row_revision = row_revision;

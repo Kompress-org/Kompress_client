@@ -44,7 +44,7 @@ pub struct AsyncFormSaveResult {
     pub values: Vec<String>,
     pub stored_row_data: HashMap<String, String>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
-    pub script_overrides: HashMap<String, scripts::ScriptOverride>,
+    pub value_overrides: HashMap<String, scripts::FormOverride>,
     pub script_dependency_cache: ScriptDependencyCache,
     /// Link labels refreshed after the save, e.g. a new conversion proof.
     pub link_display_map: HashMap<usize, String>,
@@ -263,12 +263,6 @@ async fn persist_form_state(
         .canonical_row_data()
         .map_err(|error| anyhow!(error))?;
     data_map.extend(form_state.hidden_script_values.clone());
-    if !is_new_entry(form_state) {
-        data_map.retain(|column, _| !form_state.script_overrides.get(column)
-            .is_some_and(|entry| entry.preserved || entry.overridden_at.is_some()));
-    }
-    data_map.retain(|column, _| !form_state.is_overridable_copy(column));
-    data_map.extend(form_state.copied_override_writes().map_err(|error| anyhow!(error))?);
     // The server accepts the write only if it matches its own calculation, so once it
     // succeeds this is the stored row that scripts and links read until the next load.
     let mut saved_row = form_state.script_row_data().map_err(|error| anyhow!(error))?;
@@ -298,7 +292,7 @@ async fn persist_form_state(
             }
             form_state.loaded_position = form_state.current_position;
             form_state.has_unsaved_changes = false;
-            scripts::initialize_script_overrides(form_state, response.script_overrides);
+            scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
             (
                 SaveOutcome::CreatedNew(response.inserted_id),
                 super::state::journal_id_from_module_records(&response.module_records),
@@ -348,7 +342,7 @@ async fn persist_form_state(
             form_state.confirmed_affected_profiles.clear();
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
-            scripts::initialize_script_overrides(form_state, response.script_overrides);
+            scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
             (
                 SaveOutcome::UpdatedExisting,
                 super::state::journal_id_from_module_records(&response.module_records),
@@ -474,7 +468,7 @@ pub async fn execute_save_request(
         values: form_state.values,
         stored_row_data: form_state.stored_row_data,
         related_row_cache: form_state.related_row_cache,
-        script_overrides: form_state.script_overrides,
+        value_overrides: form_state.value_overrides,
         script_dependency_cache: form_state.script_dependency_cache,
         link_display_map: form_state.link_display_map,
         resolved_links: form_state.resolved_links,

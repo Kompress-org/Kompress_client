@@ -1,4 +1,4 @@
-use common::proto::kompress::tables_data::ScriptOverrideWarning;
+use common::proto::kompress::tables_data::ValueOverride;
 // src/pages/forms/state.rs
 
 use crate::config::form_navigation::UnfilteredNavigationMode;
@@ -130,7 +130,7 @@ pub struct FormState {
     /// Copied values a save loaded for columns the form does not show.
     pub hidden_linked_values: HashMap<String, String>,
     pub app_mode: AppMode,
-    pub script_overrides: HashMap<String, super::scripts::ScriptOverride>,
+    pub value_overrides: HashMap<String, super::scripts::FormOverride>,
     pub table_scripts: Vec<FormTableScript>,
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub script_dependency_cache: ScriptDependencyCache,
@@ -185,7 +185,7 @@ pub(crate) struct AccountingPeriodDetails {
 
 #[derive(Debug, Clone)]
 pub struct LoadedFormRecord {
-    script_overrides: Vec<ScriptOverrideWarning>,
+    value_overrides: Vec<ValueOverride>,
     data: HashMap<String, String>,
     resolved_links: HashMap<String, ResolvedTableLink>,
     position: u64,
@@ -203,14 +203,14 @@ pub(super) fn journal_id_from_module_records(
 }
 
 impl LoadedFormRecord {
-    pub fn with_script_overrides(mut self, warnings: Vec<ScriptOverrideWarning>) -> Self {
-        self.script_overrides = warnings;
+    pub fn with_value_overrides(mut self, values: Vec<ValueOverride>) -> Self {
+        self.value_overrides = values;
         self
     }
 
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
         Self {
-            script_overrides: Vec::new(),
+            value_overrides: Vec::new(),
             data,
             resolved_links: HashMap::new(),
             position,
@@ -223,7 +223,7 @@ impl LoadedFormRecord {
         position: u64,
     ) -> Self {
         Self {
-            script_overrides: response.script_overrides,
+            value_overrides: response.value_overrides,
             data: response.data,
             resolved_links: response.resolved_links,
             position,
@@ -352,7 +352,7 @@ impl DataProvider for FormState {
             _ => false,
         };
         if changed {
-            super::scripts::mark_script_override(self, index);
+            super::scripts::mark_value_override(self, index);
             super::scripts::clear_dependent_script_fields(self, index);
             self.currency_source_changed(index);
             self.conversion_input_changed(index);

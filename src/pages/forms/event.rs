@@ -138,7 +138,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.hidden_linked_values.clear();
             form_state.related_row_cache = result.related_row_cache;
             form_state.invalidate_pending_computed_recompute();
-            form_state.script_overrides = result.script_overrides;
+            form_state.value_overrides = result.value_overrides;
             form_state.script_dependency_cache = result.script_dependency_cache;
             form_state.link_display_map = result.link_display_map;
             form_state.resolved_links = result.resolved_links;
@@ -155,7 +155,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
                 form_state.values.clone(),
                 form_state.stored_row_data.clone(),
                 form_state.related_row_cache.clone(),
-                form_state.script_overrides.clone(),
+                form_state.value_overrides.clone(),
                 form_state.script_dependency_cache.clone(),
                 form_state.table_column_types.clone(),
             ));
@@ -168,7 +168,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
                 form_state.row_revision = result.row_revision;
                 form_state.total_count = form_state.total_count.max(result.total_count);
                 form_state.current_position = result.current_position;
-                form_state.update_saved_baseline(result.values, &result.script_overrides);
+                form_state.update_saved_baseline(result.values, &result.value_overrides);
             }
         } else if matches!(result.outcome, SaveOutcome::UpdatedExisting)
             && form_state.id == result.id
@@ -177,7 +177,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.row_revision = result.row_revision;
             form_state.stored_row_data = result.stored_row_data;
             form_state.hidden_linked_values.clear();
-            form_state.update_saved_baseline(result.values, &result.script_overrides);
+            form_state.update_saved_baseline(result.values, &result.value_overrides);
         }
     }
     for key in &result.draft_keys {
@@ -203,7 +203,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         values,
         stored_row_data,
         related_row_cache,
-        script_overrides,
+        value_overrides,
         script_dependency_cache,
         table_column_types,
     )) = saved_values
@@ -228,7 +228,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.hidden_linked_values.clear();
             form_state.related_row_cache = related_row_cache.clone();
             form_state.invalidate_pending_computed_recompute();
-            form_state.script_overrides = script_overrides.clone();
+            form_state.value_overrides = value_overrides.clone();
             form_state.script_dependency_cache = script_dependency_cache.clone();
             form_state.table_column_types = table_column_types.clone();
             form_state.sync_baseline();

@@ -70,9 +70,9 @@ pub(crate) fn column_info_rows(
         }
         if let Some(field) = form.fields.get(field_index)
             && let Some(entry) = form
-                .script_overrides
+                .value_overrides
                 .get(&field.data_key)
-                .filter(|entry| entry.has_visible_override())
+                .filter(|entry| entry.is_manual())
         {
             let calculated = entry
                 .live_expected

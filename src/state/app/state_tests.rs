@@ -142,7 +142,7 @@ mod child_carry_tests {
                 values: form.values,
                 stored_row_data: form.stored_row_data,
                 related_row_cache: form.related_row_cache,
-                script_overrides: form.script_overrides,
+                value_overrides: form.value_overrides,
                 script_dependency_cache: form.script_dependency_cache,
                 link_display_map: form.link_display_map,
                 resolved_links: form.resolved_links,
@@ -182,7 +182,7 @@ mod child_carry_tests {
                 values: form.values,
                 stored_row_data: form.stored_row_data,
                 related_row_cache: form.related_row_cache,
-                script_overrides: form.script_overrides,
+                value_overrides: form.value_overrides,
                 script_dependency_cache: form.script_dependency_cache,
                 link_display_map: HashMap::from([(0, "100.00:2".to_string())]),
                 resolved_links: form.resolved_links,
@@ -236,7 +236,7 @@ mod child_carry_tests {
                 values: form.values,
                 stored_row_data: saved_row,
                 related_row_cache: form.related_row_cache,
-                script_overrides: form.script_overrides,
+                value_overrides: form.value_overrides,
                 script_dependency_cache: form.script_dependency_cache,
                 link_display_map: form.link_display_map,
                 resolved_links: form.resolved_links,
@@ -250,7 +250,7 @@ mod child_carry_tests {
 
     #[test]
     fn a_same_value_reset_during_an_async_save_is_still_pending_after_commit() {
-        use crate::pages::forms::scripts::{ScriptOverride, mark_script_override, reset_script_override};
+        use crate::pages::forms::scripts::{FormOverride, mark_value_override, reset_value_override};
         for id in [0, 19] {
             let mut app = app();
             let mut form = child("42", "Bolt");
@@ -262,14 +262,14 @@ mod child_carry_tests {
                     output: "description".into(), source: "name".into(), overridable: true,
                 }],
             }];
-            form.script_overrides.insert("description".into(), ScriptOverride {
-                expected: Some("Bolt".into()), preserved: true, ..Default::default()
+            form.value_overrides.insert("description".into(), FormOverride {
+                expected: Some("Bolt".into()), ..Default::default()
             });
             form.sync_baseline();
-            mark_script_override(&mut form, 1);
+            mark_value_override(&mut form, 1);
             assert!(form.has_unsaved_changes());
             let pending = form.clone();
-            assert!(reset_script_override(&mut form, 1));
+            assert!(reset_value_override(&mut form, 1));
             assert!(!form.has_unsaved_changes());
             app.replace_form_editor(PATH, form);
             finish_pending_save(&mut app, pending, HashMap::from([("description".into(), "Bolt".into())]));
@@ -278,7 +278,7 @@ mod child_carry_tests {
             assert_eq!(form.baseline_manual["description"], "Bolt");
             assert_eq!(form.values, form.baseline_values);
             assert!(form.has_unsaved_changes());
-            assert_eq!(form.copied_override_writes().unwrap(), HashMap::from([("description".into(), String::new())]));
+            assert_eq!(form.override_writes().unwrap()["description"], kompress_app::scripts::OverrideWrite::Reset);
         }
     }
 }

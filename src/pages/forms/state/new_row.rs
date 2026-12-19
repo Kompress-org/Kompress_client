@@ -96,7 +96,21 @@ impl FormState {
             (!value.is_empty() || *rule == CarryRule::Clear).then_some((index, value))
         }).collect::<Vec<_>>();
         for (index, value) in resolved {
-            self.set_field_value_with_mode(index, value, true);
+            self.assign_new_row_value(index, value);
+        }
+    }
+
+    /// An explicit carry or locked input supplies a value for the new row.
+    /// Passive source hydration never comes through this path.
+    fn assign_new_row_value(&mut self, index: usize, value: String) {
+        self.set_field_value_with_mode(index, value.clone(), true);
+        if self.id != 0 || self.is_search || self.values.get(index) != Some(&value) {
+            return;
+        }
+        if value.is_empty() {
+            super::scripts::reset_value_override(self, index);
+        } else {
+            super::scripts::mark_value_override(self, index);
         }
     }
 
@@ -143,7 +157,7 @@ impl FormState {
                     next.editor_value_from_server(index, &value)?
                 } else { value };
                 next.canonical_server_value(index, &value)?;
-                next.set_field_value_with_mode(index, value, true);
+                next.assign_new_row_value(index, value);
             }
         }
         *self = next;

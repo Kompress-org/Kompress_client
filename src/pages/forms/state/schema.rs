@@ -274,15 +274,14 @@ impl FormState {
                 };
                 let Some(source_value) = source_value else { continue; };
                 if overridable {
-                    if let Some(entry) = self.script_overrides.get_mut(&column)
-                        && !entry.preserved
+                    if let Some(entry) = self.value_overrides.get_mut(&column)
+                        && entry.is_manual()
                     {
                         entry.expected = Some(source_value.clone());
                         continue;
                     }
-                    self.script_overrides.insert(column, super::scripts::ScriptOverride {
+                    self.value_overrides.insert(column, super::scripts::FormOverride {
                         expected: Some(source_value.clone()),
-                        preserved: true,
                         ..Default::default()
                     });
                 }
@@ -368,13 +367,13 @@ impl FormState {
     fn clear_projection(&mut self, field_index: usize) {
         let column = &self.fields[field_index].data_key;
         if self.is_overridable_copy(column) {
-            if let Some(entry) = self.script_overrides.get_mut(column)
-                && !entry.preserved
+            if let Some(entry) = self.value_overrides.get_mut(column)
+                && entry.is_manual()
             {
                 entry.expected = Some(String::new());
                 return;
             }
-            self.script_overrides.remove(column);
+            self.value_overrides.remove(column);
         }
         if let Some(value) = self.values.get_mut(field_index) {
             value.clear();
@@ -585,7 +584,7 @@ impl FormState {
                 .iter()
                 .position(|field| field.data_key == data_key)
             {
-                self.set_field_value_with_mode(field_index, value, true);
+                self.assign_new_row_value(field_index, value);
             }
         }
     }

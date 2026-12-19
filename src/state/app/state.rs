@@ -600,7 +600,7 @@ impl AppState {
                         }
                         for (field_index, value) in edits {
                             form.set_field_value_with_mode(field_index, value, true);
-                            crate::pages::forms::scripts::mark_script_override(form, field_index);
+                            crate::pages::forms::scripts::mark_value_override(form, field_index);
                         }
                         crate::pages::forms::logic::hydrate_link_display(
                             grpc,

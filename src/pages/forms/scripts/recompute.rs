@@ -85,7 +85,7 @@ pub fn recompute_script_fields(
     )
     .map_err(|error| error.to_string());
     let (pinned, active): (Vec<_>, Vec<_>) = scripts.into_iter().partition(|script| {
-        !script.enforcement.is_strict() && form_state.script_overrides.contains_key(&script.target_column)
+        !script.enforcement.is_strict() && form_state.value_overrides.contains_key(&script.target_column)
     });
     let mut row_data = form_state.script_row_data()?;
     let updates = calculate(&active, row_data.clone())?;
@@ -94,17 +94,13 @@ pub fn recompute_script_fields(
         let expected = calculate(std::slice::from_ref(&script), row_data.clone())?
             .remove(&script.target_column).unwrap_or_default();
         let column = &script.target_column;
-        let actual = row_data.get(column).map(String::as_str).unwrap_or_default();
-        let Some(entry) = form_state.script_overrides.get_mut(column) else {
+        let Some(entry) = form_state.value_overrides.get_mut(column) else {
             continue;
         };
         entry.live_expected = Some(expected.clone());
-        if entry.preserved || (entry.overridden_at.is_some() && entry.actual.as_deref().is_some_and(|recorded| {
-            matches_calculation(actual, recorded, &script.target_column_type)
-        })) {
-            continue;
+        if entry.is_manual() && !form_state.baseline_manual.contains_key(column) {
+            entry.expected = Some(expected);
         }
-        entry.expected = Some(expected);
     }
 
     form_state.hidden_script_values = updates
@@ -186,7 +182,7 @@ pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_i
                 continue;
             }
             if !script.enforcement.is_strict()
-                && form_state.script_overrides.get(&script.target_column).is_some_and(|entry| !entry.preserved)
+                && form_state.value_overrides.get(&script.target_column).is_some_and(|entry| entry.is_manual())
             {
                 continue;
             }
@@ -202,7 +198,7 @@ pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_i
                     invalidated = true;
                 }
             }
-            if form_state.script_overrides.remove(&script.target_column).is_some() {
+            if form_state.value_overrides.remove(&script.target_column).is_some() {
                 invalidated = true;
             }
             pending_keys.push_back(script.target_column.clone());
@@ -264,7 +260,7 @@ pub async fn compute_full_script_update(
                 Some(error) => Err(error),
                 None => Ok(ComputedFieldApplication {
                     row_revision: None,
-                    script_overrides: form_state.script_overrides,
+                    value_overrides: form_state.value_overrides,
                     hidden_script_values: form_state.hidden_script_values,
                     values,
                     script_dependency_cache: Some(form_state.script_dependency_cache),

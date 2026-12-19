@@ -930,15 +930,15 @@ mod tests {
         recompute_script_fields(&mut form, false).unwrap();
 
         assert_eq!(form.values, ["10", "7", "14", "1"]);
-        assert!(form.script_overrides["unit"].has_visible_override());
+        assert!(form.value_overrides["unit"].is_manual());
 
         form.set_field_value(0, "12".into());
         recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(form.values, ["12", "7", "14", "1"]);
-        assert!(reset_script_override(&mut form, 1));
+        assert!(reset_value_override(&mut form, 1));
         recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(form.values, ["12", "12", "24", "1"]);
-        assert!(!form.script_overrides.contains_key("unit"));
+        assert!(!form.value_overrides.contains_key("unit"));
     }
 
     #[test]
@@ -950,7 +950,7 @@ mod tests {
         let mut form = overridable_form();
         form.id = 1;
         form.values = ["10", "10", "20", "0"].map(str::to_owned).to_vec();
-        initialize_script_overrides(&mut form, Vec::new());
+        initialize_value_overrides(&mut form, Vec::new()).unwrap();
         form.sync_baseline();
         let schema = TableStructureResponse { columns: vec![TableColumn {
             name: "unit".into(), field_type: "int".into(), cell_kind: CellKind::Integer as i32,
@@ -965,10 +965,13 @@ mod tests {
         assert!(form.has_unsaved_changes);
         assert!(matches!(intent(&form), Kind::ManualValue(value) if value.kind == Some(Kind::Integer(10))));
         form.sync_baseline();
-        assert!(reset_script_override(&mut form, 1));
+        assert!(reset_value_override(&mut form, 1));
         recompute_script_fields(&mut form, false).unwrap();
         assert!(form.has_unsaved_changes);
-        assert!(matches!(intent(&form), Kind::ResetValue(value) if value.kind == Some(Kind::Integer(10))));
+        assert!(matches!(intent(&form), Kind::ResetValue(_)));
+        form.id = 0;
+        form.sync_baseline();
+        assert!(matches!(intent(&form), Kind::AutomaticValue(_)));
     }
 
     #[test]
@@ -978,42 +981,54 @@ mod tests {
         let mut form = overridable_form();
         form.id = 1;
         form.values = ["10", "7", "14", "0"].map(str::to_owned).to_vec();
-        initialize_script_overrides(&mut form, Vec::new());
+        initialize_value_overrides(&mut form, Vec::new()).unwrap();
         recompute_script_fields(&mut form, false).unwrap();
 
-        let pin = &form.script_overrides["unit"];
-        assert!(pin.preserved);
-        assert!(!pin.has_visible_override());
+        let pin = &form.value_overrides["unit"];
+        assert!(!pin.is_manual());
         assert_eq!(pin.live_expected.as_deref(), Some("10"));
         assert_eq!(&form.values[1], "7");
         form.set_field_value(1, "8".into());
-        assert!(form.script_overrides["unit"].has_visible_override());
+        assert!(form.value_overrides["unit"].is_manual());
 
-        initialize_script_overrides(&mut form, Vec::new());
+        initialize_value_overrides(&mut form, Vec::new()).unwrap();
         form.set_field_value(0, "11".into());
         recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(&form.values[1], "11");
-        assert!(!form.script_overrides.contains_key("unit"));
+        assert!(!form.value_overrides.contains_key("unit"));
     }
 
     #[test]
-    fn historical_warning_displays_recorded_expected_and_resets_to_live_expected() {
+    fn a_missing_or_invalid_stored_override_source_is_rejected() {
+        let mut form = overridable_form();
+        form.id = 1;
+        for source in [0, -1, 3] {
+            let value = common::proto::kompress::tables_data::ValueOverride {
+                column: "unit".into(), source, ..Default::default()
+            };
+            assert!(initialize_value_overrides(&mut form, vec![value]).is_err());
+        }
+    }
+
+    #[test]
+    fn historical_override_displays_recorded_expected_and_resets_to_live_expected() {
         let mut form = overridable_form();
         form.id = 1;
         form.values = ["10", "7", "14", "0"].map(str::to_owned).to_vec();
-        initialize_script_overrides(&mut form, vec![
-            common::proto::kompress::tables_data::ScriptOverrideWarning {
+        initialize_value_overrides(&mut form, vec![
+            common::proto::kompress::tables_data::ValueOverride {
                 column: "unit".into(), expected_value: "9".into(), actual_value: "7".into(),
                 overridden_at: "2026-11-21T00:00:00Z".into(),
-                ..Default::default()
+                source: common::proto::kompress::tables_data::OverrideSource::Script as i32,
             },
-        ]);
+        ]).unwrap();
+        form.sync_baseline();
         recompute_script_fields(&mut form, false).unwrap();
 
-        assert_eq!(form.script_overrides["unit"].expected.as_deref(), Some("9"));
-        assert!(reset_script_override(&mut form, 1));
+        assert_eq!(form.value_overrides["unit"].expected.as_deref(), Some("9"));
+        assert!(reset_value_override(&mut form, 1));
         recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(form.values, ["10", "10", "20", "0"]);
-        assert!(!form.script_overrides.contains_key("unit"));
+        assert!(!form.value_overrides.contains_key("unit"));
     }
 }
