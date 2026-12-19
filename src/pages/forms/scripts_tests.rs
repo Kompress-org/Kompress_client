@@ -881,7 +881,46 @@ mod tests {
     }
 
     #[test]
-    fn only_related_aggregates_make_edits_hydrate() {
+    fn generated_link_edits_invalidate_copied_dependents_but_leave_manual_prices_alone() {
+        use kompress_app::scripts::{CopiedColumn, LinkedValueSource};
+        let mut form = FormState::new(
+            "finance".into(), "invoice".into(),
+            vec![
+                make_field("selection", FieldType::Int, false),
+                make_field("product", FieldType::Link("products".into()), true),
+                make_field("price", FieldType::Int, false),
+                make_field("total", FieldType::Int, false),
+            ],
+        );
+        form.set_table_scripts(vec![
+            loop_test_script("total", "int", "(decimal-mul @price 2)", &["price"]),
+            loop_test_script("product", "link(products)", "@selection", &["selection"]),
+        ]);
+        form.linked_value_sources = vec![LinkedValueSource {
+            link_column: "product".into(),
+            target_table: "products".into(),
+            columns: vec![CopiedColumn {
+                output: "price".into(), source: "price".into(), overridable: true,
+            }],
+        }];
+        form.values = vec!["2".into(), "1".into(), "9".into(), "18".into()];
+        assert!(script_edits_need_hydration(&form));
+        let mut pinned = form.clone();
+        pinned.value_overrides.insert("price".into(), FormOverride {
+            mode: OverrideMode::Manual, ..Default::default()
+        });
+
+        clear_dependent_script_fields(&mut form, 0);
+        clear_dependent_script_fields(&mut pinned, 0);
+        assert!(form.values[1].is_empty());
+        assert!(form.values[3].is_empty());
+        assert_eq!(pinned.values[2], "9");
+        assert_eq!(pinned.values[3], "18");
+        assert!(pinned.value_overrides["price"].is_manual());
+    }
+
+    #[test]
+    fn related_aggregates_make_edits_hydrate() {
         let mut form = hidden_target_form();
         assert!(!script_edits_need_hydration(&form));
 

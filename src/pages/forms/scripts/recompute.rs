@@ -1,4 +1,67 @@
-pub async fn refresh_script_context(
+pub fn has_calculated_link(form: &FormState) -> bool {
+    form.table_scripts.iter().any(|script| {
+        script.client_evaluable && script.target_column_type.link_target().is_some()
+    })
+}
+
+pub async fn refresh_script_fields(
+    grpc_client: &mut GrpcClient,
+    form_state: &mut FormState,
+    mark_unsaved: bool,
+) -> Result<()> {
+    let copies = refresh_linked_context(grpc_client, form_state).await?;
+    recompute_script_fields(form_state, mark_unsaved).map_err(anyhow::Error::msg)?;
+    // Setting a changed link clears old projections. Install the new ones last.
+    if let Some(copies) = copies {
+        form_state.apply_saved_linked_values(copies);
+    }
+    Ok(())
+}
+
+/// Resolve generated links on a snapshot first. The live form keeps all
+/// edits and receives results only after every dependency has loaded.
+async fn refresh_linked_context(
+    grpc_client: &mut GrpcClient,
+    form: &mut FormState,
+) -> Result<Option<HashMap<String, String>>> {
+    if !has_calculated_link(form) {
+        load_script_cache(grpc_client, form).await?;
+        return Ok(None);
+    }
+    let overrides = crate::pages::forms::logic::linked_write_modes(form)?;
+    let mut pending = kompress_app::scripts::ScriptWriteBatch {
+        scripts: form.table_scripts.clone(),
+        sources: form.linked_value_sources.clone(),
+    };
+    let mut candidate = form.clone();
+    let mut copies = HashMap::new();
+    loop {
+        let batch = pending.take_ready(&form.table_name)?;
+        if !batch.sources.is_empty() {
+            let row = candidate.script_row_data().map_err(anyhow::Error::msg)?;
+            copies.extend(kompress_app::scripts::saved_linked_values(
+                grpc_client, &form.profile_name, &batch.sources, &form.stored_row_data,
+                &row, &HashSet::new(), &overrides,
+            ).await?);
+            candidate.apply_saved_linked_values(copies.clone());
+        }
+        if pending.scripts.is_empty() && pending.sources.is_empty() {
+            break;
+        }
+        candidate.table_scripts = batch.scripts;
+        load_script_cache(grpc_client, &mut candidate).await?;
+        recompute_script_fields(&mut candidate, false).map_err(anyhow::Error::msg)?;
+        // Hidden outputs must also feed later batches, without changing the saved baseline.
+        candidate.stored_row_data.extend(candidate.hidden_script_values.drain());
+    }
+    candidate.table_scripts = form.table_scripts.clone();
+    load_script_cache(grpc_client, &mut candidate).await?;
+    form.script_dependency_cache = candidate.script_dependency_cache;
+    form.apply_saved_linked_values(copies.clone());
+    Ok(Some(copies))
+}
+
+async fn load_script_cache(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
 ) -> Result<()> {
@@ -14,7 +77,7 @@ pub async fn refresh_script_context(
             ) || matches!(
                 dependency.kind,
                 FormScriptDependencyKind::ColumnAccess { .. }
-            ) && dependency.target_table != form_state.table_name
+            ) && !dependency.link_column.is_empty()
         });
     if !needs_hydration {
         form_state.script_dependency_cache = ScriptDependencyCache::default();
@@ -39,9 +102,9 @@ pub async fn refresh_script_context(
     Ok(())
 }
 
-/// Related aggregates can read this row's unsaved values, so edits must hydrate them again.
+/// Aggregates and generated links can change which external values an edit reads.
 pub fn script_edits_need_hydration(form_state: &FormState) -> bool {
-    form_state
+    has_calculated_link(form_state) || form_state
         .table_scripts
         .iter()
         .filter(|script| script.client_evaluable)
@@ -177,6 +240,13 @@ pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_i
             continue;
         }
 
+        for source in &form_state.linked_value_sources {
+            if source.link_column == changed_key {
+                pending_keys.extend(source.columns.iter()
+                    .filter(|column| !form_state.value_overrides.get(&column.output).is_some_and(|entry| entry.is_manual()))
+                    .map(|column| column.output.clone()));
+            }
+        }
         for script in &all_scripts {
             if !script_depends_on_field(script, &current_table, &changed_key) {
                 continue;
@@ -253,8 +323,8 @@ pub async fn compute_full_script_update(
     mut grpc_client: GrpcClient,
     mut form_state: FormState,
 ) -> AsyncComputedFieldUpdate {
-    let outcome = match refresh_script_context(&mut grpc_client, &mut form_state).await {
-        Ok(()) => {
+    let outcome = match refresh_linked_context(&mut grpc_client, &mut form_state).await {
+        Ok(linked_values) => {
             let (values, error) = collect_script_field_updates(&mut form_state);
             match error {
                 Some(error) => Err(error),
@@ -262,6 +332,7 @@ pub async fn compute_full_script_update(
                     row_revision: None,
                     value_overrides: form_state.value_overrides,
                     hidden_script_values: form_state.hidden_script_values,
+                    linked_values,
                     values,
                     script_dependency_cache: Some(form_state.script_dependency_cache),
                     register_computed_fields: true,

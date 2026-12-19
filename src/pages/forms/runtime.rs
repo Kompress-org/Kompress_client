@@ -34,6 +34,7 @@ pub struct ComputedFieldApplication {
     pub row_revision: Option<i64>,
     pub value_overrides: std::collections::HashMap<String, super::scripts::FormOverride>,
     pub hidden_script_values: std::collections::HashMap<String, String>,
+    pub linked_values: Option<std::collections::HashMap<String, String>>,
     pub values: Vec<(usize, String)>,
     pub script_dependency_cache: Option<ScriptDependencyCache>,
     pub register_computed_fields: bool,
@@ -254,9 +255,7 @@ pub async fn refresh_computed_form(
         .data_provider_mut()
         .invalidate_pending_computed_recompute();
     let mut candidate = editor.data_provider().clone();
-    crate::pages::forms::scripts::refresh_script_context(grpc_client, &mut candidate).await?;
-    crate::pages::forms::scripts::recompute_script_fields(&mut candidate, mark_unsaved)
-        .map_err(anyhow::Error::msg)?;
+    crate::pages::forms::scripts::refresh_script_fields(grpc_client, &mut candidate, mark_unsaved).await?;
     *editor.data_provider_mut() = candidate;
     apply_computed_field_registration(editor);
     Ok(())
@@ -477,6 +476,7 @@ pub fn schedule_local_recompute(
                 row_revision: None,
                 value_overrides: form_state.value_overrides,
                 hidden_script_values: form_state.hidden_script_values,
+                linked_values: None,
                 values,
                 script_dependency_cache: None,
                 register_computed_fields: false,
@@ -848,6 +848,9 @@ pub fn process_pending_updates(
                         form_state.conversion_input_changed(index);
                         form_state.conversion_preview_pending = true;
                     }
+                }
+                if let Some(values) = application.linked_values {
+                    form_state.apply_saved_linked_values(values);
                 }
                 if application.register_computed_fields {
                     apply_computed_field_registration(editor);

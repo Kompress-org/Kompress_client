@@ -465,11 +465,9 @@ pub async fn execute_save_request(
         .await
         .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
     if !form_state.table_scripts.is_empty() {
-        scripts::refresh_script_context(grpc_client, &mut form_state)
+        scripts::refresh_script_fields(grpc_client, &mut form_state, true)
             .await
             .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
-        scripts::recompute_script_fields(&mut form_state, true)
-            .map_err(|error| anyhow::Error::new(ComputedPreparationError(error)))?;
     }
 
     let (outcome, journal_id) =
