@@ -1,7 +1,7 @@
 pub mod preview;
 
 use crate::config::colors::themes::Theme;
-use common::iso_money::money_from_proto;
+use common::iso_money::{IsoMoney, money_from_proto_in, money_text};
 use common::proto::kompress::accounting::{Journal, JournalSide};
 use common::proto::kompress::common::Money;
 use ratatui::{
@@ -19,6 +19,22 @@ fn shown(value: &Option<Money>) -> &str {
     value.as_ref().map_or("", |money| money.amount.as_str())
 }
 const COLUMN_COUNT: u16 = 6;
+
+// TODO #41: a small difference alone does not establish a rounding error.
+// The journal reports credits minus debits, so positive means debit is short.
+pub(crate) fn balance_label(balance: &IsoMoney) -> String {
+    let code = balance.currency().iso_alpha_code;
+    if balance.is_zero() {
+        return format!("{} {code}", money_text(balance));
+    }
+    let amount = IsoMoney::from_decimal(balance.amount().abs(), balance.currency());
+    let difference = format!("{} {code}", money_text(&amount));
+    if balance.amount().is_sign_positive() {
+        crate::tr!("journal-short-debit", "amount" => difference)
+    } else {
+        crate::tr!("journal-short-credit", "amount" => difference)
+    }
+}
 
 fn journal_column_widths(journal: &Journal, table_width: u16) -> [Constraint; 6] {
     let display_width = |value: &str| UnicodeWidthStr::width(value).min(u16::MAX as usize) as u16;
@@ -70,13 +86,9 @@ pub(crate) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journ
         return;
     }
 
-    let is_balanced = journal
-        .balance
-        .as_ref()
-        .filter(|balance| balance.currency == journal.currency)
-        .and_then(|balance| money_from_proto(balance).ok())
-        .is_some_and(|balance| balance.is_zero());
-    let status_style = if is_balanced {
+    let balance = journal.balance.as_ref()
+        .and_then(|balance| money_from_proto_in(balance, &journal.currency).ok());
+    let status_style = if balance.as_ref().is_some_and(|balance| balance.is_zero()) {
         theme.success
     } else {
         theme.warning
@@ -86,10 +98,10 @@ pub(crate) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journ
         Span::styled(format!("{} · ", journal.currency), theme.text),
         Span::styled(
             format!(
-                "debit {} · credit {} · balance {} · {}",
+                "{} · debit {} · credit {} · {}",
+                balance.as_ref().map(balance_label).unwrap_or_else(|| crate::tr!("journal-invalid-balance")),
                 shown(&journal.total_debit),
                 shown(&journal.total_credit),
-                shown(&journal.balance),
                 lock_status
             ),
             status_style,
@@ -133,4 +145,16 @@ pub(crate) fn render_journal(frame: &mut Frame, area: Rect, theme: &Theme, journ
         ratatui::layout::Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).split(area);
     frame.render_widget(Paragraph::new(summary), chunks[0]);
     frame.render_widget(table, chunks[1]);
+}
+
+#[cfg(test)]
+#[test]
+fn journal_difference_names_the_short_side_without_rounding() {
+    use common::iso_money::money_from_strings;
+    let label = |code, amount| balance_label(&money_from_strings(code, amount).unwrap());
+    assert_eq!(label("EUR", "0.01"), crate::tr!("journal-short-debit", "amount" => "0.01 EUR"));
+    assert_eq!(label("KWD", "-1.2"), crate::tr!("journal-short-credit", "amount" => "1.200 KWD"));
+    assert_eq!(label("JPY", "1"), crate::tr!("journal-short-debit", "amount" => "1 JPY"));
+    assert_eq!(label("EUR", "-0.005"), crate::tr!("journal-short-credit", "amount" => "0.005 EUR"));
+    assert_eq!(label("EUR", "0"), "0.00 EUR");
 }

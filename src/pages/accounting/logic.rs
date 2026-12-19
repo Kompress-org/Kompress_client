@@ -14,7 +14,6 @@ use crate::{
     state::app::state::AppState,
 };
 use anyhow::{Context, Result, bail, ensure};
-use common::iso_money::money_text;
 use common::proto::kompress::accounting::*;
 use jiff::Span;
 
@@ -326,11 +325,10 @@ pub async fn review_close(
     for row in journals {
         if loader::matches_journal(&row, &period, JournalFilter::Blocking)? {
             blockers.push(format!(
-                "Open journal {} · {} · balance {} {}",
+                "Open journal {} · {} · {}",
                 row.journal_name,
                 format!("{} – {}", row.period_start, row.period_end),
-                money_text(&loader::balance(&row)?),
-                row.currency
+                crate::pages::ledger::balance_label(&loader::balance(&row)?)
             ));
         }
     }
