@@ -139,7 +139,7 @@ pub fn periods(page: &AccountingPage) -> PickerData {
 pub fn journals(profile: &str, rows: Vec<JournalSummary>, filter: JournalFilter) -> PickerData {
     let title = match filter {
         JournalFilter::Period => "journals",
-        JournalFilter::Unbalanced => "unbalanced journals",
+        JournalFilter::Unbalanced => "unbalanced journals · select to inspect lines",
         JournalFilter::Blocking => "journals blocking close",
     };
     let rows = rows
@@ -147,11 +147,11 @@ pub fn journals(profile: &str, rows: Vec<JournalSummary>, filter: JournalFilter)
         .map(|row| {
             (
                 format!(
-                    "{} · {} · {} {} · {}",
-                    format!("{} – {}", row.period_start, row.period_end),
+                    "{} · {} · {} · {}",
+                    super::loader::balance(&row).as_ref().map(crate::pages::ledger::balance_label)
+                        .unwrap_or_else(|_| crate::tr!("journal-invalid-balance")),
                     row.journal_name,
-                    row.balance.as_ref().map_or("", |balance| balance.amount.as_str()),
-                    row.currency,
+                    format!("{} – {}", row.period_start, row.period_end),
                     if row.closed { "Closed" } else { "Open" }
                 ),
                 vec![row.description],
