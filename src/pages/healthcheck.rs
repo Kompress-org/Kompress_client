@@ -31,6 +31,7 @@ fn label(reason: WaitingReason) -> String {
         WaitingReason::Unsupported => "healthcheck-unsupported",
         WaitingReason::MissingCustomRate => "healthcheck-custom",
         WaitingReason::Ready => "healthcheck-accept",
+        WaitingReason::Owner => "healthcheck-owner",
         WaitingReason::Unspecified => "healthcheck-invalid",
     })
 }

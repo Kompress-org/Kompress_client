@@ -870,6 +870,7 @@ healthcheck-publication = Awaiting publication
 healthcheck-coverage = Awaiting synchronization
 healthcheck-unsupported = Unsupported currency
 healthcheck-custom = Missing custom rate
+healthcheck-owner = Select the exchange rate on the owner record
 healthcheck-accept = Ready for acceptance
 healthcheck-invalid = Unknown conversion status
 healthcheck-usage = Usage: healthcheck [profile]; select a profile first

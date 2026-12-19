@@ -848,6 +848,7 @@ healthcheck-publication = Čaká na zverejnenie
 healthcheck-coverage = Čaká na synchronizáciu
 healthcheck-unsupported = Nepodporovaná mena
 healthcheck-custom = Chýba vlastný kurz
+healthcheck-owner = Vyberte kurz v nadradenom zázname
 healthcheck-accept = Pripravené na potvrdenie
 healthcheck-invalid = Neznámy stav prepočtu
 healthcheck-usage = Použitie: healthcheck [profil]; najprv vyberte profil

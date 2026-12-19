@@ -77,6 +77,7 @@ healthcheck-publication = Közzétételre vár
 healthcheck-coverage = Szinkronizálásra vár
 healthcheck-unsupported = Nem támogatott pénznem
 healthcheck-custom = Hiányzó egyéni árfolyam
+healthcheck-owner = Válasszon árfolyamot a tulajdonos rekordban
 healthcheck-accept = Elfogadásra kész
 healthcheck-invalid = Ismeretlen átváltási állapot
 healthcheck-usage = Használat: healthcheck [profil]; előbb válasszon profilt
