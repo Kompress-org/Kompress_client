@@ -5,7 +5,7 @@ use crate::{
     picker::{ClientPickerMode, PickerData, PickerEntry},
     state::app::state::AppState,
 };
-use common::proto::kompress::exchange_rates::ListWaitingConversionsResponse;
+use common::proto::kompress::exchange_rates::{ListWaitingConversionsResponse, WaitingReason};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingRecord {
@@ -15,6 +15,7 @@ pub struct WaitingRecord {
     amount: String,
     target: String,
     date: String,
+    reason: WaitingReason,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,23 +24,39 @@ pub struct Context {
     choices: Vec<WaitingRecord>,
 }
 
-pub fn build(profile: &str, response: ListWaitingConversionsResponse) -> PickerData {
+fn label(reason: WaitingReason) -> String {
+    crate::i18n::lookup(match reason {
+        WaitingReason::Publication => "healthcheck-publication",
+        WaitingReason::Coverage => "healthcheck-coverage",
+        WaitingReason::Unsupported => "healthcheck-unsupported",
+        WaitingReason::MissingCustomRate => "healthcheck-custom",
+        WaitingReason::Ready => "healthcheck-accept",
+        WaitingReason::Unspecified => "healthcheck-invalid",
+    })
+}
+
+pub fn build(profile: &str, response: ListWaitingConversionsResponse) -> anyhow::Result<PickerData> {
     let mut entries = Vec::new();
     let mut choices = Vec::new();
     for row in response.rows {
-        let amount = row
-            .amount
-            .map(|money| format!("{} {}", money.amount, money.currency))
-            .unwrap_or_default();
+        let reason = WaitingReason::try_from(row.reason)?;
+        if reason == WaitingReason::Unspecified {
+            anyhow::bail!(label(reason));
+        }
+        let amount = row.amount.as_ref().map(|money| {
+            common::iso_money::money_from_proto(money)
+                .map(|value| format!("{} {}", common::iso_money::money_text(&value), money.currency))
+        }).transpose().map_err(anyhow::Error::msg)?.unwrap_or_default();
         entries.push(PickerEntry::new(
             format!(
-                "{} / #{} / {} / {} → {} / {}",
+                "{} / #{} / {} / {} → {} / {} / {}",
                 row.table_name,
                 row.record_id,
                 row.amount_column_name,
                 amount,
                 row.target_currency,
-                row.date
+                row.date,
+                label(reason)
             ),
             vec![],
         ));
@@ -50,6 +67,7 @@ pub fn build(profile: &str, response: ListWaitingConversionsResponse) -> PickerD
             amount,
             target: row.target_currency,
             date: row.date,
+            reason,
         });
     }
     let mut picker = PickerData::with_entries(entries).single_pane();
@@ -65,7 +83,7 @@ pub fn build(profile: &str, response: ListWaitingConversionsResponse) -> PickerD
         profile: profile.into(),
         choices,
     }));
-    picker
+    Ok(picker)
 }
 
 pub fn is_healthcheck(picker: &PickerData) -> bool {
@@ -96,6 +114,7 @@ pub fn data_menu(picker: &PickerData) -> Option<(String, Vec<(String, String)>)>
         (crate::tr!("healthcheck-amount"), row.amount.clone()),
         (crate::tr!("healthcheck-target"), row.target.clone()),
         (crate::tr!("healthcheck-date"), row.date.clone()),
+        (crate::tr!("conversion-info-status"), label(row.reason)),
     ];
     Some((crate::tr!("healthcheck-title"), rows))
 }
@@ -125,7 +144,7 @@ mod tests {
 
     #[test]
     fn healthcheck_empty_says_everything_has_a_rate() {
-        let picker = build("company", ListWaitingConversionsResponse::default());
+        let picker = build("company", ListWaitingConversionsResponse::default()).unwrap();
         let Some(ClientPickerMode::Healthcheck(context)) = picker.mode_ref() else {
             panic!()
         };
@@ -142,17 +161,19 @@ mod tests {
                     table_name: "quotes".into(),
                     record_id: 42,
                     amount_column_name: "Price".into(),
+                    reason: WaitingReason::Ready.into(),
                     ..Default::default()
                 }],
                 has_more: true,
             },
-        );
+        ).unwrap();
         picker.input_mut().set_text("quotes");
         picker.refresh_filter();
         let (context, row) = selection(&picker).unwrap();
         assert_eq!(context.choices.len(), 1);
         assert_eq!(context.profile, "company");
         assert_eq!(row.id, 42);
+        assert_eq!(row.reason, WaitingReason::Ready);
         assert_eq!(picker.title, Some(crate::tr!("healthcheck-cut-off")));
     }
 }

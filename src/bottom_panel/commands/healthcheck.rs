@@ -61,11 +61,11 @@ impl ContextualCommand for HealthcheckCommand {
         match tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current()
                 .block_on(context.grpc.list_waiting_conversions(profile.clone()))
-        }) {
-            Ok(response) => {
+        }).and_then(|response| crate::pages::healthcheck::build(&profile, response)) {
+            Ok(picker) => {
                 context.state.interaction.data_menu.clear();
                 CommandExecutionResult::Action(ResolvedAction::Focus(
-                    crate::focus_manager::show_picker(crate::pages::healthcheck::build(&profile, response)),
+                    crate::focus_manager::show_picker(picker),
                 ))
             },
             Err(error) => {
