@@ -92,7 +92,7 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
 fn empty_conversion_proof(form: &FormState, index: usize) -> bool {
     let Some(reference) = reference_field_for(form, index) else { return false; };
     form.fields.get(reference).is_some_and(|field|
-        field.link_target_table.as_deref() == Some("conversions")
+        matches!(field.link_target_table.as_deref(), Some("conversions" | "rate_evidence"))
             && field.is_computed)
         && form.values.get(reference).is_some_and(|value| value.trim().is_empty())
 }

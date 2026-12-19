@@ -37,7 +37,7 @@ impl ContextualCommand for ExchangeRatesCommand {
         context: &CommandCompletionContext<'_>,
     ) -> Vec<CompletionEntry> {
         if let Some(query) = arguments.strip_prefix("refresh ") {
-            return context.form_columns.iter()
+            return context.rate_columns.iter()
                 .filter(|name| name.to_lowercase().starts_with(&query.to_lowercase()))
                 .map(|name| CompletionEntry::new(name, crate::tr!("conversion-review"))
                     .with_insert_text(format!("{} refresh {name}", self.name())))
@@ -55,7 +55,7 @@ impl ContextualCommand for ExchangeRatesCommand {
                         .with_insert_text(format!("{} {name}", self.name()))
                 })
                 .collect();
-            if "refresh".starts_with(&query) && !context.form_columns.is_empty() {
+            if "refresh".starts_with(&query) && !context.rate_columns.is_empty() {
                 suggestions.push(CompletionEntry::new("refresh", crate::tr!("conversion-refresh-help"))
                     .with_insert_text(format!("{} refresh ", self.name())));
             }
@@ -69,14 +69,14 @@ impl ContextualCommand for ExchangeRatesCommand {
         arguments: &str,
         context: &mut CommandExecutionContext<'_>,
     ) -> CommandExecutionResult {
-        if let Some(amount) = arguments.strip_prefix("refresh ").map(str::trim) {
+        if let Some(rate) = arguments.strip_prefix("refresh ").map(str::trim).filter(|name| !name.is_empty()) {
             if let crate::navigation::Page::Form(path) = context.current_page
                 && let Some(form) = context.state.form_state_for_path(path)
                 && form.id > 0 && !form.is_search && form.journal_id.is_none()
-                && form.conversions.iter().any(|entry| entry.amount_name == amount && !entry.accounting && !entry.inherited)
+                && form.conversions.iter().any(|entry| entry.rate_column == rate && !entry.accounting && !entry.inherited)
             {
                 form.rate_review = Some(common::proto::kompress::tables_data::OwnerMoveReview {
-                    refresh_rate_columns: vec![amount.to_string()], ..Default::default()
+                    refresh_rate_columns: vec![rate.to_string()], ..Default::default()
                 });
                 return CommandExecutionResult::Action(crate::interaction::action::ResolvedAction::Keybind(
                     crate::interaction::action::KeybindAction::Save,

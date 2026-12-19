@@ -261,6 +261,7 @@ mod tests {
             theme_names: &[],
             profile_names: &[],
             form_columns: &columns,
+            rate_columns: &[],
             carry_rules: BTreeMap::new(),
         };
         let fields = CarryCommand.complete("Line", &context);

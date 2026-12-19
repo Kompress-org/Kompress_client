@@ -644,8 +644,9 @@ impl FormState {
                 && !self.quantity_ledger_fields.contains(&index)
                 && !self.server_owned_fields.contains(&index)
                 && !self.read_only_fields.contains(&index)
-                && !self.conversions.iter().any(|conversion| conversion.rate_date == Some(index)
-                    && matches!(conversion.mode(self), Ok(common::field_type::RateMode::None | common::field_type::RateMode::Rate)))
+                && !self.conversions.iter().any(|conversion| conversion.accepted_rate == Some(index)
+                    || (conversion.rate_date == Some(index)
+                        && matches!(conversion.mode(self), Ok(common::field_type::RateMode::None | common::field_type::RateMode::Rate))))
         })
     }
 

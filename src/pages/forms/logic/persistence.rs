@@ -446,7 +446,8 @@ async fn persist_form_state(
     saved_row.insert("row_revision".to_string(), form_state.row_revision.to_string());
     form_state.stored_row_data = saved_row;
     form_state.hidden_linked_values.clear();
-    if schema.columns.iter().any(|column| column.generated
+    if form_state.conversions.iter().any(|entry| !entry.rate_column.is_empty())
+        || schema.columns.iter().any(|column| column.generated
         && (column.generated_from == "accounting"
             || common::field_type::FieldType::parse(&column.field_type).is_ok_and(|kind|
                 kind.is_money() || kind.link_target() == Some("conversions"))))

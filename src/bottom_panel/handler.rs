@@ -43,6 +43,13 @@ impl CommandHandler {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let mut rate_columns = form.into_iter().filter(|form| {
+            form.id > 0 && !form.is_search && form.journal_id.is_none()
+        }).flat_map(|form| form.conversions.iter())
+            .filter(|entry| !entry.rate_column.is_empty() && !entry.accounting && !entry.inherited)
+            .map(|entry| entry.rate_column.clone()).collect::<Vec<_>>();
+        rate_columns.sort();
+        rate_columns.dedup();
         let carry_rules = form
             .and_then(|form| crate::pages::forms::behaviour::carry_fields(
                 state.carry_edit_scope().rules(&form.carry_rules),
@@ -57,6 +64,7 @@ impl CommandHandler {
             theme_names: command_input.theme_names(),
             profile_names: &profile_names,
             form_columns: &form_columns,
+            rate_columns: &rate_columns,
             carry_rules,
         };
         let entries = crate::bottom_panel::commands::completions(

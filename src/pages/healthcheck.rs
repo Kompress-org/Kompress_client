@@ -12,7 +12,8 @@ pub struct WaitingRecord {
     table: String,
     id: i64,
     column: String,
-    amount: String,
+    amount: Option<String>,
+    source_currency: String,
     target: String,
     date: String,
     reason: WaitingReason,
@@ -47,14 +48,15 @@ pub fn build(profile: &str, response: ListWaitingConversionsResponse) -> anyhow:
         let amount = row.amount.as_ref().map(|money| {
             common::iso_money::money_from_proto(money)
                 .map(|value| format!("{} {}", common::iso_money::money_text(&value), money.currency))
-        }).transpose().map_err(anyhow::Error::msg)?.unwrap_or_default();
+        }).transpose().map_err(anyhow::Error::msg)?;
+        let column = if row.amount_column_name.is_empty() { row.rate_column } else { row.amount_column_name };
         entries.push(PickerEntry::new(
             format!(
                 "{} / #{} / {} / {} → {} / {} / {}",
                 row.table_name,
                 row.record_id,
-                row.amount_column_name,
-                amount,
+                column,
+                amount.as_deref().unwrap_or(&row.source_currency),
                 row.target_currency,
                 row.date,
                 label(reason)
@@ -64,8 +66,9 @@ pub fn build(profile: &str, response: ListWaitingConversionsResponse) -> anyhow:
         choices.push(WaitingRecord {
             table: row.table_name,
             id: row.record_id,
-            column: row.amount_column_name,
+            column,
             amount,
+            source_currency: row.source_currency,
             target: row.target_currency,
             date: row.date,
             reason,
@@ -112,7 +115,10 @@ pub fn data_menu(picker: &PickerData) -> Option<(String, Vec<(String, String)>)>
         (crate::tr!("healthcheck-table"), row.table.clone()),
         (crate::tr!("healthcheck-record"), row.id.to_string()),
         (crate::tr!("healthcheck-column"), row.column.clone()),
-        (crate::tr!("healthcheck-amount"), row.amount.clone()),
+        match &row.amount {
+            Some(amount) => (crate::tr!("healthcheck-amount"), amount.clone()),
+            None => (crate::tr!("conversion-info-original"), row.source_currency.clone()),
+        },
         (crate::tr!("healthcheck-target"), row.target.clone()),
         (crate::tr!("healthcheck-date"), row.date.clone()),
         (crate::tr!("conversion-info-status"), label(row.reason)),
@@ -151,6 +157,22 @@ mod tests {
         };
         assert!(context.choices.is_empty());
         assert_eq!(picker.title, Some(crate::tr!("healthcheck-ready")));
+    }
+
+    #[test]
+    fn header_without_amount_shows_the_rate_name_and_currency() {
+        let picker = build("company", ListWaitingConversionsResponse {
+            rows: vec![WaitingConversion {
+                table_name: "invoices".into(), record_id: 7, rate_column: "Invoice".into(),
+                source_currency: "USD".into(), target_currency: "EUR".into(),
+                reason: WaitingReason::Publication.into(), ..Default::default()
+            }],
+            has_more: false,
+        }).unwrap();
+        let (_, row) = selection(&picker).unwrap();
+        assert_eq!(row.column, "Invoice");
+        assert!(row.amount.is_none());
+        assert_eq!(row.source_currency, "USD");
     }
 
     #[test]

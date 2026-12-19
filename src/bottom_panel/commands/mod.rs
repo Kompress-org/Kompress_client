@@ -23,6 +23,7 @@ pub struct CommandCompletionContext<'a> {
     pub theme_names: &'a [String],
     pub profile_names: &'a [String],
     pub form_columns: &'a [String],
+    pub rate_columns: &'a [String],
     /// New-row rules for the active form table, so `:carry` can show what each
     /// field is already set to. Owned rather than borrowed: the completion list
     /// is built while the command input is being written to.
@@ -196,6 +197,7 @@ mod tests {
             theme_names: themes,
             profile_names: profiles,
             form_columns: &[],
+            rate_columns: &[],
             carry_rules: BTreeMap::new(),
         }
     }
