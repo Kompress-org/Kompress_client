@@ -38,6 +38,10 @@ impl FormState {
     /// marker. Call this after a successful load or save.
     pub fn sync_baseline(&mut self) {
         self.baseline_values = self.values.clone();
+        self.baseline_manual = self.script_overrides.iter()
+            .filter(|(_, entry)| !entry.preserved)
+            .map(|(column, entry)| (column.clone(), entry.expected.clone().unwrap_or_default()))
+            .collect();
         self.has_unsaved_changes = false;
     }
 
@@ -51,9 +55,11 @@ impl FormState {
             .zip(self.baseline_values.iter())
             .enumerate()
             .any(|(index, (value, baseline))| {
+                let column = &self.fields[index].data_key;
+                let manual = self.script_overrides.get(column).is_some_and(|entry| !entry.preserved);
                 !self.is_reference_display(index)
                     && !self.is_child_reference(index)
-                    && value != baseline
+                    && (value != baseline || manual != self.baseline_manual.contains_key(column))
             });
     }
 
@@ -183,10 +189,7 @@ impl FormState {
             .cloned()
             .unwrap_or_default()
         {
-            if let Some(value) = self.values.get_mut(field_index) {
-                value.clear();
-            }
-            self.forget_copied_override(field_index);
+            self.clear_projection(field_index);
         }
         if let Some(link_column) = self.fields.get(reference_field).map(|field| &field.data_key) {
             for source in &self.linked_value_sources {

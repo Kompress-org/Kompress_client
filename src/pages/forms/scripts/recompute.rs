@@ -104,11 +104,7 @@ pub fn recompute_script_fields(
         })) {
             continue;
         }
-        if matches_calculation(actual, &expected, &script.target_column_type) {
-            form_state.script_overrides.remove(column);
-        } else {
-            entry.expected = Some(expected);
-        }
+        entry.expected = Some(expected);
     }
 
     form_state.hidden_script_values = updates
@@ -187,6 +183,11 @@ pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_i
 
         for script in &all_scripts {
             if !script_depends_on_field(script, &current_table, &changed_key) {
+                continue;
+            }
+            if !script.enforcement.is_strict()
+                && form_state.script_overrides.get(&script.target_column).is_some_and(|entry| !entry.preserved)
+            {
                 continue;
             }
 

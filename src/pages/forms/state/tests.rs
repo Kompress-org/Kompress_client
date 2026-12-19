@@ -1608,7 +1608,9 @@ mod tests {
     }
 
     #[test]
-    fn an_overridable_copy_keeps_its_override_until_its_link_moves() {
+    fn a_manual_copy_survives_link_changes_and_can_reset_even_at_the_same_value() {
+        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
         use common::proto::kompress::tables_data::{OverrideSource, ScriptOverrideWarning};
         let mut state = FormState::new(
             "profile".to_string(),
@@ -1651,28 +1653,47 @@ mod tests {
             ..Default::default()
         }])).unwrap();
         let writes = |state: &FormState| state.copied_override_writes().unwrap();
+        let schema = TableStructureResponse { columns: vec![TableColumn {
+            name: "text".into(), field_type: "text".into(), cell_kind: CellKind::Text as i32,
+            ..Default::default()
+        }], ..Default::default() };
+        let intent = |state: &FormState| state.convert_save_data(&writes(state), &schema).unwrap()
+            .remove("text").unwrap().kind.unwrap();
 
         assert!(state.script_overrides["text"].has_visible_override());
         assert_eq!(state.script_overrides["text"].overridden_at, None);
-        assert_eq!(writes(&state), HashMap::from([("text".to_string(), "50".to_string())]));
+        assert!(writes(&state).is_empty(), "a saved override is omitted until edited");
+        state.apply_link_projection_hydration(0, 42, &HashMap::from([("vat".into(), "90".into())]));
+        assert_eq!(state.script_overrides["text"].expected.as_deref(), Some("10"));
 
         assert!(crate::pages::forms::scripts::reset_script_override(&mut state, 1));
         assert_eq!(state.field_value(1), "10");
         assert_eq!(writes(&state), HashMap::from([("text".to_string(), String::new())]), "a reset is written empty");
+        assert!(matches!(intent(&state), Kind::ResetValue(value) if matches!(&value.kind, Some(Kind::Empty(_)))));
+        state.sync_baseline();
+        assert!(writes(&state).is_empty());
 
         state.set_field_value(1, "60".to_string());
         assert!(state.script_overrides["text"].has_visible_override());
         assert_eq!(writes(&state), HashMap::from([("text".to_string(), "60".to_string())]));
         state.set_field_value(1, "10".to_string());
-        assert!(!state.script_overrides["text"].has_visible_override(), "the copy is no override");
+        assert!(state.script_overrides["text"].has_visible_override());
+        assert!(state.has_unsaved_changes, "a manual choice changes the mode alone");
+        assert!(matches!(intent(&state), Kind::ManualValue(value) if value.kind == Some(Kind::Text("10".into()))));
+        state.sync_baseline();
+        assert!(crate::pages::forms::scripts::reset_script_override(&mut state, 1));
+        assert!(state.has_unsaved_changes);
+        assert!(matches!(intent(&state), Kind::ResetValue(_)));
 
         state.set_field_value(1, "60".to_string());
         state.set_field_value(0, "43".to_string());
         let _ = state.begin_link_projection_loads();
         let linked = HashMap::from([("vat".to_string(), "20".to_string())]);
         assert!(state.finish_link_projection_load(0, 43, Some(&linked)));
-        assert_eq!(state.field_value(1), "20", "another linked row replaces the override");
-        assert!(!state.script_overrides["text"].has_visible_override());
+        assert_eq!(state.field_value(1), "60", "the manual choice survives a link move");
+        assert!(state.script_overrides["text"].has_visible_override());
+        assert!(crate::pages::forms::scripts::reset_script_override(&mut state, 1));
+        assert_eq!(state.field_value(1), "20");
         assert_eq!(writes(&state), HashMap::from([("text".to_string(), String::new())]));
     }
 

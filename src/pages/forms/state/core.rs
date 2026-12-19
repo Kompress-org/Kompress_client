@@ -4,6 +4,7 @@ impl FormState {
         data: &HashMap<String, String>,
         schema: &common::proto::kompress::table_structure::TableStructureResponse,
     ) -> Result<HashMap<String, common::proto::kompress::common::CellValue>, String> {
+        use common::proto::kompress::common::{CellValue, cell_value::Kind};
         data.iter().map(|(field, raw)| {
             let column = schema.columns.iter().find(|column| &column.name == field)
                 .ok_or_else(|| format!("Unknown column '{field}'"))?;
@@ -14,8 +15,15 @@ impl FormState {
                     .or_else(|| self.stored_row_data.get(name)).map(String::as_str)
             });
             let kind = common::proto::kompress::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
-            kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)
-                .map(|value| (field.clone(), value))
+            let value = kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)?;
+            let value = if self.script_overrides.get(field).is_some_and(|entry| !entry.preserved) {
+                CellValue { kind: Some(Kind::ManualValue(Box::new(value))) }
+            } else if self.baseline_manual.contains_key(field) {
+                CellValue { kind: Some(Kind::ResetValue(Box::new(value))) }
+            } else {
+                value
+            };
+            Ok((field.clone(), value))
         }).collect()
     }
 
@@ -379,6 +387,7 @@ impl FormState {
             date_words: kompress_app::date_words::DateWords::default(),
             accounting_year: None,
             baseline_values: values.clone(),
+            baseline_manual: HashMap::new(),
             values,
             has_unsaved_changes: false,
             conversions: Vec::new(),
@@ -556,18 +565,20 @@ impl FormState {
         Ok(row_data)
     }
 
-    /// What a save writes to the copied values the row may override: an override
-    /// is written, a value moved back to its copy is written empty so the server
-    /// resets it, and an untouched one is left out so the server keeps it.
+    /// An explicit reset is empty even when the displayed value stays equal.
+    /// Never submit an automatic copy just because its source changed.
     pub fn copied_override_writes(&self) -> Result<HashMap<String, String>, String> {
         let mut writes = HashMap::new();
         for (index, field) in self.fields.iter().enumerate() {
             if !self.is_overridable_copy(&field.data_key) {
                 continue;
             }
+            let was_manual = self.baseline_manual.contains_key(&field.data_key);
             if self.script_overrides.get(&field.data_key).is_some_and(|entry| !entry.preserved) {
-                writes.insert(field.data_key.clone(), self.canonical_server_value(index, &self.values[index])?);
-            } else if self.baseline_values.get(index) != Some(&self.values[index]) {
+                if !was_manual || self.baseline_values.get(index) != Some(&self.values[index]) {
+                    writes.insert(field.data_key.clone(), self.canonical_server_value(index, &self.values[index])?);
+                }
+            } else if was_manual {
                 writes.insert(field.data_key.clone(), String::new());
             }
         }

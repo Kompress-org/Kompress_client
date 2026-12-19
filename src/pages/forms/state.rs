@@ -86,10 +86,10 @@ pub struct FormState {
     /// The profile's accounting period, which completes a date typed as `0101`.
     pub accounting_year: Option<kompress_app::short_date::AccountingYear>,
     pub values: Vec<String>,
-    /// Snapshot of `values` as of the last load/save. The unsaved marker is
-    /// derived by comparing `values` against this, so reverting an edit back
-    /// to its original value correctly clears the marker.
+    /// Saved values and the automatic values behind saved manual choices.
+    /// An edit can change the choice without changing the displayed value.
     pub baseline_values: Vec<String>,
+    pub baseline_manual: HashMap<String, String>,
     pub has_unsaved_changes: bool,
     pub pending_post_operation: Option<PostOperation>,
     pub conversions: Vec<super::conversion_info::FormConversion>,

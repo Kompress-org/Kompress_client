@@ -86,12 +86,9 @@ fn matches_calculation(actual: &str, expected: &str, field_type: &common::field_
 pub fn mark_script_override(form: &mut FormState, index: usize) {
     let Some(field) = form.fields.get(index) else { return; };
     if form.is_overridable_copy(&field.data_key) {
-        // An overridable copied value keeps its copy as `expected`; emptied or
-        // equal to the copy, it is no override.
         let copied = form.script_overrides.get(&field.data_key).and_then(|entry| entry.expected.clone());
         let value = &form.values[index];
-        let overridden = !value.trim().is_empty() && !copied.as_ref()
-            .is_some_and(|copied| matches_calculation(value, copied, &field.field_type));
+        let overridden = !value.trim().is_empty();
         form.script_overrides.insert(field.data_key.clone(), ScriptOverride {
             expected: copied,
             actual: overridden.then(|| value.clone()),
@@ -99,6 +96,7 @@ pub fn mark_script_override(form: &mut FormState, index: usize) {
             ..Default::default()
         });
         form.invalidate_pending_computed_recompute();
+        form.recompute_unsaved_changes();
         return;
     }
     if !form.table_scripts.iter().any(|script| {
@@ -108,12 +106,6 @@ pub fn mark_script_override(form: &mut FormState, index: usize) {
     }
     let previous = form.script_overrides.remove(&field.data_key).unwrap_or_default();
     let expected = previous.live_expected.clone().or(previous.expected);
-    if expected.as_ref().is_some_and(|expected| {
-        matches_calculation(&form.values[index], expected, &field.field_type)
-    }) {
-        form.invalidate_pending_computed_recompute();
-        return;
-    }
     form.script_overrides.insert(field.data_key.clone(), ScriptOverride {
         expected,
         actual: Some(form.values[index].clone()),
@@ -121,6 +113,7 @@ pub fn mark_script_override(form: &mut FormState, index: usize) {
         ..Default::default()
     });
     form.invalidate_pending_computed_recompute();
+    form.recompute_unsaved_changes();
 }
 
 pub fn reset_script_override(form: &mut FormState, index: usize) -> bool {
@@ -146,5 +139,6 @@ pub fn reset_script_override(form: &mut FormState, index: usize) -> bool {
     clear_dependent_script_fields(form, index);
     form.invalidate_pending_computed_recompute();
     form.bump_edit_version();
+    form.recompute_unsaved_changes();
     true
 }

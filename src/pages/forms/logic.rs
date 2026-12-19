@@ -70,7 +70,10 @@ pub async fn load_link_projections(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
 ) -> Result<()> {
-    if form_state.table_scripts.is_empty() || form_state.linked_value_sources.is_empty() {
+    if form_state.linked_value_sources.is_empty()
+        || (form_state.table_scripts.is_empty()
+            && !form_state.linked_value_sources.iter().flat_map(|source| &source.columns).any(|column| column.overridable))
+    {
         return Ok(());
     }
     let row_data = form_state.script_row_data().map_err(anyhow::Error::msg)?;
@@ -78,10 +81,10 @@ pub async fn load_link_projections(
     let overrides = kompress_app::scripts::CopiedOverrides {
         submitted: form_state.copied_override_writes().map_err(anyhow::Error::msg)?,
         stored_copied: form_state
-            .script_overrides
+            .baseline_manual
             .iter()
             .filter(|(column, _)| form_state.is_overridable_copy(column))
-            .filter_map(|(column, entry)| Some((column.clone(), entry.expected.clone()?)))
+            .map(|(column, expected)| (column.clone(), expected.clone()))
             .collect(),
     };
     let values = kompress_app::scripts::saved_linked_values(

@@ -917,7 +917,7 @@ mod tests {
     }
 
     #[test]
-    fn edited_overridable_value_feeds_strict_scripts_after_unrelated_edit() {
+    fn edited_overridable_value_feeds_strict_scripts_until_reset() {
         use tui_pages::canvas::DataProvider;
 
         let mut form = overridable_form();
@@ -934,8 +934,41 @@ mod tests {
 
         form.set_field_value(0, "12".into());
         recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values, ["12", "7", "14", "1"]);
+        assert!(reset_script_override(&mut form, 1));
+        recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(form.values, ["12", "12", "24", "1"]);
         assert!(!form.script_overrides.contains_key("unit"));
+    }
+
+    #[test]
+    fn a_manual_script_equal_to_the_result_and_its_reset_are_distinct_writes() {
+        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        use tui_pages::canvas::DataProvider;
+
+        let mut form = overridable_form();
+        form.id = 1;
+        form.values = ["10", "10", "20", "0"].map(str::to_owned).to_vec();
+        initialize_script_overrides(&mut form, Vec::new());
+        form.sync_baseline();
+        let schema = TableStructureResponse { columns: vec![TableColumn {
+            name: "unit".into(), field_type: "int".into(), cell_kind: CellKind::Integer as i32,
+            ..Default::default()
+        }], ..Default::default() };
+        let intent = |form: &FormState| form.convert_save_data(
+            &HashMap::from([("unit".to_string(), form.values[1].clone())]), &schema,
+        ).unwrap().remove("unit").unwrap().kind.unwrap();
+        form.set_field_value(1, "1".into());
+        form.set_field_value(1, "10".into());
+        recompute_script_fields(&mut form, false).unwrap();
+        assert!(form.has_unsaved_changes);
+        assert!(matches!(intent(&form), Kind::ManualValue(value) if value.kind == Some(Kind::Integer(10))));
+        form.sync_baseline();
+        assert!(reset_script_override(&mut form, 1));
+        recompute_script_fields(&mut form, false).unwrap();
+        assert!(form.has_unsaved_changes);
+        assert!(matches!(intent(&form), Kind::ResetValue(value) if value.kind == Some(Kind::Integer(10))));
     }
 
     #[test]
