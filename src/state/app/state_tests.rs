@@ -210,20 +210,31 @@ mod child_carry_tests {
             ("id".to_string(), "19".to_string()),
             ("description".to_string(), "Saved".to_string()),
         ]);
+        finish_pending_save(&mut app, form, saved_row.clone());
 
-        crate::pages::forms::event::apply_async_save_result(&mut app,
+        let form = app.form_state_for_path_ref(PATH).unwrap();
+        assert_eq!(form.stored_row_data, saved_row);
+        assert_eq!(form.baseline_values[1], "Saved");
+        assert_eq!(form.values[1], "Edited after save");
+        assert!(form.has_unsaved_changes());
+        assert!(form.baseline_manual.is_empty());
+    }
+
+    fn finish_pending_save(app: &mut AppState, form: FormState, saved_row: HashMap<String, String>) {
+        use crate::pages::forms::logic::SaveOutcome;
+        crate::pages::forms::event::apply_async_save_result(app,
             crate::pages::forms::logic::AsyncFormSaveResult {
                 path: PATH.to_string(),
                 draft_keys: Vec::new(),
                 editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),
-                outcome: crate::pages::forms::logic::SaveOutcome::UpdatedExisting,
+                outcome: if form.id == 0 { SaveOutcome::CreatedNew(19) } else { SaveOutcome::UpdatedExisting },
                 edit_version: form.edit_version,
                 id: 19,
                 row_revision: 2,
                 total_count: 2,
                 current_position: 1,
                 values: form.values,
-                stored_row_data: saved_row.clone(),
+                stored_row_data: saved_row,
                 related_row_cache: form.related_row_cache,
                 script_overrides: form.script_overrides,
                 script_dependency_cache: form.script_dependency_cache,
@@ -235,10 +246,40 @@ mod child_carry_tests {
                 previous_journal_id: None,
                 journal_id: None,
             });
+    }
 
-        let form = app.form_state_for_path_ref(PATH).unwrap();
-        assert_eq!(form.stored_row_data, saved_row);
-        assert_eq!(form.values[1], "Edited after save");
+    #[test]
+    fn a_same_value_reset_during_an_async_save_is_still_pending_after_commit() {
+        use crate::pages::forms::scripts::{ScriptOverride, mark_script_override, reset_script_override};
+        for id in [0, 19] {
+            let mut app = app();
+            let mut form = child("42", "Bolt");
+            form.id = id;
+            form.linked_value_sources = vec![kompress_app::scripts::LinkedValueSource {
+                link_column: "orders_id".into(),
+                target_table: "orders".into(),
+                columns: vec![kompress_app::scripts::CopiedColumn {
+                    output: "description".into(), source: "name".into(), overridable: true,
+                }],
+            }];
+            form.script_overrides.insert("description".into(), ScriptOverride {
+                expected: Some("Bolt".into()), preserved: true, ..Default::default()
+            });
+            form.sync_baseline();
+            mark_script_override(&mut form, 1);
+            assert!(form.has_unsaved_changes());
+            let pending = form.clone();
+            assert!(reset_script_override(&mut form, 1));
+            assert!(!form.has_unsaved_changes());
+            app.replace_form_editor(PATH, form);
+            finish_pending_save(&mut app, pending, HashMap::from([("description".into(), "Bolt".into())]));
+            let form = app.form_state_for_path_ref(PATH).unwrap();
+            assert_eq!(form.id, 19);
+            assert_eq!(form.baseline_manual["description"], "Bolt");
+            assert_eq!(form.values, form.baseline_values);
+            assert!(form.has_unsaved_changes());
+            assert_eq!(form.copied_override_writes().unwrap(), HashMap::from([("description".into(), String::new())]));
+        }
     }
 }
 

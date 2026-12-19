@@ -168,6 +168,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
                 form_state.row_revision = result.row_revision;
                 form_state.total_count = form_state.total_count.max(result.total_count);
                 form_state.current_position = result.current_position;
+                form_state.update_saved_baseline(result.values, &result.script_overrides);
             }
         } else if matches!(result.outcome, SaveOutcome::UpdatedExisting)
             && form_state.id == result.id
@@ -176,6 +177,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.row_revision = result.row_revision;
             form_state.stored_row_data = result.stored_row_data;
             form_state.hidden_linked_values.clear();
+            form_state.update_saved_baseline(result.values, &result.script_overrides);
         }
     }
     for key in &result.draft_keys {

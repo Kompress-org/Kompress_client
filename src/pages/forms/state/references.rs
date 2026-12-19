@@ -38,11 +38,26 @@ impl FormState {
     /// marker. Call this after a successful load or save.
     pub fn sync_baseline(&mut self) {
         self.baseline_values = self.values.clone();
-        self.baseline_manual = self.script_overrides.iter()
+        self.baseline_manual = Self::manual_baseline(&self.script_overrides);
+        self.has_unsaved_changes = false;
+    }
+
+    fn manual_baseline(overrides: &HashMap<String, super::scripts::ScriptOverride>) -> HashMap<String, String> {
+        overrides.iter()
             .filter(|(_, entry)| !entry.preserved)
             .map(|(column, entry)| (column.clone(), entry.expected.clone().unwrap_or_default()))
-            .collect();
-        self.has_unsaved_changes = false;
+            .collect()
+    }
+
+    /// Keep edits made during the save and compare them to the row that just committed.
+    pub(crate) fn update_saved_baseline(
+        &mut self,
+        values: Vec<String>,
+        overrides: &HashMap<String, super::scripts::ScriptOverride>,
+    ) {
+        self.baseline_values = values;
+        self.baseline_manual = Self::manual_baseline(overrides);
+        self.recompute_unsaved_changes();
     }
 
     /// Derive the unsaved marker by comparing current values against the saved
