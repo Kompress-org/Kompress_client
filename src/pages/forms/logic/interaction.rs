@@ -396,6 +396,11 @@ pub fn handle_side_effect(
                     .block_on(crate::pages::forms::event::save_form(state, &path, grpc))
             });
             if let Err(error) = saved {
+                if let Some(blocker) = rate_dependency(&error) {
+                    let instance = state.editor_instance_for_path(&path);
+                    show_rate_dependency(blocker, state, &instance, orchestrator);
+                    return tui_pages::ActionExecution::Failed;
+                }
                 if let Some(review) = error.downcast_ref::<RateReview>()
                     && !review.review.preview_token.is_empty()
                 {

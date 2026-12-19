@@ -291,7 +291,11 @@ pub fn process_form_save_result(
                     crate::pages::forms::apply_async_save_result(app_state, save_result)
                 }
                 Err(failure) => {
-                    if let Some(details) =
+                    if let Some(blocker) = crate::pages::forms::rate_dependency(&failure.error) {
+                        crate::pages::forms::show_rate_dependency(
+                            blocker, app_state, &failure.editor_instance, orchestrator,
+                        );
+                    } else if let Some(details) =
                         crate::pages::forms::missing_account_details(&failure.error)
                     {
                         let field_index = app_state

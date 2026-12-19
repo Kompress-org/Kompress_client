@@ -134,6 +134,55 @@ pub struct MissingAccountDetails {
     pub field: String,
 }
 
+pub(crate) fn rate_dependency(error: &anyhow::Error) -> Option<common::proto::kompress::tables_data::RateDependencyBlocker> {
+    error.chain().find_map(|cause| {
+        common::grpc_error::rate_dependency_blocker(cause.downcast_ref::<tonic::Status>()?)
+    })
+}
+
+// TODO #40: include dependent calculations in the reviewed save. Until then,
+// keep the open draft and let the user inspect the dependency without retrying.
+pub(crate) fn show_rate_dependency(
+    blocker: common::proto::kompress::tables_data::RateDependencyBlocker,
+    state: &mut AppState,
+    instance: &EditorInstanceId,
+    focus: &mut crate::focus_manager::ClientFocusManager,
+) {
+    use tui_pages::canvas::{CursorColumnPlacement, place_form_cursor};
+
+    let mut lines = vec![
+        crate::tr!("conversion-dependency-blocked"),
+        format!("{} · {}", crate::tr!("healthcheck-table"), blocker.table_name),
+    ];
+    if !blocker.input_column.is_empty() {
+        lines.push(format!("{} · {}", crate::tr!("conversion-dependency-input"), blocker.input_column));
+    }
+    if !blocker.calculation_column.is_empty() {
+        lines.push(format!("{} · {}", crate::tr!("conversion-dependency-result"), blocker.calculation_column));
+    }
+    if let Some(editor) = state.editor_for_instance(instance)
+        && editor.data_provider().table_name == blocker.table_name
+    {
+        let form = editor.data_provider();
+        if let Some(script) = form.column_info.get(&blocker.calculation_column)
+            .and_then(|column| column.script.as_ref()).filter(|script| !script.formula_preview.is_empty())
+        {
+            lines.push(script.formula_preview.clone());
+        }
+        let target = [&blocker.calculation_column, &blocker.input_column].into_iter()
+            .find_map(|name| form.fields.iter().position(|field| &field.data_key == name));
+        if let Some(index) = target {
+            let _ = place_form_cursor(editor, index, CursorColumnPlacement::Start);
+        }
+    }
+    lines.push(crate::tr!("conversion-dependency-next"));
+    state.interaction.command_message = crate::tr!("conversion-dependency-blocked");
+    crate::dialog::show_dialog(
+        focus, &crate::tr!("dialog-save-failed-title"), &lines.join("\n"),
+        vec![crate::tr!("common-ok")], crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
+    );
+}
+
 pub fn missing_account_details(error: &anyhow::Error) -> Option<MissingAccountDetails> {
     let status = error
         .chain()

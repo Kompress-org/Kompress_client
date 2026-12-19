@@ -144,6 +144,21 @@ mod tests {
     }
 
     #[test]
+    fn rate_dependency_survives_error_context_without_matching_labels() {
+        let blocker = common::proto::kompress::tables_data::RateDependencyBlocker {
+            table_name: "Invoice lines".into(),
+            input_column: "Net in EUR".into(),
+            calculation_column: "Commission".into(),
+        };
+        let status = common::grpc_error::with_rate_dependency_blocker(
+            tonic::Status::failed_precondition("localized message"), &blocker,
+        );
+        let error = anyhow::Error::new(status).context("review failed");
+        assert_eq!(super::rate_dependency(&error), Some(blocker));
+        assert!(super::rate_dependency(&anyhow::anyhow!("localized message")).is_none());
+    }
+
+    #[test]
     fn reads_structured_missing_account_details() {
         let mut status = tonic::Status::not_found("account was not found");
         status.metadata_mut().insert(
