@@ -391,6 +391,7 @@ mod tests {
             required: false,
             overridable: false,
             conversion: None,
+            exchange_rate: None,
             ledger_postings: Vec::new(),
         });
         assert!(state.supports_column_type("from(customer.name)"));
@@ -478,23 +479,51 @@ mod tests {
                 state.conversion_target_input = "EUR".into();
                 state.conversion_date_input = "Date".into();
             } else {
-                let groups = state.fetch_suggestions_sync(AddTableState::CONVERSION_GROUP_FIELD_INDEX, "Inv");
+                let groups = state.fetch_suggestions_sync(AddTableState::RATE_COLUMN_FIELD_INDEX, "Inv");
                 assert_eq!(groups[0].value_to_store, "Invoice");
             }
-            state.set_field_value(AddTableState::CONVERSION_GROUP_FIELD_INDEX, "Invoice".into());
+            state.set_field_value(AddTableState::RATE_COLUMN_FIELD_INDEX, "Invoice".into());
             if column == "VAT" {
                 state.column_currency_input = "CZK".into();
                 assert!(state.add_column_from_inputs().is_some());
-                assert_eq!(state.columns.len(), 2);
+                assert_eq!(state.columns.len(), 3);
                 state.column_currency_input = "USD".into();
             }
             state.add_column_from_inputs();
-            let rate = state.columns.last().unwrap().conversion.as_ref().unwrap();
-            assert_eq!(rate.rate_group, "Invoice");
+            let conversion = state.columns.last().unwrap().conversion.as_ref().unwrap();
+            assert_eq!(conversion.rate_column, "Invoice");
+            let rate = state.rate(&conversion.rate_column).unwrap();
             assert_eq!(rate.target_currency, "EUR");
             assert_eq!(rate.date_column, "Date");
-            assert!(state.conversion_group_input.is_empty());
+            assert!(state.rate_column_input.is_empty());
         }
+        state.columns[2].selected = true;
+        state.delete_selected_columns().unwrap();
+        assert_eq!(state.columns[2].name, "VAT");
+        assert!(state.rate("Invoice").is_some());
+        state.columns[1].selected = true;
+        assert!(state.delete_selected_columns().is_err());
+    }
+
+    #[test]
+    fn standalone_header_rate_does_not_require_a_money_column() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "issued".into();
+        state.column_type_input = "date".into();
+        state.column_required_input = "yes".into();
+        state.add_column_from_inputs();
+        let types = state.fetch_suggestions_sync(AddTableState::COLUMN_TYPE_FIELD_INDEX, "rate");
+        let kind = types.into_iter().find(|item| item.value_to_store == "link(rate_evidence)").unwrap();
+        assert!(state.supports_column_type(&kind.value_to_store));
+        state.column_name_input = "invoice".into();
+        state.column_type_input = kind.value_to_store;
+        state.column_currency_input = "CZK".into();
+        state.conversion_target_input = "EUR".into();
+        state.conversion_date_input = "issued".into();
+        state.add_column_from_inputs();
+        assert_eq!(state.columns[1].link_mode, common::proto::kompress::table_definition::LinkMode::Copied);
+        assert!(state.columns[1].conversion.is_none());
+        assert_eq!(state.rate("invoice").unwrap().source_currency, "CZK");
     }
 
     #[test]
@@ -526,16 +555,18 @@ mod tests {
         assert_eq!(state.columns.len(), 3);
         state.conversion_date_input = "invoice_date".into();
         state.add_column_from_inputs();
-        let conversion = state.columns[3].conversion.as_ref().unwrap();
+        let conversion = state.columns[4].conversion.as_ref().unwrap();
         assert_eq!(conversion.column, "");
-        assert_eq!(conversion.target_currency, "CZK");
-        assert_eq!(conversion.date_column, "invoice_date");
+        assert_eq!(conversion.rate_column, "price_rate");
+        let rate = state.rate(&conversion.rate_column).unwrap();
+        assert_eq!(rate.target_currency, "CZK");
+        assert_eq!(rate.date_column, "invoice_date");
         assert_eq!(state.conversion_target_input, "");
         assert_eq!(state.column_convert_input, "no");
-        assert_eq!(state.preview_column_row(4), 8);
+        assert_eq!(state.preview_column_row(5), 9);
         state.columns[2].selected = true;
         assert!(state.delete_selected_columns().is_err());
-        assert_eq!(state.columns.len(), 4);
+        assert_eq!(state.columns.len(), 5);
     }
 
 }

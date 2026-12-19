@@ -172,6 +172,7 @@ mod tests {
                 required: false,
                 overridable: false,
                 conversion: None,
+                exchange_rate: None,
                 ledger_postings: Vec::new(),
             });
 
@@ -208,6 +209,7 @@ mod tests {
                 required: false,
                 overridable: false,
                 conversion: None,
+                exchange_rate: None,
                 ledger_postings: Vec::new(),
             });
 
@@ -242,6 +244,7 @@ mod tests {
                 required: false,
                 overridable: false,
                 conversion: None,
+                exchange_rate: None,
                 ledger_postings: Vec::new(),
             });
 
@@ -273,10 +276,9 @@ mod tests {
                 overridable: false,
                 conversion: conversion.then(|| common::proto::kompress::table_definition::ConversionDefinition {
                     column: "Converted price".into(),
-                    target_currency: "EUR".into(),
-                    date_column: "date".into(),
-                    ..Default::default()
+                    rate_column: "Invoice".into(),
                 }),
+                exchange_rate: None,
                 ledger_postings: Vec::new(),
             });
         }

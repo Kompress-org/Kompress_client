@@ -168,7 +168,7 @@ fn render_columns_step(
         .split(area);
 
     let anchor = render_input_panel(f, chunks[0], theme, state, focus_query);
-    if common::field_type::FieldType::parse(&state.state().column_type_input).is_ok_and(|kind| kind.is_money())
+    if (state.state().rate_input() || common::field_type::FieldType::parse(&state.state().column_type_input).is_ok_and(|kind| kind.is_money()))
         && !state.state().columns.iter().any(|column| column.required
             && common::field_type::FieldType::parse(&column.data_type).is_ok_and(|kind| kind == common::field_type::FieldType::Date)) {
         f.render_widget(Paragraph::new(crate::tr!("conversion-date-required")).style(theme.muted), chunks[1]);
@@ -450,7 +450,9 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 (false, true) => format!("{}, {}", column.currency, column.money_mode.label()),
                 (false, false) => String::new(),
             };
-            let option = if common::field_type::FieldType::parse(&column.data_type)
+            let option = if let Some(rate) = &column.exchange_rate {
+                format!("{} → {}, {}", rate.source_currency, rate.target_currency, rate.date_column)
+            } else if common::field_type::FieldType::parse(&column.data_type)
                 .is_ok_and(|kind| kind.link_target().is_some())
                 || super::data::parse_projection_type(&column.data_type).is_some() {
                 let mode = if column.overridable {
@@ -482,21 +484,19 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 theme,
                 mark,
                 &column.name,
-                &column.data_type,
+                if column.exchange_rate.is_some() { &state.conversion_labels[5] } else { &column.data_type },
                 &option,
                 "user",
             ));
             if let Some(conversion) = &column.conversion {
                 let name = if conversion.column.is_empty() {
-                    format!("{} in {}", column.name, conversion.target_currency)
+                    let target = state.rate(&conversion.rate_column).map(|rate| rate.target_currency.as_str()).unwrap_or("?");
+                    format!("{} in {}", column.name, target)
                 } else {
                     conversion.column.clone()
                 };
                 let read_only = crate::tr!("conversion-read-only");
-                let mut label = crate::tr!("conversion-amount");
-                if !conversion.rate_group.is_empty() {
-                    label.push_str(&format!(" ({})", conversion.rate_group));
-                }
+                let label = format!("{} ({})", crate::tr!("conversion-amount"), conversion.rate_column);
                 rows.push(preview_row(theme, "", &name, "money", &read_only, &label));
                 rows.push(preview_row(theme, "", &format!("{name} conversion"), "link(conversions)", &format!("{read_only}, COPIED"), &crate::tr!("conversion-proof")));
             }

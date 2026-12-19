@@ -1,6 +1,6 @@
 use common::field_type::{AccountingField, FieldType};
 use common::proto::kompress::table_definition::{
-    ColumnTypeSpelling, LinkMode, list_column_types_response::ColumnType as ProtoColumnType,
+    ColumnTypeSpelling, ConversionDefinition, ExchangeRateDefinition, LinkMode, list_column_types_response::ColumnType as ProtoColumnType,
 };
 use ratatui::widgets::TableState;
 use tui_pages::canvas::{
@@ -66,8 +66,31 @@ pub struct ColumnDefinition {
     pub required: bool,
     /// A COPIED linked value the user may override per row.
     pub overridable: bool,
-    pub conversion: Option<common::proto::kompress::table_definition::ConversionDefinition>,
+    pub conversion: Option<ConversionDefinition>,
+    pub exchange_rate: Option<ExchangeRateDefinition>,
     pub ledger_postings: Vec<common::proto::kompress::table_definition::LedgerPostingDefinition>,
+}
+
+const RATE_EVIDENCE: &str = "rate_evidence";
+
+impl ColumnDefinition {
+    fn rate(name: String, rate: ExchangeRateDefinition) -> Self {
+        Self {
+            name,
+            data_type: FieldType::Link(RATE_EVIDENCE.into()).to_string(),
+            link_mode: LinkMode::Copied,
+            indexed: false,
+            quantity_ledger: false,
+            money_mode: MoneyMode::Exact,
+            currency: String::new(),
+            selected: false,
+            required: false,
+            overridable: false,
+            conversion: None,
+            exchange_rate: Some(rate),
+            ledger_postings: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,7 +143,7 @@ pub struct AddTableState {
     pub conversion_target_input: String,
     pub conversion_name_input: String,
     pub conversion_date_input: String,
-    pub conversion_group_input: String,
+    pub rate_column_input: String,
     pub(super) conversion_labels: [String; 6],
     pub posting_link_input: String,
     pub posting_target_input: String,
@@ -176,7 +199,7 @@ impl Default for AddTableState {
             conversion_target_input: String::new(),
             conversion_name_input: String::new(),
             conversion_date_input: String::new(),
-            conversion_group_input: String::new(),
+            rate_column_input: String::new(),
             conversion_labels: ["conversion-required", "conversion-convert", "conversion-target", "conversion-name", "conversion-date", "conversion-group"].map(crate::i18n::lookup),
             posting_link_input: String::new(),
             posting_target_input: String::new(),
@@ -235,7 +258,15 @@ impl AddTableState {
     const POSTING_DATE_FIELD_INDEX: usize = 21;
     const LINK_MODE_FIELD_INDEX: usize = 22;
     const OVERRIDABLE_FIELD_INDEX: usize = 23;
-    const CONVERSION_GROUP_FIELD_INDEX: usize = 24;
+    const RATE_COLUMN_FIELD_INDEX: usize = 24;
+
+    pub(super) fn rate_input(&self) -> bool {
+        FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.link_target() == Some(RATE_EVIDENCE))
+    }
+
+    pub(super) fn rate(&self, name: &str) -> Option<&ExchangeRateDefinition> {
+        self.columns.iter().find(|column| column.name == name)?.exchange_rate.as_ref()
+    }
 
     fn conversion_enabled(&self) -> bool {
         FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())
@@ -304,7 +335,8 @@ impl AddTableState {
 
     fn link_columns(&self) -> impl Iterator<Item = &ColumnDefinition> {
         self.columns.iter().filter(|column| {
-            FieldType::parse(&column.data_type).is_ok_and(|kind| kind.link_target().is_some())
+            column.exchange_rate.is_none()
+                && FieldType::parse(&column.data_type).is_ok_and(|kind| kind.link_target().is_some())
         })
     }
 
@@ -381,7 +413,8 @@ impl AddTableState {
     pub fn supports_column_type(&self, field_type: &str) -> bool {
         let normalized = field_type.trim();
         if let Ok(FieldType::Link(target)) = FieldType::parse(normalized) {
-            return self.relation_tables.iter().any(|table| table == &target);
+            return (target == RATE_EVIDENCE && !self.is_global())
+                || self.relation_tables.iter().any(|table| table == &target);
         }
         if parse_projection_type(normalized).is_some() {
             return self.projection_source(normalized).is_some();
@@ -454,7 +487,8 @@ impl AddTableState {
         let is_money = parsed_type.as_ref().is_some_and(|kind| {
             kind.is_money() || *kind == FieldType::Accounting(AccountingField::Accounting)
         });
-        let currency = if is_money {
+        let standalone = self.rate_input();
+        let currency = if is_money || standalone {
             let currency = self.column_currency_input.trim().to_ascii_uppercase();
             if rusty_money::iso::find(&currency).is_none() {
                 return Some("Currency must be a three-letter ISO-4217 code".to_string());
@@ -463,29 +497,43 @@ impl AddTableState {
         } else {
             String::new()
         };
-        let conversion = if self.conversion_enabled() {
+        let mut new_rate = None;
+        let mut conversion = None;
+        if standalone || self.conversion_enabled() {
             if !self.required_dates().any(|column| column.name == self.conversion_date_input) {
                 return Some(crate::tr!("conversion-date-required"));
             }
-            let group = self.conversion_group_input.trim();
-            let target = self.conversion_target();
-            if !group.is_empty() && self.columns.iter().any(|column| {
-                column.conversion.as_ref().is_some_and(|other| other.rate_group == group
-                    && (column.currency != currency || other.target_currency != target
-                        || other.date_column != self.conversion_date_input))
-            }) {
+            let name = match (standalone, self.rate_column_input.trim()) {
+                (true, _) => column_name.clone(),
+                (false, "") => format!("{column_name}_rate"),
+                (false, chosen) => chosen.to_string(),
+            };
+            let rate = ExchangeRateDefinition {
+                source_currency: currency.clone(),
+                target_currency: self.conversion_target(),
+                date_column: self.conversion_date_input.clone(),
+                ..Default::default()
+            };
+            if rusty_money::iso::find(&rate.target_currency).is_none() {
                 return Some(crate::tr!("conversion-group-mismatch"));
             }
-            Some(common::proto::kompress::table_definition::ConversionDefinition {
-                column: self.conversion_name_input.trim().to_string(),
-                target_currency: target,
-                date_column: self.conversion_date_input.clone(),
-                rate_group: group.to_string(),
-                inherit_owner_rate: false,
-            })
-        } else {
-            None
-        };
+            if let Some(existing) = self.rate(&name) {
+                if existing != &rate {
+                    return Some(crate::tr!("conversion-group-mismatch"));
+                }
+            } else {
+                if (!standalone && name == column_name) || self.columns.iter().any(|column| column.name == name) {
+                    return Some(crate::tr!("error-column-name-exists"));
+                }
+                new_rate = Some(ColumnDefinition::rate(name.clone(), rate));
+            }
+            if !standalone {
+                conversion = Some(ConversionDefinition {
+                    column: self.conversion_name_input.trim().to_string(),
+                    rate_column: name,
+                });
+            }
+        }
         let ledger_postings = if self.posting_enabled() {
             let link = self.posting_link_input.trim();
             if !self.link_columns().any(|column| column.name == link) {
@@ -526,33 +574,39 @@ impl AddTableState {
         {
             return Some(crate::tr!("linked-value-mode-needs-copied", "link" => link));
         }
-        self.columns.push(ColumnDefinition {
-            link_mode,
-            name: column_name.clone(),
-            data_type: column_type.clone(),
-            indexed: !compound
-                && self
-                    .column_indexing_input
-                    .trim()
-                    .eq_ignore_ascii_case("yes"),
-            quantity_ledger,
-            money_mode: if is_money
-                && self
-                    .column_rounding_input
-                    .trim()
-                    .eq_ignore_ascii_case("half-up")
-            {
-                MoneyMode::Rounded
-            } else {
-                MoneyMode::Exact
-            },
-            currency,
-            selected: false,
-            required: parsed_type == Some(FieldType::Date) && self.column_required_input == "yes",
-            overridable: self.overridable_available() && self.column_overridable_input == "yes",
-            conversion,
-            ledger_postings,
-        });
+        if let Some(rate) = new_rate {
+            self.columns.push(rate);
+        }
+        if !standalone {
+            self.columns.push(ColumnDefinition {
+                link_mode,
+                name: column_name.clone(),
+                data_type: column_type.clone(),
+                indexed: !compound
+                    && self
+                        .column_indexing_input
+                        .trim()
+                        .eq_ignore_ascii_case("yes"),
+                quantity_ledger,
+                money_mode: if is_money
+                    && self
+                        .column_rounding_input
+                        .trim()
+                        .eq_ignore_ascii_case("half-up")
+                {
+                    MoneyMode::Rounded
+                } else {
+                    MoneyMode::Exact
+                },
+                currency,
+                selected: false,
+                required: parsed_type == Some(FieldType::Date) && self.column_required_input == "yes",
+                overridable: self.overridable_available() && self.column_overridable_input == "yes",
+                conversion,
+                exchange_rate: None,
+                ledger_postings,
+            });
+        }
 
         self.column_required_input = "no".to_string();
         self.posting_link_input.clear();
@@ -562,7 +616,7 @@ impl AddTableState {
         self.conversion_target_input.clear();
         self.conversion_name_input.clear();
         self.conversion_date_input.clear();
-        self.conversion_group_input.clear();
+        self.rate_column_input.clear();
         self.column_name_input.clear();
         self.column_type_input.clear();
         self.column_link_mode_input = LinkMode::Lookup.label().to_string();
@@ -606,7 +660,11 @@ impl AddTableState {
             .map(|column| column.name.clone())
             .collect::<Vec<_>>();
         if self.columns.iter().any(|column| !column.selected && column.conversion.as_ref()
-            .is_some_and(|conversion| deleted_names.contains(&conversion.date_column))) {
+            .is_some_and(|conversion| deleted_names.contains(&conversion.rate_column))) {
+            return Err(crate::tr!("conversion-rate-in-use"));
+        }
+        if self.columns.iter().any(|column| !column.selected && column.exchange_rate.as_ref()
+            .is_some_and(|rate| deleted_names.contains(&rate.date_column))) {
             return Err(crate::tr!("conversion-date-in-use"));
         }
         if self.columns.iter().any(|column| !column.selected && column.ledger_postings.iter()
