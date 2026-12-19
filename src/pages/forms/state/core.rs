@@ -14,6 +14,13 @@ impl FormState {
                     .or_else(|| self.stored_row_data.get(name)).map(String::as_str)
             });
             let kind = common::proto::kompress::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
+            if let Some(index) = self.fields.iter().position(|item| &item.data_key == field)
+                && let Some(&(id, version)) = self.company_autocomplete.selected.get(&index)
+                && raw.parse::<i64>().ok() == Some(id)
+            {
+                return kompress_app::value::accepted_link_value(id, version)
+                    .map(|value| (field.clone(), value));
+            }
             kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)
                 .map(|value| (field.clone(), value))
         }).collect()
