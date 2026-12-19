@@ -71,6 +71,23 @@ pub struct RateReview {
     pub review: common::proto::kompress::tables_data::OwnerMoveReview,
     pub profiles: Vec<String>,
     pub message: String,
+    pub change_position: Option<i32>,
+}
+
+impl RateReview {
+    pub fn show(&self, state: &mut AppState, instance: EditorInstanceId,
+        orchestrator: &mut crate::focus_manager::ClientFocusManager, change_position: Option<i32>) {
+        state.pending_rate_review = Some((instance, Self { change_position, ..self.clone() }));
+        crate::dialog::show_dialog(
+            orchestrator, &crate::tr!("conversion-review"), &self.message,
+            vec![crate::tr!("common-cancel"), crate::tr!("common-save")],
+            crate::ui::handlers::context::DialogPurpose::ConfirmRateReview,
+        );
+    }
+
+    pub fn matches(&self, form: &FormState) -> bool {
+        (form.id, form.row_revision, form.edit_version) == (self.id, self.revision, self.edit_version)
+    }
 }
 
 impl std::fmt::Display for RateReview {
@@ -335,7 +352,7 @@ async fn persist_form_state(
         }
         let update_result = if form_state.needs_rate_review() {
             use common::proto::kompress::tables_data::{PutTableDataConfirmedRequest, PutTableDataRequest};
-            let mut review = form_state.rate_review.take().unwrap_or_default();
+            let review = form_state.rate_review.take().unwrap_or_default();
             let request = PutTableDataConfirmedRequest {
                 update: Some(PutTableDataRequest {
                     profile_name: profile_name.clone(), table_name: table_name.clone(),
@@ -345,16 +362,25 @@ async fn persist_form_state(
                 owner_move: Some(review.clone()),
             };
             if review.preview_token.is_empty() {
-                let preview = grpc_client.preview_owner_move(request).await?;
-                let message = super::conversion_info::review_message(form_state, &preview);
-                if preview.preview_token.is_empty() {
-                    return Err(anyhow!(message));
-                }
-                review.preview_token = preview.preview_token;
-                return Err(RateReview {
+                let mut pending = RateReview {
                     id: form_state.id, revision: form_state.row_revision, edit_version: form_state.edit_version,
-                    review, profiles: form_state.confirmed_affected_profiles.clone(), message,
-                }.into());
+                    review, profiles: form_state.confirmed_affected_profiles.clone(),
+                    message: crate::tr!("conversion-review"), change_position: None,
+                };
+                let preview = match grpc_client.preview_owner_move(request).await {
+                    Ok(preview) => preview,
+                    Err(error) if is_versioned_update_confirmation(&error) => {
+                        pending.profiles = versioned_update_affected_profiles(&error);
+                        return Err(error.context(pending));
+                    }
+                    Err(error) => return Err(enrich_stale_error(grpc_client, form_state, error).await),
+                };
+                pending.message = super::conversion_info::review_message(form_state, &preview);
+                if preview.preview_token.is_empty() {
+                    return Err(anyhow!(pending.message));
+                }
+                pending.review.preview_token = preview.preview_token;
+                return Err(pending.into());
             }
             grpc_client.put_reviewed_table_data(request).await
         } else if form_state.confirm_versioned_update {

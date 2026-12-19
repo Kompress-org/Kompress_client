@@ -210,10 +210,13 @@ impl ActionExecutor {
                 let path = instance.path().to_string();
                 if index == 1 && state.editor_instance_for_path(&path) == instance
                     && let Some(form) = state.form_state_for_path(&path)
-                    && (form.id, form.row_revision, form.edit_version) == (review.id, review.revision, review.edit_version)
+                    && review.matches(form) && !review.review.preview_token.is_empty()
                 {
                     form.rate_review = Some(review.review);
                     form.confirmed_affected_profiles = review.profiles;
+                    if let Some(delta) = review.change_position {
+                        return Some(AppAction::FormSaveAndChangePosition { path, delta });
+                    }
                     return Some(AppAction::FormSave { path });
                 }
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
@@ -222,6 +225,18 @@ impl ActionExecutor {
                 let Some(path) = state.pending_versioned_update_path.take() else {
                     return None;
                 };
+                if let Some((instance, pending)) = state.pending_rate_review.take() {
+                    if index > 1 || state.editor_instance_for_path(&path) != instance
+                        || !state.form_state_for_path_ref(&path).is_some_and(|form| pending.matches(form))
+                    {
+                        state.interaction.command_message = crate::tr!("status-save-cancelled");
+                        return None;
+                    }
+                    // Retry the same refresh and obtain its preview after the profile decision.
+                    let form = state.form_state_for_path(&path)?;
+                    form.rate_review = Some(pending.review);
+                    if index == 1 { form.confirmed_affected_profiles = pending.profiles; }
+                }
                 if index == 0 {
                     return Some(AppAction::SaveFormRowVersion {
                         path,

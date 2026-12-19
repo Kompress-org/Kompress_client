@@ -396,6 +396,13 @@ pub fn handle_side_effect(
                     .block_on(crate::pages::forms::event::save_form(state, &path, grpc))
             });
             if let Err(error) = saved {
+                if let Some(review) = error.downcast_ref::<RateReview>()
+                    && !review.review.preview_token.is_empty()
+                {
+                    let instance = state.editor_instance_for_path(&path);
+                    review.show(state, instance, orchestrator, Some(delta));
+                    return tui_pages::ActionExecution::Failed;
+                }
                 state.interaction.command_message =
                     crate::tr!("status-save-failed", "error" => error.to_string());
                 if is_row_stale(&error) {

@@ -382,21 +382,16 @@ pub fn process_form_save_result(
                             vec![crate::tr!("common-ok")],
                             DialogPurpose::ComputedValuesChanged,
                         );
-                    } else if let Some(review) = failure.error.downcast_ref::<crate::pages::forms::RateReview>() {
-                        app_state.pending_rate_review = Some((failure.editor_instance.clone(), review.clone()));
-                        show_dialog(
-                            orchestrator, &crate::tr!("conversion-review"), &review.message,
-                            vec![crate::tr!("common-cancel"), crate::tr!("common-save")],
-                            DialogPurpose::ConfirmRateReview,
-                        );
                     } else if crate::pages::forms::is_versioned_update_confirmation(&failure.error)
                     {
+                        app_state.pending_rate_review = failure.error.downcast_ref::<crate::pages::forms::RateReview>()
+                            .map(|review| (failure.editor_instance.clone(), review.clone()));
                         let affected_profiles =
                             crate::pages::forms::versioned_update_affected_profiles(&failure.error);
                         app_state.pending_versioned_update_path =
                             Some(failure.editor_instance.path().to_string());
-                        if let Some(form) =
-                            app_state.form_state_for_path(failure.editor_instance.path())
+                        if app_state.pending_rate_review.is_none()
+                            && let Some(form) = app_state.form_state_for_path(failure.editor_instance.path())
                         {
                             form.confirmed_affected_profiles = affected_profiles;
                         }
@@ -415,6 +410,8 @@ pub fn process_form_save_result(
                             ],
                             DialogPurpose::ConfirmVersionedUpdate,
                         );
+                    } else if let Some(review) = failure.error.downcast_ref::<crate::pages::forms::RateReview>() {
+                        review.show(app_state, failure.editor_instance.clone(), orchestrator, None);
                     } else if crate::pages::forms::is_row_stale(&failure.error) {
                         app_state.interaction.command_message = crate::tr!(
                             "status-save-failed",
