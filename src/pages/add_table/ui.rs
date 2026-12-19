@@ -493,7 +493,11 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                     conversion.column.clone()
                 };
                 let read_only = crate::tr!("conversion-read-only");
-                rows.push(preview_row(theme, "", &name, "money", &read_only, &crate::tr!("conversion-amount")));
+                let mut label = crate::tr!("conversion-amount");
+                if !conversion.rate_group.is_empty() {
+                    label.push_str(&format!(" ({})", conversion.rate_group));
+                }
+                rows.push(preview_row(theme, "", &name, "money", &read_only, &label));
                 rows.push(preview_row(theme, "", &format!("{name} conversion"), "link(conversions)", &format!("{read_only}, COPIED"), &crate::tr!("conversion-proof")));
             }
         }

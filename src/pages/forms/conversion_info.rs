@@ -22,6 +22,8 @@ pub struct FormConversion {
     pub mode: Option<usize>,
     pub rate_date: Option<usize>,
     pub rate: Option<usize>,
+    pub rate_group: String,
+    pub inherited: bool,
     pub date: Option<usize>,
     pub date_name: String,
     /// Empty on accounting rows: they convert to the profile's accounting currency.
@@ -76,9 +78,19 @@ pub fn from_schema(
         let Some(source) = columns.iter().find(|column| &column.name == source_name) else { continue; };
         let definition = definitions.iter().find(|definition| &definition.name == source_name)
             .and_then(|definition| definition.conversion.as_ref());
-        let companion = |role: CompanionRole| columns.iter()
-            .find(|column| &column.generated_from == source_name && roles.get(column.name.as_str()) == Some(&role))
-            .and_then(|column| field_index(form, &column.name));
+        let group = definition.map(|rate| rate.rate_group.as_str()).unwrap_or_default();
+        let rate_source = if group.is_empty() {
+            source_name.as_str()
+        } else {
+            kompress_app::field_info::rate_group_source(columns, definitions, group)
+                .ok_or_else(|| crate::tr!("conversion-group-mismatch"))?
+        };
+        let companion = |role: CompanionRole| {
+            let origin = if role == CompanionRole::Converted { source_name.as_str() } else { rate_source };
+            columns.iter()
+                .find(|column| column.generated_from == origin && roles.get(column.name.as_str()) == Some(&role))
+                .and_then(|column| field_index(form, &column.name))
+        };
         let accounting = source.generated_from == "accounting";
         let date_name = definition.map(|conversion| conversion.date_column.as_str())
             .or_else(|| accounting.then(|| columns.iter().find(|column| {
@@ -98,6 +110,8 @@ pub fn from_schema(
                 mode: companion(CompanionRole::RateMode),
                 rate_date: companion(CompanionRole::RateDate),
                 rate: companion(CompanionRole::Rate),
+                rate_group: group.to_string(),
+                inherited: definition.is_some_and(|rate| rate.inherit_owner_rate),
                 date: field_index(form, date_name),
                 date_name: date_name.to_string(),
                 accounting,
@@ -180,7 +194,7 @@ impl FormConversion {
     }
 
     pub fn preview_request(&self, form: &FormState) -> Result<Option<PreviewDirectConversionRequest>, String> {
-        if form.is_search || form.proof_id(self).is_some() || self.status(form) != AmountStatus::WillConvert || self.target.is_empty() {
+        if form.is_search || self.inherited || form.proof_id(self).is_some() || self.status(form) != AmountStatus::WillConvert || self.target.is_empty() {
             return Ok(None);
         }
         let mode = self.mode(form).map_err(str::to_string)?;
@@ -418,7 +432,8 @@ impl FormState {
     pub fn conversion_field_locked(&self, field: usize) -> bool {
         !self.is_search && self.conversions.iter().any(|conversion| {
             let written = self.proof_id(conversion).is_some();
-            (written && [conversion.amount, conversion.currency_field, conversion.date, conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field)))
+            (conversion.inherited && [conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field)))
+                || (written && [conversion.amount, conversion.currency_field, conversion.date, conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field)))
                 || (conversion.rate_date == Some(field) && !matches!(conversion.mode(self), Ok(RateMode::Date | RateMode::DateAndRate)))
                 || (conversion.rate == Some(field) && !matches!(conversion.mode(self), Ok(RateMode::Rate | RateMode::DateAndRate)))
         })
@@ -453,7 +468,7 @@ impl FormState {
                 || conversion.rate_date == Some(field_index)
                 || conversion.rate == Some(field_index)
         }).min_by_key(|conversion| (self.proof_id(conversion).is_none(), conversion.status(self) != AmountStatus::WillConvert))?;
-        let rows = if self.proof_id(conversion).is_some() {
+        let mut rows = if self.proof_id(conversion).is_some() {
             self.proof_rows(conversion)
         } else if self.id > 0 && !self.has_unsaved_changes && conversion.amount.is_some_and(|index| self.waiting_conversion(index)) {
             self.waiting_rows(conversion)
@@ -466,6 +481,10 @@ impl FormState {
         } else {
             self.proof_rows(conversion)
         };
+        if !conversion.rate_group.is_empty() {
+            let label = if conversion.inherited { crate::tr!("conversion-group-inherited") } else { crate::tr!("conversion-group") };
+            rows.insert(0, (label, conversion.rate_group.clone()));
+        }
         Some((field.display_name.clone(), rows))
     }
 
@@ -1001,6 +1020,38 @@ mod tests {
         assert_eq!((conversion.mode, conversion.rate_date, conversion.rate), (Some(4), Some(6), Some(3)));
         assert_eq!(conversion.date, Some(8));
         assert!(!conversion.accounting);
+    }
+
+    #[test]
+    fn shared_selectors_preserve_each_aliased_amount_and_proof() {
+        use common::proto::kompress::table_definition::ConversionDefinition;
+        let columns = [
+            ("VAT", "money", "", CompanionRole::Unspecified),
+            ("VAT local", "money", "VAT", CompanionRole::Converted),
+            ("VAT proof", "link(conversions)", "VAT", CompanionRole::Conversion),
+            ("Net", "money", "", CompanionRole::Unspecified),
+            ("Net local", "money", "Net", CompanionRole::Converted),
+            ("Net proof", "link(conversions)", "Net", CompanionRole::Conversion),
+            ("Choice", "exchange_rate_mode", "Net", CompanionRole::RateMode),
+            ("Picked", "link(custom_rates)", "Net", CompanionRole::Rate),
+            ("Published", "date", "Net", CompanionRole::RateDate),
+        ].map(|(name, kind, source, role)| TableColumn {
+            name: name.into(), field_type: kind.into(), generated_from: source.into(), generated_role: role as i32,
+            ..Default::default()
+        });
+        let mut form = FormState::new("books".into(), "quotes".into(), columns.iter().map(|column| field(&column.name)).collect());
+        let definitions = ["VAT", "Net"].map(|name| ColumnDefinition {
+            name: name.into(), conversion: Some(ConversionDefinition {
+                rate_group: "Supplier".into(), inherit_owner_rate: true, ..Default::default()
+            }), ..Default::default()
+        });
+        form.conversions = from_schema(&form, &columns, &definitions).unwrap();
+        for (c, amount) in form.conversions.iter().zip([0, 3]) {
+            assert_eq!((c.amount, c.converted, c.proof), (Some(amount), Some(amount+1), Some(amount+2)));
+            assert_eq!((c.mode, c.rate, c.rate_date), (Some(6), Some(7), Some(8)));
+        }
+        assert_eq!(form.conversions.len(), 2);
+        assert!(form.conversion_field_locked(6));
     }
 
     #[test]

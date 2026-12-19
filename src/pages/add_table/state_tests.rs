@@ -275,6 +275,7 @@ mod tests {
                     column: "Converted price".into(),
                     target_currency: "EUR".into(),
                     date_column: "date".into(),
+                    ..Default::default()
                 }),
                 ledger_postings: Vec::new(),
             });

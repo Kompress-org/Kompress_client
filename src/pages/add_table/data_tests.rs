@@ -105,7 +105,7 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 23);
+        assert_eq!(state.field_count(), 25);
         assert_eq!(state.input_field_count(), 6);
         assert_eq!(state.field_name(10), "Indexing");
         assert_eq!(state.field_value(10), "no");
@@ -118,7 +118,7 @@ mod tests {
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 23);
+        assert_eq!(state.field_count(), 25);
         assert_eq!(state.input_field_count(), 9);
         assert_eq!(state.field_name(8), "Rounding");
         assert_eq!(state.field_value(8), "none");
@@ -460,6 +460,41 @@ mod tests {
         state.column_type_input = "money(2)".to_string();
         assert!(state.add_column_from_inputs().is_some());
         assert!(state.columns.is_empty());
+    }
+
+    #[test]
+    fn named_rate_suggests_existing_settings_and_checks_the_pair() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "Date".into();
+        state.column_type_input = "date".into();
+        state.column_required_input = "yes".into();
+        state.add_column_from_inputs();
+        for column in ["Net", "VAT"] {
+            state.column_name_input = column.into();
+            state.column_type_input = "money".into();
+            state.column_currency_input = "USD".into();
+            state.column_convert_input = "yes".into();
+            if column == "Net" {
+                state.conversion_target_input = "EUR".into();
+                state.conversion_date_input = "Date".into();
+            } else {
+                let groups = state.fetch_suggestions_sync(AddTableState::CONVERSION_GROUP_FIELD_INDEX, "Inv");
+                assert_eq!(groups[0].value_to_store, "Invoice");
+            }
+            state.set_field_value(AddTableState::CONVERSION_GROUP_FIELD_INDEX, "Invoice".into());
+            if column == "VAT" {
+                state.column_currency_input = "CZK".into();
+                assert!(state.add_column_from_inputs().is_some());
+                assert_eq!(state.columns.len(), 2);
+                state.column_currency_input = "USD".into();
+            }
+            state.add_column_from_inputs();
+            let rate = state.columns.last().unwrap().conversion.as_ref().unwrap();
+            assert_eq!(rate.rate_group, "Invoice");
+            assert_eq!(rate.target_currency, "EUR");
+            assert_eq!(rate.date_column, "Date");
+            assert!(state.conversion_group_input.is_empty());
+        }
     }
 
     #[test]

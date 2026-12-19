@@ -120,7 +120,8 @@ pub struct AddTableState {
     pub conversion_target_input: String,
     pub conversion_name_input: String,
     pub conversion_date_input: String,
-    pub(super) conversion_labels: [String; 5],
+    pub conversion_group_input: String,
+    pub(super) conversion_labels: [String; 6],
     pub posting_link_input: String,
     pub posting_target_input: String,
     pub posting_date_input: String,
@@ -175,7 +176,8 @@ impl Default for AddTableState {
             conversion_target_input: String::new(),
             conversion_name_input: String::new(),
             conversion_date_input: String::new(),
-            conversion_labels: ["conversion-required", "conversion-convert", "conversion-target", "conversion-name", "conversion-date"].map(crate::i18n::lookup),
+            conversion_group_input: String::new(),
+            conversion_labels: ["conversion-required", "conversion-convert", "conversion-target", "conversion-name", "conversion-date", "conversion-group"].map(crate::i18n::lookup),
             posting_link_input: String::new(),
             posting_target_input: String::new(),
             posting_date_input: String::new(),
@@ -207,7 +209,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 24;
+    const FIELD_COUNT: usize = 25;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -233,6 +235,7 @@ impl AddTableState {
     const POSTING_DATE_FIELD_INDEX: usize = 21;
     const LINK_MODE_FIELD_INDEX: usize = 22;
     const OVERRIDABLE_FIELD_INDEX: usize = 23;
+    const CONVERSION_GROUP_FIELD_INDEX: usize = 24;
 
     fn conversion_enabled(&self) -> bool {
         FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())
@@ -464,10 +467,21 @@ impl AddTableState {
             if !self.required_dates().any(|column| column.name == self.conversion_date_input) {
                 return Some(crate::tr!("conversion-date-required"));
             }
+            let group = self.conversion_group_input.trim();
+            let target = self.conversion_target();
+            if !group.is_empty() && self.columns.iter().any(|column| {
+                column.conversion.as_ref().is_some_and(|other| other.rate_group == group
+                    && (column.currency != currency || other.target_currency != target
+                        || other.date_column != self.conversion_date_input))
+            }) {
+                return Some(crate::tr!("conversion-group-mismatch"));
+            }
             Some(common::proto::kompress::table_definition::ConversionDefinition {
                 column: self.conversion_name_input.trim().to_string(),
-                target_currency: self.conversion_target(),
+                target_currency: target,
                 date_column: self.conversion_date_input.clone(),
+                rate_group: group.to_string(),
+                inherit_owner_rate: false,
             })
         } else {
             None
@@ -548,6 +562,7 @@ impl AddTableState {
         self.conversion_target_input.clear();
         self.conversion_name_input.clear();
         self.conversion_date_input.clear();
+        self.conversion_group_input.clear();
         self.column_name_input.clear();
         self.column_type_input.clear();
         self.column_link_mode_input = LinkMode::Lookup.label().to_string();
