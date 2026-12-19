@@ -1,4 +1,22 @@
 impl FormState {
+    pub(super) fn accepted_company(&self, index: usize) -> Option<(i64, i64)> {
+        let &(id, version) = self.company_autocomplete.selected.get(&index)?;
+        let column = &self.fields.get(index)?.data_key;
+        if self.is_overridable_field(column)
+            && !self.value_overrides.get(column).is_some_and(|entry| entry.is_manual())
+        {
+            return None;
+        }
+        (self.values.get(index)?.parse::<i64>().ok()? == id).then_some((id, version))
+    }
+
+    pub(super) fn accepted_company_links(&self) -> HashSet<String> {
+        self.company_autocomplete.selected.keys().filter_map(|&index| {
+            self.accepted_company(index)?;
+            Some(self.fields[index].data_key.clone())
+        }).collect()
+    }
+
     pub fn convert_save_data(
         &self,
         data: &HashMap<String, String>,
@@ -17,7 +35,7 @@ impl FormState {
                 .ok_or_else(|| format!("Unknown column '{field}'"))?;
             let plain = |raw: &str| {
                 if let Some(index) = self.fields.iter().position(|item| &item.data_key == field)
-                    && let Some(&(id, version)) = self.company_autocomplete.selected.get(&index)
+                    && let Some((id, version)) = self.accepted_company(index)
                     && raw.parse::<i64>().ok() == Some(id)
                 {
                     return kompress_app::value::accepted_link_value(id, version);
@@ -597,7 +615,9 @@ impl FormState {
             }
             let was_manual = self.baseline_manual.contains_key(&field.data_key);
             let mode = if self.value_overrides.get(&field.data_key).is_some_and(|entry| entry.is_manual()) {
-                if was_manual && self.baseline_values.get(index) == Some(&self.values[index]) {
+                if was_manual && self.baseline_values.get(index) == Some(&self.values[index])
+                    && self.accepted_company(index).is_none()
+                {
                     continue;
                 }
                 let value = self.canonical_server_value(index, &self.values[index])?;

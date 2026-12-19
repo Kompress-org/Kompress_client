@@ -100,7 +100,7 @@ pub async fn load_link_projections(
         &form_state.linked_value_sources,
         &form_state.stored_row_data,
         &row_data,
-        &std::collections::HashSet::new(),
+        &form_state.accepted_company_links(),
         &overrides,
     )
     .await?;

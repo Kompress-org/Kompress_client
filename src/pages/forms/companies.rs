@@ -416,7 +416,12 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                         .into();
             }
             Ok((selection, Some(row))) => {
+                let edit_version = form.edit_version;
                 form.set_field_value_with_mode(update.field, selection.id.to_string(), true);
+                if form.edit_version == edit_version {
+                    form.bump_edit_version();
+                }
+                super::scripts::mark_value_override(form, update.field);
                 *form
                     .company_autocomplete
                     .field_versions

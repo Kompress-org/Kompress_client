@@ -531,7 +531,7 @@ impl FormState {
         if self.rate_review.is_some() { return true; }
         let changed = |index: usize| {
             self.values.get(index) != self.baseline_values.get(index)
-                || self.company_autocomplete.selected.contains_key(&index)
+                || self.accepted_company(index).is_some()
                 || self.fields.get(index).is_some_and(|field| self.override_mode_changed(&field.data_key))
         };
         let mut has_draft_rate = false;
@@ -1151,9 +1151,11 @@ mod tests {
 
     #[test]
     fn accepting_a_new_company_version_reviews_the_link_even_with_the_same_id() {
+        use crate::pages::forms::scripts::{mark_value_override, reset_value_override};
         use common::company_registry::DIRECTORY_TABLE;
-        use common::proto::kompress::common::CellKind;
+        use common::proto::kompress::common::{CellKind, cell_value::Kind};
         use common::proto::kompress::table_structure::TableStructureResponse;
+        use kompress_app::scripts::{CopiedColumn, LinkedValueSource};
         let mut form = choice_form();
         form.id = 1;
         form.values[2] = "123".into();
@@ -1167,6 +1169,7 @@ mod tests {
         assert!(!form.needs_rate_review());
         form.company_autocomplete.selected.insert(8, (42, 3));
         assert!(form.needs_rate_review());
+        assert!(form.accepted_company_links().contains("Company"));
         let schema = TableStructureResponse {
             columns: vec![TableColumn {
                 name: "Company".into(), field_type: format!("link({DIRECTORY_TABLE})"),
@@ -1176,6 +1179,26 @@ mod tests {
         let data = HashMap::from([("Company".into(), "42".into())]);
         let writes = form.convert_save_data(&data, &schema).unwrap();
         assert_eq!(writes["Company"], common::cell_input::accepted_link_value(42, 3).unwrap());
+
+        form.linked_value_sources.push(LinkedValueSource {
+            link_column: "Order".into(), target_table: "Orders".into(),
+            columns: vec![CopiedColumn { output: "Company".into(), source: "Customer".into(), overridable: true }],
+        });
+        mark_value_override(&mut form, 8);
+        form.value_overrides.get_mut("Company").unwrap().expected = Some("42".into());
+        form.sync_baseline();
+        assert!(form.accepted_company_links().is_empty());
+        assert!(form.convert_save_data(&data, &schema).unwrap().is_empty());
+        form.company_autocomplete.selected.insert(8, (42, 4));
+        let writes = form.convert_save_data(&data, &schema).unwrap();
+        let accepted = common::cell_input::accepted_link_value(42, 4).unwrap();
+        assert_eq!(writes["Company"].kind, Some(Kind::ManualValue(Box::new(accepted))));
+        assert!(form.accepted_company_links().contains("Company"));
+        assert!(reset_value_override(&mut form, 8));
+        assert!(form.company_autocomplete.selected.is_empty());
+        assert!(form.accepted_company_links().is_empty());
+        let writes = form.convert_save_data(&data, &schema).unwrap();
+        assert!(matches!(&writes["Company"].kind, Some(Kind::ResetValue(_))));
     }
 
     #[test]

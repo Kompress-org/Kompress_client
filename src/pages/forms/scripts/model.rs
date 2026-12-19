@@ -107,6 +107,7 @@ pub fn reset_value_override(form: &mut FormState, index: usize) -> bool {
     } else {
         form.value_overrides.remove(&field.data_key);
     }
+    form.company_autocomplete.selected.remove(&index);
     form.set_field_value_with_mode(index, value, true);
     clear_dependent_script_fields(form, index);
     form.invalidate_pending_computed_recompute();
