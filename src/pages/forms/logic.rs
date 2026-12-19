@@ -209,6 +209,44 @@ mod tests {
     }
 
     #[test]
+    fn calculation_approval_belongs_to_the_displayed_revision_and_edit() {
+        let mut form = form_state(1, 1);
+        form.id = 42;
+        form.row_revision = 3;
+        form.set_table_scripts(vec![FormTableScript {
+            id: 1, target_column: "name".into(), target_column_type: common::field_type::FieldType::Text,
+            script: String::new(), description: String::new(), display_equation: String::new(),
+            dependencies: Vec::new(), client_evaluable: true, enforcement: Default::default(),
+        }]);
+        form.values[0] = "shown".into();
+        let review = super::CalculationReview {
+            displayed: super::DisplayedScripts::capture(&form).unwrap(),
+            changes: vec![kompress_app::scripts::ScriptChange {
+                column: "name".into(), before: "shown".into(), after: "approved".into(), currency: String::new(),
+            }],
+        };
+        let mut newer = form.clone();
+        newer.edit_version += 1;
+        assert!(!review.approve(&mut newer));
+        assert_eq!(newer.values[0], "shown");
+        let mut draft = form.clone();
+        draft.post_operation();
+        assert!(!review.approve(&mut draft));
+        let mut other = form.clone();
+        other.id += 1;
+        assert!(!review.approve(&mut other));
+        let mut refreshed = form.clone();
+        refreshed.values[0] = "updated".into();
+        assert!(!review.approve(&mut refreshed));
+        form.row_revision += 1;
+        assert!(!review.approve(&mut form));
+        form.row_revision -= 1;
+        assert!(review.approve(&mut form));
+        assert_eq!(form.values[0], "approved");
+        assert!(!review.approve(&mut form));
+    }
+
+    #[test]
     fn stale_details_show_equal_text_when_the_server_changed_override_mode() {
         use common::proto::kompress::tables_data::{GetTableDataResponse, OverrideSource, ValueOverride};
         let mut form = form_state(1, 1);

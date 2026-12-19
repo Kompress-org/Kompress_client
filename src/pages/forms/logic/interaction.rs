@@ -398,7 +398,15 @@ pub fn handle_side_effect(
             if let Err(error) = saved {
                 state.interaction.command_message =
                     crate::tr!("status-save-failed", "error" => error.to_string());
-                if is_row_stale(&error) {
+                if error.is::<CalculationReview>() {
+                    crate::dialog::functions::show_dialog(
+                        orchestrator,
+                        &crate::tr!("dialog-computed-values-changed-title"),
+                        &error.to_string(),
+                        vec![crate::tr!("common-ok")],
+                        crate::ui::handlers::context::DialogPurpose::ComputedValuesChanged,
+                    );
+                } else if is_row_stale(&error) {
                     crate::dialog::functions::show_dialog(
                         orchestrator,
                         &crate::tr!("dialog-row-stale-title"),
