@@ -39,6 +39,7 @@ impl FormState {
     pub fn sync_baseline(&mut self) {
         self.baseline_values = self.values.clone();
         self.baseline_manual = Self::manual_baseline(&self.script_overrides);
+        self.company_autocomplete.selected.clear();
         self.has_unsaved_changes = false;
     }
 
@@ -64,7 +65,7 @@ impl FormState {
     /// baseline, so reverting an edit clears the marker.
     pub fn recompute_unsaved_changes(&mut self) {
         if self.is_search { self.has_unsaved_changes = false; return; }
-        self.has_unsaved_changes = self
+        self.has_unsaved_changes = !self.company_autocomplete.selected.is_empty() || self
             .values
             .iter()
             .zip(self.baseline_values.iter())
