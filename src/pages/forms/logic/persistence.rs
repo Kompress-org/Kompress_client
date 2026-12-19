@@ -333,9 +333,7 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let update_result = if form_state.rate_review.is_some()
-            || form_state.conversions.iter().any(|conversion| !conversion.accounting)
-        {
+        let update_result = if form_state.needs_rate_review() {
             use common::proto::kompress::tables_data::{PutTableDataConfirmedRequest, PutTableDataRequest};
             let mut review = form_state.rate_review.take().unwrap_or_default();
             let request = PutTableDataConfirmedRequest {

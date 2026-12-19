@@ -499,6 +499,28 @@ impl FormState {
         })
     }
 
+    pub(crate) fn needs_rate_review(&self) -> bool {
+        if self.rate_review.is_some() { return true; }
+        let changed = |index: usize| self.values.get(index) != self.baseline_values.get(index);
+        let mut has_draft_rate = false;
+        for conversion in self.conversions.iter().filter(|conversion| !conversion.accounting) {
+            has_draft_rate = true;
+            // Hidden inputs and copied values can change during server-side calculation.
+            if conversion.amount.is_none() || conversion.proof.is_none() || conversion.date.is_none()
+                || (conversion.fixed_currency.is_empty() && conversion.currency_field.is_none())
+                || (self.proof_id(conversion).is_none() && conversion.status(self) == AmountStatus::WillConvert)
+                || [conversion.amount, conversion.currency_field, conversion.date,
+                    conversion.mode, conversion.rate_date, conversion.rate].into_iter().flatten().any(|index| {
+                        changed(index) || self.fields.get(index).is_some_and(|field| field.is_computed
+                            && !self.read_only_fields.contains(&index))
+                    })
+            {
+                return true;
+            }
+        }
+        has_draft_rate && self.fields.iter().enumerate().any(|(index, field)| field.is_link && changed(index))
+    }
+
     /// Saved proofs not read yet; loaded with the row, never while drawing.
     pub fn pending_proof_ids(&self) -> Vec<i64> {
         self.conversions
@@ -797,9 +819,10 @@ mod tests {
     }
 
     #[test]
-    fn written_conversion_is_excluded_and_its_inputs_are_locked() {
+    fn posted_conversion_is_excluded_and_its_inputs_are_locked() {
         use tui_pages::canvas::DataProvider;
         let mut form = form();
+        form.journal_id = Some(7);
         form.values = ["100", "", "123", "2026-11-02", "CZK"].map(str::to_string).to_vec();
         assert!(form.pending_conversions("EUR").is_empty());
         assert!(!form.has_waiting_conversion());
@@ -1044,6 +1067,29 @@ mod tests {
         form.values[4] = "CZK".into();
         form.set_read_only_fields(vec![1, 2]);
         form
+    }
+
+    #[test]
+    fn unrelated_edits_keep_the_draft_proof_without_a_rate_dialog() {
+        let mut form = choice_form();
+        form.fields.push(field("Memo"));
+        form.values.push(String::new());
+        form.values[2] = "123".into();
+        form.sync_baseline();
+        form.values[8] = "note".into();
+        assert!(!form.needs_rate_review());
+        for index in [0, 3, 4, 5, 6, 7] {
+            form.values[index].push('x');
+            assert!(form.needs_rate_review());
+            form.values[index].pop();
+        }
+        form.rate_review = Some(common::proto::kompress::tables_data::OwnerMoveReview {
+            refresh_rate_columns: vec!["amount".into()], ..Default::default()
+        });
+        assert!(form.needs_rate_review());
+        form.values[2].clear();
+        form.sync_baseline();
+        assert!(form.needs_rate_review());
     }
 
     #[test]
