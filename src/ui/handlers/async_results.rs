@@ -382,6 +382,13 @@ pub fn process_form_save_result(
                             vec![crate::tr!("common-ok")],
                             DialogPurpose::ComputedValuesChanged,
                         );
+                    } else if let Some(review) = failure.error.downcast_ref::<crate::pages::forms::RateReview>() {
+                        app_state.pending_rate_review = Some((failure.editor_instance.clone(), review.clone()));
+                        show_dialog(
+                            orchestrator, &crate::tr!("conversion-review"), &review.message,
+                            vec![crate::tr!("common-cancel"), crate::tr!("common-save")],
+                            DialogPurpose::ConfirmRateReview,
+                        );
                     } else if crate::pages::forms::is_versioned_update_confirmation(&failure.error)
                     {
                         let affected_profiles =

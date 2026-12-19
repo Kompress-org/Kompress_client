@@ -37,6 +37,7 @@ impl FormState {
     /// Snapshot the current values as the saved baseline and clear the unsaved
     /// marker. Call this after a successful load or save.
     pub fn sync_baseline(&mut self) {
+        self.rate_review = None;
         self.baseline_values = self.values.clone();
         self.has_unsaved_changes = false;
     }

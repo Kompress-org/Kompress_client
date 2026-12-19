@@ -361,6 +361,7 @@ impl FormState {
             is_global: false,
             confirm_versioned_update: false,
             confirmed_affected_profiles: Vec::new(),
+            rate_review: None,
             total_count: 0,
             current_position: 1,
             loaded_position: 1,

@@ -63,6 +63,24 @@ pub struct AsyncFormSaveFailure {
 
 pub type AsyncFormSaveOutcome = std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
 
+#[derive(Clone, Debug)]
+pub struct RateReview {
+    pub id: i64,
+    pub revision: i64,
+    pub edit_version: u64,
+    pub review: common::proto::kompress::tables_data::OwnerMoveReview,
+    pub profiles: Vec<String>,
+    pub message: String,
+}
+
+impl std::fmt::Display for RateReview {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for RateReview {}
+
 pub struct AsyncFormSaveCompletion {
     pub action_ticket: tui_pages::ActionTicket,
     pub outcome: AsyncFormSaveOutcome,
@@ -243,7 +261,7 @@ async fn persist_form_state(
     form_state: &mut FormState,
     schema: &TableStructureResponse,
 ) -> Result<(SaveOutcome, Option<i64>)> {
-    if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() {
+    if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() && form_state.rate_review.is_none() {
         return Ok((SaveOutcome::NoChange, None));
     }
 
@@ -315,7 +333,33 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let update_result = if form_state.confirm_versioned_update {
+        let update_result = if form_state.rate_review.is_some()
+            || form_state.conversions.iter().any(|conversion| !conversion.accounting)
+        {
+            use common::proto::kompress::tables_data::{PutTableDataConfirmedRequest, PutTableDataRequest};
+            let mut review = form_state.rate_review.take().unwrap_or_default();
+            let request = PutTableDataConfirmedRequest {
+                update: Some(PutTableDataRequest {
+                    profile_name: profile_name.clone(), table_name: table_name.clone(),
+                    id: form_state.id, data: converted_data, expected_revision: form_state.row_revision,
+                }),
+                expected_affected_profiles: form_state.confirmed_affected_profiles.clone(),
+                owner_move: Some(review.clone()),
+            };
+            if review.preview_token.is_empty() {
+                let preview = grpc_client.preview_owner_move(request).await?;
+                let message = super::conversion_info::review_message(form_state, &preview);
+                if preview.preview_token.is_empty() {
+                    return Err(anyhow!(message));
+                }
+                review.preview_token = preview.preview_token;
+                return Err(RateReview {
+                    id: form_state.id, revision: form_state.row_revision, edit_version: form_state.edit_version,
+                    review, profiles: form_state.confirmed_affected_profiles.clone(), message,
+                }.into());
+            }
+            grpc_client.put_reviewed_table_data(request).await
+        } else if form_state.confirm_versioned_update {
             grpc_client
                 .put_table_data_confirmed(
                     profile_name.clone(),
@@ -404,7 +448,7 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
         if form_state.is_search { return Ok(None); }
         super::companies::ensure_ready(form_state)?;
         form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
-        if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() {
+        if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() && form_state.rate_review.is_none() {
             return Ok(None);
         }
         if is_new_entry(form_state) && form_state.pending_post_operation.is_none() {
@@ -458,6 +502,8 @@ pub async fn execute_save_request(
             .map_err(|error| anyhow::Error::new(ComputedPreparationError(error)))?;
     }
 
+    // Confirmation belongs to the live editor revision that initiated this save.
+    form_state.edit_version = request.edit_version;
     let (outcome, journal_id) =
         persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
 

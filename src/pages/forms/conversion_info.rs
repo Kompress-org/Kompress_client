@@ -159,6 +159,60 @@ pub(crate) fn display_date(form: &FormState, date: &str) -> String {
     FieldSemantic::display_value(&JiffFieldType::Date.with_date_order(form.jiff_date_order), date)
 }
 
+pub(crate) fn review_message(
+    form: &FormState,
+    preview: &common::proto::kompress::tables_data::OwnerMovePreview,
+) -> String {
+    use common::proto::kompress::common::{CellValue, cell_value::Kind};
+    use common::proto::kompress::exchange_rates::ConversionEvidence;
+    fn cell(value: Option<&CellValue>) -> String {
+        match value.and_then(|value| value.kind.as_ref()) {
+            None | Some(Kind::Empty(_)) => "∅".into(),
+            Some(Kind::Money(money)) => money_label(money),
+            Some(Kind::Boolean(value)) => value.to_string(),
+            Some(Kind::Integer(value)) => value.to_string(),
+            Some(Kind::Decimal(value) | Kind::Text(value) | Kind::Temporal(value)) => value.clone(),
+            Some(Kind::Link(link)) => format!("#{}", link.id),
+            Some(Kind::ManualScript(value) | Kind::ResetScript(value)) => cell(Some(value)),
+        }
+    }
+    let evidence = |proof: Option<&ConversionEvidence>| {
+        let Some(proof) = proof else { return "∅".to_string() };
+        let mut source = proof.source_id.clone();
+        if let Some(id) = proof.official_observation_id {
+            source.push_str(&format!(" #{id}"));
+        } else if let Some(id) = proof.custom_rate_record_id {
+            source = format!("custom_rates #{id}");
+            if let Some(version) = proof.custom_rate_version {
+                source.push_str(&format!(" v{version}"));
+            }
+        }
+        if let Some(date) = &proof.rate_date {
+            source.push_str(&format!(" {}", display_date(form, date)));
+        }
+        let amount = proof.converted.as_ref().map(money_label).unwrap_or_default();
+        format!("{amount} ({source})")
+    };
+    let mut lines = vec![format!("{} #{}", form.table_name, form.id)];
+    for change in &preview.conversions {
+        let before = evidence(change.before.as_ref());
+        let after = if change.waiting { crate::tr!("rate-waiting") } else { evidence(change.after.as_ref()) };
+        lines.push(format!("{} #{} · {}  {before} → {after}", change.table_name, change.id, change.amount_column));
+    }
+    let describe = |change: &common::proto::kompress::tables_data::DuplicateValueChange| {
+        format!("{}  {} → {}", change.column, cell(change.before.as_ref()), cell(change.after.as_ref()))
+    };
+    lines.extend(preview.changes.iter().chain(&preview.underlying_copies).map(describe));
+    for ledger in &preview.ledgers {
+        lines.push(format!("{} #{}", ledger.table_name, ledger.id));
+        lines.extend(ledger.changes.iter().map(describe));
+        if !ledger.blocked_columns.is_empty() {
+            lines.push(format!("⚠ {}", ledger.blocked_columns.join(", ")));
+        }
+    }
+    lines.join("\n")
+}
+
 impl ConversionPreview {
     fn rows(&self, form: &FormState, conversion: &FormConversion) -> Vec<(String, String)> {
         let mut rows = form.waiting_rows(conversion);
@@ -252,7 +306,7 @@ impl FormConversion {
         if amount.is_empty() || currency.is_empty() {
             return AmountStatus::Waiting;
         }
-        if amount.parse::<rust_decimal::Decimal>().is_ok_and(|amount| amount.is_zero()) {
+        if self.accounting && amount.parse::<rust_decimal::Decimal>().is_ok_and(|amount| amount.is_zero()) {
             return AmountStatus::NothingToConvert(currency.to_string());
         }
         if !self.target.is_empty() && currency == self.target {
@@ -431,7 +485,7 @@ impl FormState {
 
     pub fn conversion_field_locked(&self, field: usize) -> bool {
         !self.is_search && self.conversions.iter().any(|conversion| {
-            let written = self.proof_id(conversion).is_some();
+            let written = (conversion.accounting || self.journal_id.is_some()) && self.proof_id(conversion).is_some();
             (conversion.inherited && [conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field)))
                 || (written && [conversion.amount, conversion.currency_field, conversion.date, conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field)))
                 || (conversion.rate_date == Some(field) && !matches!(conversion.mode(self), Ok(RateMode::Date | RateMode::DateAndRate)))
@@ -1055,6 +1109,34 @@ mod tests {
     }
 
     #[test]
+    fn review_shows_owned_conversions_with_source_versions_and_script_values() {
+        use common::proto::kompress::common::{CellValue, cell_value::Kind};
+        use common::proto::kompress::exchange_rates::ConversionEvidence;
+        use common::proto::kompress::tables_data::{ConversionChange, DuplicateValueChange, OwnerMovePreview};
+        let preview = OwnerMovePreview {
+            conversions: vec![ConversionChange {
+                table_name: "Items".into(), id: 21, amount_column: "Net".into(),
+                after: Some(ConversionEvidence {
+                    converted: Some(Money { amount: "12.5".into(), currency: "EUR".into() }),
+                    custom_rate_record_id: Some(32), custom_rate_version: Some(4),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            changes: vec![DuplicateValueChange {
+                column: "Units".into(),
+                after: Some(CellValue { kind: Some(Kind::Integer(8)) }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let text = review_message(&form(), &preview);
+        for expected in ["Items #21", "12.50 EUR", "custom_rates #32 v4", "Units  ∅ → 8"] {
+            assert!(text.contains(expected));
+        }
+    }
+
+    #[test]
     fn all_four_modes_lock_only_their_noneditable_inputs_and_clear_on_switch() {
         use tui_pages::canvas::DataProvider;
         for (mode, date_editable, rate_editable) in [
@@ -1072,6 +1154,8 @@ mod tests {
             if !rate_editable { assert!(form.values[7].is_empty()); }
             for index in [0, 3, 4, 5] { assert!(!form.is_computed_field(index)); }
             form.values[2] = "123".into();
+            for index in [0, 3, 4, 5] { assert!(!form.is_computed_field(index)); }
+            form.journal_id = Some(7);
             for index in [0, 3, 4, 5, 6, 7] {
                 assert!(form.is_computed_field(index));
                 let before = form.values.clone();

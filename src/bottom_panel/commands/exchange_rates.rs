@@ -36,10 +36,17 @@ impl ContextualCommand for ExchangeRatesCommand {
         arguments: &str,
         context: &CommandCompletionContext<'_>,
     ) -> Vec<CompletionEntry> {
+        if let Some(query) = arguments.strip_prefix("refresh ") {
+            return context.form_columns.iter()
+                .filter(|name| name.to_lowercase().starts_with(&query.to_lowercase()))
+                .map(|name| CompletionEntry::new(name, crate::tr!("conversion-review"))
+                    .with_insert_text(format!("{} refresh {name}", self.name())))
+                .collect();
+        }
         let parts = arguments.split_whitespace().collect::<Vec<_>>();
         if parts.len() <= 1 && !arguments.ends_with(char::is_whitespace) {
             let query = parts.first().copied().unwrap_or_default().to_lowercase();
-            return context
+            let mut suggestions: Vec<_> = context
                 .profile_names
                 .iter()
                 .filter(|name| name.to_lowercase().starts_with(&query))
@@ -48,6 +55,11 @@ impl ContextualCommand for ExchangeRatesCommand {
                         .with_insert_text(format!("{} {name}", self.name()))
                 })
                 .collect();
+            if "refresh".starts_with(&query) && !context.form_columns.is_empty() {
+                suggestions.push(CompletionEntry::new("refresh", crate::tr!("conversion-refresh-help"))
+                    .with_insert_text(format!("{} refresh ", self.name())));
+            }
+            return suggestions;
         }
         Vec::new()
     }
@@ -57,6 +69,22 @@ impl ContextualCommand for ExchangeRatesCommand {
         arguments: &str,
         context: &mut CommandExecutionContext<'_>,
     ) -> CommandExecutionResult {
+        if let Some(amount) = arguments.strip_prefix("refresh ").map(str::trim) {
+            if let crate::navigation::Page::Form(path) = context.current_page
+                && let Some(form) = context.state.form_state_for_path(path)
+                && form.id > 0 && !form.is_search && form.journal_id.is_none()
+                && form.conversions.iter().any(|entry| entry.amount_name == amount && !entry.accounting && !entry.inherited)
+            {
+                form.rate_review = Some(common::proto::kompress::tables_data::OwnerMoveReview {
+                    refresh_rate_columns: vec![amount.to_string()], ..Default::default()
+                });
+                return CommandExecutionResult::Action(crate::interaction::action::ResolvedAction::Keybind(
+                    crate::interaction::action::KeybindAction::Save,
+                ));
+            }
+            context.state.interaction.command_message = crate::tr!("conversion-refresh-help");
+            return CommandExecutionResult::Handled;
+        }
         let selected_profile = context.state.selected_profile.clone();
         let mut parts = arguments.split_whitespace().collect::<Vec<_>>();
         if parts.is_empty() {
