@@ -42,11 +42,14 @@ pub fn build(profile: &str, response: ListWaitingConversionsResponse) -> anyhow:
     let mut choices = Vec::new();
     for row in response.rows {
         let reason = WaitingReason::try_from(row.reason)?;
-        if reason == WaitingReason::Unspecified {
-            anyhow::bail!(label(reason));
+        if reason == WaitingReason::Unspecified || row.record_id <= 0
+            || row.rate_column.trim().is_empty() || row.source_currency.is_empty()
+            || row.amount.is_none() != row.amount_column_name.is_empty()
+        {
+            anyhow::bail!(label(WaitingReason::Unspecified));
         }
         let amount = row.amount.as_ref().map(|money| {
-            common::iso_money::money_from_proto(money)
+            common::iso_money::money_from_proto_in(money, &row.source_currency)
                 .map(|value| format!("{} {}", common::iso_money::money_text(&value), money.currency))
         }).transpose().map_err(anyhow::Error::msg)?;
         let column = if row.amount_column_name.is_empty() { row.rate_column } else { row.amount_column_name };
@@ -183,7 +186,11 @@ mod tests {
                 rows: vec![WaitingConversion {
                     table_name: "quotes".into(),
                     record_id: 42,
-                    amount_column_name: "Price".into(),
+                    amount_column_name: "Price".into(), rate_column: "Invoice".into(),
+                    source_currency: "USD".into(), target_currency: "EUR".into(),
+                    amount: Some(common::proto::kompress::common::Money {
+                        amount: "12.00".into(), currency: "USD".into(),
+                    }),
                     reason: WaitingReason::Ready.into(),
                     ..Default::default()
                 }],
@@ -198,5 +205,21 @@ mod tests {
         assert_eq!(row.id, 42);
         assert_eq!(row.reason, WaitingReason::Ready);
         assert_eq!(picker.title, Some(crate::tr!("healthcheck-cut-off")));
+    }
+
+    #[test]
+    fn a_waiting_amount_must_match_its_rate_currency() {
+        let mut row = WaitingConversion {
+            table_name: "quotes".into(), record_id: 7, rate_column: "Invoice".into(),
+            source_currency: "USD".into(), target_currency: "EUR".into(),
+            amount_column_name: "Net".into(), reason: WaitingReason::Ready.into(),
+            ..Default::default()
+        };
+        let page = |row| ListWaitingConversionsResponse { rows: vec![row], has_more: false };
+        assert!(build("company", page(row.clone())).is_err());
+        row.amount = Some(common::proto::kompress::common::Money {
+            amount: "12.00".into(), currency: "CZK".into(),
+        });
+        assert!(build("company", page(row)).is_err());
     }
 }
