@@ -500,7 +500,7 @@ mod tests {
         );
         state
             .update_from_response(LoadedFormRecord {
-                script_overrides: Vec::new(),
+                value_overrides: Vec::new(),
                 data: HashMap::from([
                     ("id".to_string(), "9".to_string()),
                     ("row_revision".to_string(), "1".to_string()),
@@ -1608,8 +1608,10 @@ mod tests {
     }
 
     #[test]
-    fn an_overridable_copy_keeps_its_override_until_its_link_moves() {
-        use common::proto::kompress::tables_data::{OverrideSource, ScriptOverrideWarning};
+    fn a_manual_copy_survives_link_changes_and_can_reset_even_at_the_same_value() {
+        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        use common::proto::kompress::tables_data::{OverrideSource, ValueOverride};
         let mut state = FormState::new(
             "profile".to_string(),
             "invoice".to_string(),
@@ -1643,37 +1645,92 @@ mod tests {
             ("id".to_string(), "7".to_string()),
             ("customer_id".to_string(), "42".to_string()),
             ("text".to_string(), "50".to_string()),
-        ]), 1).with_script_overrides(vec![ScriptOverrideWarning {
+        ]), 1).with_value_overrides(vec![ValueOverride {
             column: "text".to_string(),
             expected_value: "10".to_string(),
             actual_value: "50".to_string(),
             source: OverrideSource::CopiedLinkedValue as i32,
             ..Default::default()
         }])).unwrap();
-        let writes = |state: &FormState| state.copied_override_writes().unwrap();
+        use kompress_app::scripts::OverrideWrite;
+        let writes = |state: &FormState| state.override_writes().unwrap();
+        let schema = TableStructureResponse { columns: vec![TableColumn {
+            name: "text".into(), field_type: "text".into(), cell_kind: CellKind::Text as i32,
+            ..Default::default()
+        }], ..Default::default() };
+        let intent = |state: &FormState| state.convert_save_data(
+            &HashMap::from([("text".to_string(), state.values[1].clone())]), &schema,
+        ).unwrap().remove("text").unwrap().kind.unwrap();
 
-        assert!(state.script_overrides["text"].has_visible_override());
-        assert_eq!(state.script_overrides["text"].overridden_at, None);
-        assert_eq!(writes(&state), HashMap::from([("text".to_string(), "50".to_string())]));
+        assert!(state.value_overrides["text"].is_manual());
+        assert!(writes(&state).is_empty(), "a saved override is omitted until edited");
+        state.apply_link_projection_hydration(0, 42, &HashMap::from([("vat".into(), "90".into())]));
+        assert_eq!(state.value_overrides["text"].expected.as_deref(), Some("10"));
 
-        assert!(crate::pages::forms::scripts::reset_script_override(&mut state, 1));
+        assert!(crate::pages::forms::scripts::reset_value_override(&mut state, 1));
         assert_eq!(state.field_value(1), "10");
-        assert_eq!(writes(&state), HashMap::from([("text".to_string(), String::new())]), "a reset is written empty");
+        assert_eq!(writes(&state)["text"], OverrideWrite::Reset);
+        assert!(matches!(intent(&state), Kind::ResetValue(_)));
+        state.sync_baseline();
+        assert!(writes(&state).is_empty());
 
         state.set_field_value(1, "60".to_string());
-        assert!(state.script_overrides["text"].has_visible_override());
-        assert_eq!(writes(&state), HashMap::from([("text".to_string(), "60".to_string())]));
+        assert!(state.value_overrides["text"].is_manual());
+        assert_eq!(writes(&state)["text"], OverrideWrite::Manual("60".into()));
         state.set_field_value(1, "10".to_string());
-        assert!(!state.script_overrides["text"].has_visible_override(), "the copy is no override");
+        assert!(state.value_overrides["text"].is_manual());
+        assert!(state.has_unsaved_changes, "a manual choice changes the mode alone");
+        assert!(matches!(intent(&state), Kind::ManualValue(value) if value.kind == Some(Kind::Text("10".into()))));
+        state.sync_baseline();
+        assert!(crate::pages::forms::scripts::reset_value_override(&mut state, 1));
+        assert!(state.has_unsaved_changes);
+        assert!(matches!(intent(&state), Kind::ResetValue(_)));
 
         state.set_field_value(1, "60".to_string());
         state.set_field_value(0, "43".to_string());
         let _ = state.begin_link_projection_loads();
         let linked = HashMap::from([("vat".to_string(), "20".to_string())]);
         assert!(state.finish_link_projection_load(0, 43, Some(&linked)));
-        assert_eq!(state.field_value(1), "20", "another linked row replaces the override");
-        assert!(!state.script_overrides["text"].has_visible_override());
-        assert_eq!(writes(&state), HashMap::from([("text".to_string(), String::new())]));
+        assert_eq!(state.field_value(1), "60", "the manual choice survives a link move");
+        assert!(state.value_overrides["text"].is_manual());
+        assert!(crate::pages::forms::scripts::reset_value_override(&mut state, 1));
+        assert_eq!(state.field_value(1), "20");
+        assert_eq!(writes(&state)["text"], OverrideWrite::Reset);
+        state.set_field_value(1, String::new());
+        assert!(state.value_overrides["text"].is_manual());
+        assert!(state.override_writes().is_err());
+        assert!(crate::pages::forms::scripts::reset_value_override(&mut state, 1));
+        assert_eq!(writes(&state)["text"], OverrideWrite::Reset);
+        state.reset_to_empty();
+        assert_eq!(writes(&state)["text"], OverrideWrite::Automatic);
+        assert!(matches!(intent(&state), Kind::AutomaticValue(_)));
+    }
+
+    #[test]
+    fn deliberate_new_row_inputs_are_manual_and_clear_restores_automatic() {
+        use kompress_app::scripts::{CopiedColumn, LinkedValueSource, OverrideWrite};
+        let mut state = FormState::new("sales".into(), "items".into(), vec![semantic_field("text")]);
+        state.linked_value_sources = vec![LinkedValueSource {
+            link_column: "card".into(), target_table: "cards".into(),
+            columns: vec![CopiedColumn { output: "text".into(), source: "batch".into(), overridable: true }],
+        }];
+        let write = |state: &FormState| state.override_writes().unwrap().remove("text").unwrap();
+        state.begin_new_row();
+        assert_eq!(write(&state), OverrideWrite::Automatic);
+        state.apply_carry_transfer(
+            &BTreeMap::from([("text".into(), CarryRuleKind::Copy.rule("batch"))]),
+            &HashMap::from([("batch".into(), "B1".into())]),
+        ).unwrap();
+        assert_eq!(write(&state), OverrideWrite::Manual("B1".into()));
+        state.apply_carry_transfer(&BTreeMap::from([("text".into(), CarryRule::Clear)]), &HashMap::new()).unwrap();
+        assert_eq!(write(&state), OverrideWrite::Automatic);
+        state.active_filter = Some(FormFilter {
+            linked: Vec::new(), children: Vec::new(), child_reference_profile: None,
+            free_query: String::new(), constraints: Vec::new(), order: None,
+            locked_values: HashMap::from([("text".into(), "B2".into())]),
+        });
+        state.begin_new_row();
+        assert_eq!(write(&state), OverrideWrite::Manual("B2".into()));
     }
 
     #[test]
@@ -2203,11 +2260,11 @@ mod tests {
         state.baseline_values[1] = "2".to_string();
         state.values[2] = "30".to_string();
         state.link_display_map.insert(3, "Acme".to_string());
-        state.script_overrides.insert(
+        state.value_overrides.insert(
             "total".to_string(),
-            crate::pages::forms::scripts::ScriptOverride {
+            crate::pages::forms::scripts::FormOverride {
                 expected: Some("24".to_string()),
-                actual: Some("30".to_string()),
+                mode: crate::pages::forms::scripts::OverrideMode::Manual,
                 ..Default::default()
             },
         );
@@ -2278,7 +2335,7 @@ mod tests {
         let total = state.column_info.get_mut("total").unwrap();
         total.origin = FieldOriginKind::ScriptStrict;
         total.editability = FieldEditability::ReadOnly;
-        state.script_overrides.clear();
+        state.value_overrides.clear();
         let (_, rows) = state.semantic_data_menu(2).expect("strict script data menu");
         assert!(rows.contains(&row("Origin", "Formula (locked)")));
         assert!(rows.contains(&row("Editability", "Read-only")));

@@ -4,19 +4,42 @@ impl FormState {
         data: &HashMap<String, String>,
         schema: &common::proto::kompress::table_structure::TableStructureResponse,
     ) -> Result<HashMap<String, common::proto::kompress::common::CellValue>, String> {
-        data.iter().map(|(field, raw)| {
+        use common::proto::kompress::common::{CellValue, Empty, cell_value::Kind};
+        use kompress_app::scripts::OverrideWrite;
+        let mut writes = self.override_writes()?;
+        let mut converted = HashMap::new();
+        for (field, raw) in data {
+            let mode = writes.remove(field);
+            if mode.is_none() && self.is_overridable_field(field) {
+                continue;
+            }
             let column = schema.columns.iter().find(|column| &column.name == field)
                 .ok_or_else(|| format!("Unknown column '{field}'"))?;
-            let field_type = common::field_type::FieldType::parse(&column.field_type).map_err(|error| error.to_string())?;
-            let currency = common::money_layout::row_currency(column, |name| {
-                self.fields.iter().position(|field| field.data_key == name)
-                    .and_then(|index| self.values.get(index))
-                    .or_else(|| self.stored_row_data.get(name)).map(String::as_str)
-            });
-            let kind = common::proto::kompress::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
-            kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)
-                .map(|value| (field.clone(), value))
-        }).collect()
+            let plain = |raw: &str| {
+                if let Some(index) = self.fields.iter().position(|item| &item.data_key == field)
+                    && let Some(&(id, version)) = self.company_autocomplete.selected.get(&index)
+                    && raw.parse::<i64>().ok() == Some(id)
+                {
+                    return kompress_app::value::accepted_link_value(id, version);
+                }
+                let field_type = common::field_type::FieldType::parse(&column.field_type).map_err(|error| error.to_string())?;
+                let currency = common::money_layout::row_currency(column, |name| {
+                    self.fields.iter().position(|field| field.data_key == name)
+                        .and_then(|index| self.values.get(index))
+                        .or_else(|| self.stored_row_data.get(name)).map(String::as_str)
+                });
+                let kind = common::proto::kompress::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
+                kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)
+            };
+            let value = match mode {
+                Some(OverrideWrite::Automatic) => CellValue { kind: Some(Kind::AutomaticValue(Empty {})) },
+                Some(OverrideWrite::Reset) => CellValue { kind: Some(Kind::ResetValue(Empty {})) },
+                Some(OverrideWrite::Manual(value)) => CellValue { kind: Some(Kind::ManualValue(Box::new(plain(&value)?))) },
+                None => plain(raw)?,
+            };
+            converted.insert(field.clone(), value);
+        }
+        Ok(converted)
     }
 
     pub fn lay_out_money_fields(
@@ -380,6 +403,7 @@ impl FormState {
             date_words: kompress_app::date_words::DateWords::default(),
             accounting_year: None,
             baseline_values: values.clone(),
+            baseline_manual: HashMap::new(),
             values,
             has_unsaved_changes: false,
             conversions: Vec::new(),
@@ -414,7 +438,7 @@ impl FormState {
             linked_value_sources: Vec::new(),
             hidden_linked_values: HashMap::new(),
             app_mode: tui_pages::canvas::AppMode::Nor,
-            script_overrides: HashMap::new(),
+            value_overrides: HashMap::new(),
             table_scripts: Vec::new(),
             related_row_cache: HashMap::new(),
             script_dependency_cache: ScriptDependencyCache::default(),
@@ -557,20 +581,38 @@ impl FormState {
         Ok(row_data)
     }
 
-    /// What a save writes to the copied values the row may override: an override
-    /// is written, a value moved back to its copy is written empty so the server
-    /// resets it, and an untouched one is left out so the server keeps it.
-    pub fn copied_override_writes(&self) -> Result<HashMap<String, String>, String> {
+    pub fn is_overridable_field(&self, column: &str) -> bool {
+        self.is_overridable_copy(column) || self.table_scripts.iter()
+            .any(|script| script.target_column == column && !script.enforcement.is_strict())
+    }
+
+    /// The mode comes from the user's action. A saved manual choice can be
+    /// omitted until the user edits its value or explicitly resets it.
+    pub fn override_writes(&self) -> Result<HashMap<String, kompress_app::scripts::OverrideWrite>, String> {
+        use kompress_app::scripts::OverrideWrite;
         let mut writes = HashMap::new();
         for (index, field) in self.fields.iter().enumerate() {
-            if !self.is_overridable_copy(&field.data_key) {
+            if !self.is_overridable_field(&field.data_key) {
                 continue;
             }
-            if self.script_overrides.get(&field.data_key).is_some_and(|entry| !entry.preserved) {
-                writes.insert(field.data_key.clone(), self.canonical_server_value(index, &self.values[index])?);
-            } else if self.baseline_values.get(index) != Some(&self.values[index]) {
-                writes.insert(field.data_key.clone(), String::new());
-            }
+            let was_manual = self.baseline_manual.contains_key(&field.data_key);
+            let mode = if self.value_overrides.get(&field.data_key).is_some_and(|entry| entry.is_manual()) {
+                if was_manual && self.baseline_values.get(index) == Some(&self.values[index]) {
+                    continue;
+                }
+                let value = self.canonical_server_value(index, &self.values[index])?;
+                if self.is_overridable_copy(&field.data_key) && value.trim().is_empty() {
+                    return Err(crate::tr!("forms-copy-value-required", "field" => field.original_display_name.clone()));
+                }
+                OverrideWrite::Manual(value)
+            } else if was_manual {
+                OverrideWrite::Reset
+            } else if self.id == 0 {
+                OverrideWrite::Automatic
+            } else {
+                continue;
+            };
+            writes.insert(field.data_key.clone(), mode);
         }
         Ok(writes)
     }

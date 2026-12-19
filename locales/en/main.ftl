@@ -899,5 +899,8 @@ column-required-by = needed by { $columns }
 
 add-logic-enforcement-strict = Strict
 add-logic-enforcement-overridable = Overridable
+forms-stale-manual = manual
+forms-stale-automatic = automatic
 forms-script-override = Override { $actual } · Expected { $expected } · :reset_calculated
 forms-copied-override = Overridden { $actual } · Copied { $expected } · :reset_calculated
+forms-copy-value-required = Enter a value for { $field } or use :reset_calculated to restore the copied value.
