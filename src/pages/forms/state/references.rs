@@ -38,8 +38,27 @@ impl FormState {
     /// marker. Call this after a successful load or save.
     pub fn sync_baseline(&mut self) {
         self.baseline_values = self.values.clone();
+        self.baseline_manual = Self::manual_baseline(&self.value_overrides);
         self.company_autocomplete.selected.clear();
         self.has_unsaved_changes = false;
+    }
+
+    fn manual_baseline(overrides: &HashMap<String, super::scripts::FormOverride>) -> HashMap<String, String> {
+        overrides.iter()
+            .filter(|(_, entry)| entry.is_manual())
+            .map(|(column, entry)| (column.clone(), entry.expected.clone().unwrap_or_default()))
+            .collect()
+    }
+
+    /// Keep edits made during the save and compare them to the row that just committed.
+    pub(crate) fn update_saved_baseline(
+        &mut self,
+        values: Vec<String>,
+        overrides: &HashMap<String, super::scripts::FormOverride>,
+    ) {
+        self.baseline_values = values;
+        self.baseline_manual = Self::manual_baseline(overrides);
+        self.recompute_unsaved_changes();
     }
 
     /// Derive the unsaved marker by comparing current values against the saved
@@ -52,9 +71,11 @@ impl FormState {
             .zip(self.baseline_values.iter())
             .enumerate()
             .any(|(index, (value, baseline))| {
+                let column = &self.fields[index].data_key;
+                let manual = self.value_overrides.get(column).is_some_and(|entry| entry.is_manual());
                 !self.is_reference_display(index)
                     && !self.is_child_reference(index)
-                    && value != baseline
+                    && (value != baseline || manual != self.baseline_manual.contains_key(column))
             });
     }
 
@@ -184,10 +205,7 @@ impl FormState {
             .cloned()
             .unwrap_or_default()
         {
-            if let Some(value) = self.values.get_mut(field_index) {
-                value.clear();
-            }
-            self.forget_copied_override(field_index);
+            self.clear_projection(field_index);
         }
         if let Some(link_column) = self.fields.get(reference_field).map(|field| &field.data_key) {
             for source in &self.linked_value_sources {
@@ -243,7 +261,7 @@ impl FormState {
     }
 
     pub fn reset_to_empty(&mut self) {
-        self.script_overrides.clear();
+        self.value_overrides.clear();
         self.hidden_script_values.clear();
         self.conversion_previews.clear();
         self.conversion_preview_display.clear();
@@ -360,9 +378,9 @@ impl FormState {
         for reference in self.child_references.keys() {
             self.stored_row_data.remove(&self.fields[*reference].data_key);
         }
-        self.script_overrides.clear();
+        self.value_overrides.clear();
         self.hidden_script_values.clear();
-        super::scripts::initialize_script_overrides(self, record.script_overrides);
+        super::scripts::initialize_value_overrides(self, record.value_overrides)?;
         self.currency_source_links.clear();
         self.paired_currencies = self.money_groups.iter().filter_map(|group| {
             let name = Self::currency_group_name(group)?;

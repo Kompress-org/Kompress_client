@@ -881,7 +881,46 @@ mod tests {
     }
 
     #[test]
-    fn only_related_aggregates_make_edits_hydrate() {
+    fn generated_link_edits_invalidate_copied_dependents_but_leave_manual_prices_alone() {
+        use kompress_app::scripts::{CopiedColumn, LinkedValueSource};
+        let mut form = FormState::new(
+            "finance".into(), "invoice".into(),
+            vec![
+                make_field("selection", FieldType::Int, false),
+                make_field("product", FieldType::Link("products".into()), true),
+                make_field("price", FieldType::Int, false),
+                make_field("total", FieldType::Int, false),
+            ],
+        );
+        form.set_table_scripts(vec![
+            loop_test_script("total", "int", "(decimal-mul @price 2)", &["price"]),
+            loop_test_script("product", "link(products)", "@selection", &["selection"]),
+        ]);
+        form.linked_value_sources = vec![LinkedValueSource {
+            link_column: "product".into(),
+            target_table: "products".into(),
+            columns: vec![CopiedColumn {
+                output: "price".into(), source: "price".into(), overridable: true,
+            }],
+        }];
+        form.values = vec!["2".into(), "1".into(), "9".into(), "18".into()];
+        assert!(script_edits_need_hydration(&form));
+        let mut pinned = form.clone();
+        pinned.value_overrides.insert("price".into(), FormOverride {
+            mode: OverrideMode::Manual, ..Default::default()
+        });
+
+        clear_dependent_script_fields(&mut form, 0);
+        clear_dependent_script_fields(&mut pinned, 0);
+        assert!(form.values[1].is_empty());
+        assert!(form.values[3].is_empty());
+        assert_eq!(pinned.values[2], "9");
+        assert_eq!(pinned.values[3], "18");
+        assert!(pinned.value_overrides["price"].is_manual());
+    }
+
+    #[test]
+    fn related_aggregates_make_edits_hydrate() {
         let mut form = hidden_target_form();
         assert!(!script_edits_need_hydration(&form));
 
@@ -917,7 +956,7 @@ mod tests {
     }
 
     #[test]
-    fn edited_overridable_value_feeds_strict_scripts_after_unrelated_edit() {
+    fn edited_overridable_value_feeds_strict_scripts_until_reset() {
         use tui_pages::canvas::DataProvider;
 
         let mut form = overridable_form();
@@ -930,12 +969,48 @@ mod tests {
         recompute_script_fields(&mut form, false).unwrap();
 
         assert_eq!(form.values, ["10", "7", "14", "1"]);
-        assert!(form.script_overrides["unit"].has_visible_override());
+        assert!(form.value_overrides["unit"].is_manual());
 
         form.set_field_value(0, "12".into());
         recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values, ["12", "7", "14", "1"]);
+        assert!(reset_value_override(&mut form, 1));
+        recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(form.values, ["12", "12", "24", "1"]);
-        assert!(!form.script_overrides.contains_key("unit"));
+        assert!(!form.value_overrides.contains_key("unit"));
+    }
+
+    #[test]
+    fn a_manual_script_equal_to_the_result_and_its_reset_are_distinct_writes() {
+        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        use tui_pages::canvas::DataProvider;
+
+        let mut form = overridable_form();
+        form.id = 1;
+        form.values = ["10", "10", "20", "0"].map(str::to_owned).to_vec();
+        initialize_value_overrides(&mut form, Vec::new()).unwrap();
+        form.sync_baseline();
+        let schema = TableStructureResponse { columns: vec![TableColumn {
+            name: "unit".into(), field_type: "int".into(), cell_kind: CellKind::Integer as i32,
+            ..Default::default()
+        }], ..Default::default() };
+        let intent = |form: &FormState| form.convert_save_data(
+            &HashMap::from([("unit".to_string(), form.values[1].clone())]), &schema,
+        ).unwrap().remove("unit").unwrap().kind.unwrap();
+        form.set_field_value(1, "1".into());
+        form.set_field_value(1, "10".into());
+        recompute_script_fields(&mut form, false).unwrap();
+        assert!(form.has_unsaved_changes);
+        assert!(matches!(intent(&form), Kind::ManualValue(value) if value.kind == Some(Kind::Integer(10))));
+        form.sync_baseline();
+        assert!(reset_value_override(&mut form, 1));
+        recompute_script_fields(&mut form, false).unwrap();
+        assert!(form.has_unsaved_changes);
+        assert!(matches!(intent(&form), Kind::ResetValue(_)));
+        form.id = 0;
+        form.sync_baseline();
+        assert!(matches!(intent(&form), Kind::AutomaticValue(_)));
     }
 
     #[test]
@@ -945,42 +1020,54 @@ mod tests {
         let mut form = overridable_form();
         form.id = 1;
         form.values = ["10", "7", "14", "0"].map(str::to_owned).to_vec();
-        initialize_script_overrides(&mut form, Vec::new());
+        initialize_value_overrides(&mut form, Vec::new()).unwrap();
         recompute_script_fields(&mut form, false).unwrap();
 
-        let pin = &form.script_overrides["unit"];
-        assert!(pin.preserved);
-        assert!(!pin.has_visible_override());
+        let pin = &form.value_overrides["unit"];
+        assert!(!pin.is_manual());
         assert_eq!(pin.live_expected.as_deref(), Some("10"));
         assert_eq!(&form.values[1], "7");
         form.set_field_value(1, "8".into());
-        assert!(form.script_overrides["unit"].has_visible_override());
+        assert!(form.value_overrides["unit"].is_manual());
 
-        initialize_script_overrides(&mut form, Vec::new());
+        initialize_value_overrides(&mut form, Vec::new()).unwrap();
         form.set_field_value(0, "11".into());
         recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(&form.values[1], "11");
-        assert!(!form.script_overrides.contains_key("unit"));
+        assert!(!form.value_overrides.contains_key("unit"));
     }
 
     #[test]
-    fn historical_warning_displays_recorded_expected_and_resets_to_live_expected() {
+    fn a_missing_or_invalid_stored_override_source_is_rejected() {
+        let mut form = overridable_form();
+        form.id = 1;
+        for source in [0, -1, 3] {
+            let value = common::proto::kompress::tables_data::ValueOverride {
+                column: "unit".into(), source, ..Default::default()
+            };
+            assert!(initialize_value_overrides(&mut form, vec![value]).is_err());
+        }
+    }
+
+    #[test]
+    fn historical_override_displays_recorded_expected_and_resets_to_live_expected() {
         let mut form = overridable_form();
         form.id = 1;
         form.values = ["10", "7", "14", "0"].map(str::to_owned).to_vec();
-        initialize_script_overrides(&mut form, vec![
-            common::proto::kompress::tables_data::ScriptOverrideWarning {
+        initialize_value_overrides(&mut form, vec![
+            common::proto::kompress::tables_data::ValueOverride {
                 column: "unit".into(), expected_value: "9".into(), actual_value: "7".into(),
                 overridden_at: "2026-11-21T00:00:00Z".into(),
-                ..Default::default()
+                source: common::proto::kompress::tables_data::OverrideSource::Script as i32,
             },
-        ]);
+        ]).unwrap();
+        form.sync_baseline();
         recompute_script_fields(&mut form, false).unwrap();
 
-        assert_eq!(form.script_overrides["unit"].expected.as_deref(), Some("9"));
-        assert!(reset_script_override(&mut form, 1));
+        assert_eq!(form.value_overrides["unit"].expected.as_deref(), Some("9"));
+        assert!(reset_value_override(&mut form, 1));
         recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(form.values, ["10", "10", "20", "0"]);
-        assert!(!form.script_overrides.contains_key("unit"));
+        assert!(!form.value_overrides.contains_key("unit"));
     }
 }

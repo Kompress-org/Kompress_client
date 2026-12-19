@@ -26,8 +26,8 @@ pub fn render_form_page(
     let form = editor.data_provider();
     let index = editor.current_field();
     let override_help = form.fields.get(index)
-        .and_then(|field| Some((field, form.script_overrides.get(&field.data_key)?)))
-        .filter(|(_, entry)| !form.is_search && entry.has_visible_override())
+        .and_then(|field| Some((field, form.value_overrides.get(&field.data_key)?)))
+        .filter(|(_, entry)| !form.is_search && entry.is_manual())
         .map(|(field, entry)| {
             let actual = form.get_display_value_for_field(index);
             let expected = entry.live_expected.as_deref().or(entry.expected.as_deref()).unwrap_or_default();
@@ -113,8 +113,8 @@ pub fn render_form_page(
     let form = editor.data_provider();
     let label_styles: Vec<_> = (0..form.fields.len())
         .map(|index| {
-            let color = if !form.is_search && form.script_overrides.get(&form.fields[index].data_key)
-                .is_some_and(super::scripts::ScriptOverride::has_visible_override)
+            let color = if !form.is_search && form.value_overrides.get(&form.fields[index].data_key)
+                .is_some_and(super::scripts::FormOverride::is_manual)
             {
                 theme.warning.fg
             } else if form.is_child_reference(index) {

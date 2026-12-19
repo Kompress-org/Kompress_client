@@ -261,24 +261,27 @@ impl FormState {
             .cloned()
             .unwrap_or_default()
         {
-            if let Some(source_value) = data.get(&source_column)
-                && field_index < self.values.len()
-            {
+            if field_index < self.values.len() {
                 let column = self.fields[field_index].data_key.clone();
-                if self.is_overridable_copy(&column) {
-                    // The row keeps its override while its link stays on the same row.
-                    let same_row = self.link_projection_states.get(&reference_field)
-                        == Some(&LinkProjectionState::Loaded(id));
-                    if same_row
-                        && let Some(entry) = self.script_overrides.get_mut(&column)
-                        && !entry.preserved
+                let overridable = self.is_overridable_copy(&column);
+                // A field may have been refreshed independently of its link.
+                let saved = overridable && self.stored_row_data.get(&self.fields[reference_field].data_key)
+                    .and_then(|value| value.parse::<i64>().ok()) == Some(id);
+                let source_value = if saved {
+                    self.baseline_manual.get(&column).or_else(|| self.stored_row_data.get(&column))
+                } else {
+                    data.get(&source_column)
+                };
+                let Some(source_value) = source_value else { continue; };
+                if overridable {
+                    if let Some(entry) = self.value_overrides.get_mut(&column)
+                        && entry.is_manual()
                     {
                         entry.expected = Some(source_value.clone());
                         continue;
                     }
-                    self.script_overrides.insert(column, super::scripts::ScriptOverride {
+                    self.value_overrides.insert(column, super::scripts::FormOverride {
                         expected: Some(source_value.clone()),
-                        preserved: true,
                         ..Default::default()
                     });
                 }
@@ -336,10 +339,7 @@ impl FormState {
             let Some(id) = self.link_id(field_index) else {
                 if self.link_projection_states.remove(&field_index).is_some() {
                     for (projected, _) in self.link_projection_fields[&field_index].clone() {
-                        if let Some(value) = self.values.get_mut(projected) {
-                            value.clear();
-                        }
-                        self.forget_copied_override(projected);
+                        self.clear_projection(projected);
                     }
                     cleared = true;
                 }
@@ -363,11 +363,20 @@ impl FormState {
         (loads, cleared)
     }
 
-    /// Drops what the form knows about an overridable value whose link was emptied.
-    fn forget_copied_override(&mut self, field_index: usize) {
+    /// Only the underlying copy changes when the user replaces a link.
+    fn clear_projection(&mut self, field_index: usize) {
         let column = &self.fields[field_index].data_key;
         if self.is_overridable_copy(column) {
-            self.script_overrides.remove(column);
+            if let Some(entry) = self.value_overrides.get_mut(column)
+                && entry.is_manual()
+            {
+                entry.expected = Some(String::new());
+                return;
+            }
+            self.value_overrides.remove(column);
+        }
+        if let Some(value) = self.values.get_mut(field_index) {
+            value.clear();
         }
     }
 
@@ -575,7 +584,7 @@ impl FormState {
                 .iter()
                 .position(|field| field.data_key == data_key)
             {
-                self.set_field_value_with_mode(field_index, value, true);
+                self.assign_new_row_value(field_index, value);
             }
         }
     }

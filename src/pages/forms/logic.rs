@@ -64,26 +64,36 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
     }
 }
 
+pub(super) fn linked_write_modes(form_state: &FormState) -> Result<kompress_app::scripts::ValueWrites> {
+    // An overridable value's `expected` is the copy behind it.
+    Ok(kompress_app::scripts::ValueWrites {
+        submitted: form_state.override_writes().map_err(anyhow::Error::msg)?,
+        stored_copied: form_state
+            .baseline_manual
+            .iter()
+            .filter(|(column, _)| form_state.is_overridable_copy(column))
+            .map(|(column, expected)| (column.clone(), expected.clone()))
+            .collect(),
+        ..Default::default()
+    })
+}
+
 /// Puts the copied values the server will store into the form before a save, by
 /// the server's rule, so scripts calculate from them.
 pub async fn load_link_projections(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
 ) -> Result<()> {
-    if form_state.table_scripts.is_empty() || form_state.linked_value_sources.is_empty() {
+    // Script-generated links must settle before their projections can be loaded.
+    if scripts::has_calculated_link(form_state)
+        || form_state.linked_value_sources.is_empty()
+        || (form_state.table_scripts.is_empty()
+            && !form_state.linked_value_sources.iter().flat_map(|source| &source.columns).any(|column| column.overridable))
+    {
         return Ok(());
     }
     let row_data = form_state.script_row_data().map_err(anyhow::Error::msg)?;
-    // An overridable value's `expected` is the copy behind it.
-    let overrides = kompress_app::scripts::CopiedOverrides {
-        submitted: form_state.copied_override_writes().map_err(anyhow::Error::msg)?,
-        stored_copied: form_state
-            .script_overrides
-            .iter()
-            .filter(|(column, _)| form_state.is_overridable_copy(column))
-            .filter_map(|(column, entry)| Some((column.clone(), entry.expected.clone()?)))
-            .collect(),
-    };
+    let overrides = linked_write_modes(form_state)?;
     let values = kompress_app::scripts::saved_linked_values(
         grpc_client,
         &form_state.profile_name,
@@ -203,6 +213,29 @@ mod tests {
                 }],
             )
         }
+    }
+
+    #[test]
+    fn stale_details_show_equal_text_when_the_server_changed_override_mode() {
+        use common::proto::kompress::tables_data::{GetTableDataResponse, OverrideSource, ValueOverride};
+        let mut form = form_state(1, 1);
+        form.values[0] = "same".into();
+        form.sync_baseline();
+        let latest = GetTableDataResponse {
+            data: HashMap::from([("name".into(), "same".into())]),
+            value_overrides: vec![ValueOverride {
+                column: "name".into(),
+                source: OverrideSource::Script as i32,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let details = super::with_latest_row_details(anyhow::anyhow!("stale"), &form, &latest).to_string();
+        assert!(details.contains("Name"));
+        assert!(details.contains(crate::tr!("forms-stale-automatic").as_str()));
+        assert!(details.contains(crate::tr!("forms-stale-manual").as_str()));
+        assert!(!form.has_unsaved_changes);
+        assert!(form.baseline_manual.is_empty());
     }
 
     #[test]
