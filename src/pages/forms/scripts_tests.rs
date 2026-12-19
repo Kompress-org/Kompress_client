@@ -982,7 +982,7 @@ mod tests {
 
     #[test]
     fn a_manual_script_equal_to_the_result_and_its_reset_are_distinct_writes() {
-        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::common::{CellKind, cell_value::Kind, cell_write::Operation};
         use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
         use tui_pages::canvas::DataProvider;
 
@@ -997,20 +997,20 @@ mod tests {
         }], ..Default::default() };
         let intent = |form: &FormState| form.convert_save_data(
             &HashMap::from([("unit".to_string(), form.values[1].clone())]), &schema,
-        ).unwrap().remove("unit").unwrap().kind.unwrap();
+        ).unwrap().remove("unit").unwrap().operation.unwrap();
         form.set_field_value(1, "1".into());
         form.set_field_value(1, "10".into());
         recompute_script_fields(&mut form, false).unwrap();
         assert!(form.has_unsaved_changes);
-        assert!(matches!(intent(&form), Kind::ManualValue(value) if value.kind == Some(Kind::Integer(10))));
+        assert!(matches!(intent(&form), Operation::Manual(value) if value.kind == Some(Kind::Integer(10))));
         form.sync_baseline();
         assert!(reset_value_override(&mut form, 1));
         recompute_script_fields(&mut form, false).unwrap();
         assert!(form.has_unsaved_changes);
-        assert!(matches!(intent(&form), Kind::ResetValue(_)));
+        assert!(matches!(intent(&form), Operation::Automatic(_)));
         form.id = 0;
         form.sync_baseline();
-        assert!(matches!(intent(&form), Kind::AutomaticValue(_)));
+        assert!(matches!(intent(&form), Operation::Automatic(_)));
     }
 
     #[test]
@@ -1058,6 +1058,7 @@ mod tests {
             common::proto::kompress::tables_data::ValueOverride {
                 column: "unit".into(), expected_value: "9".into(), actual_value: "7".into(),
                 overridden_at: "2026-11-21T00:00:00Z".into(),
+                overridden_by: None,
                 source: common::proto::kompress::tables_data::OverrideSource::Script as i32,
             },
         ]).unwrap();

@@ -59,7 +59,7 @@ mod tests {
         let saved = form.convert_save_data(&form.canonical_row_data().unwrap(), &schema).unwrap();
         assert!(!saved.contains_key("Mena"));
         for name in ["Debit", "Credit"] {
-            let Some(Kind::Money(money)) = &saved[name].kind else { panic!("expected money"); };
+            let Some(Kind::Money(money)) = &saved[name].plain_value().unwrap().kind else { panic!("expected money"); };
             assert_eq!(money.currency, "EUR");
         }
         let mut default_form = form.clone();
@@ -1609,7 +1609,7 @@ mod tests {
 
     #[test]
     fn a_manual_copy_survives_link_changes_and_can_reset_even_at_the_same_value() {
-        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::common::{CellKind, cell_value::Kind, cell_write::Operation};
         use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
         use common::proto::kompress::tables_data::{OverrideSource, ValueOverride};
         let mut state = FormState::new(
@@ -1660,7 +1660,7 @@ mod tests {
         }], ..Default::default() };
         let intent = |state: &FormState| state.convert_save_data(
             &HashMap::from([("text".to_string(), state.values[1].clone())]), &schema,
-        ).unwrap().remove("text").unwrap().kind.unwrap();
+        ).unwrap().remove("text").unwrap().operation.unwrap();
 
         assert!(state.value_overrides["text"].is_manual());
         assert!(writes(&state).is_empty(), "a saved override is omitted until edited");
@@ -1669,8 +1669,8 @@ mod tests {
 
         assert!(crate::pages::forms::scripts::reset_value_override(&mut state, 1));
         assert_eq!(state.field_value(1), "10");
-        assert_eq!(writes(&state)["text"], OverrideWrite::Reset);
-        assert!(matches!(intent(&state), Kind::ResetValue(_)));
+        assert_eq!(writes(&state)["text"], OverrideWrite::Automatic);
+        assert!(matches!(intent(&state), Operation::Automatic(_)));
         state.sync_baseline();
         assert!(writes(&state).is_empty());
 
@@ -1680,11 +1680,11 @@ mod tests {
         state.set_field_value(1, "10".to_string());
         assert!(state.value_overrides["text"].is_manual());
         assert!(state.has_unsaved_changes, "a manual choice changes the mode alone");
-        assert!(matches!(intent(&state), Kind::ManualValue(value) if value.kind == Some(Kind::Text("10".into()))));
+        assert!(matches!(intent(&state), Operation::Manual(value) if value.kind == Some(Kind::Text("10".into()))));
         state.sync_baseline();
         assert!(crate::pages::forms::scripts::reset_value_override(&mut state, 1));
         assert!(state.has_unsaved_changes);
-        assert!(matches!(intent(&state), Kind::ResetValue(_)));
+        assert!(matches!(intent(&state), Operation::Automatic(_)));
 
         state.set_field_value(1, "60".to_string());
         state.set_field_value(0, "43".to_string());
@@ -1695,15 +1695,24 @@ mod tests {
         assert!(state.value_overrides["text"].is_manual());
         assert!(crate::pages::forms::scripts::reset_value_override(&mut state, 1));
         assert_eq!(state.field_value(1), "20");
-        assert_eq!(writes(&state)["text"], OverrideWrite::Reset);
+        assert_eq!(writes(&state)["text"], OverrideWrite::Automatic);
         state.set_field_value(1, String::new());
         assert!(state.value_overrides["text"].is_manual());
-        assert!(state.override_writes().is_err());
+        assert!(matches!(intent(&state), Operation::Manual(value) if matches!(value.kind, Some(Kind::Empty(_)))));
+        state.sync_baseline();
+        assert!(writes(&state).is_empty());
+        state.set_field_value(0, "44".to_string());
+        let _ = state.begin_link_projection_loads();
+        let latest = HashMap::from([("vat".to_string(), "30".to_string())]);
+        assert!(state.finish_link_projection_load(0, 44, Some(&latest)));
+        assert_eq!(state.field_value(1), "");
+        assert!(state.value_overrides["text"].is_manual());
         assert!(crate::pages::forms::scripts::reset_value_override(&mut state, 1));
-        assert_eq!(writes(&state)["text"], OverrideWrite::Reset);
+        assert_eq!(state.field_value(1), "30");
+        assert_eq!(writes(&state)["text"], OverrideWrite::Automatic);
         state.reset_to_empty();
         assert_eq!(writes(&state)["text"], OverrideWrite::Automatic);
-        assert!(matches!(intent(&state), Kind::AutomaticValue(_)));
+        assert!(matches!(intent(&state), Operation::Automatic(_)));
     }
 
     #[test]

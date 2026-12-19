@@ -104,7 +104,7 @@ impl ContextualCommand for ExchangeRatesCommand {
                         .post_table_data(
                             (*profile_name).to_string(),
                             CURRENCY_SOURCES_TABLE.to_string(),
-                            data,
+                            common::cell_input::value_writes(data),
                             PostOperation::new(),
                         )
                         .await?;

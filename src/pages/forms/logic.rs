@@ -65,16 +65,9 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
 }
 
 pub(super) fn linked_write_modes(form_state: &FormState) -> Result<kompress_app::scripts::ValueWrites> {
-    // An overridable value's `expected` is the copy behind it.
     Ok(kompress_app::scripts::ValueWrites {
         submitted: form_state.override_writes().map_err(anyhow::Error::msg)?,
-        stored_copied: form_state
-            .baseline_manual
-            .iter()
-            .filter(|(column, _)| form_state.is_overridable_copy(column))
-            .map(|(column, expected)| (column.clone(), expected.clone()))
-            .collect(),
-        ..Default::default()
+        stored_manual: form_state.baseline_manual.clone(),
     })
 }
 

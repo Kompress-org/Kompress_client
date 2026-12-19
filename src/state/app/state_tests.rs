@@ -278,7 +278,7 @@ mod child_carry_tests {
             assert_eq!(form.baseline_manual["description"], "Bolt");
             assert_eq!(form.values, form.baseline_values);
             assert!(form.has_unsaved_changes());
-            assert_eq!(form.override_writes().unwrap()["description"], kompress_app::scripts::OverrideWrite::Reset);
+            assert_eq!(form.override_writes().unwrap()["description"], kompress_app::scripts::OverrideWrite::Automatic);
         }
     }
 }

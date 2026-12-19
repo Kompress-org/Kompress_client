@@ -869,4 +869,3 @@ forms-stale-manual = ručne
 forms-stale-automatic = automaticky
 forms-script-override = Prepísané { $actual } · Očakávané { $expected } · :reset_calculated
 forms-copied-override = Prepísané { $actual } · Skopírované { $expected } · :reset_calculated
-forms-copy-value-required = Zadajte hodnotu do poľa { $field } alebo obnovte skopírovanú hodnotu príkazom :reset_calculated.

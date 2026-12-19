@@ -98,4 +98,3 @@ forms-stale-manual = kézi
 forms-stale-automatic = automatikus
 forms-script-override = Felülírva { $actual } · Várt érték { $expected } · :reset_calculated
 forms-copied-override = Felülírva { $actual } · Másolt érték { $expected } · :reset_calculated
-forms-copy-value-required = Adjon meg egy értéket a(z) { $field } mezőben, vagy állítsa vissza a másolt értéket a :reset_calculated paranccsal.
