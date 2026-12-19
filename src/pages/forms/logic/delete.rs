@@ -48,7 +48,7 @@ fn delete_form_row(
                 });
                 match (state.form_state_for_path_ref(path), latest) {
                     (Some(form_state), Ok(response)) => {
-                        with_latest_row_details(error, form_state, &response.data)
+                        with_latest_row_details(error, form_state, &response)
                     }
                     _ => error,
                 }

@@ -210,6 +210,29 @@ mod tests {
     }
 
     #[test]
+    fn stale_details_show_equal_text_when_the_server_changed_override_mode() {
+        use common::proto::kompress::tables_data::{GetTableDataResponse, OverrideSource, ValueOverride};
+        let mut form = form_state(1, 1);
+        form.values[0] = "same".into();
+        form.sync_baseline();
+        let latest = GetTableDataResponse {
+            data: HashMap::from([("name".into(), "same".into())]),
+            value_overrides: vec![ValueOverride {
+                column: "name".into(),
+                source: OverrideSource::Script as i32,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let details = super::with_latest_row_details(anyhow::anyhow!("stale"), &form, &latest).to_string();
+        assert!(details.contains("Name"));
+        assert!(details.contains(crate::tr!("forms-stale-automatic").as_str()));
+        assert!(details.contains(crate::tr!("forms-stale-manual").as_str()));
+        assert!(!form.has_unsaved_changes);
+        assert!(form.baseline_manual.is_empty());
+    }
+
+    #[test]
     fn save_retries_waiting_row_from_the_saving_editor() {
         use crate::editor_instance::EditorInstanceId;
         use crate::pages::forms::conversion_info::FormConversion;

@@ -173,8 +173,15 @@ fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
 fn with_latest_row_details(
     error: anyhow::Error,
     form_state: &FormState,
-    latest: &HashMap<String, String>,
+    latest: &common::proto::kompress::tables_data::GetTableDataResponse,
 ) -> anyhow::Error {
+    let mut latest_manual = std::collections::HashSet::new();
+    for value in &latest.value_overrides {
+        if let Err(message) = common::cell_input::override_source(value) {
+            return error.context(message);
+        }
+        latest_manual.insert(value.column.as_str());
+    }
     let differences = form_state
         .fields
         .iter()
@@ -183,20 +190,33 @@ fn with_latest_row_details(
         .enumerate()
         .filter(|(index, _)| !form_state.is_reference_display(*index) && !form_state.is_child_reference(*index))
         .filter_map(|(_, ((field, loaded), edited))| {
-            let current = latest.get(&field.data_key).cloned().unwrap_or_default();
-            (current != *loaded).then(|| {
-                if edited == loaded {
-                    format!(
-                        "{}: loaded {:?}, server now has {:?}",
-                        field.original_display_name, loaded, current
-                    )
-                } else {
-                    format!(
-                        "{}: loaded {:?}, server now has {:?}, your edit is {:?}",
-                        field.original_display_name, loaded, current, edited
-                    )
+            let name = &field.data_key;
+            let current = latest.data.get(name).map(String::as_str).unwrap_or_default();
+            let was_manual = form_state.baseline_manual.contains_key(name);
+            let now_manual = latest_manual.contains(name.as_str());
+            let edited_manual = form_state.value_overrides.get(name).is_some_and(|entry| entry.is_manual());
+            if current == loaded.as_str() && now_manual == was_manual {
+                return None;
+            }
+            let display = |value: &str, manual: bool| {
+                if was_manual == now_manual && was_manual == edited_manual {
+                    return format!("{value:?}");
                 }
-            })
+                let mode = if manual {
+                    crate::tr!("forms-stale-manual")
+                } else {
+                    crate::tr!("forms-stale-automatic")
+                };
+                format!("{value:?} ({mode})")
+            };
+            let mut detail = format!(
+                "{}: loaded {}, server now has {}",
+                field.original_display_name, display(loaded, was_manual), display(current, now_manual)
+            );
+            if edited != loaded || was_manual != edited_manual {
+                detail.push_str(&format!(", your edit is {}", display(edited, edited_manual)));
+            }
+            Some(detail)
         })
         .collect::<Vec<_>>();
 
@@ -227,7 +247,7 @@ async fn enrich_stale_error(
         )
         .await
     {
-        Ok(response) => with_latest_row_details(error, form_state, &response.data),
+        Ok(response) => with_latest_row_details(error, form_state, &response),
         Err(_) => error,
     }
 }
