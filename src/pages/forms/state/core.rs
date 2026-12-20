@@ -3,8 +3,8 @@ impl FormState {
         &self,
         data: &HashMap<String, String>,
         schema: &common::proto::kompress::table_structure::TableStructureResponse,
-    ) -> Result<HashMap<String, common::proto::kompress::common::CellValue>, String> {
-        use common::proto::kompress::common::{CellValue, Empty, cell_value::Kind};
+    ) -> Result<HashMap<String, common::proto::kompress::common::CellWrite>, String> {
+        use common::proto::kompress::common::CellWrite;
         use kompress_app::scripts::OverrideWrite;
         let mut writes = self.override_writes()?;
         let mut converted = HashMap::new();
@@ -32,10 +32,9 @@ impl FormState {
                 kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)
             };
             let value = match mode {
-                Some(OverrideWrite::Automatic) => CellValue { kind: Some(Kind::AutomaticValue(Empty {})) },
-                Some(OverrideWrite::Reset) => CellValue { kind: Some(Kind::ResetValue(Empty {})) },
-                Some(OverrideWrite::Manual(value)) => CellValue { kind: Some(Kind::ManualValue(Box::new(plain(&value)?))) },
-                None => plain(raw)?,
+                Some(OverrideWrite::Automatic) => CellWrite::automatic(),
+                Some(OverrideWrite::Manual(value)) => CellWrite::manual(plain(&value)?),
+                None => plain(raw)?.into(),
             };
             converted.insert(field.clone(), value);
         }
@@ -599,14 +598,8 @@ impl FormState {
                 if was_manual && self.baseline_values.get(index) == Some(&self.values[index]) {
                     continue;
                 }
-                let value = self.canonical_server_value(index, &self.values[index])?;
-                if self.is_overridable_copy(&field.data_key) && value.trim().is_empty() {
-                    return Err(crate::tr!("forms-copy-value-required", "field" => field.original_display_name.clone()));
-                }
-                OverrideWrite::Manual(value)
-            } else if was_manual {
-                OverrideWrite::Reset
-            } else if self.id == 0 {
+                OverrideWrite::Manual(self.canonical_server_value(index, &self.values[index])?)
+            } else if was_manual || self.id == 0 {
                 OverrideWrite::Automatic
             } else {
                 continue;

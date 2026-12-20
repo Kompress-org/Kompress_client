@@ -140,10 +140,20 @@ impl ActionExecutor {
                 }
                 KeybindAction::SaveAndQuit => {
                     if let Page::Form(path) = &router.current {
-                        let _ = tokio::task::block_in_place(|| {
+                        let saved = tokio::task::block_in_place(|| {
                             tokio::runtime::Handle::current()
                                 .block_on(crate::pages::forms::event::save_form(state, path, grpc))
                         });
+                        if let Err(error) = saved {
+                            crate::dialog::functions::show_dialog(
+                                orchestrator,
+                                &crate::tr!("dialog-save-failed-title"),
+                                &format!("{error:#}"),
+                                vec![crate::tr!("common-ok")],
+                                crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
+                            );
+                            return RoutingOutcome::none();
+                        }
                     }
                     global_handlers::force_quit(state, terminal);
                     RoutingOutcome::none()
