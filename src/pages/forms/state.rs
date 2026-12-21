@@ -99,6 +99,7 @@ pub struct FormState {
     pub conversions: Vec<super::conversion_info::FormConversion>,
     pub conversion_previews: HashMap<usize, super::conversion_info::ConversionPreview>,
     pub conversion_preview_display: HashMap<usize, String>,
+    pub(crate) draft_conversion_labels: HashMap<String, String>,
     pub conversion_preview_pending: bool,
     pub custom_rate_dates: HashMap<i64, String>,
     pub conversion_proofs: HashMap<i64, super::conversion_info::ProofDetails>,

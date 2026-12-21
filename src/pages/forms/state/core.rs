@@ -433,6 +433,7 @@ impl FormState {
             conversion_proofs: HashMap::new(),
             conversion_previews: HashMap::new(),
             conversion_preview_display: HashMap::new(),
+            draft_conversion_labels: HashMap::new(),
             conversion_preview_pending: true,
             custom_rate_dates: HashMap::new(),
             pending_post_operation: None,

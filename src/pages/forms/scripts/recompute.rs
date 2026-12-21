@@ -127,7 +127,8 @@ pub fn recompute_script_fields(
     let scripts = form_state
         .table_scripts
         .iter()
-        .filter(|script| script.client_evaluable && !form_state.field_state_labels.contains_key(&script.target_column))
+        .filter(|script| script.client_evaluable && !form_state.field_state_labels.contains_key(&script.target_column)
+            && !form_state.draft_conversion_labels.contains_key(&script.target_column))
         .cloned()
         .collect::<Vec<_>>();
 
@@ -207,7 +208,7 @@ fn client_script_target_index_map(form_state: &FormState) -> HashMap<String, usi
         .collect()
 }
 
-fn script_depends_on_field(
+pub(super) fn script_depends_on_field(
     script: &FormTableScript,
     current_table: &str,
     changed_field_key: &str,

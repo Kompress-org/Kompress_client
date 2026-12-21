@@ -12,7 +12,8 @@ impl FormComputedProvider {
             .table_scripts
             .iter()
             .filter(|script| script.client_evaluable && script.enforcement.is_strict()
-                && !form_state.field_state_labels.contains_key(&script.target_column))
+                && !form_state.field_state_labels.contains_key(&script.target_column)
+                && !form_state.draft_conversion_labels.contains_key(&script.target_column))
             .filter_map(|script| {
                 field_index_by_key
                     .get(&script.target_column)

@@ -473,8 +473,10 @@ impl FormState {
     }
 
     pub(crate) fn conversion_input_changed(&mut self, field: usize) {
+        let owner = self.owner_link_column.as_deref().and_then(|name| field_index(self, name));
         let affected = self.conversions.iter().filter(|conversion| {
-            [conversion.amount, conversion.currency_field, conversion.date, conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field))
+            (conversion.inherited && owner == Some(field)) ||
+                [conversion.amount, conversion.currency_field, conversion.date, conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field))
         }).cloned().collect::<Vec<_>>();
         if affected.is_empty() { return; }
         self.conversion_previews.clear();
@@ -496,6 +498,31 @@ impl FormState {
             if conversion.rate_date == Some(field) || conversion.mode == Some(field) {
                 self.clear_mismatched_rate(&conversion);
             }
+        }
+        // Keep the accepted proof available for inspection, but do not show
+        // its old result as the value of an edited draft.
+        self.draft_conversion_labels.clear();
+        if self.id <= 0 || self.is_search { return; }
+        let mut pending = Vec::new();
+        for conversion in &self.conversions {
+            let Some(output) = conversion.converted else { continue };
+            if conversion.accounting || self.baseline_values.get(output).is_none_or(String::is_empty) { continue; }
+            let changed = [conversion.amount, conversion.currency_field, conversion.date,
+                conversion.mode, conversion.rate_date, conversion.rate, owner.filter(|_| conversion.inherited)]
+                .into_iter().flatten().any(|index| self.values.get(index) != self.baseline_values.get(index)
+                    || self.override_mode_changed(&self.fields[index].data_key));
+            if changed { pending.push(self.fields[output].data_key.clone()); }
+        }
+        while let Some(column) = pending.pop() {
+            if self.draft_conversion_labels.contains_key(&column) { continue; }
+            for script in &self.table_scripts {
+                if super::scripts::script_depends_on_field(script, &self.table_name, &column)
+                    && !self.value_overrides.get(&script.target_column).is_some_and(|entry| entry.is_manual())
+                {
+                    pending.push(script.target_column.clone());
+                }
+            }
+            self.draft_conversion_labels.insert(column, crate::tr!("record-change-review"));
         }
     }
 
@@ -1261,6 +1288,21 @@ mod tests {
         form.values[4] = "CZK".into();
         form.set_read_only_fields(vec![1, 2]);
         form
+    }
+
+    #[test]
+    fn editing_saved_money_defers_its_converted_value_until_review_or_undo() {
+        let mut form = choice_form();
+        form.id = 7;
+        form.values[1] = "4.00".into();
+        form.values[2] = "123".into();
+        form.sync_baseline();
+        form.set_field_value_with_mode(0, "200".into(), true);
+        assert_eq!(form.get_display_value_for_field(1), crate::tr!("record-change-review"));
+        assert_eq!(form.values[2], "123");
+        form.set_field_value_with_mode(0, "100".into(), true);
+        assert_eq!(form.get_display_value_for_field(1), "4.00");
+        assert!(!form.has_unsaved_changes);
     }
 
     #[test]

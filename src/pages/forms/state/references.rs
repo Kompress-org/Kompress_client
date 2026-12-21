@@ -37,6 +37,7 @@ impl FormState {
     /// Snapshot the current values as the saved baseline and clear the unsaved
     /// marker. Call this after a successful load or save.
     pub fn sync_baseline(&mut self) {
+        self.draft_conversion_labels.clear();
         self.change_review = None;
         self.baseline_values = self.values.clone();
         self.baseline_manual = Self::manual_baseline(&self.value_overrides);
@@ -268,6 +269,7 @@ impl FormState {
     pub fn reset_to_empty(&mut self) {
         self.reload_warning = None;
         self.field_state_labels.clear();
+        self.draft_conversion_labels.clear();
         self.value_overrides.clear();
         self.hidden_script_values.clear();
         self.conversion_previews.clear();
@@ -322,7 +324,7 @@ impl FormState {
     pub fn field_state_label(&self, index: usize) -> Option<&str> {
         let name = &self.fields.get(index)?.data_key;
         if self.value_overrides.get(name).is_some_and(|entry| entry.is_manual()) { return None; }
-        self.field_state_labels.get(name).map(String::as_str)
+        self.field_state_labels.get(name).or_else(|| self.draft_conversion_labels.get(name)).map(String::as_str)
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
