@@ -226,6 +226,11 @@ mod tests {
         assert!(!form.canonical_row_data().unwrap().contains_key("name"));
         let snapshot = HashMap::from([("name".into(), "preview".into())]);
         assert!(form.convert_save_data(&snapshot, &Default::default()).unwrap().is_empty());
+        let mut scripts = form.table_scripts.clone();
+        scripts[0].client_evaluable = false;
+        form.set_table_scripts(scripts);
+        assert!(form.fields[0].is_computed);
+        assert!(!form.canonical_row_data().unwrap().contains_key("name"));
     }
 
     #[test]
