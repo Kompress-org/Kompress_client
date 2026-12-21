@@ -303,6 +303,7 @@ pub struct AppState {
     pub pending_post_as_new_path: Option<String>,
     pub pending_versioned_update_path: Option<String>,
     pub pending_rate_review: Option<(EditorInstanceId, crate::pages::forms::RateReview)>,
+    pub pending_calculation_save: Option<(EditorInstanceId, crate::pages::forms::CalculationReview)>,
     pub pending_missing_account: Option<PendingMissingAccount>,
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
@@ -410,6 +411,7 @@ impl AppState {
             pending_post_as_new_path: None,
             pending_versioned_update_path: None,
             pending_rate_review: None,
+            pending_calculation_save: None,
             pending_missing_account: None,
 
             #[cfg(feature = "ui-debug")]

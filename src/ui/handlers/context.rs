@@ -26,6 +26,7 @@ pub enum DialogPurpose {
     ConfirmPostAsNew,
     ConfirmVersionedUpdate,
     ConfirmRateReview,
+    ConfirmCalculatedSave,
     ComputedValuesChanged,
     ComputedRefreshFailed,
     ExportFailed,

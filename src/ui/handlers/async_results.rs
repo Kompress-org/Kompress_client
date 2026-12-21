@@ -371,6 +371,15 @@ pub fn process_form_save_result(
                                 DialogPurpose::SaveFormFailed,
                             );
                         }
+                    } else if let Some(review) = failure.error.downcast_ref::<crate::pages::forms::CalculationReview>() {
+                        app_state.pending_calculation_save = Some((failure.editor_instance.clone(), review.clone()));
+                        show_dialog(
+                            orchestrator,
+                            &crate::tr!("dialog-computed-values-changed-title"),
+                            &review.to_string(),
+                            vec![crate::tr!("common-cancel"), crate::tr!("record-calculation-save")],
+                            DialogPurpose::ConfirmCalculatedSave,
+                        );
                     } else if crate::pages::forms::is_computed_value_mismatch(&failure.error) {
                         let _ = crate::pages::forms::runtime::schedule_full_computed_refresh_for_instance(
                             grpc_client,
