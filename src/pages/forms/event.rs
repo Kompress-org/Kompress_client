@@ -133,6 +133,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.row_revision = result.row_revision;
             form_state.total_count = result.total_count;
             form_state.current_position = result.current_position;
+            form_state.reload_warning = result.reload_warning.clone();
             form_state.values = result.values;
             form_state.stored_row_data = result.stored_row_data;
             form_state.hidden_linked_values.clear();
@@ -214,7 +215,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             }
 
             let form_state = editor.data_provider_mut();
-            if form_state.has_unsaved_changes {
+            if form_state.has_unsaved_changes || form_state.id != id {
                 continue;
             }
 
@@ -223,6 +224,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.journal_id = result.journal_id;
             form_state.total_count = total_count;
             form_state.current_position = current_position;
+            form_state.reload_warning = result.reload_warning.clone();
             form_state.values = values.clone();
             form_state.stored_row_data = stored_row_data.clone();
             form_state.hidden_linked_values.clear();
@@ -235,9 +237,9 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         }
     }
 
-    app_state.interaction.command_message = match result.outcome {
+    app_state.interaction.command_message = result.reload_warning.unwrap_or_else(|| match result.outcome {
         SaveOutcome::NoChange => crate::tr!("status-no-changes"),
         SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
         SaveOutcome::CreatedNew(_) => crate::tr!("status-entry-created"),
-    };
+    });
 }

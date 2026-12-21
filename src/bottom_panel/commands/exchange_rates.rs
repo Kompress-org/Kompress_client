@@ -39,7 +39,7 @@ impl ContextualCommand for ExchangeRatesCommand {
         if let Some(query) = arguments.strip_prefix("refresh ") {
             return context.rate_columns.iter()
                 .filter(|name| name.to_lowercase().starts_with(&query.to_lowercase()))
-                .map(|name| CompletionEntry::new(name, crate::tr!("conversion-review"))
+                .map(|name| CompletionEntry::new(name, crate::tr!("record-change-review"))
                     .with_insert_text(format!("{} refresh {name}", self.name())))
                 .collect();
         }
@@ -75,7 +75,7 @@ impl ContextualCommand for ExchangeRatesCommand {
                 && form.id > 0 && !form.is_search && form.journal_id.is_none()
                 && form.conversions.iter().any(|entry| entry.rate_column == rate && !entry.accounting && !entry.inherited)
             {
-                form.rate_review = Some(common::proto::kompress::tables_data::OwnerMoveReview {
+                form.change_review = Some(common::proto::kompress::tables_data::RecordChangeReview {
                     refresh_rate_columns: vec![rate.to_string()], ..Default::default()
                 });
                 return CommandExecutionResult::Action(crate::interaction::action::ResolvedAction::Keybind(

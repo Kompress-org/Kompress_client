@@ -37,7 +37,7 @@ impl FormState {
     /// Snapshot the current values as the saved baseline and clear the unsaved
     /// marker. Call this after a successful load or save.
     pub fn sync_baseline(&mut self) {
-        self.rate_review = None;
+        self.change_review = None;
         self.baseline_values = self.values.clone();
         self.baseline_manual = Self::manual_baseline(&self.value_overrides);
         self.company_autocomplete.selected.clear();
@@ -266,6 +266,7 @@ impl FormState {
     }
 
     pub fn reset_to_empty(&mut self) {
+        self.reload_warning = None;
         self.value_overrides.clear();
         self.hidden_script_values.clear();
         self.conversion_previews.clear();
@@ -379,6 +380,7 @@ impl FormState {
             .get("row_revision")
             .and_then(|revision| revision.parse::<i64>().ok())
             .unwrap_or(0);
+        self.reload_warning = None;
         self.stored_row_data = record.data;
         for reference in self.child_references.keys() {
             self.stored_row_data.remove(&self.fields[*reference].data_key);

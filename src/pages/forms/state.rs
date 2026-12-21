@@ -54,11 +54,13 @@ pub struct FormState {
     /// Equal to `profile_name` except for a global table, which is visible from
     /// every profile but belongs to only one.
     pub owner_profile: String,
+    pub owner_link_column: Option<String>,
+    pub reload_warning: Option<String>,
     pub table_name: String,
     pub is_global: bool,
     pub confirm_versioned_update: bool,
     pub confirmed_affected_profiles: Vec<String>,
-    pub rate_review: Option<common::proto::kompress::tables_data::OwnerMoveReview>,
+    pub change_review: Option<common::proto::kompress::tables_data::RecordChangeReview>,
     /// Highest visible row id in ID mode; exact visible-row count in position
     /// mode or when `active_filter` is set.
     pub total_count: u64,
@@ -503,6 +505,9 @@ impl DataProvider for FormState {
     }
 
     fn display_value(&self, index: usize) -> Option<&str> {
+        if self.is_computed_field(index) && let Some(warning) = &self.reload_warning {
+            return Some(warning);
+        }
         self.conversion_preview_display.get(&index).or_else(|| self.link_display_map.get(&index))
             .map(|value| value.as_str())
             .or_else(|| {
@@ -540,6 +545,9 @@ impl DataProvider for FormState {
     }
 
     fn computed_field_value(&self, field_index: usize) -> Option<String> {
+        if self.is_computed_field(field_index) && let Some(warning) = &self.reload_warning {
+            return Some(warning.clone());
+        }
         if let Some(value) = self.conversion_preview_display.get(&field_index) { return Some(value.clone()); }
         self.is_computed_field(field_index)
             .then(|| self.values.get(field_index).cloned())

@@ -278,7 +278,7 @@ pub fn process_save_validation_result(
 pub fn process_form_save_result(
     receiver: &mut mpsc::Receiver<crate::pages::forms::AsyncFormSaveCompletion>,
     app_state: &mut AppState,
-    grpc_client: &crate::services::grpc_client::GrpcClient,
+    _grpc_client: &crate::services::grpc_client::GrpcClient,
     orchestrator: &mut ClientFocusManager,
 ) -> (bool, Option<(tui_pages::ActionTicket, bool)>) {
     match receiver.try_recv() {
@@ -291,11 +291,7 @@ pub fn process_form_save_result(
                     crate::pages::forms::apply_async_save_result(app_state, save_result)
                 }
                 Err(failure) => {
-                    if let Some(blocker) = crate::pages::forms::rate_dependency(&failure.error) {
-                        crate::pages::forms::show_rate_dependency(
-                            blocker, app_state, &failure.editor_instance, orchestrator,
-                        );
-                    } else if let Some(details) =
+                    if let Some(details) =
                         crate::pages::forms::missing_account_details(&failure.error)
                     {
                         let field_index = app_state
@@ -371,39 +367,15 @@ pub fn process_form_save_result(
                                 DialogPurpose::SaveFormFailed,
                             );
                         }
-                    } else if let Some(review) = failure.error.downcast_ref::<crate::pages::forms::CalculationReview>() {
-                        app_state.pending_calculation_save = Some((failure.editor_instance.clone(), review.clone()));
-                        show_dialog(
-                            orchestrator,
-                            &crate::tr!("dialog-computed-values-changed-title"),
-                            &review.to_string(),
-                            vec![crate::tr!("common-cancel"), crate::tr!("record-calculation-save")],
-                            DialogPurpose::ConfirmCalculatedSave,
-                        );
-                    } else if crate::pages::forms::is_computed_value_mismatch(&failure.error) {
-                        let _ = crate::pages::forms::runtime::schedule_full_computed_refresh_for_instance(
-                            grpc_client,
-                            app_state,
-                            &failure.editor_instance,
-                        );
-                        app_state.interaction.command_message =
-                            crate::tr!("status-computed-values-refreshed");
-                        show_dialog(
-                            orchestrator,
-                            &crate::tr!("dialog-computed-values-changed-title"),
-                            &crate::tr!("dialog-computed-values-changed-message"),
-                            vec![crate::tr!("common-ok")],
-                            DialogPurpose::ComputedValuesChanged,
-                        );
                     } else if crate::pages::forms::is_versioned_update_confirmation(&failure.error)
                     {
-                        app_state.pending_rate_review = failure.error.downcast_ref::<crate::pages::forms::RateReview>()
+                        app_state.pending_change_review = failure.error.downcast_ref::<crate::pages::forms::RecordReview>()
                             .map(|review| (failure.editor_instance.clone(), review.clone()));
                         let affected_profiles =
                             crate::pages::forms::versioned_update_affected_profiles(&failure.error);
                         app_state.pending_versioned_update_path =
                             Some(failure.editor_instance.path().to_string());
-                        if app_state.pending_rate_review.is_none()
+                        if app_state.pending_change_review.is_none()
                             && let Some(form) = app_state.form_state_for_path(failure.editor_instance.path())
                         {
                             form.confirmed_affected_profiles = affected_profiles;
@@ -423,7 +395,7 @@ pub fn process_form_save_result(
                             ],
                             DialogPurpose::ConfirmVersionedUpdate,
                         );
-                    } else if let Some(review) = failure.error.downcast_ref::<crate::pages::forms::RateReview>() {
+                    } else if let Some(review) = failure.error.downcast_ref::<crate::pages::forms::RecordReview>() {
                         review.show(app_state, failure.editor_instance.clone(), orchestrator, None);
                     } else if crate::pages::forms::is_row_stale(&failure.error) {
                         app_state.interaction.command_message = crate::tr!(
@@ -456,13 +428,6 @@ pub fn process_form_save_result(
                             DialogPurpose::ConfirmPostAsNew,
                         );
                     } else {
-                        if crate::pages::forms::is_computed_preparation_error(&failure.error) {
-                            let _ = crate::pages::forms::runtime::schedule_full_computed_refresh_for_instance(
-                                grpc_client,
-                                app_state,
-                                &failure.editor_instance,
-                            );
-                        }
                         app_state.interaction.command_message = crate::tr!(
                             "status-save-failed",
                             "error" => format!("{}", failure.error)

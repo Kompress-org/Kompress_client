@@ -24,8 +24,7 @@ impl ActionExecutor {
         let (purpose, index) = match result {
             DialogResult::Selected { purpose, index } => (purpose, index),
             DialogResult::Dismissed => {
-                state.pending_rate_review = None;
-                state.pending_calculation_save = None;
+                state.pending_change_review = None;
                 state.posting_templates.confirm = None;
                 state.posting_templates.discard = None;
                 state.accounting.pending = None;
@@ -206,14 +205,14 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
 
-            Some(DialogPurpose::ConfirmRateReview) => {
-                let (instance, review) = state.pending_rate_review.take()?;
+            Some(DialogPurpose::ConfirmRecordReview) => {
+                let (instance, review) = state.pending_change_review.take()?;
                 let path = instance.path().to_string();
                 if index == 1 && state.editor_instance_for_path(&path) == instance
                     && let Some(form) = state.form_state_for_path(&path)
                     && review.matches(form) && !review.review.preview_token.is_empty()
                 {
-                    form.rate_review = Some(review.review);
+                    form.change_review = Some(review.review);
                     form.confirmed_affected_profiles = review.profiles;
                     if let Some(delta) = review.change_position {
                         return Some(AppAction::FormSaveAndChangePosition { path, delta });
@@ -223,23 +222,11 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
 
-            Some(DialogPurpose::ConfirmCalculatedSave) => {
-                let (instance, review) = state.pending_calculation_save.take()?;
-                let path = instance.path().to_owned();
-                if index == 1 && state.editor_instance_for_path(&path) == instance
-                    && let Some(editor) = state.editor_for_instance(&instance)
-                    && review.approve(editor.data_provider_mut())
-                {
-                    return Some(AppAction::FormSave { path });
-                }
-                state.interaction.command_message = crate::tr!("status-save-cancelled");
-            }
-
             Some(DialogPurpose::ConfirmVersionedUpdate) => {
                 let Some(path) = state.pending_versioned_update_path.take() else {
                     return None;
                 };
-                if let Some((instance, pending)) = state.pending_rate_review.take() {
+                if let Some((instance, pending)) = state.pending_change_review.take() {
                     if index > 1 || state.editor_instance_for_path(&path) != instance
                         || !state.form_state_for_path_ref(&path).is_some_and(|form| pending.matches(form))
                     {
@@ -248,7 +235,7 @@ impl ActionExecutor {
                     }
                     // Retry the same refresh and obtain its preview after the profile decision.
                     let form = state.form_state_for_path(&path)?;
-                    form.rate_review = Some(pending.review);
+                    form.change_review = Some(pending.review);
                     if index == 1 { form.confirmed_affected_profiles = pending.profiles; }
                 }
                 if index == 0 {

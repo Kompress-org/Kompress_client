@@ -39,6 +39,7 @@ pub struct AsyncFormSaveResult {
     pub edit_version: u64,
     pub id: i64,
     pub row_revision: i64,
+    pub reload_warning: Option<String>,
     pub total_count: u64,
     pub current_position: u64,
     pub values: Vec<String>,
@@ -64,24 +65,24 @@ pub struct AsyncFormSaveFailure {
 pub type AsyncFormSaveOutcome = std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
 
 #[derive(Clone, Debug)]
-pub struct RateReview {
+pub struct RecordReview {
     pub id: i64,
     pub revision: i64,
     pub edit_version: u64,
-    pub review: common::proto::kompress::tables_data::OwnerMoveReview,
+    pub review: common::proto::kompress::tables_data::RecordChangeReview,
     pub profiles: Vec<String>,
     pub message: String,
     pub change_position: Option<i32>,
 }
 
-impl RateReview {
+impl RecordReview {
     pub fn show(&self, state: &mut AppState, instance: EditorInstanceId,
         orchestrator: &mut crate::focus_manager::ClientFocusManager, change_position: Option<i32>) {
-        state.pending_rate_review = Some((instance, Self { change_position, ..self.clone() }));
+        state.pending_change_review = Some((instance, Self { change_position, ..self.clone() }));
         crate::dialog::show_dialog(
-            orchestrator, &crate::tr!("conversion-review"), &self.message,
+            orchestrator, &crate::tr!("record-change-review"), &self.message,
             vec![crate::tr!("common-cancel"), crate::tr!("common-save")],
-            crate::ui::handlers::context::DialogPurpose::ConfirmRateReview,
+            crate::ui::handlers::context::DialogPurpose::ConfirmRecordReview,
         );
     }
 
@@ -90,32 +91,17 @@ impl RateReview {
     }
 }
 
-impl std::fmt::Display for RateReview {
+impl std::fmt::Display for RecordReview {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.message)
     }
 }
 
-impl std::error::Error for RateReview {}
+impl std::error::Error for RecordReview {}
 
 pub struct AsyncFormSaveCompletion {
     pub action_ticket: tui_pages::ActionTicket,
     pub outcome: AsyncFormSaveOutcome,
-}
-
-#[derive(Debug)]
-struct ComputedPreparationError(String);
-
-impl std::fmt::Display for ComputedPreparationError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for ComputedPreparationError {}
-
-pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
-    has_grpc_error_reason(error, common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON)
 }
 
 pub fn is_row_stale(error: &anyhow::Error) -> bool {
@@ -132,60 +118,6 @@ pub struct MissingAccountDetails {
     pub existing_prefix: String,
     pub currency: String,
     pub field: String,
-}
-
-pub(crate) fn rate_dependency(error: &anyhow::Error) -> Option<common::proto::kompress::tables_data::RateDependencyBlocker> {
-    error.chain().find_map(|cause| {
-        common::grpc_error::rate_dependency_blocker(cause.downcast_ref::<tonic::Status>()?)
-    })
-}
-
-// TODO #40: include dependent calculations in the reviewed save. Until then,
-// keep the open draft and let the user inspect the dependency without retrying.
-pub(crate) fn show_rate_dependency(
-    blocker: common::proto::kompress::tables_data::RateDependencyBlocker,
-    state: &mut AppState,
-    instance: &EditorInstanceId,
-    focus: &mut crate::focus_manager::ClientFocusManager,
-) {
-    use tui_pages::canvas::{CursorColumnPlacement, place_form_cursor};
-
-    let mut lines = vec![
-        crate::tr!("conversion-dependency-blocked"),
-        format!("{} · {}", crate::tr!("healthcheck-table"), blocker.table_name),
-    ];
-    if !blocker.input_column.is_empty() {
-        lines.push(format!("{} · {}", crate::tr!("conversion-dependency-input"), blocker.input_column));
-    }
-    if !blocker.calculation_column.is_empty() {
-        lines.push(format!("{} · {}", crate::tr!("conversion-dependency-result"), blocker.calculation_column));
-    }
-    if let Some(editor) = state.editor_for_instance(instance)
-        && editor.data_provider().table_name == blocker.table_name
-    {
-        let form = editor.data_provider();
-        if let Some(script) = form.column_info.get(&blocker.calculation_column)
-            .and_then(|column| column.script.as_ref()).filter(|script| !script.formula_preview.is_empty())
-        {
-            lines.push(script.formula_preview.clone());
-        }
-        let target = [&blocker.calculation_column, &blocker.input_column].into_iter()
-            .find_map(|name| form.fields.iter().position(|field| &field.data_key == name));
-        if let Some(index) = target {
-            let _ = place_form_cursor(editor, index, CursorColumnPlacement::Start);
-        }
-    }
-    let keep_rate = state.form_state_for_instance_ref(instance).is_some_and(FormState::can_keep_saved_rate);
-    lines.push(if keep_rate {
-        crate::tr!("conversion-dependency-keep-rate")
-    } else {
-        crate::tr!("conversion-dependency-next")
-    });
-    state.interaction.command_message = crate::tr!("conversion-dependency-blocked");
-    crate::dialog::show_dialog(
-        focus, &crate::tr!("dialog-save-failed-title"), &lines.join("\n"),
-        vec![crate::tr!("conversion-back-to-draft")], crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
-    );
 }
 
 pub fn missing_account_details(error: &anyhow::Error) -> Option<MissingAccountDetails> {
@@ -341,93 +273,12 @@ async fn enrich_stale_error(
     }
 }
 
-pub fn is_computed_preparation_error(error: &anyhow::Error) -> bool {
-    error
-        .chain()
-        .any(|cause| cause.downcast_ref::<ComputedPreparationError>().is_some())
-}
-
-/// Capture the visible strict fields before fetching any new dependencies.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct DisplayedScripts {
-    id: i64,
-    operation: Option<uuid::Uuid>,
-    revision: i64,
-    edit_version: u64,
-    values: HashMap<String, String>,
-}
-
-impl DisplayedScripts {
-    fn capture(form: &FormState) -> Result<Self> {
-        let mut values = HashMap::new();
-        for script in &form.table_scripts {
-            if !script.client_evaluable || !script.enforcement.is_strict() {
-                continue;
-            }
-            if let Some((index, field)) = form.fields.iter().enumerate().find(|(index, field)| {
-                !form.is_reference_display(*index) && field.data_key == script.target_column
-            }) {
-                let value = form.canonical_server_value(index, &form.values[index]).map_err(anyhow::Error::msg)?;
-                values.insert(field.data_key.clone(), value);
-            }
-        }
-        Ok(Self {
-            id: form.id,
-            operation: form.pending_post_operation.as_ref().map(|op| op.idempotency_key),
-            revision: form.row_revision,
-            edit_version: form.edit_version,
-            values,
-        })
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct CalculationReview {
-    displayed: DisplayedScripts,
-    changes: Vec<kompress_app::scripts::ScriptChange>,
-}
-
-impl CalculationReview {
-    /// Update the preview only for the same draft. The next save still
-    /// recalculates and compares every strict result before sending it.
-    pub fn approve(&self, form: &mut FormState) -> bool {
-        if DisplayedScripts::capture(form).as_ref().ok() != Some(&self.displayed) {
-            return false;
-        }
-        for change in &self.changes {
-            let Some(index) = form.fields.iter().enumerate().position(|(index, field)| {
-                !form.is_reference_display(index) && field.data_key == change.column
-            }) else { return false };
-            form.set_field_value_with_mode(index, change.after.clone(), false);
-        }
-        true
-    }
-}
-
-impl std::fmt::Display for CalculationReview {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", crate::tr!("record-calculation-review"))?;
-        for change in &self.changes {
-            let label = |value: &str| {
-                if value.is_empty() { crate::tr!("record-calculation-blank") }
-                else if change.currency.is_empty() { value.to_owned() }
-                else { format!("{} {}", value, change.currency) }
-            };
-            write!(f, "\n{}  {} → {}", change.column, label(&change.before), label(&change.after))?;
-        }
-        Ok(())
-    }
-}
-
-impl std::error::Error for CalculationReview {}
-
 async fn persist_form_state(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
     schema: &TableStructureResponse,
-    displayed: DisplayedScripts,
 ) -> Result<(SaveOutcome, Option<i64>)> {
-    if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() && form_state.rate_review.is_none() {
+    if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() && form_state.change_review.is_none() {
         return Ok((SaveOutcome::NoChange, None));
     }
 
@@ -443,22 +294,11 @@ async fn persist_form_state(
 
     let profile_name = form_state.profile_name.clone();
     let table_name = form_state.table_name.clone();
-    let mut data_map: HashMap<String, String> = form_state
+    let data_map: HashMap<String, String> = form_state
         .canonical_row_data()
         .map_err(|error| anyhow!(error))?;
-    data_map.extend(form_state.hidden_script_values.clone());
-    // The server accepts the write only if it matches its own calculation, so once it
-    // succeeds this is the stored row that scripts and links read until the next load.
-    let mut saved_row = form_state.script_row_data().map_err(|error| anyhow!(error))?;
-    saved_row.extend(form_state.hidden_script_values.clone());
-
     let converted_data = form_state.convert_save_data(&data_map, schema)
         .map_err(|user_error| anyhow!(user_error))?;
-
-    let changes = kompress_app::scripts::script_changes(&displayed.values, &converted_data, schema)?;
-    if !changes.is_empty() {
-        return Err(CalculationReview { displayed, changes }.into());
-    }
 
     let is_new_entry = is_new_entry(form_state);
 
@@ -498,24 +338,32 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let update_result = if form_state.needs_rate_review() {
+        let update_result = if form_state.needs_change_review() {
             use common::proto::kompress::tables_data::{PutTableDataConfirmedRequest, PutTableDataRequest};
-            let review = form_state.rate_review.take().unwrap_or_default();
+            let mut review = form_state.change_review.take().unwrap_or_default();
+            if review.preview_token.is_empty() && review.owner.is_none()
+                && let Some((table, id)) = form_state.owner_destination()?
+            {
+                let owner = grpc_client.get_table_data(profile_name.clone(), table, id).await?;
+                let revision = owner.data.get("row_revision")
+                    .context("Missing owner revision")?.parse::<i64>()?;
+                review.owner = Some(common::proto::kompress::tables_data::OwnerDestination { id, revision });
+            }
             let request = PutTableDataConfirmedRequest {
                 update: Some(PutTableDataRequest {
                     profile_name: profile_name.clone(), table_name: table_name.clone(),
                     id: form_state.id, data: converted_data, expected_revision: form_state.row_revision,
                 }),
                 expected_affected_profiles: form_state.confirmed_affected_profiles.clone(),
-                owner_move: Some(review.clone()),
+                change_review: Some(review.clone()),
             };
             if review.preview_token.is_empty() {
-                let mut pending = RateReview {
+                let mut pending = RecordReview {
                     id: form_state.id, revision: form_state.row_revision, edit_version: form_state.edit_version,
                     review, profiles: form_state.confirmed_affected_profiles.clone(),
-                    message: crate::tr!("conversion-review"), change_position: None,
+                    message: crate::tr!("record-change-review"), change_position: None,
                 };
-                let preview = match grpc_client.preview_owner_move(request).await {
+                let preview = match grpc_client.preview_record_change(request).await {
                     Ok(preview) => preview,
                     Err(error) if is_versioned_update_confirmation(&error) => {
                         pending.profiles = versioned_update_affected_profiles(&error);
@@ -576,27 +424,16 @@ async fn persist_form_state(
             ));
         }
     };
-    saved_row.insert("id".to_string(), form_state.id.to_string());
-    saved_row.insert("row_revision".to_string(), form_state.row_revision.to_string());
-    form_state.stored_row_data = saved_row;
-    form_state.hidden_linked_values.clear();
-    if form_state.conversions.iter().any(|entry| !entry.rate_column.is_empty())
-        || schema.columns.iter().any(|column| column.generated
-        && (column.generated_from == "accounting"
-            || common::field_type::FieldType::parse(&column.field_type).is_ok_and(|kind|
-                kind.is_money() || kind.link_target() == Some("conversions"))))
-    {
-        // The row is already saved: a failed refresh only leaves server values stale.
-        match grpc_client.get_table_data(profile_name, table_name, form_state.id).await {
-            Ok(response) => {
-                let record = super::LoadedFormRecord::from_table_response(response, form_state.current_position);
-                if let Err(error) = form_state.update_from_response(record) {
-                    tracing::debug!("Could not refresh the saved row: {error}");
-                }
-                hydrate_link_display(grpc_client, form_state).await;
-            }
-            Err(error) => tracing::debug!("Could not refresh the saved row: {error:#}"),
-        }
+    // A committed write must never be retried just because the read failed.
+    let loaded = grpc_client.get_table_data(profile_name, table_name, form_state.id).await
+        .and_then(|response| {
+            let record = super::LoadedFormRecord::from_table_response(response, form_state.current_position);
+            form_state.update_from_response(record).map_err(anyhow::Error::msg)
+        });
+    if let Err(error) = loaded {
+        form_state.reload_warning = Some(format!("{} · {error:#}", crate::tr!("record-reload-required")));
+    } else {
+        hydrate_link_display(grpc_client, form_state).await;
     }
 
     Ok((outcome, journal_id))
@@ -619,7 +456,7 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
         };
 
         // A refresh belongs to this attempt only, even when preparation fails.
-        let review = form_state.rate_review.take();
+        let review = form_state.change_review.take();
         if form_state.is_search { return Ok(None); }
         super::companies::ensure_ready(form_state)?;
         form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
@@ -631,7 +468,7 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
         }
 
         let mut draft = form_state.clone();
-        draft.rate_review = review;
+        draft.change_review = review;
         (
             format!("{}.{}", form_state.profile_name, form_state.table_name),
             form_state.table_name.clone(),
@@ -664,24 +501,14 @@ pub async fn execute_save_request(
     grpc_client: &mut GrpcClient,
 ) -> Result<AsyncFormSaveResult> {
     let mut form_state = request.form_state;
-    let displayed = DisplayedScripts::capture(&form_state)?;
     let draft_keys = AppState::draft_keys_for_form(&request.path, &form_state);
     let previous_journal_id = form_state.journal_id;
     form_state.currency_source_links.clear();
     form_state.follow_currency_sources(grpc_client).await?;
-    crate::pages::forms::logic::load_link_projections(grpc_client, &mut form_state)
-        .await
-        .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
-    if !form_state.table_scripts.is_empty() {
-        scripts::refresh_script_fields(grpc_client, &mut form_state, true)
-            .await
-            .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
-    }
-
     // Confirmation belongs to the live editor revision that initiated this save.
     form_state.edit_version = request.edit_version;
     let (outcome, journal_id) =
-        persist_form_state(grpc_client, &mut form_state, request.schema.as_ref(), displayed).await?;
+        persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
 
     Ok(AsyncFormSaveResult {
         path: request.path,
@@ -691,6 +518,7 @@ pub async fn execute_save_request(
         edit_version: request.edit_version,
         id: form_state.id,
         row_revision: form_state.row_revision,
+        reload_warning: form_state.reload_warning,
         total_count: form_state.total_count,
         current_position: form_state.current_position,
         values: form_state.values,
@@ -714,7 +542,7 @@ pub async fn save(
     grpc_client: &mut GrpcClient,
 ) -> Result<Option<FormSaveResult>> {
     let editor_instance = app_state.editor_instance_for_path(path);
-    let (schema, profile_name, displayed) = if let Some(fs) = app_state.form_state_for_path_ref(path) {
+    let (schema, profile_name) = if let Some(fs) = app_state.form_state_for_path_ref(path) {
         super::companies::ensure_ready(fs)?;
         let cache_key = format!("{}.{}", fs.profile_name, fs.table_name);
         let schema = app_state
@@ -727,7 +555,7 @@ pub async fn save(
                     fs.table_name
                 )
             })?;
-        (schema, fs.profile_name.clone(), DisplayedScripts::capture(fs)?)
+        (schema, fs.profile_name.clone())
     } else {
         return Ok(None);
     };
@@ -735,16 +563,13 @@ pub async fn save(
     if let Some(editor) = app_state.editor_for_path(path) {
         editor.data_provider_mut().currency_source_links.clear();
         editor.data_provider_mut().follow_currency_sources(grpc_client).await?;
-        crate::pages::forms::logic::load_link_projections(grpc_client, editor.data_provider_mut())
-            .await?;
-        runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
     let draft_keys = app_state.form_state_for_path_ref(path)
         .map(|form| AppState::draft_keys_for_form(path, form)).unwrap_or_default();
     let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
         let previous_journal_id = fs.journal_id;
-        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref(), displayed).await?;
+        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
         let saved_row = if matches!(outcome, SaveOutcome::NoChange) {
             None
         } else {
@@ -858,7 +683,7 @@ pub async fn handle_save_signal(
 ) -> Result<FormOutcome> {
     let result = save(app_state, path, grpc_client).await;
     if result.is_err() && let Some(form) = app_state.form_state_for_path(path) {
-        form.rate_review = None;
+        form.change_review = None;
     }
     let Some(result) = result? else {
         return Ok(FormOutcome::None);

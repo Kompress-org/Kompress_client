@@ -130,6 +130,7 @@ mod child_carry_tests {
         let draft_keys = AppState::draft_keys_for_form(PATH, &form);
         crate::pages::forms::event::apply_async_save_result(&mut app,
             crate::pages::forms::logic::AsyncFormSaveResult {
+                reload_warning: None,
                 path: PATH.to_string(),
                 draft_keys,
                 editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),
@@ -170,6 +171,7 @@ mod child_carry_tests {
 
         crate::pages::forms::event::apply_async_save_result(&mut app,
             crate::pages::forms::logic::AsyncFormSaveResult {
+                reload_warning: None,
                 path: PATH.to_string(),
                 draft_keys: Vec::new(),
                 editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),
@@ -224,6 +226,7 @@ mod child_carry_tests {
         use crate::pages::forms::logic::SaveOutcome;
         crate::pages::forms::event::apply_async_save_result(app,
             crate::pages::forms::logic::AsyncFormSaveResult {
+                reload_warning: None,
                 path: PATH.to_string(),
                 draft_keys: Vec::new(),
                 editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),

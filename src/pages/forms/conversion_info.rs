@@ -183,9 +183,29 @@ pub(crate) fn display_date(form: &FormState, date: &str) -> String {
     FieldSemantic::display_value(&JiffFieldType::Date.with_date_order(form.jiff_date_order), date)
 }
 
+pub(crate) fn state_label(
+    state: &common::proto::kompress::tables_data::FieldState,
+) -> Result<Option<String>, String> {
+    use common::proto::kompress::tables_data::ValueState;
+    let label = match ValueState::try_from(state.state).map_err(|error| error.to_string())? {
+        ValueState::Ready | ValueState::Empty => return Ok(None),
+        ValueState::Waiting => crate::tr!("record-state-waiting"),
+        ValueState::Invalid => crate::tr!("record-state-invalid"),
+    };
+    let mut parts = vec![label];
+    if !state.reason.is_empty() { parts.push(state.reason.clone()); }
+    if !state.source_table.is_empty() {
+        let mut source = state.source_table.clone();
+        if state.source_id > 0 { source.push_str(&format!(" #{}", state.source_id)); }
+        parts.push(source);
+    }
+    if !state.source_column.is_empty() { parts.push(state.source_column.clone()); }
+    Ok(Some(parts.join(" · ")))
+}
+
 pub(crate) fn review_message(
     form: &FormState,
-    preview: &common::proto::kompress::tables_data::OwnerMovePreview,
+    preview: &common::proto::kompress::tables_data::RecordChangePreview,
 ) -> anyhow::Result<String> {
     use common::proto::kompress::common::{CellValue, cell_value::Kind};
     use common::proto::kompress::exchange_rates::ConversionEvidence;
@@ -201,9 +221,6 @@ pub(crate) fn review_message(
                 Some(version) => format!("#{} v{version}", link.id),
                 None => format!("#{}", link.id),
             },
-            Some(Kind::ManualValue(_) | Kind::AutomaticValue(_) | Kind::ResetValue(_)) => {
-                anyhow::bail!("Expected a resolved value in the conversion review")
-            }
         };
         Ok(match mode {
             RecordValueMode::Unspecified => text,
@@ -287,6 +304,24 @@ pub(crate) fn review_message(
         if !ledger.blocked_columns.is_empty() {
             lines.push(format!("⚠ {}", ledger.blocked_columns.join(", ")));
         }
+    }
+    for row in &preview.affected_records {
+        let mut details = Vec::new();
+        for change in &row.changes {
+            if row.table_name == form.table_name && row.id == form.id && preview.changes.contains(change) {
+                continue;
+            }
+            details.push(describe(change)?);
+        }
+        let mut states = row.field_states.iter().collect::<Vec<_>>();
+        states.sort_by_key(|(name, _)| *name);
+        for (name, state) in states {
+            if let Some(label) = state_label(state).map_err(anyhow::Error::msg)? {
+                details.push(format!("{name}  {label}"));
+            }
+        }
+        lines.push(format!("{} #{} · r{}", row.table_name, row.id, row.row_revision));
+        lines.extend(details);
     }
     Ok(lines.join("\n"))
 }
@@ -590,13 +625,12 @@ impl FormState {
         })
     }
 
-    pub(crate) fn can_keep_saved_rate(&self) -> bool {
-        self.id > 0 && !self.needs_rate_review()
-            && self.conversions.iter().any(|entry| !entry.accounting && entry.accepted_id(self).is_some())
-    }
-
-    pub(crate) fn needs_rate_review(&self) -> bool {
-        if self.rate_review.is_some() { return true; }
+    pub(crate) fn needs_change_review(&self) -> bool {
+        if self.change_review.is_some() || !self.table_scripts.is_empty()
+            || self.owner_destination().map_or(true, |owner| owner.is_some())
+        {
+            return true;
+        }
         let changed = |index: usize| {
             self.values.get(index) != self.baseline_values.get(index)
                 || self.accepted_company(index).is_some()
@@ -623,7 +657,10 @@ impl FormState {
                 return true;
             }
         }
-        has_draft_rate && self.fields.iter().enumerate().any(|(index, field)| field.is_link && changed(index))
+        self.fields.iter().enumerate().any(|(index, field)| {
+            field.is_link && changed(index) && (has_draft_rate || self.accepted_company(index).is_some()
+                || self.linked_value_sources.iter().any(|source| source.link_column == field.data_key))
+        })
     }
 
     /// Saved proofs not read yet; loaded with the row, never while drawing.
@@ -1083,7 +1120,7 @@ mod tests {
     #[test]
     fn target_currency_money_without_proof_stays_visible_and_complete() {
         use common::proto::kompress::common::{CellValue, cell_value::Kind};
-        use common::proto::kompress::tables_data::{ConversionChange, DuplicateValueChange, OwnerMovePreview};
+        use common::proto::kompress::tables_data::{ConversionChange, DuplicateValueChange, RecordChangePreview};
         let mut form = form();
         form.id = 7;
         form.values = ["25.00", "25.00", "", "2026-11-02", "EUR"].map(str::to_string).to_vec();
@@ -1092,7 +1129,7 @@ mod tests {
         assert!(!form.has_waiting_conversion());
         assert!(!form.conversion_preview_display.contains_key(&1));
         assert_eq!(status_row(&form, 1), crate::tr!("conversion-nothing-used"));
-        let message = review_message(&form, &OwnerMovePreview {
+        let message = review_message(&form, &RecordChangePreview {
             conversions: vec![ConversionChange {
                 table_name: "quotes".into(), id: 7, amount_column: "Price".into(),
                 before_waiting: true, ..Default::default()
@@ -1215,24 +1252,6 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_rate_can_stay_for_unrelated_edits_but_not_for_new_or_changed_amounts() {
-        let mut form = choice_form();
-        form.conversions[0].rate_column = "Invoice".into();
-        form.conversions[0].amount_name = "amount".into();
-        form.stored_row_data.insert("Invoice".into(), "12".into());
-        form.values[2] = "123".into();
-        form.fields.push(field("Memo"));
-        form.values.push(String::new());
-        form.sync_baseline();
-        form.values[8] = "Note".into();
-        assert!(!form.can_keep_saved_rate());
-        form.id = 42;
-        assert!(form.can_keep_saved_rate());
-        form.values[0] = "110".into();
-        assert!(!form.can_keep_saved_rate());
-    }
-
-    #[test]
     fn unrelated_edits_keep_the_draft_proof_without_a_rate_dialog() {
         let mut form = choice_form();
         form.fields.push(field("Memo"));
@@ -1240,23 +1259,23 @@ mod tests {
         form.values[2] = "123".into();
         form.sync_baseline();
         form.values[8] = "note".into();
-        assert!(!form.needs_rate_review());
+        assert!(!form.needs_change_review());
         for index in [0, 3, 4, 5, 6, 7] {
             form.values[index].push('x');
-            assert!(form.needs_rate_review());
+            assert!(form.needs_change_review());
             form.values[index].pop();
         }
-        form.rate_review = Some(common::proto::kompress::tables_data::OwnerMoveReview {
+        form.change_review = Some(common::proto::kompress::tables_data::RecordChangeReview {
             refresh_rate_columns: vec!["Invoice".into()], ..Default::default()
         });
-        assert!(form.needs_rate_review());
+        assert!(form.needs_change_review());
         form.values[2].clear();
         form.sync_baseline();
-        assert!(form.needs_rate_review());
+        assert!(form.needs_change_review());
     }
 
     #[test]
-    fn equal_amount_override_and_reset_still_need_rate_review() {
+    fn equal_amount_override_and_reset_still_need_change_review() {
         use crate::pages::forms::scripts::{mark_value_override, reset_value_override};
         use kompress_app::scripts::{CopiedColumn, LinkedValueSource, OverrideWrite};
         let mut form = choice_form();
@@ -1268,21 +1287,21 @@ mod tests {
         });
         form.sync_baseline();
         mark_value_override(&mut form, 0);
-        assert!(form.needs_rate_review());
+        assert!(form.needs_change_review());
         form.value_overrides.get_mut("amount").unwrap().expected = Some("100".into());
         form.sync_baseline();
-        assert!(!form.needs_rate_review());
+        assert!(!form.needs_change_review());
         assert!(reset_value_override(&mut form, 0));
         assert_eq!(form.values, form.baseline_values);
-        assert!(form.needs_rate_review());
-        assert_eq!(form.override_writes().unwrap()["amount"], OverrideWrite::Reset);
+        assert!(form.needs_change_review());
+        assert_eq!(form.override_writes().unwrap()["amount"], OverrideWrite::Automatic);
     }
 
     #[test]
     fn accepting_a_new_company_version_reviews_the_link_even_with_the_same_id() {
         use crate::pages::forms::scripts::{mark_value_override, reset_value_override};
         use common::company_registry::DIRECTORY_TABLE;
-        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::common::{CellKind, CellWrite};
         use common::proto::kompress::table_structure::TableStructureResponse;
         use kompress_app::scripts::{CopiedColumn, LinkedValueSource};
         let mut form = choice_form();
@@ -1295,9 +1314,9 @@ mod tests {
         form.fields.push(company);
         form.values.push("42".into());
         form.sync_baseline();
-        assert!(!form.needs_rate_review());
+        assert!(!form.needs_change_review());
         form.company_autocomplete.selected.insert(8, (42, 3));
-        assert!(form.needs_rate_review());
+        assert!(form.needs_change_review());
         assert!(form.accepted_company_links().contains("Company"));
         let schema = TableStructureResponse {
             columns: vec![TableColumn {
@@ -1307,7 +1326,7 @@ mod tests {
         };
         let data = HashMap::from([("Company".into(), "42".into())]);
         let writes = form.convert_save_data(&data, &schema).unwrap();
-        assert_eq!(writes["Company"], common::cell_input::accepted_link_value(42, 3).unwrap());
+        assert_eq!(writes["Company"], CellWrite::from(common::cell_input::accepted_link_value(42, 3).unwrap()));
 
         form.linked_value_sources.push(LinkedValueSource {
             link_column: "Order".into(), target_table: "Orders".into(),
@@ -1321,13 +1340,13 @@ mod tests {
         form.company_autocomplete.selected.insert(8, (42, 4));
         let writes = form.convert_save_data(&data, &schema).unwrap();
         let accepted = common::cell_input::accepted_link_value(42, 4).unwrap();
-        assert_eq!(writes["Company"].kind, Some(Kind::ManualValue(Box::new(accepted))));
+        assert_eq!(writes["Company"], CellWrite::manual(accepted));
         assert!(form.accepted_company_links().contains("Company"));
         assert!(reset_value_override(&mut form, 8));
         assert!(form.company_autocomplete.selected.is_empty());
         assert!(form.accepted_company_links().is_empty());
         let writes = form.convert_save_data(&data, &schema).unwrap();
-        assert!(matches!(&writes["Company"].kind, Some(Kind::ResetValue(_))));
+        assert_eq!(writes["Company"], CellWrite::automatic());
     }
 
     #[test]
@@ -1343,10 +1362,10 @@ mod tests {
         });
         for index in [0, 3, 4, 5, 6, 7] {
             form.table_scripts[0].target_column = form.fields[index].data_key.clone();
-            assert!(form.needs_rate_review());
+            assert!(form.needs_change_review());
         }
         form.table_scripts[0].target_column = "unrelated".into();
-        assert!(!form.needs_rate_review());
+        assert!(form.needs_change_review());
     }
 
     #[test]
@@ -1427,7 +1446,7 @@ mod tests {
     fn header_only_quote_can_wait_and_be_reviewed_without_a_synthetic_amount() {
         use common::proto::kompress::exchange_rates::AcceptedRate;
         use common::proto::kompress::table_definition::ExchangeRateDefinition;
-        use common::proto::kompress::tables_data::{ConversionChange, OwnerMovePreview};
+        use common::proto::kompress::tables_data::{ConversionChange, RecordChangePreview};
         let definitions = [ColumnDefinition {
             name: "Invoice".into(), exchange_rate: Some(ExchangeRateDefinition {
                 source_currency: "CZK".into(), target_currency: "EUR".into(), date_column: "Issued".into(),
@@ -1441,7 +1460,7 @@ mod tests {
         assert!(form.has_waiting_conversion());
         assert!(form.conversion_field_locked(1));
         assert!(form.conversions[0].preview_request(&form).unwrap().is_none());
-        let preview = OwnerMovePreview {
+        let preview = RecordChangePreview {
             conversions: vec![ConversionChange {
                 table_name: "invoices".into(), id: 7, rate_column: "Invoice".into(),
                 before_waiting: true,
@@ -1460,7 +1479,7 @@ mod tests {
         form.values[1] = "114".into();
         form.sync_baseline();
         assert!(!form.has_waiting_conversion());
-        assert!(!form.needs_rate_review());
+        assert!(!form.needs_change_review());
         assert!(!form.canonical_row_data().unwrap().contains_key("Invoice"));
     }
 
@@ -1468,8 +1487,8 @@ mod tests {
     fn review_shows_owned_conversions_with_source_versions_and_script_values() {
         use common::proto::kompress::common::{CellValue, cell_value::Kind};
         use common::proto::kompress::exchange_rates::ConversionEvidence;
-        use common::proto::kompress::tables_data::{ConversionChange, DuplicateValueChange, OwnerMovePreview};
-        let preview = OwnerMovePreview {
+        use common::proto::kompress::tables_data::{ConversionChange, DuplicateValueChange, RecordChangePreview};
+        let preview = RecordChangePreview {
             conversions: vec![ConversionChange {
                 table_name: "Items".into(), id: 21, amount_column: "Net".into(),
                 after: Some(ConversionEvidence {
@@ -1493,10 +1512,35 @@ mod tests {
     }
 
     #[test]
+    fn change_review_shows_dependent_revisions_and_unresolved_source() {
+        use common::proto::kompress::tables_data::{AffectedRecord, FieldState, RecordChangePreview, ValueState};
+        let preview = RecordChangePreview {
+            affected_records: vec![AffectedRecord {
+                table_name: "Invoice".into(),
+                id: 21,
+                row_revision: 4,
+                field_states: [("Total".to_owned(), FieldState {
+                    state: ValueState::Waiting.into(),
+                    reason: "Missing quote".into(),
+                    source_table: "Lines".into(),
+                    source_id: 53,
+                    source_column: "Converted".into(),
+                })].into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let text = review_message(&form(), &preview).unwrap();
+        for label in ["Invoice #21 · r4", "Total", "Missing quote", "Lines #53", "Converted"] {
+            assert!(text.contains(label));
+        }
+    }
+
+    #[test]
     fn review_distinguishes_equal_manual_and_automatic_values_and_source_versions() {
         use common::proto::kompress::common::{CellValue, cell_value::Kind};
-        use common::proto::kompress::tables_data::{DuplicateValueChange, OwnerMovePreview, RecordValueMode, RefreshedSource};
-        let mut preview = OwnerMovePreview {
+        use common::proto::kompress::tables_data::{DuplicateValueChange, RecordChangePreview, RecordValueMode, RefreshedSource};
+        let mut preview = RecordChangePreview {
             changes: vec![DuplicateValueChange {
                 column: "Units".into(),
                 before: Some(CellValue { kind: Some(Kind::Integer(8)) }),

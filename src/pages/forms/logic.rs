@@ -120,38 +120,6 @@ mod tests {
     use std::collections::HashMap;
 
     #[test]
-    fn recognizes_computed_value_mismatch_status_through_error_context() {
-        let mut status = tonic::Status::failed_precondition("computed value changed");
-        status.metadata_mut().insert(
-            common::grpc_error::ERROR_REASON_METADATA_KEY,
-            tonic::metadata::MetadataValue::from_static(
-                common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON,
-            ),
-        );
-        let error = anyhow::Error::new(status).context("save request failed");
-
-        assert!(super::is_computed_value_mismatch(&error));
-        assert!(!super::is_computed_value_mismatch(&anyhow::anyhow!(
-            "ordinary save failure"
-        )));
-    }
-
-    #[test]
-    fn rate_dependency_survives_error_context_without_matching_labels() {
-        let blocker = common::proto::kompress::tables_data::RateDependencyBlocker {
-            table_name: "Invoice lines".into(),
-            input_column: "Net in EUR".into(),
-            calculation_column: "Commission".into(),
-        };
-        let status = common::grpc_error::with_rate_dependency_blocker(
-            tonic::Status::failed_precondition("localized message"), &blocker,
-        );
-        let error = anyhow::Error::new(status).context("review failed");
-        assert_eq!(super::rate_dependency(&error), Some(blocker));
-        assert!(super::rate_dependency(&anyhow::anyhow!("localized message")).is_none());
-    }
-
-    #[test]
     fn reads_structured_missing_account_details() {
         let mut status = tonic::Status::not_found("account was not found");
         status.metadata_mut().insert(
@@ -224,41 +192,18 @@ mod tests {
     }
 
     #[test]
-    fn calculation_approval_belongs_to_the_displayed_revision_and_edit() {
+    fn calculated_outputs_are_local_even_when_the_preview_is_visible() {
         let mut form = form_state(1, 1);
-        form.id = 42;
-        form.row_revision = 3;
         form.set_table_scripts(vec![FormTableScript {
             id: 1, target_column: "name".into(), target_column_type: common::field_type::FieldType::Text,
             script: String::new(), description: String::new(), display_equation: String::new(),
             dependencies: Vec::new(), client_evaluable: true, enforcement: Default::default(),
         }]);
-        form.values[0] = "shown".into();
-        let review = super::CalculationReview {
-            displayed: super::DisplayedScripts::capture(&form).unwrap(),
-            changes: vec![kompress_app::scripts::ScriptChange {
-                column: "name".into(), before: "shown".into(), after: "approved".into(), currency: String::new(),
-            }],
-        };
-        let mut newer = form.clone();
-        newer.edit_version += 1;
-        assert!(!review.approve(&mut newer));
-        assert_eq!(newer.values[0], "shown");
-        let mut draft = form.clone();
-        draft.post_operation();
-        assert!(!review.approve(&mut draft));
-        let mut other = form.clone();
-        other.id += 1;
-        assert!(!review.approve(&mut other));
-        let mut refreshed = form.clone();
-        refreshed.values[0] = "updated".into();
-        assert!(!review.approve(&mut refreshed));
-        form.row_revision += 1;
-        assert!(!review.approve(&mut form));
-        form.row_revision -= 1;
-        assert!(review.approve(&mut form));
-        assert_eq!(form.values[0], "approved");
-        assert!(!review.approve(&mut form));
+        form.values[0] = "preview".into();
+        assert_eq!(form.script_row_data().unwrap()["name"], "preview");
+        assert!(!form.canonical_row_data().unwrap().contains_key("name"));
+        let snapshot = HashMap::from([("name".into(), "preview".into())]);
+        assert!(form.convert_save_data(&snapshot, &Default::default()).unwrap().is_empty());
     }
 
     #[test]
@@ -292,20 +237,20 @@ mod tests {
         form.id = 42;
         form.values[0] = "Unrelated edit".into();
         form.has_unsaved_changes = true;
-        let refresh = common::proto::kompress::tables_data::OwnerMoveReview {
+        let refresh = common::proto::kompress::tables_data::RecordChangeReview {
             refresh_rate_columns: vec!["Invoice".into()], ..Default::default()
         };
-        form.rate_review = Some(refresh.clone());
+        form.change_review = Some(refresh.clone());
         state.replace_form_editor(path, form);
         // A missing schema aborts this attempt before a request can be sent.
         assert!(super::build_save_request(&mut state, path).is_err());
-        assert!(state.form_state_for_path_ref(path).unwrap().rate_review.is_none());
+        assert!(state.form_state_for_path_ref(path).unwrap().change_review.is_none());
         state.schema_cache.insert("profile.table".into(), std::sync::Arc::new(Default::default()));
-        state.form_state_for_path(path).unwrap().rate_review = Some(refresh.clone());
+        state.form_state_for_path(path).unwrap().change_review = Some(refresh.clone());
         let request = super::build_save_request(&mut state, path).unwrap().unwrap();
-        assert_eq!(request.form_state.rate_review, Some(refresh));
+        assert_eq!(request.form_state.change_review, Some(refresh));
         let next = super::build_save_request(&mut state, path).unwrap().unwrap();
-        assert!(next.form_state.rate_review.is_none());
+        assert!(next.form_state.change_review.is_none());
         assert_eq!(next.form_state.values[0], "Unrelated edit");
         assert!(next.form_state.has_unsaved_changes);
     }

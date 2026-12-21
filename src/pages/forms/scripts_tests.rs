@@ -30,6 +30,7 @@ mod tests {
                     "invoice".to_string(),
                 ),
                 HydratedScriptValue {
+                    field_state: None,
                     value: common::cell_input::convert_input_value(value, match operation {
                         AggregateOperation::Exists | AggregateOperation::Any | AggregateOperation::All => common::proto::kompress::common::CellKind::Boolean,
                         AggregateOperation::Count | AggregateOperation::CountDistinct | AggregateOperation::CountRows => common::proto::kompress::common::CellKind::Integer,
@@ -127,6 +128,7 @@ mod tests {
         form.script_dependency_cache.column_values.insert(
             ("department".to_string(), 7, "bonus".to_string()),
             HydratedScriptValue {
+                field_state: None,
                 value: common::proto::kompress::common::CellValue { kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal("2".into())) },
                 field_type: Some(FieldType::Numeric),
             },
@@ -197,6 +199,7 @@ mod tests {
             form.script_dependency_cache.column_values.insert(
                 ("adresar".to_string(), row_id, "zlava".to_string()),
                 HydratedScriptValue {
+                    field_state: None,
                     value: common::proto::kompress::common::CellValue { kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal(value.into())) },
                     field_type: Some(FieldType::Numeric),
                 },

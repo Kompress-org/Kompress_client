@@ -27,6 +27,9 @@ impl FormState {
         let mut writes = self.override_writes()?;
         let mut converted = HashMap::new();
         for (field, raw) in data {
+            if self.table_scripts.iter().any(|script| script.target_column == *field && script.enforcement.is_strict()) {
+                continue;
+            }
             let mode = writes.remove(field);
             if mode.is_none() && self.is_overridable_field(field) {
                 continue;
@@ -395,13 +398,15 @@ impl FormState {
             row_revision: 0,
             journal_id: None,
             owner_profile: profile_name.clone(),
+            owner_link_column: None,
+            reload_warning: None,
             child_reference_profile: profile_name.clone(),
             profile_name,
             table_name,
             is_global: false,
             confirm_versioned_update: false,
             confirmed_affected_profiles: Vec::new(),
-            rate_review: None,
+            change_review: None,
             total_count: 0,
             current_position: 1,
             loaded_position: 1,
@@ -630,6 +635,17 @@ impl FormState {
         Ok(writes)
     }
 
+    pub(crate) fn owner_destination(&self) -> anyhow::Result<Option<(String, i64)>> {
+        let Some(link) = self.owner_link_column.as_ref() else { return Ok(None) };
+        let Some((index, field)) = self.fields.iter().enumerate().find(|(_, field)| &field.data_key == link)
+            else { return Ok(None) };
+        if self.values.get(index) == self.baseline_values.get(index) { return Ok(None) }
+        let target = field.link_target_table.clone().ok_or_else(|| anyhow::anyhow!("Missing owner table"))?;
+        let id = self.values[index].parse::<i64>()?;
+        anyhow::ensure!(id > 0, "Invalid owner record");
+        Ok(Some((target, id)))
+    }
+
     pub fn canonical_row_data(&self) -> Result<HashMap<String, String>, String> {
         self.canonical_values(|index| {
             !self.is_reference_display(index)
@@ -637,6 +653,9 @@ impl FormState {
                 && !self.quantity_ledger_fields.contains(&index)
                 && !self.server_owned_fields.contains(&index)
                 && !self.read_only_fields.contains(&index)
+                && !self.fields[index].field_type.is_exchange_rate()
+                && !self.table_scripts.iter().any(|script| script.target_column == self.fields[index].data_key
+                    && script.enforcement.is_strict())
                 && !self.conversions.iter().any(|conversion| conversion.accepted_rate == Some(index)
                     || (conversion.rate_date == Some(index)
                         && matches!(conversion.mode(self), Ok(common::field_type::RateMode::None | common::field_type::RateMode::Rate))))

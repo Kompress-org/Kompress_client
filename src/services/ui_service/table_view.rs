@@ -376,6 +376,7 @@ impl UiService {
             }
             form_state.carry_rules = rules;
             form_state.table_row_version = table.row_version;
+            form_state.owner_link_column = table.owner_link_column.clone();
         }
         form_state.is_global = is_global;
         form_state.owner_profile = owner_profile;
