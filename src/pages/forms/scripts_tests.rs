@@ -31,12 +31,12 @@ mod tests {
                 ),
                 HydratedScriptValue {
                     field_state: None,
-                    value: common::cell_input::convert_input_value(value, match operation {
+                    value: Some(common::cell_input::convert_input_value(value, match operation {
                         AggregateOperation::Exists | AggregateOperation::Any | AggregateOperation::All => common::proto::kompress::common::CellKind::Boolean,
                         AggregateOperation::Count | AggregateOperation::CountDistinct | AggregateOperation::CountRows => common::proto::kompress::common::CellKind::Integer,
                         _ if currency.is_some() => common::proto::kompress::common::CellKind::Money,
                         _ => common::proto::kompress::common::CellKind::Decimal,
-                    }, field_type.as_ref().unwrap_or(&FieldType::Numeric), currency.unwrap_or("")).unwrap(),
+                    }, field_type.as_ref().unwrap_or(&FieldType::Numeric), currency.unwrap_or("")).unwrap()),
                     field_type,
                 },
             )]),
@@ -129,7 +129,7 @@ mod tests {
             ("department".to_string(), 7, "bonus".to_string()),
             HydratedScriptValue {
                 field_state: None,
-                value: common::proto::kompress::common::CellValue { kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal("2".into())) },
+                value: Some(common::proto::kompress::common::CellValue { kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal("2".into())) }),
                 field_type: Some(FieldType::Numeric),
             },
         );
@@ -200,7 +200,7 @@ mod tests {
                 ("adresar".to_string(), row_id, "zlava".to_string()),
                 HydratedScriptValue {
                     field_state: None,
-                    value: common::proto::kompress::common::CellValue { kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal(value.into())) },
+                    value: Some(common::proto::kompress::common::CellValue { kind: Some(common::proto::kompress::common::cell_value::Kind::Decimal(value.into())) }),
                     field_type: Some(FieldType::Numeric),
                 },
             );
