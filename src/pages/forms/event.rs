@@ -117,7 +117,6 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             crate::pages::ledger::preview::target(result.profile_name.clone(), journal_id)
         }));
 
-    let mut saved_values = None;
     if let Some(form_state) = app_state
         .editor_for_instance(&result.editor_instance)
         .map(|editor| editor.data_provider_mut())
@@ -134,6 +133,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.total_count = result.total_count;
             form_state.current_position = result.current_position;
             form_state.reload_warning = result.reload_warning.clone();
+            form_state.field_state_labels = result.field_state_labels.clone();
             form_state.values = result.values;
             form_state.stored_row_data = result.stored_row_data;
             form_state.hidden_linked_values.clear();
@@ -149,17 +149,6 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.conversion_preview_pending = true;
             form_state.table_column_types = result.table_column_types;
             form_state.sync_baseline();
-            saved_values = Some((
-                form_state.id,
-                form_state.total_count,
-                form_state.current_position,
-                form_state.values.clone(),
-                form_state.stored_row_data.clone(),
-                form_state.related_row_cache.clone(),
-                form_state.value_overrides.clone(),
-                form_state.script_dependency_cache.clone(),
-                form_state.table_column_types.clone(),
-            ));
         } else if let SaveOutcome::CreatedNew(id) = result.outcome {
             if form_state.id == 0 {
                 form_state.journal_id = result.journal_id;
@@ -186,57 +175,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
     }
     app_state.clear_form_draft(&result.path, result.current_position, result.id);
 
-    for (instance, editor) in &mut app_state.form_editor {
-        if instance == &result.editor_instance || instance.path() != result.path {
-            continue;
-        }
-
-        let form_state = editor.data_provider_mut();
-        if !form_state.has_unsaved_changes && form_state.id == result.id {
-            form_state.journal_id = result.journal_id;
-        }
-    }
-
-    if let Some((
-        id,
-        total_count,
-        current_position,
-        values,
-        stored_row_data,
-        related_row_cache,
-        value_overrides,
-        script_dependency_cache,
-        table_column_types,
-    )) = saved_values
-    {
-        for (instance, editor) in &mut app_state.form_editor {
-            if instance == &result.editor_instance || instance.path() != result.path {
-                continue;
-            }
-
-            let form_state = editor.data_provider_mut();
-            if form_state.has_unsaved_changes || form_state.id != id {
-                continue;
-            }
-
-            form_state.id = id;
-            form_state.row_revision = result.row_revision;
-            form_state.journal_id = result.journal_id;
-            form_state.total_count = total_count;
-            form_state.current_position = current_position;
-            form_state.reload_warning = result.reload_warning.clone();
-            form_state.values = values.clone();
-            form_state.stored_row_data = stored_row_data.clone();
-            form_state.hidden_linked_values.clear();
-            form_state.related_row_cache = related_row_cache.clone();
-            form_state.invalidate_pending_computed_recompute();
-            form_state.value_overrides = value_overrides.clone();
-            form_state.script_dependency_cache = script_dependency_cache.clone();
-            form_state.table_column_types = table_column_types.clone();
-            form_state.sync_baseline();
-        }
-    }
-
+    super::runtime::invalidate_records(app_state, &result.profile_name, result.affected_records, Some(&result.editor_instance));
     app_state.interaction.command_message = result.reload_warning.unwrap_or_else(|| match result.outcome {
         SaveOutcome::NoChange => crate::tr!("status-no-changes"),
         SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),

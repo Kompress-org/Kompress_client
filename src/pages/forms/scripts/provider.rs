@@ -11,7 +11,8 @@ impl FormComputedProvider {
         let scripts_by_target_index = form_state
             .table_scripts
             .iter()
-            .filter(|script| script.client_evaluable && script.enforcement.is_strict())
+            .filter(|script| script.client_evaluable && script.enforcement.is_strict()
+                && !form_state.field_state_labels.contains_key(&script.target_column))
             .filter_map(|script| {
                 field_index_by_key
                     .get(&script.target_column)

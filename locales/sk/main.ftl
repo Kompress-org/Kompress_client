@@ -781,6 +781,7 @@ journal-invalid-balance = Neplatný zostatok denníka
 record-change-review = Skontrolovať zmeny záznamov
 record-state-waiting = Čaká sa
 record-state-invalid = Neplatná hodnota
+record-changed = Záznam sa zmenil. Znova ho načítajte.
 record-reload-required = Uložené. Na zobrazenie aktuálnych hodnôt znova načítajte záznam.
 conversion-refresh-help = Na upraviteľnom zázname s vlastným kurzom použite :exchange-rates refresh <stĺpec kurzu>.
 conversion-group-mismatch = Pre spoločný kurz použite rovnaké meny a rovnaký stĺpec dátumu.

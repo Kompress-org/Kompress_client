@@ -400,6 +400,7 @@ impl FormState {
             owner_profile: profile_name.clone(),
             owner_link_column: None,
             reload_warning: None,
+            field_state_labels: HashMap::new(),
             child_reference_profile: profile_name.clone(),
             profile_name,
             table_name,

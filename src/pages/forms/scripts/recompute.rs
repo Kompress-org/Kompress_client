@@ -81,7 +81,8 @@ async fn load_script_cache(
             ) && !dependency.link_column.is_empty()
         });
     if !needs_hydration {
-        form_state.script_dependency_cache = ScriptDependencyCache::default();
+        form_state.script_dependency_cache.column_values.clear();
+        form_state.script_dependency_cache.aggregate_values.clear();
         return Ok(());
     }
 
@@ -98,7 +99,9 @@ async fn load_script_cache(
             row_data,
         )
         .await?;
-    form_state.script_dependency_cache = ScriptDependencyCache::from_response(response)?;
+    let mut cache = ScriptDependencyCache::from_response(response)?;
+    cache.field_states = std::mem::take(&mut form_state.script_dependency_cache.field_states);
+    form_state.script_dependency_cache = cache;
 
     Ok(())
 }
@@ -124,7 +127,7 @@ pub fn recompute_script_fields(
     let scripts = form_state
         .table_scripts
         .iter()
-        .filter(|script| script.client_evaluable)
+        .filter(|script| script.client_evaluable && !form_state.field_state_labels.contains_key(&script.target_column))
         .cloned()
         .collect::<Vec<_>>();
 
@@ -138,11 +141,13 @@ pub fn recompute_script_fields(
             form_state.column_money_rounding.get(&script.target_column).copied().unwrap_or_default(),
         )
     }).collect();
+    let mut cache = form_state.script_dependency_cache.clone();
+    cache.field_states.retain(|name, _| !form_state.value_overrides.get(name).is_some_and(|entry| entry.is_manual()));
     let calculate = |scripts: &[FormTableScript], row_data| kompress_app::scripts::calculate_script_field_updates(
         &form_state.table_name,
         scripts,
         row_data,
-        &form_state.script_dependency_cache,
+        &cache,
         &form_state.table_column_types,
         &form_state.table_column_currencies,
         &rounding,

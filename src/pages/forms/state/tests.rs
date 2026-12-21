@@ -492,6 +492,33 @@ mod tests {
     }
 
     #[test]
+    fn unresolved_fields_are_visible_without_becoming_input_values() {
+        use common::proto::kompress::tables_data::{FieldState, GetTableDataResponse, ValueState};
+        for value in [ValueState::Waiting, ValueState::Invalid] {
+            let field = FieldDefinition {
+                original_display_name: "Total".into(), display_name: "Total".into(),
+                data_key: "Total".into(), field_type: common::field_type::FieldType::Numeric,
+                is_link: false, is_computed: true, link_target_table: None,
+            };
+            let mut form = FormState::new("sales".into(), "invoice".into(), vec![field]);
+            let response = GetTableDataResponse {
+                data: [("id".into(), "7".into())].into(),
+                field_states: [("Total".into(), FieldState {
+                    state: value.into(), reason: "Awaiting price".into(),
+                    source_table: "Lines".into(), source_id: 3, source_column: "Rate".into(),
+                })].into(),
+                ..Default::default()
+            };
+            form.update_from_response(LoadedFormRecord::from_table_response(response, 7)).unwrap();
+            assert!(form.get_display_value_for_field(0).contains("Awaiting price"));
+            assert!(form.get_display_value_for_field(0).contains("Lines #3"));
+            assert_eq!(form.values[0], "");
+            form.reset_to_empty();
+            assert!(form.field_state_label(0).is_none());
+        }
+    }
+
+    #[test]
     fn loaded_journal_is_retained_until_the_form_resets() {
         let mut state = FormState::new(
             "profile".to_string(),
@@ -500,6 +527,7 @@ mod tests {
         );
         state
             .update_from_response(LoadedFormRecord {
+                field_states: HashMap::new(),
                 value_overrides: Vec::new(),
                 data: HashMap::from([
                     ("id".to_string(), "9".to_string()),

@@ -69,6 +69,15 @@ struct AsyncConversionPreview {
     custom_rate_date: Option<(i64, String)>,
 }
 
+struct RefreshedRecord {
+    instance: EditorInstanceId,
+    profile: String,
+    table: String,
+    id: i64,
+    edit_version: u64,
+    result: std::result::Result<FormState, String>,
+}
+
 struct AsyncCurrencySources {
     editor_instance: EditorInstanceId,
     edit_version: u64,
@@ -88,6 +97,9 @@ struct PendingLocalRecompute {
 }
 
 pub struct FormRuntime {
+    invalidated: HashSet<EditorInstanceId>,
+    record_sender: mpsc::UnboundedSender<RefreshedRecord>,
+    record_receiver: mpsc::UnboundedReceiver<RefreshedRecord>,
     currency_sender: mpsc::UnboundedSender<AsyncCurrencySources>,
     currency_receiver: mpsc::UnboundedReceiver<AsyncCurrencySources>,
     conversion_preview_sender: mpsc::UnboundedSender<AsyncConversionPreview>,
@@ -116,6 +128,7 @@ pub struct FormRuntime {
 
 impl FormRuntime {
     pub fn new() -> Self {
+        let (record_sender, record_receiver) = mpsc::unbounded_channel();
         let (currency_sender, currency_receiver) = mpsc::unbounded_channel();
         let (conversion_preview_sender, conversion_preview_receiver) = mpsc::unbounded_channel();
         let (company_sender, company_receiver) = mpsc::unbounded_channel();
@@ -130,6 +143,9 @@ impl FormRuntime {
         let (picker_catalog_result_sender, picker_catalog_result_receiver) =
             mpsc::unbounded_channel();
         Self {
+            invalidated: HashSet::new(),
+            record_sender,
+            record_receiver,
             currency_sender,
             currency_receiver,
             conversion_preview_sender,
@@ -165,7 +181,7 @@ impl FormRuntime {
     }
 
     pub fn has_pending_work(&self) -> bool {
-        self.pending_jobs > 0 || self.pending_local_recompute.is_some()
+        self.pending_jobs > 0 || !self.invalidated.is_empty() || self.pending_local_recompute.is_some()
     }
 
     fn queue_local_recompute(
@@ -542,6 +558,84 @@ fn flush_due_debounced_local_recompute(app_state: &mut AppState, grpc_client: &G
     true
 }
 
+/// Keep the draft and its original revision for conflict detection. Clean
+/// editors reload the full row, including copied values and accepted quotes.
+pub(crate) fn invalidate_records(
+    app: &mut AppState,
+    profile: &str,
+    affected: Vec<common::proto::kompress::tables_data::AffectedRecord>,
+    saved: Option<&EditorInstanceId>,
+) {
+    if affected.is_empty() { return; }
+    let revisions = affected.iter().map(|row| ((row.table_name.as_str(), row.id), row.row_revision))
+        .collect::<HashMap<_, _>>();
+    for (instance, editor) in &mut app.form_editor {
+        if saved == Some(instance) { continue; }
+        let form = editor.data_provider_mut();
+        if form.is_search || (form.profile_name != profile && form.owner_profile != profile) { continue; }
+        let Some(&revision) = revisions.get(&(form.table_name.as_str(), form.id)) else { continue };
+        if revision < form.row_revision { continue; }
+        form.invalidate_pending_computed_recompute();
+        form.bump_edit_version();
+        form.change_review = None;
+        form.reload_warning = Some(crate::tr!("record-changed"));
+        if !form.has_unsaved_changes {
+            app.forms_runtime.invalidated.insert(instance.clone());
+        }
+    }
+}
+
+fn reload_invalidated_records(app: &mut AppState, client: &GrpcClient, errors: &mut Vec<String>) -> bool {
+    let mut redraw = false;
+    for instance in std::mem::take(&mut app.forms_runtime.invalidated) {
+        let Some(editor) = app.editor_for_instance_ref(&instance) else { continue };
+        let form = editor.data_provider();
+        if form.has_unsaved_changes || form.reload_warning.is_none() { continue; }
+        let mut candidate = form.clone();
+        let mut grpc = client.clone();
+        let sender = app.forms_runtime.record_sender.clone();
+        app.forms_runtime.begin_job();
+        tokio::spawn(async move {
+            let profile = candidate.profile_name.clone();
+            let table = candidate.table_name.clone();
+            let id = candidate.id;
+            let edit_version = candidate.edit_version;
+            let result = async {
+                let row = grpc.get_table_data(profile.clone(), table.clone(), id).await
+                    .map_err(|error| error.to_string())?;
+                candidate.update_from_response(super::LoadedFormRecord::from_table_response(
+                    row, candidate.current_position,
+                ))?;
+                super::logic::hydrate_link_display(&mut grpc, &mut candidate).await;
+                candidate.queue_child_reference_counts();
+                Ok(candidate)
+            }.await;
+            let _ = sender.send(RefreshedRecord { instance, profile, table, id, edit_version, result });
+        });
+        redraw = true;
+    }
+    while let Ok(update) = app.forms_runtime.record_receiver.try_recv() {
+        app.forms_runtime.finish_job();
+        let Some(editor) = app.editor_for_instance(&update.instance) else { continue };
+        let form = editor.data_provider_mut();
+        if form.has_unsaved_changes || form.edit_version != update.edit_version
+            || form.profile_name != update.profile || form.table_name != update.table || form.id != update.id
+        {
+            continue;
+        }
+        match update.result {
+            Ok(fresh) if fresh.row_revision >= form.row_revision => {
+                *form = fresh;
+                apply_computed_field_registration(editor);
+            }
+            Ok(_) => continue,
+            Err(error) => errors.push(format!("{} #{} · {error}", form.table_name, form.id)),
+        }
+        redraw = true;
+    }
+    redraw
+}
+
 pub fn process_pending_updates(
     app_state: &mut AppState,
     grpc_client: &GrpcClient,
@@ -549,6 +643,7 @@ pub fn process_pending_updates(
     let _ = flush_due_debounced_local_recompute(app_state, grpc_client);
     let mut needs_redraw = super::companies::process(app_state, grpc_client);
     let mut errors = Vec::new();
+    needs_redraw |= reload_invalidated_records(app_state, grpc_client, &mut errors);
     let mut hydration_retries = Vec::new();
 
     for (editor_instance, editor) in &mut app_state.form_editor {

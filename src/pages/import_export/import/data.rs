@@ -31,6 +31,7 @@ pub struct ImportData {
     pub can_export_head: bool,
     pub progress: ImportProgress,
     pub failed_csv_row: Option<usize>,
+    pub affected_records: Vec<common::proto::kompress::tables_data::AffectedRecord>,
     pub preview: CsvPreview,
     pub status_message: String,
     pub has_unsaved_changes: bool,
@@ -64,6 +65,7 @@ impl Default for ImportData {
             can_export_head: false,
             progress: ImportProgress::default(),
             failed_csv_row: None,
+            affected_records: Vec::new(),
             preview: CsvPreview::default(),
             status_message: "Select a CSV file path, preview it, then import in chunks."
                 .to_string(),

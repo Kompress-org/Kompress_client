@@ -192,6 +192,28 @@ mod tests {
     }
 
     #[test]
+    fn affected_records_keep_dirty_editors_and_queue_clean_ones() {
+        use common::proto::kompress::tables_data::AffectedRecord;
+        for dirty in [true, false] {
+            let mut app = app_state();
+            let mut form = form_state(1, 1);
+            form.id = 42;
+            form.row_revision = 3;
+            form.values[0] = "Draft".into();
+            form.has_unsaved_changes = dirty;
+            app.replace_form_editor("profile/table", form);
+            super::runtime::invalidate_records(&mut app, "profile", vec![AffectedRecord {
+                table_name: "table".into(), id: 42, row_revision: 4, ..Default::default()
+            }], None);
+            let form = app.form_state_for_path_ref("profile/table").unwrap();
+            assert_eq!(form.values[0], "Draft");
+            assert_eq!(form.row_revision, 3);
+            assert!(form.reload_warning.is_some());
+            assert_eq!(app.forms_runtime.has_pending_work(), !dirty);
+        }
+    }
+
+    #[test]
     fn calculated_outputs_are_local_even_when_the_preview_is_visible() {
         let mut form = form_state(1, 1);
         form.set_table_scripts(vec![FormTableScript {

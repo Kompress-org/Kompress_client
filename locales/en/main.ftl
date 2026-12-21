@@ -803,6 +803,7 @@ journal-invalid-balance = Invalid journal balance
 record-change-review = Review record changes
 record-state-waiting = Waiting
 record-state-invalid = Invalid
+record-changed = This record changed. Reload to see the current values.
 record-reload-required = Saved. Reload to see the current values.
 conversion-refresh-help = Use :exchange-rates refresh <rate column> on an editable record with a local rate.
 conversion-group-mismatch = Use the same currencies and date column for a shared rate.

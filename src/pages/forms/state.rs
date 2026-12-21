@@ -56,6 +56,7 @@ pub struct FormState {
     pub owner_profile: String,
     pub owner_link_column: Option<String>,
     pub reload_warning: Option<String>,
+    pub field_state_labels: HashMap<String, String>,
     pub table_name: String,
     pub is_global: bool,
     pub confirm_versioned_update: bool,
@@ -188,6 +189,7 @@ pub(crate) struct AccountingPeriodDetails {
 
 #[derive(Debug, Clone)]
 pub struct LoadedFormRecord {
+    field_states: HashMap<String, common::proto::kompress::tables_data::FieldState>,
     value_overrides: Vec<ValueOverride>,
     data: HashMap<String, String>,
     resolved_links: HashMap<String, ResolvedTableLink>,
@@ -213,6 +215,7 @@ impl LoadedFormRecord {
 
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
         Self {
+            field_states: HashMap::new(),
             value_overrides: Vec::new(),
             data,
             resolved_links: HashMap::new(),
@@ -226,6 +229,7 @@ impl LoadedFormRecord {
         position: u64,
     ) -> Self {
         Self {
+            field_states: response.field_states,
             value_overrides: response.value_overrides,
             data: response.data,
             resolved_links: response.resolved_links,
@@ -508,6 +512,7 @@ impl DataProvider for FormState {
         if self.is_computed_field(index) && let Some(warning) = &self.reload_warning {
             return Some(warning);
         }
+        if let Some(label) = self.field_state_label(index) { return Some(label); }
         self.conversion_preview_display.get(&index).or_else(|| self.link_display_map.get(&index))
             .map(|value| value.as_str())
             .or_else(|| {
@@ -548,6 +553,7 @@ impl DataProvider for FormState {
         if self.is_computed_field(field_index) && let Some(warning) = &self.reload_warning {
             return Some(warning.clone());
         }
+        if let Some(label) = self.field_state_label(field_index) { return Some(label.to_owned()); }
         if let Some(value) = self.conversion_preview_display.get(&field_index) { return Some(value.clone()); }
         self.is_computed_field(field_index)
             .then(|| self.values.get(field_index).cloned())

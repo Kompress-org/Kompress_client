@@ -1,3 +1,5 @@
+use common::proto::kompress::tables_data::AffectedRecord;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormOutcome {
     Saved(FormSaveResult),
@@ -40,6 +42,8 @@ pub struct AsyncFormSaveResult {
     pub id: i64,
     pub row_revision: i64,
     pub reload_warning: Option<String>,
+    pub field_state_labels: HashMap<String, String>,
+    pub affected_records: Vec<AffectedRecord>,
     pub total_count: u64,
     pub current_position: u64,
     pub values: Vec<String>,
@@ -277,9 +281,9 @@ async fn persist_form_state(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
     schema: &TableStructureResponse,
-) -> Result<(SaveOutcome, Option<i64>)> {
+) -> Result<(SaveOutcome, Option<i64>, Vec<AffectedRecord>)> {
     if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() && form_state.change_review.is_none() {
-        return Ok((SaveOutcome::NoChange, None));
+        return Ok((SaveOutcome::NoChange, None, Vec::new()));
     }
 
     if form_state.table_name == "ledger_accounts" {
@@ -302,7 +306,7 @@ async fn persist_form_state(
 
     let is_new_entry = is_new_entry(form_state);
 
-    let (outcome, journal_id) = if is_new_entry {
+    let (outcome, journal_id, affected_records) = if is_new_entry {
         let operation = form_state.post_operation();
         let response = grpc_client.post_table_data(profile_name.clone(), table_name.clone(), converted_data, operation).await.context("Failed to post new table data")?;
 
@@ -325,6 +329,7 @@ async fn persist_form_state(
             (
                 SaveOutcome::CreatedNew(response.inserted_id),
                 super::state::journal_id_from_module_records(&response.module_records),
+                response.affected_records,
             )
         } else {
             return Err(anyhow!(
@@ -416,6 +421,7 @@ async fn persist_form_state(
             (
                 SaveOutcome::UpdatedExisting,
                 super::state::journal_id_from_module_records(&response.module_records),
+                response.affected_records,
             )
         } else {
             return Err(anyhow!(
@@ -436,7 +442,7 @@ async fn persist_form_state(
         hydrate_link_display(grpc_client, form_state).await;
     }
 
-    Ok((outcome, journal_id))
+    Ok((outcome, journal_id, affected_records))
 }
 
 fn is_new_entry(form_state: &FormState) -> bool {
@@ -507,7 +513,7 @@ pub async fn execute_save_request(
     form_state.follow_currency_sources(grpc_client).await?;
     // Confirmation belongs to the live editor revision that initiated this save.
     form_state.edit_version = request.edit_version;
-    let (outcome, journal_id) =
+    let (outcome, journal_id, affected_records) =
         persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
 
     Ok(AsyncFormSaveResult {
@@ -519,6 +525,8 @@ pub async fn execute_save_request(
         id: form_state.id,
         row_revision: form_state.row_revision,
         reload_warning: form_state.reload_warning,
+        field_state_labels: form_state.field_state_labels,
+        affected_records,
         total_count: form_state.total_count,
         current_position: form_state.current_position,
         values: form_state.values,
@@ -567,9 +575,9 @@ pub async fn save(
 
     let draft_keys = app_state.form_state_for_path_ref(path)
         .map(|form| AppState::draft_keys_for_form(path, form)).unwrap_or_default();
-    let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
+    let (outcome, saved_row, affected_records) = if let Some(fs) = app_state.form_state_for_path(path) {
         let previous_journal_id = fs.journal_id;
-        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
+        let (outcome, journal_id, affected_records) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
         let saved_row = if matches!(outcome, SaveOutcome::NoChange) {
             None
         } else {
@@ -578,10 +586,11 @@ pub async fn save(
             fs.sync_baseline();
             Some((fs.id, previous_journal_id, journal_id))
         };
-        (outcome, saved_row)
+        (outcome, saved_row, affected_records)
     } else {
-        (SaveOutcome::NoChange, None)
+        (SaveOutcome::NoChange, None, Vec::new())
     };
+    runtime::invalidate_records(app_state, &profile_name, affected_records, Some(&editor_instance));
 
     for key in draft_keys {
         app_state.form_drafts.remove(&key);

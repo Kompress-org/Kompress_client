@@ -462,6 +462,10 @@ pub fn process_import_result(
         Ok(mut import_result) => {
             match import_result.result {
                 Ok(message) => {
+                    crate::pages::forms::runtime::invalidate_records(
+                        app_state, &import_result.state.target_profile,
+                        std::mem::take(&mut import_result.state.affected_records), None,
+                    );
                     import_result.state.status_message = message.clone();
                     if let Page::Import(page) = &mut router.current {
                         *page.state_mut() = import_result.state;

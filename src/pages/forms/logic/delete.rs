@@ -30,6 +30,7 @@ fn delete_form_row(
 
     match delete_result {
         Ok(response) if response.success => {
+            runtime::invalidate_records(state, &profile_name, response.affected_records, None);
             state.clear_form_draft(path, position, record_id);
         }
         Ok(_) => {

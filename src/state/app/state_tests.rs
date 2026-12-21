@@ -131,6 +131,8 @@ mod child_carry_tests {
         crate::pages::forms::event::apply_async_save_result(&mut app,
             crate::pages::forms::logic::AsyncFormSaveResult {
                 reload_warning: None,
+                field_state_labels: HashMap::new(),
+                affected_records: Vec::new(),
                 path: PATH.to_string(),
                 draft_keys,
                 editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),
@@ -172,6 +174,8 @@ mod child_carry_tests {
         crate::pages::forms::event::apply_async_save_result(&mut app,
             crate::pages::forms::logic::AsyncFormSaveResult {
                 reload_warning: None,
+                field_state_labels: HashMap::new(),
+                affected_records: Vec::new(),
                 path: PATH.to_string(),
                 draft_keys: Vec::new(),
                 editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),
@@ -227,6 +231,8 @@ mod child_carry_tests {
         crate::pages::forms::event::apply_async_save_result(app,
             crate::pages::forms::logic::AsyncFormSaveResult {
                 reload_warning: None,
+                field_state_labels: HashMap::new(),
+                affected_records: Vec::new(),
                 path: PATH.to_string(),
                 draft_keys: Vec::new(),
                 editor_instance: crate::editor_instance::EditorInstanceId::canonical(PATH.to_string()),

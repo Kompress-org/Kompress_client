@@ -281,6 +281,7 @@ pub async fn import_csv(
             "This import changes inventory and requires review in the desktop application. No rows were saved."
         );
     }
+    state.affected_records = committed.affected_records;
     progress.inserted_ids_count = usize::try_from(committed.inserted_rows).unwrap_or_default();
     progress.last_error.clear();
     state.progress = progress.clone();

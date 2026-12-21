@@ -267,6 +267,7 @@ impl FormState {
 
     pub fn reset_to_empty(&mut self) {
         self.reload_warning = None;
+        self.field_state_labels.clear();
         self.value_overrides.clear();
         self.hidden_script_values.clear();
         self.conversion_previews.clear();
@@ -318,7 +319,25 @@ impl FormState {
         self.link_projection_states.clear();
     }
 
+    pub fn field_state_label(&self, index: usize) -> Option<&str> {
+        let name = &self.fields.get(index)?.data_key;
+        if self.value_overrides.get(name).is_some_and(|entry| entry.is_manual()) { return None; }
+        self.field_state_labels.get(name).map(String::as_str)
+    }
+
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
+        let mut labels = HashMap::new();
+        for (name, state) in &record.field_states {
+            if let Some(label) = super::conversion_info::state_label(state)? {
+                labels.insert(name.clone(), label);
+            }
+        }
+        self.invalidate_pending_computed_recompute();
+        self.field_state_labels = labels;
+        self.script_dependency_cache = ScriptDependencyCache {
+            field_states: record.field_states,
+            ..Default::default()
+        };
         self.conversion_previews.clear();
         self.conversion_preview_display.clear();
         self.custom_rate_dates.clear();
@@ -421,6 +440,7 @@ impl FormState {
     }
 
     pub fn get_display_value_for_field(&self, index: usize) -> &str {
+        if let Some(label) = self.field_state_label(index) { return label; }
         if let Some(display_text) = self.link_display_map.get(&index) {
             return display_text.as_str();
         }
@@ -428,7 +448,7 @@ impl FormState {
     }
 
     pub fn has_display_override(&self, index: usize) -> bool {
-        self.link_display_map.contains_key(&index)
+        self.field_state_label(index).is_some() || self.link_display_map.contains_key(&index)
     }
 
 }

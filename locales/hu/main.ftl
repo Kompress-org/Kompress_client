@@ -13,6 +13,7 @@ journal-invalid-balance = Érvénytelen naplóegyenleg
 record-change-review = Változások áttekintése
 record-state-waiting = Várakozás
 record-state-invalid = Érvénytelen érték
+record-changed = A rekord megváltozott. Töltse be újra.
 record-reload-required = Mentve. Az aktuális értékekhez töltse be újra a rekordot.
 conversion-refresh-help = Saját árfolyamú szerkeszthető rekordon használja az :exchange-rates refresh <árfolyamoszlop> parancsot.
 conversion-group-mismatch = A közös árfolyamhoz használja ugyanazokat a pénznemeket és dátumoszlopot.
