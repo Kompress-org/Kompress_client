@@ -175,11 +175,16 @@ pub(crate) fn show_rate_dependency(
             let _ = place_form_cursor(editor, index, CursorColumnPlacement::Start);
         }
     }
-    lines.push(crate::tr!("conversion-dependency-next"));
+    let keep_rate = state.form_state_for_instance_ref(instance).is_some_and(FormState::can_keep_saved_rate);
+    lines.push(if keep_rate {
+        crate::tr!("conversion-dependency-keep-rate")
+    } else {
+        crate::tr!("conversion-dependency-next")
+    });
     state.interaction.command_message = crate::tr!("conversion-dependency-blocked");
     crate::dialog::show_dialog(
         focus, &crate::tr!("dialog-save-failed-title"), &lines.join("\n"),
-        vec![crate::tr!("common-ok")], crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
+        vec![crate::tr!("conversion-back-to-draft")], crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
     );
 }
 
@@ -533,20 +538,24 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
             return Ok(None);
         };
 
+        // A refresh belongs to this attempt only, even when preparation fails.
+        let review = form_state.rate_review.take();
         if form_state.is_search { return Ok(None); }
         super::companies::ensure_ready(form_state)?;
         form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
-        if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() && form_state.rate_review.is_none() {
+        if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() && review.is_none() {
             return Ok(None);
         }
         if is_new_entry(form_state) && form_state.pending_post_operation.is_none() {
             form_state.post_operation();
         }
 
+        let mut draft = form_state.clone();
+        draft.rate_review = review;
         (
             format!("{}.{}", form_state.profile_name, form_state.table_name),
             form_state.table_name.clone(),
-            form_state.clone(),
+            draft,
             form_state.edit_version,
         )
     };
@@ -766,7 +775,11 @@ pub async fn handle_save_signal(
     path: &str,
     grpc_client: &mut GrpcClient,
 ) -> Result<FormOutcome> {
-    let Some(result) = save(app_state, path, grpc_client).await? else {
+    let result = save(app_state, path, grpc_client).await;
+    if result.is_err() && let Some(form) = app_state.form_state_for_path(path) {
+        form.rate_review = None;
+    }
+    let Some(result) = result? else {
         return Ok(FormOutcome::None);
     };
     Ok(FormOutcome::Saved(result))

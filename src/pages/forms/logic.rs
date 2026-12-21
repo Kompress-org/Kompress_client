@@ -254,6 +254,32 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_refresh_does_not_repeat_on_an_ordinary_save_or_erase_the_draft() {
+        let mut state = app_state();
+        let path = "profile/table";
+        let mut form = form_state(1, 1);
+        form.id = 42;
+        form.values[0] = "Unrelated edit".into();
+        form.has_unsaved_changes = true;
+        let refresh = common::proto::kompress::tables_data::OwnerMoveReview {
+            refresh_rate_columns: vec!["Invoice".into()], ..Default::default()
+        };
+        form.rate_review = Some(refresh.clone());
+        state.replace_form_editor(path, form);
+        // A missing schema aborts this attempt before a request can be sent.
+        assert!(super::build_save_request(&mut state, path).is_err());
+        assert!(state.form_state_for_path_ref(path).unwrap().rate_review.is_none());
+        state.schema_cache.insert("profile.table".into(), std::sync::Arc::new(Default::default()));
+        state.form_state_for_path(path).unwrap().rate_review = Some(refresh.clone());
+        let request = super::build_save_request(&mut state, path).unwrap().unwrap();
+        assert_eq!(request.form_state.rate_review, Some(refresh));
+        let next = super::build_save_request(&mut state, path).unwrap().unwrap();
+        assert!(next.form_state.rate_review.is_none());
+        assert_eq!(next.form_state.values[0], "Unrelated edit");
+        assert!(next.form_state.has_unsaved_changes);
+    }
+
+    #[test]
     fn save_retries_waiting_row_from_the_saving_editor() {
         use crate::editor_instance::EditorInstanceId;
         use crate::pages::forms::conversion_info::FormConversion;

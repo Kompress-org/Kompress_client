@@ -590,6 +590,11 @@ impl FormState {
         })
     }
 
+    pub(crate) fn can_keep_saved_rate(&self) -> bool {
+        self.id > 0 && !self.needs_rate_review()
+            && self.conversions.iter().any(|entry| !entry.accounting && entry.accepted_id(self).is_some())
+    }
+
     pub(crate) fn needs_rate_review(&self) -> bool {
         if self.rate_review.is_some() { return true; }
         let changed = |index: usize| {
@@ -1179,6 +1184,24 @@ mod tests {
         form.values[4] = "CZK".into();
         form.set_read_only_fields(vec![1, 2]);
         form
+    }
+
+    #[test]
+    fn a_saved_rate_can_stay_for_unrelated_edits_but_not_for_new_or_changed_amounts() {
+        let mut form = choice_form();
+        form.conversions[0].rate_column = "Invoice".into();
+        form.conversions[0].amount_name = "amount".into();
+        form.stored_row_data.insert("Invoice".into(), "12".into());
+        form.values[2] = "123".into();
+        form.fields.push(field("Memo"));
+        form.values.push(String::new());
+        form.sync_baseline();
+        form.values[8] = "Note".into();
+        assert!(!form.can_keep_saved_rate());
+        form.id = 42;
+        assert!(form.can_keep_saved_rate());
+        form.values[0] = "110".into();
+        assert!(!form.can_keep_saved_rate());
     }
 
     #[test]
