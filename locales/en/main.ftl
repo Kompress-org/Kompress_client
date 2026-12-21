@@ -828,7 +828,7 @@ link-mode-invalid = Link mode must be LOOKUP or COPIED.
 linked-value-mode-needs-copied = Link { $link } is COPIED, so values read through it must be COPIED too.
 posting-column-in-use = This column is used by a ledger posting.
 
-conversion-nothing-used = Nothing to convert: no rate was used for this row
+conversion-nothing-used = No exchange rate used
 
 conversion-info-converts-to = Converts to
 conversion-info-accounting-currency = Accounting currency

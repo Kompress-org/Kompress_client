@@ -806,7 +806,7 @@ link-mode-invalid = Režim odkazu musí být LOOKUP nebo COPIED.
 linked-value-mode-needs-copied = Odkaz { $link } je COPIED, proto hodnoty čtené přes něj musí být také COPIED.
 posting-column-in-use = Tento sloupec používá zápis do knihy.
 
-conversion-nothing-used = Není co přepočítat: pro tento řádek nebyl použit žádný kurz
+conversion-nothing-used = Kurz nebyl použit
 
 conversion-info-converts-to = Přepočte se na
 conversion-info-accounting-currency = Účetní měna

@@ -223,7 +223,7 @@ pub(crate) fn review_message(
         Ok(line)
     }
     let evidence = |proof: Option<&ConversionEvidence>| {
-        let Some(proof) = proof else { return "∅".to_string() };
+        let Some(proof) = proof else { return crate::tr!("conversion-nothing-used") };
         let mut source = proof.source_id.clone();
         if let Some(id) = proof.official_observation_id {
             source.push_str(&format!(" #{id}"));
@@ -240,7 +240,7 @@ pub(crate) fn review_message(
         format!("{amount} ({source})")
     };
     let quote = |rate: Option<&common::proto::kompress::exchange_rates::AcceptedRate>| {
-        let Some(rate) = rate else { return "∅".to_string() };
+        let Some(rate) = rate else { return crate::tr!("conversion-nothing-used") };
         let mut source = rate.source_id.clone();
         if let Some(id) = rate.official_observation_id {
             source.push_str(&format!(" #{id}"));
@@ -1078,6 +1078,34 @@ mod tests {
         form.values[3] = "2026-11-02".into();
         form.values[4] = "EUR".into();
         assert!(!form.waiting_conversion(0));
+    }
+
+    #[test]
+    fn target_currency_money_without_proof_stays_visible_and_complete() {
+        use common::proto::kompress::common::{CellValue, cell_value::Kind};
+        use common::proto::kompress::tables_data::{ConversionChange, DuplicateValueChange, OwnerMovePreview};
+        let mut form = form();
+        form.id = 7;
+        form.values = ["25.00", "25.00", "", "2026-11-02", "EUR"].map(str::to_string).to_vec();
+        form.sync_baseline();
+        form.rebuild_conversion_preview_display();
+        assert!(!form.has_waiting_conversion());
+        assert!(!form.conversion_preview_display.contains_key(&1));
+        assert_eq!(status_row(&form, 1), crate::tr!("conversion-nothing-used"));
+        let message = review_message(&form, &OwnerMovePreview {
+            conversions: vec![ConversionChange {
+                table_name: "quotes".into(), id: 7, amount_column: "Price".into(),
+                before_waiting: true, ..Default::default()
+            }],
+            changes: vec![DuplicateValueChange {
+                column: "Price in EUR".into(),
+                after: Some(CellValue { kind: Some(Kind::Money(Money { amount: "25.00".into(), currency: "EUR".into() })) }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }).unwrap();
+        assert!(message.contains("25.00 EUR"));
+        assert!(message.contains(crate::tr!("conversion-nothing-used").as_str()));
     }
 
     #[test]

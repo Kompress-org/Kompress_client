@@ -35,7 +35,7 @@ link-mode-invalid = A hivatkozás módja LOOKUP vagy COPIED lehet.
 linked-value-mode-needs-copied = A(z) { $link } hivatkozás COPIED, ezért a rajta át olvasott értékeknek is COPIED típusúnak kell lenniük.
 posting-column-in-use = Ezt az oszlopot egy naplókönyvelés használja.
 
-conversion-nothing-used = Nincs átváltandó összeg: ehhez a sorhoz nem használtak árfolyamot
+conversion-nothing-used = Árfolyam használata nélkül
 
 conversion-info-converts-to = Átváltás erre
 conversion-info-accounting-currency = Könyvelési pénznem
