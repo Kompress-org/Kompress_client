@@ -73,6 +73,19 @@ pub fn from_schema(
             .map(|role| (column.name.as_str(), role))
             .map_err(|_| format!("Invalid companion role for '{}'", column.name))
     }).collect::<Result<HashMap<_, _>, _>>()?;
+    for definition in definitions {
+        let Some(rate) = &definition.exchange_rate else { continue };
+        if !FieldType::parse(&definition.field_type).is_ok_and(|kind| kind.is_exchange_rate()) {
+            return Err(crate::tr!("conversion-group-mismatch"));
+        }
+        if !rate.owner_rate_column.is_empty() && (!rate.date_column.is_empty()
+            || columns.iter().any(|column| column.generated_from == definition.name
+                && matches!(roles.get(column.name.as_str()),
+                    Some(CompanionRole::RateMode | CompanionRole::RateDate | CompanionRole::Rate))))
+        {
+            return Err(crate::tr!("conversion-group-mismatch"));
+        }
+    }
     let mut found = Vec::new();
     for proof in columns.iter().filter(|column| roles.get(column.name.as_str()) == Some(&CompanionRole::Conversion)) {
         let source_name = &proof.generated_from;
@@ -612,7 +625,6 @@ impl FormState {
         !self.is_search && self.conversions.iter().any(|conversion| {
             let written = (conversion.accounting || self.journal_id.is_some()) && self.proof_id(conversion).is_some();
             conversion.accepted_rate == Some(field)
-                || (conversion.inherited && [conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field)))
                 || (written && [conversion.amount, conversion.currency_field, conversion.date, conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field)))
                 || (conversion.rate_date == Some(field) && !matches!(conversion.mode(self), Ok(RateMode::Date | RateMode::DateAndRate)))
                 || (conversion.rate == Some(field) && !matches!(conversion.mode(self), Ok(RateMode::Rate | RateMode::DateAndRate)))
@@ -1389,7 +1401,7 @@ mod tests {
         let definitions = [ColumnDefinition { name: "amount".into(), conversion: Some(ConversionDefinition {
             rate_column: "Supplier".into(), ..Default::default()
         }), ..Default::default() }, ColumnDefinition {
-            name: "Supplier".into(), exchange_rate: Some(ExchangeRateDefinition {
+            name: "Supplier".into(), field_type: "exchange_rate".into(), exchange_rate: Some(ExchangeRateDefinition {
                 source_currency: "USD".into(), target_currency: "EUR".into(), date_column: "basis".into(),
                 ..Default::default()
             }), ..Default::default()
@@ -1404,7 +1416,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_selectors_preserve_each_aliased_amount_and_proof() {
+    fn inherited_rate_has_no_selectors_and_preserves_each_amount_and_proof() {
         use common::proto::kompress::table_definition::{ConversionDefinition, ExchangeRateDefinition};
         let columns = [
             ("VAT", "money", "", CompanionRole::Unspecified),
@@ -1413,9 +1425,7 @@ mod tests {
             ("Net", "money", "", CompanionRole::Unspecified),
             ("Net local", "money", "Net", CompanionRole::Converted),
             ("Net proof", "link(conversions)", "Net", CompanionRole::Conversion),
-            ("Choice", "exchange_rate_mode", "Supplier", CompanionRole::RateMode),
-            ("Picked", "link(custom_rates)", "Supplier", CompanionRole::Rate),
-            ("Published", "date", "Supplier", CompanionRole::RateDate),
+            ("Supplier", "exchange_rate", "", CompanionRole::Unspecified),
         ].map(|(name, kind, source, role)| TableColumn {
             name: name.into(), field_type: kind.into(), generated_from: source.into(), generated_role: role as i32,
             ..Default::default()
@@ -1427,7 +1437,7 @@ mod tests {
             }), ..Default::default()
         }).to_vec();
         definitions.push(ColumnDefinition {
-            name: "Supplier".into(), exchange_rate: Some(ExchangeRateDefinition {
+            name: "Supplier".into(), field_type: "exchange_rate".into(), exchange_rate: Some(ExchangeRateDefinition {
                 source_currency: "USD".into(), target_currency: "EUR".into(), owner_rate_column: "Invoice".into(),
                 ..Default::default()
             }), ..Default::default()
@@ -1435,11 +1445,19 @@ mod tests {
         form.conversions = from_schema(&form, &columns, &definitions).unwrap();
         for (c, amount) in form.conversions.iter().zip([0, 3]) {
             assert_eq!((c.amount, c.converted, c.proof), (Some(amount), Some(amount+1), Some(amount+2)));
-            assert_eq!((c.mode, c.rate, c.rate_date), (Some(6), Some(7), Some(8)));
+            assert_eq!((c.mode, c.rate, c.rate_date), (None, None, None));
+            assert_eq!(c.accepted_rate, Some(6));
         }
         assert_eq!(form.conversions.len(), 2);
         assert!(form.conversions.iter().all(|entry| entry.inherited && entry.date.is_none()));
         assert!(form.conversion_field_locked(6));
+        let mut invalid = columns.to_vec();
+        invalid.push(TableColumn {
+            name: "Picked".into(), field_type: "link(custom_rates)".into(),
+            generated_from: "Supplier".into(), generated_role: CompanionRole::Rate.into(),
+            ..Default::default()
+        });
+        assert!(from_schema(&form, &invalid, &definitions).is_err());
     }
 
     #[test]
@@ -1448,7 +1466,7 @@ mod tests {
         use common::proto::kompress::table_definition::ExchangeRateDefinition;
         use common::proto::kompress::tables_data::{ConversionChange, RecordChangePreview};
         let definitions = [ColumnDefinition {
-            name: "Invoice".into(), exchange_rate: Some(ExchangeRateDefinition {
+            name: "Invoice".into(), field_type: "exchange_rate".into(), exchange_rate: Some(ExchangeRateDefinition {
                 source_currency: "CZK".into(), target_currency: "EUR".into(), date_column: "Issued".into(),
                 ..Default::default()
             }), ..Default::default()

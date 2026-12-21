@@ -8,6 +8,7 @@ impl DataProvider for AddTableState {
             14..=18 => &self.conversion_labels[index - 14],
             Self::RATE_COLUMN_FIELD_INDEX => &self.conversion_labels[5],
             19..=21 => &self.posting_labels[index - 19],
+            25..=28 => &self.rate_labels[index - 25],
             Self::SCOPE_FIELD_INDEX => "Scope",
             Self::PROFILE_NAME_FIELD_INDEX => "Profile name",
             Self::ACCOUNTING_CURRENCY_FIELD_INDEX => "Accounting currency",
@@ -36,6 +37,10 @@ impl DataProvider for AddTableState {
             Self::CONVERSION_NAME_FIELD_INDEX => &self.conversion_name_input,
             Self::CONVERSION_DATE_FIELD_INDEX => &self.conversion_date_input,
             Self::RATE_COLUMN_FIELD_INDEX => &self.rate_column_input,
+            Self::OWNER_LINK_FIELD_INDEX => &self.owner_link_input,
+            Self::OWNER_RATE_FIELD_INDEX => &self.owner_rate_input,
+            Self::CONVERTED_POSTING_LINK => &self.converted_posting_link,
+            Self::CONVERTED_POSTING_TARGET => &self.converted_posting_target,
             Self::POSTING_LINK_FIELD_INDEX => &self.posting_link_input,
             Self::POSTING_TARGET_FIELD_INDEX => &self.posting_target_input,
             Self::POSTING_DATE_FIELD_INDEX => &self.posting_date_input,
@@ -63,7 +68,7 @@ impl DataProvider for AddTableState {
         match index {
             Self::REQUIRED_FIELD_INDEX => self.column_required_input = value,
             Self::CONVERT_FIELD_INDEX => {
-                self.column_convert_input = if self.required_dates().next().is_some() { value } else { "no".to_string() };
+                self.column_convert_input = if self.conversion_available() { value } else { "no".to_string() };
                 if self.conversion_enabled() && self.conversion_target_input.is_empty() {
                     self.conversion_target_input = self.conversion_target();
                 }
@@ -78,6 +83,19 @@ impl DataProvider for AddTableState {
                 }
                 self.rate_column_input = value;
             }
+            Self::OWNER_LINK_FIELD_INDEX => {
+                if self.owner_link_input != value { self.owner_rate_input.clear(); }
+                self.owner_link_input = value;
+            }
+            Self::OWNER_RATE_FIELD_INDEX => {
+                if let Some((_, rate)) = self.owner_rate_choices().iter().find(|(name, _)| name == value.trim()).cloned() {
+                    if !rate.source_currency.is_empty() { self.column_currency_input = rate.source_currency; }
+                    self.conversion_target_input = rate.target_currency;
+                }
+                self.owner_rate_input = value;
+            }
+            Self::CONVERTED_POSTING_LINK => self.converted_posting_link = value,
+            Self::CONVERTED_POSTING_TARGET => self.converted_posting_target = value,
             Self::POSTING_LINK_FIELD_INDEX => self.posting_link_input = value,
             Self::POSTING_TARGET_FIELD_INDEX => self.posting_target_input = value,
             Self::POSTING_DATE_FIELD_INDEX => self.posting_date_input = value,
@@ -126,8 +144,17 @@ impl DataProvider for AddTableState {
                     FieldType::parse(&kind).is_ok_and(|kind| kind == FieldType::Date))),
             Self::CONVERT_FIELD_INDEX => FieldVisibility::when(
                 FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())),
-            Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX => FieldVisibility::when(
+            Self::CONVERSION_TARGET_FIELD_INDEX => FieldVisibility::when(
                 self.rate_input() || (self.conversion_enabled() && self.rate(self.rate_column_input.trim()).is_none())),
+            Self::CONVERSION_DATE_FIELD_INDEX => FieldVisibility::when(
+                (self.rate_input() && self.owner_rate_input.trim().is_empty())
+                    || (self.conversion_enabled() && self.rate(self.rate_column_input.trim()).is_none())),
+            Self::OWNER_LINK_FIELD_INDEX => FieldVisibility::when(!self.is_global() && self.link_columns().next().is_some()
+                && (self.rate_input() || !self.owner_link_input.is_empty())),
+            Self::OWNER_RATE_FIELD_INDEX => FieldVisibility::when(self.rate_input() && !self.owner_link_input.trim().is_empty()),
+            Self::CONVERTED_POSTING_LINK => FieldVisibility::when(self.conversion_enabled() && self.posting_available()),
+            Self::CONVERTED_POSTING_TARGET => FieldVisibility::when(self.conversion_enabled() && self.posting_available()
+                && !self.converted_posting_link.trim().is_empty()),
             Self::CONVERSION_NAME_FIELD_INDEX | Self::RATE_COLUMN_FIELD_INDEX => FieldVisibility::when(self.conversion_enabled()),
             Self::POSTING_LINK_FIELD_INDEX => FieldVisibility::when(self.posting_available()),
             Self::POSTING_TARGET_FIELD_INDEX => FieldVisibility::when(self.posting_enabled()),
@@ -152,6 +179,7 @@ impl DataProvider for AddTableState {
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
         if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::OVERRIDABLE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX
+            | Self::OWNER_LINK_FIELD_INDEX | Self::OWNER_RATE_FIELD_INDEX | Self::CONVERTED_POSTING_LINK
             | Self::RATE_COLUMN_FIELD_INDEX | Self::POSTING_LINK_FIELD_INDEX | Self::POSTING_DATE_FIELD_INDEX) {
             return true;
         }
@@ -170,6 +198,7 @@ impl DataProvider for AddTableState {
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
         if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::OVERRIDABLE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX
+            | Self::OWNER_LINK_FIELD_INDEX | Self::OWNER_RATE_FIELD_INDEX | Self::CONVERTED_POSTING_LINK
             | Self::RATE_COLUMN_FIELD_INDEX | Self::POSTING_LINK_FIELD_INDEX | Self::POSTING_DATE_FIELD_INDEX) {
             return SuggestionTrigger::WhenFieldStarts;
         }
@@ -194,7 +223,10 @@ impl DataProvider for AddTableState {
     fn fetch_suggestions_sync(&self, field_index: usize, query: &str) -> Vec<SuggestionItem> {
         if field_index == Self::LINK_MODE_FIELD_INDEX {
             fixed_suggestions(query, &LinkMode::ALL.map(LinkMode::label))
-        } else if field_index == Self::POSTING_LINK_FIELD_INDEX {
+        } else if field_index == Self::OWNER_RATE_FIELD_INDEX {
+            let names = self.owner_rate_choices().iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>();
+            fixed_suggestions(query, &names)
+        } else if matches!(field_index, Self::POSTING_LINK_FIELD_INDEX | Self::OWNER_LINK_FIELD_INDEX | Self::CONVERTED_POSTING_LINK) {
             self.link_columns().filter(|column| column.name.to_lowercase().starts_with(&query.to_lowercase()))
                 .map(|column| SuggestionItem { display_text: column.name.clone(), value_to_store: column.name.clone() }).collect()
         } else if field_index == Self::CONVERSION_DATE_FIELD_INDEX || field_index == Self::POSTING_DATE_FIELD_INDEX {
@@ -209,7 +241,7 @@ impl DataProvider for AddTableState {
         } else if field_index == Self::REQUIRED_FIELD_INDEX || field_index == Self::OVERRIDABLE_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
         } else if field_index == Self::CONVERT_FIELD_INDEX {
-            fixed_suggestions(query, if self.required_dates().next().is_some() { INDEXING_VALUES } else { &["no"] })
+            fixed_suggestions(query, if self.conversion_available() { INDEXING_VALUES } else { &["no"] })
         } else if field_index == Self::SCOPE_FIELD_INDEX {
             fixed_suggestions(query, &["profile", "global"])
         } else if self.is_profile_name_field(field_index) {
@@ -223,9 +255,10 @@ impl DataProvider for AddTableState {
             let mut suggestions = column_type_suggestions_sync(query, &self.available_column_types);
             let needle = query.to_ascii_lowercase();
             let rate_label = crate::tr!("conversion-rate-definition");
-            let rate_type = FieldType::Link(RATE_EVIDENCE.into()).to_string();
-            if !self.is_global() && (rate_label.to_lowercase().starts_with(&needle)
-                || rate_type.starts_with(&needle) || RATE_EVIDENCE.starts_with(&needle)) {
+            let rate_type = FieldType::ExchangeRates(ExchangeRatesField::Rate).to_string();
+            suggestions.retain(|entry| entry.value_to_store != rate_type);
+            if self.supports_column_type(&rate_type)
+                && (rate_label.to_lowercase().contains(&needle) || rate_type.contains(&needle)) {
                 suggestions.push(SuggestionItem { display_text: rate_label, value_to_store: rate_type });
             }
             suggestions.extend(self.relation_tables.iter().filter(|name| name.as_str() != RATE_EVIDENCE).filter_map(|table| {

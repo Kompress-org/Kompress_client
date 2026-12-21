@@ -169,8 +169,7 @@ fn render_columns_step(
 
     let anchor = render_input_panel(f, chunks[0], theme, state, focus_query);
     if (state.state().rate_input() || common::field_type::FieldType::parse(&state.state().column_type_input).is_ok_and(|kind| kind.is_money()))
-        && !state.state().columns.iter().any(|column| column.required
-            && common::field_type::FieldType::parse(&column.data_type).is_ok_and(|kind| kind == common::field_type::FieldType::Date)) {
+        && !state.state().conversion_available() && state.state().owner_rate_input.is_empty() {
         f.render_widget(Paragraph::new(crate::tr!("conversion-date-required")).style(theme.muted), chunks[1]);
     }
     render_button(
@@ -451,7 +450,12 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 (false, false) => String::new(),
             };
             let option = if let Some(rate) = &column.exchange_rate {
-                format!("{} → {}, {}", rate.source_currency, rate.target_currency, rate.date_column)
+                let source = if rate.owner_rate_column.is_empty() {
+                    rate.date_column.clone()
+                } else {
+                    format!("{}.{}", state.owner_link_input, rate.owner_rate_column)
+                };
+                format!("{} → {}, {}", rate.source_currency, rate.target_currency, source)
             } else if common::field_type::FieldType::parse(&column.data_type)
                 .is_ok_and(|kind| kind.link_target().is_some())
                 || super::data::parse_projection_type(&column.data_type).is_some() {
@@ -484,7 +488,7 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 theme,
                 mark,
                 &column.name,
-                if column.exchange_rate.is_some() { &state.conversion_labels[5] } else { &column.data_type },
+                &column.data_type,
                 &option,
                 "user",
             ));
@@ -497,7 +501,10 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 };
                 let read_only = crate::tr!("conversion-read-only");
                 let label = format!("{} ({})", crate::tr!("conversion-amount"), conversion.rate_column);
-                rows.push(preview_row(theme, "", &name, "money", &read_only, &label));
+                let options = conversion.ledger_postings.iter().fold(read_only.clone(), |text, posting| {
+                    format!("{text} → {}.{}", posting.link_column, posting.target_column)
+                });
+                rows.push(preview_row(theme, "", &name, "money", &options, &label));
                 rows.push(preview_row(theme, "", &format!("{name} conversion"), "link(conversions)", &format!("{read_only}, COPIED"), &crate::tr!("conversion-proof")));
             }
         }

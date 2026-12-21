@@ -57,6 +57,13 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
         });
     }
 
+    if form_state.fields.get(field_index)?.field_type.is_exchange_rate() {
+        let record_id = form_state.values.get(field_index)?.parse::<i64>().ok().filter(|id| *id > 0)?;
+        return Some(GoToDefinition::Row {
+            path: format!("{}/rate_evidence", form_state.profile_name),
+            record_id,
+        });
+    }
     let reference_field = reference_field_for(form_state, field_index)?;
     let target_table = form_state
         .fields
@@ -90,9 +97,12 @@ pub fn resolve(form_state: &FormState, field_index: usize) -> Option<GoToDefinit
 }
 
 fn empty_conversion_proof(form: &FormState, index: usize) -> bool {
+    if form.fields.get(index).is_some_and(|field| field.field_type.is_exchange_rate()) {
+        return form.values.get(index).is_none_or(|value| value.trim().is_empty());
+    }
     let Some(reference) = reference_field_for(form, index) else { return false; };
     form.fields.get(reference).is_some_and(|field|
-        matches!(field.link_target_table.as_deref(), Some("conversions" | "rate_evidence"))
+        field.link_target_table.as_deref() == Some("conversions")
             && field.is_computed)
         && form.values.get(reference).is_some_and(|value| value.trim().is_empty())
 }

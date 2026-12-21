@@ -1,4 +1,4 @@
-use common::field_type::{AccountingField, FieldType};
+use common::field_type::{AccountingField, ExchangeRatesField, FieldType};
 use common::proto::kompress::table_definition::{
     ColumnTypeSpelling, ConversionDefinition, ExchangeRateDefinition, LinkMode, list_column_types_response::ColumnType as ProtoColumnType,
 };
@@ -37,6 +37,7 @@ const COLUMN_TYPE_DISPLAY_ORDER: &[&str] = &[
     "text",
     "boolean",
     "money",
+    "exchange_rate",
     "account",
     "accounting",
     "int",
@@ -77,8 +78,8 @@ impl ColumnDefinition {
     fn rate(name: String, rate: ExchangeRateDefinition) -> Self {
         Self {
             name,
-            data_type: FieldType::Link(RATE_EVIDENCE.into()).to_string(),
-            link_mode: LinkMode::Copied,
+            data_type: FieldType::ExchangeRates(ExchangeRatesField::Rate).to_string(),
+            link_mode: LinkMode::Lookup,
             indexed: false,
             quantity_ledger: false,
             money_mode: MoneyMode::Exact,
@@ -144,6 +145,12 @@ pub struct AddTableState {
     pub conversion_name_input: String,
     pub conversion_date_input: String,
     pub rate_column_input: String,
+    pub owner_link_input: String,
+    pub owner_rate_input: String,
+    pub owner_rates: std::collections::HashMap<String, Vec<(String, ExchangeRateDefinition)>>,
+    pub converted_posting_link: String,
+    pub converted_posting_target: String,
+    pub(super) rate_labels: [String; 4],
     pub(super) conversion_labels: [String; 6],
     pub posting_link_input: String,
     pub posting_target_input: String,
@@ -200,6 +207,13 @@ impl Default for AddTableState {
             conversion_name_input: String::new(),
             conversion_date_input: String::new(),
             rate_column_input: String::new(),
+            owner_link_input: String::new(),
+            owner_rate_input: String::new(),
+            owner_rates: Default::default(),
+            converted_posting_link: String::new(),
+            converted_posting_target: String::new(),
+            rate_labels: ["conversion-owner-link", "conversion-group-inherited",
+                "conversion-posting-link", "conversion-posting-target"].map(crate::i18n::lookup),
             conversion_labels: ["conversion-required", "conversion-convert", "conversion-target", "conversion-name", "conversion-date", "conversion-group"].map(crate::i18n::lookup),
             posting_link_input: String::new(),
             posting_target_input: String::new(),
@@ -232,7 +246,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 25;
+    const FIELD_COUNT: usize = 29;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -259,13 +273,28 @@ impl AddTableState {
     const LINK_MODE_FIELD_INDEX: usize = 22;
     const OVERRIDABLE_FIELD_INDEX: usize = 23;
     const RATE_COLUMN_FIELD_INDEX: usize = 24;
+    const OWNER_LINK_FIELD_INDEX: usize = 25;
+    const OWNER_RATE_FIELD_INDEX: usize = 26;
+    const CONVERTED_POSTING_LINK: usize = 27;
+    const CONVERTED_POSTING_TARGET: usize = 28;
 
     pub(super) fn rate_input(&self) -> bool {
-        FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.link_target() == Some(RATE_EVIDENCE))
+        FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_exchange_rate())
     }
 
     pub(super) fn rate(&self, name: &str) -> Option<&ExchangeRateDefinition> {
         self.columns.iter().find(|column| column.name == name)?.exchange_rate.as_ref()
+    }
+
+    pub(super) fn conversion_available(&self) -> bool {
+        self.required_dates().next().is_some() || self.columns.iter().any(|column| column.exchange_rate.is_some())
+    }
+
+    fn owner_rate_choices(&self) -> &[(String, ExchangeRateDefinition)] {
+        self.link_columns().find(|column| column.name == self.owner_link_input.trim())
+            .and_then(|column| FieldType::parse(&column.data_type).ok())
+            .and_then(|kind| self.owner_rates.get(kind.link_target()?))
+            .map(Vec::as_slice).unwrap_or_default()
     }
 
     fn conversion_enabled(&self) -> bool {
@@ -413,8 +442,7 @@ impl AddTableState {
     pub fn supports_column_type(&self, field_type: &str) -> bool {
         let normalized = field_type.trim();
         if let Ok(FieldType::Link(target)) = FieldType::parse(normalized) {
-            return (target == RATE_EVIDENCE && !self.is_global())
-                || self.relation_tables.iter().any(|table| table == &target);
+            return target != RATE_EVIDENCE && self.relation_tables.iter().any(|table| table == &target);
         }
         if parse_projection_type(normalized).is_some() {
             return self.projection_source(normalized).is_some();
@@ -422,6 +450,7 @@ impl AddTableState {
         let Ok(kind) = FieldType::parse(field_type) else {
             return false;
         };
+        if kind.is_exchange_rate() && self.is_global() { return false; }
         self.available_column_types.iter().any(|entry| {
             entry.declarable
                 && match entry.spelling() {
@@ -459,7 +488,12 @@ impl AddTableState {
                 }
             }
         };
-        let compound = self.column_type_is_compound(&column_type);
+        if parsed_type.as_ref().and_then(FieldType::link_target) == Some(RATE_EVIDENCE)
+            || (self.rate_input() && self.is_global())
+        {
+            return Some(crate::tr!("error-invalid-field-type", "type" => column_type));
+        }
+        let compound = !self.rate_input() && self.column_type_is_compound(&column_type);
         let column_name = if compound {
             column_type.clone()
         } else {
@@ -500,28 +534,34 @@ impl AddTableState {
         let mut new_rate = None;
         let mut conversion = None;
         if standalone || self.conversion_enabled() {
-            if !self.required_dates().any(|column| column.name == self.conversion_date_input) {
-                return Some(crate::tr!("conversion-date-required"));
-            }
             let name = match (standalone, self.rate_column_input.trim()) {
                 (true, _) => column_name.clone(),
                 (false, "") => format!("{column_name}_rate"),
                 (false, chosen) => chosen.to_string(),
             };
-            let rate = ExchangeRateDefinition {
-                source_currency: currency.clone(),
-                target_currency: self.conversion_target(),
-                date_column: self.conversion_date_input.clone(),
-                ..Default::default()
-            };
-            if rusty_money::iso::find(&rate.target_currency).is_none() {
-                return Some(crate::tr!("conversion-group-mismatch"));
-            }
             if let Some(existing) = self.rate(&name) {
-                if existing != &rate {
+                if existing.source_currency != currency {
                     return Some(crate::tr!("conversion-group-mismatch"));
                 }
             } else {
+                let owner_rate = if standalone { self.owner_rate_input.trim() } else { "" };
+                if owner_rate.is_empty() {
+                    if !self.required_dates().any(|column| column.name == self.conversion_date_input) {
+                        return Some(crate::tr!("conversion-date-required"));
+                    }
+                } else if !self.link_columns().any(|column| column.name == self.owner_link_input.trim()) {
+                    return Some(crate::tr!("conversion-owner-required"));
+                }
+                let rate = ExchangeRateDefinition {
+                    source_currency: currency.clone(),
+                    target_currency: self.conversion_target(),
+                    date_column: if owner_rate.is_empty() { self.conversion_date_input.clone() } else { String::new() },
+                    owner_rate_column: owner_rate.to_string(),
+                    ..Default::default()
+                };
+                if rusty_money::iso::find(&rate.target_currency).is_none() {
+                    return Some(crate::tr!("conversion-group-mismatch"));
+                }
                 if (!standalone && name == column_name) || self.columns.iter().any(|column| column.name == name) {
                     return Some(crate::tr!("error-column-name-exists"));
                 }
@@ -531,8 +571,26 @@ impl AddTableState {
                 conversion = Some(ConversionDefinition {
                     column: self.conversion_name_input.trim().to_string(),
                     rate_column: name,
+                    ledger_postings: Vec::new(),
                 });
             }
+        }
+        if let Some(conversion) = &mut conversion
+            && self.posting_available() && !self.converted_posting_link.trim().is_empty()
+        {
+            let link = self.converted_posting_link.trim();
+            if !self.link_columns().any(|column| column.name == link) {
+                return Some(crate::tr!("posting-link-missing"));
+            }
+            if self.converted_posting_target.trim().is_empty() {
+                return Some(crate::tr!("posting-target-missing"));
+            }
+            conversion.ledger_postings.push(common::proto::kompress::table_definition::LedgerPostingDefinition {
+                link_column: link.into(),
+                target_column: self.converted_posting_target.trim().into(),
+                direction: common::proto::kompress::table_definition::LedgerPostingDirection::Add.into(),
+                ..Default::default()
+            });
         }
         let ledger_postings = if self.posting_enabled() {
             let link = self.posting_link_input.trim();
@@ -617,6 +675,9 @@ impl AddTableState {
         self.conversion_name_input.clear();
         self.conversion_date_input.clear();
         self.rate_column_input.clear();
+        self.owner_rate_input.clear();
+        self.converted_posting_link.clear();
+        self.converted_posting_target.clear();
         self.column_name_input.clear();
         self.column_type_input.clear();
         self.column_link_mode_input = LinkMode::Lookup.label().to_string();
@@ -667,7 +728,11 @@ impl AddTableState {
             .is_some_and(|rate| deleted_names.contains(&rate.date_column))) {
             return Err(crate::tr!("conversion-date-in-use"));
         }
+        if deleted_names.iter().any(|name| name == self.owner_link_input.trim()) {
+            return Err(crate::tr!("conversion-owner-required"));
+        }
         if self.columns.iter().any(|column| !column.selected && column.ledger_postings.iter()
+            .chain(column.conversion.iter().flat_map(|conversion| &conversion.ledger_postings))
             .any(|posting| deleted_names.contains(&posting.link_column)
                 || deleted_names.contains(&posting.date_column))) {
             return Err(crate::tr!("posting-column-in-use"));

@@ -95,6 +95,15 @@ pub async fn refresh_active_add_table_relations(
     if needs_relations {
         let existing = !global
             && app_state.profile_tree.profiles.iter().any(|profile| profile.name == effective_profile);
+        page.state_mut().owner_rates.clear();
+        if existing && let Ok(details) = grpc_client.get_profile_details(effective_profile.clone()).await {
+            for table in details.tables {
+                let rates = table.columns.into_iter().filter_map(|column| {
+                    Some((column.name, column.exchange_rate?))
+                }).collect::<Vec<_>>();
+                if !rates.is_empty() { page.state_mut().owner_rates.insert(table.name, rates); }
+            }
+        }
         page.state_mut().profile_accounting_currency = if existing {
             match grpc_client.get_profile_accounting_currency(effective_profile.clone()).await {
                 Ok(currency) => currency,

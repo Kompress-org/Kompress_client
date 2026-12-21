@@ -98,7 +98,21 @@ async fn handle_save_table_action(
         generated_aliases: Vec::new(),
     };
 
-    let response = grpc_client.post_table_definition(request).await?;
+    let owner = add_table_state.owner_link_input.trim();
+    let response = if owner.is_empty() {
+        if add_table_state.columns.iter().any(|column| column.exchange_rate.as_ref()
+            .is_some_and(|rate| !rate.owner_rate_column.is_empty()))
+        {
+            return Err(anyhow!(crate::tr!("conversion-owner-required")));
+        }
+        grpc_client.post_table_definition(request).await?
+    } else {
+        grpc_client.create_owned_table(common::proto::kompress::table_definition::CreateOwnedTableRequest {
+            definition: Some(request),
+            owner_link_column: owner.into(),
+            nonnegative_ledger_columns: Vec::new(),
+        }).await?
+    };
     if response.success {
         Ok(crate::tr!("status-table-saved", "name" => add_table_state.table_name.clone()))
     } else if !response.sql.is_empty() {

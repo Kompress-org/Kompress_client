@@ -277,6 +277,7 @@ mod tests {
                 conversion: conversion.then(|| common::proto::kompress::table_definition::ConversionDefinition {
                     column: "Converted price".into(),
                     rate_column: "Invoice".into(),
+                    ledger_postings: Vec::new(),
                 }),
                 exchange_rate: None,
                 ledger_postings: Vec::new(),

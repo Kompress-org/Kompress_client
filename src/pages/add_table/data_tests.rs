@@ -105,7 +105,7 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 25);
+        assert_eq!(state.field_count(), 29);
         assert_eq!(state.input_field_count(), 6);
         assert_eq!(state.field_name(10), "Indexing");
         assert_eq!(state.field_value(10), "no");
@@ -118,7 +118,7 @@ mod tests {
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 25);
+        assert_eq!(state.field_count(), 29);
         assert_eq!(state.input_field_count(), 9);
         assert_eq!(state.field_name(8), "Rounding");
         assert_eq!(state.field_value(8), "none");
@@ -512,8 +512,10 @@ mod tests {
         state.column_type_input = "date".into();
         state.column_required_input = "yes".into();
         state.add_column_from_inputs();
+        state.available_column_types.push(ColumnType::try_from(column_type("exchange_rate", "")).unwrap());
         let types = state.fetch_suggestions_sync(AddTableState::COLUMN_TYPE_FIELD_INDEX, "rate");
-        let kind = types.into_iter().find(|item| item.value_to_store == "link(rate_evidence)").unwrap();
+        let kind = types.into_iter().find(|item| item.value_to_store == "exchange_rate").unwrap();
+        assert!(!state.supports_column_type("link(rate_evidence)"));
         assert!(state.supports_column_type(&kind.value_to_store));
         state.column_name_input = "invoice".into();
         state.column_type_input = kind.value_to_store;
@@ -521,9 +523,45 @@ mod tests {
         state.conversion_target_input = "EUR".into();
         state.conversion_date_input = "issued".into();
         state.add_column_from_inputs();
-        assert_eq!(state.columns[1].link_mode, common::proto::kompress::table_definition::LinkMode::Copied);
+        assert_eq!(state.columns[1].data_type, "exchange_rate");
+        assert_eq!(state.columns[1].link_mode, LinkMode::Lookup);
         assert!(state.columns[1].conversion.is_none());
         assert_eq!(state.rate("invoice").unwrap().source_currency, "CZK");
+    }
+
+    #[test]
+    fn inherited_rate_needs_no_line_date_and_posts_the_converted_amount() {
+        let mut state = AddTableState::default();
+        state.column_name_input = "Invoice".into();
+        state.column_type_input = "link(Invoices)".into();
+        state.add_column_from_inputs();
+        state.column_name_input = "Invoice rate".into();
+        state.column_type_input = "exchange_rate".into();
+        state.owner_link_input = "Invoice".into();
+        state.owner_rate_input = "Quote".into();
+        state.column_currency_input = "USD".into();
+        state.conversion_target_input = "EUR".into();
+        assert_eq!(state.field_visibility(AddTableState::CONVERSION_DATE_FIELD_INDEX,
+            FieldVisibilityContext::new(None)), FieldVisibility::Hidden);
+        state.add_column_from_inputs();
+        let rate = state.rate("Invoice rate").unwrap();
+        assert_eq!(rate.owner_rate_column, "Quote");
+        assert!(rate.date_column.is_empty());
+        state.column_name_input = "Net".into();
+        state.column_type_input = "money".into();
+        state.column_currency_input = "USD".into();
+        state.set_field_value(AddTableState::CONVERT_FIELD_INDEX, "yes".into());
+        state.set_field_value(AddTableState::RATE_COLUMN_FIELD_INDEX, "Invoice rate".into());
+        state.converted_posting_link = "Invoice".into();
+        state.converted_posting_target = "Balance EUR".into();
+        state.add_column_from_inputs();
+        let net = &state.columns[2];
+        assert!(net.ledger_postings.is_empty());
+        let conversion = net.conversion.as_ref().unwrap();
+        assert_eq!(conversion.rate_column, "Invoice rate");
+        assert_eq!(conversion.ledger_postings[0].target_column, "Balance EUR");
+        state.columns[0].selected = true;
+        assert!(state.delete_selected_columns().is_err());
     }
 
     #[test]
