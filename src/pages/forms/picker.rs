@@ -247,9 +247,15 @@ pub fn form_picker_preview(
         .and_then(|value| value.parse::<u64>().ok())
         .or_else(|| field("record_id")?.parse::<u64>().ok())?;
     form.active_filter = None;
-    form.update_from_response(super::LoadedFormRecord::from_position_response(
-        data, position,
-    ).with_value_overrides(serde_json::from_str(field("value_overrides")?).ok()?))
+    form.update_from_response(super::LoadedFormRecord::from_table_response(
+        common::proto::kompress::tables_data::GetTableDataResponse {
+            data,
+            value_overrides: serde_json::from_str(field("value_overrides")?).ok()?,
+            field_states: serde_json::from_str(field("field_states")?).ok()?,
+            ..Default::default()
+        },
+        position,
+    ))
     .ok()?;
     Some(tui_pages::canvas::FormEditor::new(form))
 }

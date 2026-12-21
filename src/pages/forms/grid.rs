@@ -38,6 +38,7 @@ pub struct FormGridRow {
     pub id: i64,
     pub values: Vec<String>,
     pub baseline_values: Vec<String>,
+    states: HashMap<usize, String>,
 }
 
 pub struct FormGridState {
@@ -73,7 +74,18 @@ impl FormGridState {
         let rows = response
             .hits
             .iter()
-            .map(|hit| row_from_json(hit.id, &hit.content_json, &columns))
+            .map(|hit| {
+                let mut row = row_from_json(hit.id, &hit.content_json, &columns);
+                for (index, column) in columns.iter().enumerate() {
+                    let Some(state) = hit.field_states.get(&column.data_key) else { continue };
+                    if let Some(label) = super::conversion_info::state_label(state).unwrap_or_else(|error| Some(error)) {
+                        row.values[index].clear();
+                        row.baseline_values[index].clear();
+                        row.states.insert(index, label);
+                    }
+                }
+                row
+            })
             .collect();
 
         let mut grid = Self {
@@ -214,7 +226,19 @@ impl FormGridState {
         }
     }
 
+    fn state_label(&self, row: usize, column: usize) -> Option<&str> {
+        if self.editing && row == self.selected_row && column == self.selected_column {
+            return None;
+        }
+        let row = self.rows.get(row)?;
+        if row.values.get(column) != row.baseline_values.get(column) { return None }
+        row.states.get(&column).map(String::as_str)
+    }
+
     fn displayed_value(&self, row: usize, column: usize) -> String {
+        if let Some(label) = self.state_label(row, column) {
+            return label.to_owned();
+        }
         if self.editing && row == self.selected_row && column == self.selected_column {
             self.cell_input.text()
         } else {
@@ -314,6 +338,7 @@ fn row_from_json(id: i64, content_json: &str, columns: &[FormGridColumn]) -> For
     FormGridRow {
         id,
         baseline_values: values.clone(),
+        states: HashMap::new(),
         values,
     }
 }
@@ -516,7 +541,8 @@ pub fn render_form_grid(
         "↑/↓ rows  ·  ←/→ cells  ·  i edit  ·  Space+G form"
     };
     f.render_widget(
-        Paragraph::new(format!("{}  ·  {}", controls, column_status)).style(theme.muted),
+        Paragraph::new(format!("{}  ·  {}", grid.state_label(grid.selected_row, grid.selected_column)
+            .unwrap_or(controls), column_status)).style(theme.muted),
         chunks[2],
     );
 }

@@ -76,6 +76,31 @@ mod tests {
     }
 
     #[test]
+    fn waiting_grid_cells_never_expose_partial_money_as_a_value_or_an_edit() {
+        use common::proto::kompress::tables_data::{FieldState, ValueState};
+        let response = Search2Response {
+            hits: vec![Hit {
+                id: 21,
+                content_json: r#"{"Paid":"0.00"}"#.into(),
+                field_states: [("Paid".into(), FieldState {
+                    state: ValueState::Waiting.into(),
+                    reason: "Missing rate".into(),
+                    source_table: "Payments".into(),
+                    source_id: 17,
+                    ..Default::default()
+                })].into_iter().collect(),
+                ..Default::default()
+            }],
+            total_count: 1,
+        };
+        let grid = FormGridState::from_response(&form(vec![field("Paid", "Paid")]), response);
+        assert!(grid.displayed_value(0, 0).contains("Missing rate"));
+        assert!(grid.displayed_value(0, 0).contains("Payments #17"));
+        assert_eq!(grid.rows[0].values[0], "");
+        assert_eq!(grid.dirty_row_count(), 0);
+    }
+
+    #[test]
     fn response_rows_follow_form_column_order() {
         let response = Search2Response {
             hits: vec![Hit {
@@ -116,11 +141,13 @@ mod tests {
             }],
             rows: vec![
                 FormGridRow {
+                    states: HashMap::new(),
                     id: 1,
                     values: vec!["one".to_string()],
                     baseline_values: vec!["one".to_string()],
                 },
                 FormGridRow {
+                    states: HashMap::new(),
                     id: 2,
                     values: vec!["two".to_string()],
                     baseline_values: vec!["two".to_string()],
@@ -162,6 +189,7 @@ mod tests {
                 },
             ],
             rows: vec![FormGridRow {
+                states: HashMap::new(),
                 id: 42,
                 values: vec!["INV-42".to_string(), "Acme".to_string()],
                 baseline_values: vec!["INV-42".to_string(), "Old".to_string()],

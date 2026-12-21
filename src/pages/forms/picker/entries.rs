@@ -97,7 +97,15 @@ fn build_picker_entry(
         );
     }
 
+    let mut states = hit.field_states.iter().collect::<Vec<_>>();
+    states.sort_by_key(|(name, _)| *name);
+    for (name, state) in states {
+        if let Some(label) = super::conversion_info::state_label(state).unwrap_or_else(|error| Some(error)) {
+            preview_lines.push(format!("  {name} · {label}"));
+        }
+    }
     let mut fields = vec![
+        PickerField::new("field_states", serde_json::to_string(&hit.field_states).unwrap_or_default()),
         PickerField::new("value_overrides", serde_json::to_string(&hit.value_overrides).unwrap_or_default()),
         PickerField::new("form_preview", serde_json::to_string(&content).unwrap_or_default()),
         PickerField::new("record_id", hit.id.to_string()),
@@ -237,6 +245,8 @@ async fn perform_form_picker_position_lookup(
         table_name,
         row_display_values: response.row_display_values,
         row_display_columns: response.row_display_columns,
+        value_overrides: response.value_overrides,
+        field_states: response.field_states,
         position: Some(position as u64),
         ..Default::default()
     }])
