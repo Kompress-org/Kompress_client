@@ -804,6 +804,7 @@ conversion-rate-in-use = A money column uses this rate. Remove that conversion f
 journal-short-debit = Debit short by { $amount }
 journal-short-credit = Credit short by { $amount }
 journal-invalid-balance = Invalid journal balance
+formula-new-records = New formulas apply only to new records.
 record-change-review = Review record changes
 record-change-more = { $count ->
     [one] and { $count } more record that only reads the changed value.

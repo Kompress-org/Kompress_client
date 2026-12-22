@@ -27,7 +27,9 @@ impl FormState {
         let mut writes = self.override_writes()?;
         let mut converted = HashMap::new();
         for (field, raw) in data {
-            if self.table_scripts.iter().any(|script| script.target_column == *field && script.enforcement.is_strict()) {
+            if self.table_scripts.iter().any(|script| script.target_column == *field
+                && (script.enforcement.is_strict() || !script.applies_to(self.id)))
+            {
                 continue;
             }
             let mode = writes.remove(field);
@@ -610,7 +612,7 @@ impl FormState {
     }
 
     pub fn is_overridable_field(&self, column: &str) -> bool {
-        self.is_overridable_copy(column) || self.table_scripts.iter()
+        self.is_overridable_copy(column) || self.applicable_scripts()
             .any(|script| script.target_column == column && !script.enforcement.is_strict())
     }
 
@@ -661,7 +663,7 @@ impl FormState {
                 && !self.read_only_fields.contains(&index)
                 && !self.fields[index].field_type.is_exchange_rate()
                 && !self.table_scripts.iter().any(|script| script.target_column == self.fields[index].data_key
-                    && script.enforcement.is_strict())
+                    && (script.enforcement.is_strict() || !script.applies_to(self.id)))
                 && !self.conversions.iter().any(|conversion| conversion.accepted_rate == Some(index)
                     || (conversion.rate_date == Some(index)
                         && matches!(conversion.mode(self), Ok(common::field_type::RateMode::None | common::field_type::RateMode::Rate))))

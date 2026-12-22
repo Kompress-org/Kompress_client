@@ -249,6 +249,7 @@ mod tests {
     fn calculated_outputs_are_local_even_when_the_preview_is_visible() {
         let mut form = form_state(1, 1);
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             id: 1, target_column: "name".into(), target_column_type: common::field_type::FieldType::Text,
             script: String::new(), description: String::new(), display_equation: String::new(),
             dependencies: Vec::new(), client_evaluable: true, enforcement: Default::default(),
@@ -447,6 +448,7 @@ mod tests {
             ],
         );
         form_state.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "output".to_string(),

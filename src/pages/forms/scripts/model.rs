@@ -50,7 +50,7 @@ pub fn initialize_value_overrides(
         return Ok(());
     }
     for script in &form.table_scripts {
-        if script.enforcement.is_strict() {
+        if script.enforcement.is_strict() || !script.applies_to(form.id) {
             continue;
         }
         form.value_overrides.insert(script.target_column.clone(), FormOverride {

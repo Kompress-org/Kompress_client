@@ -9,8 +9,7 @@ impl FormComputedProvider {
             .collect::<HashMap<_, _>>();
 
         let scripts_by_target_index = form_state
-            .table_scripts
-            .iter()
+            .applicable_scripts()
             .filter(|script| script.client_evaluable && script.enforcement.is_strict()
                 && !form_state.field_state_labels.contains_key(&script.target_column)
                 && !form_state.draft_conversion_labels.contains_key(&script.target_column))

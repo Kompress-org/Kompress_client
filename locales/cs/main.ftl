@@ -783,6 +783,7 @@ conversion-rate-in-use = Tento kurz používá peněžní sloupec. Nejdříve od
 journal-short-debit = Na straně Má dáti chybí { $amount }
 journal-short-credit = Na straně Dal chybí { $amount }
 journal-invalid-balance = Neplatný zůstatek deníku
+formula-new-records = Nové vzorce platí jen pro nové záznamy.
 record-change-review = Zkontrolovat změny záznamů
 record-change-more = { $count ->
     [one] a další { $count } záznam, který změněnou hodnotu pouze čte.

@@ -153,11 +153,18 @@ impl FormState {
 
     pub fn set_table_scripts(&mut self, scripts: Vec<FormTableScript>) {
         self.table_scripts = scripts;
+        self.refresh_script_targets();
+    }
 
+    pub(super) fn applicable_scripts(&self) -> impl Iterator<Item = &FormTableScript> {
+        self.table_scripts.iter().filter(|script| script.applies_to(self.id))
+    }
+
+    fn refresh_script_targets(&mut self) {
         let computed_targets = self
             .table_scripts
             .iter()
-            .filter(|script| script.enforcement.is_strict())
+            .filter(|script| script.enforcement.is_strict() || !script.applies_to(self.id))
             .map(|script| script.target_column.as_str())
             .collect::<HashSet<_>>();
         let reference_display_fields = self

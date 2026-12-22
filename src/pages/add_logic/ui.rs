@@ -23,7 +23,7 @@ pub fn render_add_logic(
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
     let main_block = Block::default()
-        .title(format!(" {} ", crate::tr!("add-logic-title")))
+        .title(format!(" {} · {} ", crate::tr!("add-logic-title"), crate::tr!("formula-new-records")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)

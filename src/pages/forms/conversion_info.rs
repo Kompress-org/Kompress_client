@@ -521,7 +521,7 @@ impl FormState {
         }
         while let Some(column) = pending.pop() {
             if self.draft_conversion_labels.contains_key(&column) { continue; }
-            for script in &self.table_scripts {
+            for script in self.applicable_scripts() {
                 if super::scripts::script_depends_on_field(script, &self.table_name, &column)
                     && !self.value_overrides.get(&script.target_column).is_some_and(|entry| entry.is_manual())
                 {
@@ -671,7 +671,7 @@ impl FormState {
     }
 
     pub(crate) fn needs_change_review(&self) -> bool {
-        if self.change_review.is_some() || !self.table_scripts.is_empty()
+        if self.change_review.is_some() || self.applicable_scripts().next().is_some()
             || self.owner_destination().map_or(true, |owner| owner.is_some())
         {
             return true;
@@ -695,7 +695,7 @@ impl FormState {
                     conversion.mode, conversion.rate_date, conversion.rate].into_iter().flatten().any(|index| {
                         changed(index) || self.fields.get(index).is_some_and(|field| {
                             (field.is_computed && !self.read_only_fields.contains(&index))
-                                || self.table_scripts.iter().any(|script| script.target_column == field.data_key)
+                                || self.applicable_scripts().any(|script| script.target_column == field.data_key)
                         })
                     })
             {
@@ -1469,6 +1469,7 @@ mod tests {
         form.values[2] = "123".into();
         form.sync_baseline();
         form.table_scripts.push(crate::pages::forms::FormTableScript {
+            applies_after_id: 0,
             id: 1, enforcement: Default::default(), target_column: "amount".into(),
             target_column_type: FieldType::Money, script: String::new(),
             description: String::new(), display_equation: String::new(),
@@ -1644,6 +1645,7 @@ mod tests {
                     source_table: "Lines".into(),
                     source_id: 53,
                     source_column: "Converted".into(),
+                    basis_date: None,
                 })].into(),
                 ..Default::default()
             }],

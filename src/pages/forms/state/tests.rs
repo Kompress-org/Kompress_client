@@ -506,6 +506,7 @@ mod tests {
                 field_states: [("Total".into(), FieldState {
                     state: value.into(), reason: "Awaiting price".into(),
                     source_table: "Lines".into(), source_id: 3, source_column: "Rate".into(),
+                    basis_date: None,
                 })].into(),
                 ..Default::default()
             };
@@ -2313,6 +2314,7 @@ mod tests {
         total.editability = FieldEditability::AutoEditable;
         total.script = Some(ColumnScriptInfo {
             id: 1,
+            applies_after_id: "0".into(),
             script: "(* price quantity)".to_string(),
             readable_formula: "price × quantity".to_string(),
             formula_preview: "price × quantity".to_string(),

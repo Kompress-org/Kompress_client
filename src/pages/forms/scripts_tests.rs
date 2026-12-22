@@ -65,6 +65,7 @@ mod tests {
             ]),
         );
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -134,6 +135,7 @@ mod tests {
             },
         );
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 2,
             target_column: "total".to_string(),
@@ -206,6 +208,7 @@ mod tests {
             );
         }
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 3,
             target_column: "total".to_string(),
@@ -246,6 +249,7 @@ mod tests {
     #[test]
     fn prepared_context_exposes_only_declared_columns() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -293,6 +297,7 @@ mod tests {
     #[test]
     fn count_over_money_is_a_plain_decimal_value() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "item_count".to_string(),
@@ -340,6 +345,7 @@ mod tests {
     #[test]
     fn empty_money_min_stays_empty_instead_of_becoming_money() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "minimum".to_string(),
@@ -387,6 +393,7 @@ mod tests {
     #[test]
     fn money_sum_is_typed_and_checked_against_target_currency() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -441,6 +448,7 @@ mod tests {
     #[test]
     fn bigint_same_table_dependency_is_rejected_before_execution() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "copy".to_string(),
@@ -481,6 +489,7 @@ mod tests {
     #[test]
     fn unknown_dependency_type_is_rejected() {
         let script = FormTableScript::try_from(StoredTableScript {
+            applies_after_id: 0,
             id: 1,
             target_column: "total".to_string(),
             target_column_type: "text".to_string(),
@@ -505,6 +514,7 @@ mod tests {
     #[test]
     fn quantity_effect_dependency_remains_client_evaluable() {
         let script = FormTableScript::try_from(StoredTableScript {
+            applies_after_id: 0,
             id: 1,
             target_column: "processed".to_string(),
             target_column_type: "int".to_string(),
@@ -548,6 +558,7 @@ mod tests {
         form.sync_baseline();
         form.set_table_scripts(vec![
             FormTableScript {
+                applies_after_id: 0,
                 enforcement: Default::default(),
                 id: 1,
                 target_column: "subtotal".to_string(),
@@ -566,6 +577,7 @@ mod tests {
                 client_evaluable: true,
             },
             FormTableScript {
+                applies_after_id: 0,
                 enforcement: Default::default(),
                 id: 2,
                 target_column: "grand_total".to_string(),
@@ -605,6 +617,7 @@ mod tests {
         );
         form.values = vec!["7".to_string(), "42".to_string()];
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -640,6 +653,7 @@ mod tests {
         );
         form.values = vec!["7".to_string(), "42".to_string()];
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -678,6 +692,7 @@ mod tests {
         );
         form.column_money_rounding.insert("total".to_string(), MoneyRounding::HalfUp);
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -701,6 +716,7 @@ mod tests {
 
     fn loop_test_script(target: &str, target_type: &str, source: &str, inputs: &[&str]) -> FormTableScript {
         FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: target.to_string(),
@@ -716,6 +732,24 @@ mod tests {
             }).collect(),
             client_evaluable: true,
         }
+    }
+
+    #[test]
+    fn navigating_from_an_older_record_to_a_new_one_enables_the_formula() {
+        let mut form = FormState::new(
+            "finance".into(), "invoice".into(),
+            vec![make_field("amount", FieldType::Int, false), make_field("total", FieldType::Int, false)],
+        );
+        form.id = 42;
+        form.values = vec!["7".into(), String::new()];
+        let mut script = loop_test_script("total", "INT", "(decimal-mul @amount 2)", &["amount"]);
+        script.applies_after_id = 42;
+        form.set_table_scripts(vec![script]);
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values[1], "");
+        form.id = 43;
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values[1], "14");
     }
 
     #[test]

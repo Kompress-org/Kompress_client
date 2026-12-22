@@ -283,6 +283,9 @@ impl FormState {
         self.journal_id = None;
         self.pending_post_operation = None;
         self.id = 0;
+        if self.table_scripts.iter().any(|script| script.applies_after_id > 0) {
+            self.refresh_script_targets();
+        }
         self.row_revision = 0;
         for (index, value) in self.values.iter_mut().enumerate() {
             if self.quantity_ledger_fields.contains(&index) {
@@ -399,6 +402,9 @@ impl FormState {
             self.id = 0;
         }
 
+        if self.table_scripts.iter().any(|script| script.applies_after_id > 0) {
+            self.refresh_script_targets();
+        }
         self.row_revision = response_data
             .get("row_revision")
             .and_then(|revision| revision.parse::<i64>().ok())

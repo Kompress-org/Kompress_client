@@ -10,6 +10,7 @@ conversion-rate-in-use = Egy összegoszlop használja ezt az árfolyamot. Elősz
 journal-short-debit = A tartozik oldalon hiányzik { $amount }
 journal-short-credit = A követel oldalon hiányzik { $amount }
 journal-invalid-balance = Érvénytelen naplóegyenleg
+formula-new-records = Az új képletek csak az új rekordokra érvényesek.
 record-change-review = Változások áttekintése
 record-change-more = és további { $count } rekord, amely csak olvassa a módosított értéket.
 record-state-waiting = Várakozás
