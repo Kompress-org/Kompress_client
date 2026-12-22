@@ -35,10 +35,7 @@ impl ContextualCommand for HealthcheckCommand {
             })
             .map(|name| {
                 CompletionEntry::new(name, crate::tr!("healthcheck-description")).with_insert_text(
-                    format!(
-                        "healthcheck \"{}\"",
-                        name.replace('\\', "\\\\").replace('"', "\\\"")
-                    ),
+                    crate::pages::healthcheck::command(name),
                 )
             })
             .collect()

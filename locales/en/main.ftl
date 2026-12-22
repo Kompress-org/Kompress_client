@@ -392,6 +392,10 @@ status-input-updated = Input updated.
 status-no-changes = No changes to save.
 status-entry-updated = Entry updated.
 status-entry-created = New entry created.
+status-saved-waiting = { $count ->
+    [one] Saved. { $count } amount is waiting for an exchange rate. Show it with { $command }
+   *[other] Saved. { $count } amounts are waiting for an exchange rate. Show them with { $command }
+}
 status-goto-definition-row = Opened { $table } row { $id }.
 status-goto-definition-new = Opened a new row in { $table }.
 status-goto-definition-unavailable = This field does not reference another table.
@@ -801,11 +805,18 @@ journal-short-debit = Debit short by { $amount }
 journal-short-credit = Credit short by { $amount }
 journal-invalid-balance = Invalid journal balance
 record-change-review = Review record changes
+record-change-more = { $count ->
+    [one] and { $count } more record that only reads the changed value.
+   *[other] and { $count } more records that only read the changed value.
+}
 record-state-waiting = Waiting
 record-state-invalid = Invalid
 record-changed = This record changed. Reload to see the current values.
 record-reload-required = Saved. Reload to see the current values.
 conversion-refresh-help = Use :exchange-rates refresh <rate column> on an editable record with a local rate.
+conversion-rate-changed = Rate for { $date }: you used { $used }, it is now { $current }.
+conversion-rate-changed-review = Review the change with :exchange-rates refresh { $column }
+conversion-rate-changed-kept = The amounts of this record stay as they are.
 conversion-group-mismatch = Use the same currencies and date column for a shared rate.
 conversion-owner-link = Owner link
 conversion-posting-link = Post converted amount through

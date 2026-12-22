@@ -103,6 +103,7 @@ pub struct FormState {
     pub conversion_preview_pending: bool,
     pub custom_rate_dates: HashMap<i64, String>,
     pub conversion_proofs: HashMap<i64, super::conversion_info::ProofDetails>,
+    pub changed_rates: Vec<common::proto::kompress::exchange_rates::ChangedRate>,
     pub autocomplete_active: bool,
     pub autocomplete_suggestions: Vec<Hit>,
     pub(crate) suggestion_catalog: Vec<CatalogSuggestionTable>,

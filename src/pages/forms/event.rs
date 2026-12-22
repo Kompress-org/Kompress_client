@@ -2,6 +2,16 @@ use crate::pages::forms::logic::{self, AsyncFormSaveResult, FormOutcome, SaveOut
 use crate::state::app::state::AppState;
 use anyhow::Result;
 
+fn saved_message(outcome: SaveOutcome, profile: &str, waiting_amounts: u64) -> String {
+    match outcome {
+        SaveOutcome::NoChange => crate::tr!("status-no-changes"),
+        _ if waiting_amounts > 0 => crate::tr!("status-saved-waiting", "count" => waiting_amounts,
+            "command" => format!(":{}", crate::pages::healthcheck::command(profile))),
+        SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
+        SaveOutcome::CreatedNew(_) => crate::tr!("status-entry-created"),
+    }
+}
+
 pub async fn save_form(
     app_state: &mut AppState,
     path: &str,
@@ -9,7 +19,7 @@ pub async fn save_form(
 ) -> Result<()> {
     match logic::handle_save_signal(app_state, path, grpc_client).await? {
         FormOutcome::Saved(result) => {
-            let outcome = result.outcome;
+            let message = saved_message(result.outcome, &result.profile_name, result.waiting_amounts);
             app_state
                 .preview
                 .invalidate(result.previous_journal_id.map(|journal_id| {
@@ -20,11 +30,7 @@ pub async fn save_form(
                 .invalidate(result.journal_id.map(|journal_id| {
                     crate::pages::ledger::preview::target(result.profile_name, journal_id)
                 }));
-            app_state.interaction.command_message = match outcome {
-                SaveOutcome::NoChange => crate::tr!("status-no-changes"),
-                SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
-                SaveOutcome::CreatedNew(_) => crate::tr!("status-entry-created"),
-            };
+            app_state.interaction.command_message = message;
             Ok(())
         }
         FormOutcome::Reverted(msg) => {
@@ -144,6 +150,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.link_display_map = result.link_display_map;
             form_state.resolved_links = result.resolved_links;
             form_state.conversion_proofs = result.conversion_proofs;
+            form_state.changed_rates = result.changed_rates;
             form_state.conversion_previews.clear();
             form_state.conversion_preview_display.clear();
             form_state.conversion_preview_pending = true;
@@ -165,6 +172,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         {
             form_state.journal_id = result.journal_id;
             form_state.row_revision = result.row_revision;
+            form_state.changed_rates = result.changed_rates;
             form_state.stored_row_data = result.stored_row_data;
             form_state.hidden_linked_values.clear();
             form_state.update_saved_baseline(result.values, &result.value_overrides);
@@ -175,10 +183,23 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
     }
     app_state.clear_form_draft(&result.path, result.current_position, result.id);
 
+    let message = saved_message(result.outcome, &result.profile_name, logic::waiting_amounts(&result.affected_records));
     super::runtime::invalidate_records(app_state, &result.profile_name, result.affected_records, Some(&result.editor_instance));
-    app_state.interaction.command_message = result.reload_warning.unwrap_or_else(|| match result.outcome {
-        SaveOutcome::NoChange => crate::tr!("status-no-changes"),
-        SaveOutcome::UpdatedExisting => crate::tr!("status-entry-updated"),
-        SaveOutcome::CreatedNew(_) => crate::tr!("status-entry-created"),
-    });
+    app_state.interaction.command_message = result.reload_warning.unwrap_or(message);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_save_says_how_many_amounts_wait_and_how_to_show_them() {
+        assert_eq!(saved_message(SaveOutcome::UpdatedExisting, "books", 0), crate::tr!("status-entry-updated"));
+        assert_eq!(saved_message(SaveOutcome::CreatedNew(7), "books", 0), crate::tr!("status-entry-created"));
+        for outcome in [SaveOutcome::UpdatedExisting, SaveOutcome::CreatedNew(7)] {
+            let message = saved_message(outcome, "books", 2);
+            assert!(message.contains('2'));
+            assert!(message.contains(":healthcheck \"books\""));
+        }
+    }
 }

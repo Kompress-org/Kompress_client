@@ -560,20 +560,27 @@ fn flush_due_debounced_local_recompute(app_state: &mut AppState, grpc_client: &G
 
 /// Keep the draft and its original revision for conflict detection. Clean
 /// editors reload the full row, including copied values and accepted quotes.
+/// The server does not name records that only read a changed value, and there is
+/// no change subscription, so every other clean record of the profile reloads
+/// quietly to refresh its LOOKUPs and live totals.
 pub(crate) fn invalidate_records(
     app: &mut AppState,
     profile: &str,
     affected: Vec<common::proto::kompress::tables_data::AffectedRecord>,
     saved: Option<&EditorInstanceId>,
 ) {
-    if affected.is_empty() { return; }
     let revisions = affected.iter().map(|row| ((row.table_name.as_str(), row.id), row.row_revision))
         .collect::<HashMap<_, _>>();
     for (instance, editor) in &mut app.form_editor {
         if saved == Some(instance) { continue; }
         let form = editor.data_provider_mut();
         if form.is_search || (form.profile_name != profile && form.owner_profile != profile) { continue; }
-        let Some(&revision) = revisions.get(&(form.table_name.as_str(), form.id)) else { continue };
+        let Some(&revision) = revisions.get(&(form.table_name.as_str(), form.id)) else {
+            if form.id > 0 && !form.has_unsaved_changes {
+                app.forms_runtime.invalidated.insert(instance.clone());
+            }
+            continue;
+        };
         if revision < form.row_revision { continue; }
         form.invalidate_pending_computed_recompute();
         form.bump_edit_version();
@@ -590,7 +597,7 @@ fn reload_invalidated_records(app: &mut AppState, client: &GrpcClient, errors: &
     for instance in std::mem::take(&mut app.forms_runtime.invalidated) {
         let Some(editor) = app.editor_for_instance_ref(&instance) else { continue };
         let form = editor.data_provider();
-        if form.has_unsaved_changes || form.reload_warning.is_none() { continue; }
+        if form.has_unsaved_changes || form.id <= 0 { continue; }
         let mut candidate = form.clone();
         let mut grpc = client.clone();
         let sender = app.forms_runtime.record_sender.clone();
@@ -629,6 +636,10 @@ fn reload_invalidated_records(app: &mut AppState, client: &GrpcClient, errors: &
                 apply_computed_field_registration(editor);
             }
             Ok(_) => continue,
+            Err(error) if form.reload_warning.is_none() => {
+                tracing::debug!("Could not refresh {} #{}: {error}", form.table_name, form.id);
+                continue;
+            }
             Err(error) => errors.push(format!("{} #{} · {error}", form.table_name, form.id)),
         }
         redraw = true;

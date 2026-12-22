@@ -387,6 +387,11 @@ status-input-updated = Vstup aktualizovaný.
 status-no-changes = Žiadne zmeny na uloženie.
 status-entry-updated = Záznam aktualizovaný.
 status-entry-created = Nový záznam vytvorený.
+status-saved-waiting = { $count ->
+    [one] Uložené. { $count } suma čaká na výmenný kurz. Zobrazte ju príkazom { $command }
+    [few] Uložené. { $count } sumy čakajú na výmenný kurz. Zobrazte ich príkazom { $command }
+   *[other] Uložené. { $count } súm čaká na výmenný kurz. Zobrazte ich príkazom { $command }
+}
 status-goto-definition-row = Otvorené { $table }, záznam { $id }.
 status-goto-definition-new = Otvorený nový záznam v { $table }.
 status-goto-definition-unavailable = Toto pole neodkazuje na inú tabuľku.
@@ -779,11 +784,19 @@ journal-short-debit = Na strane Má dať chýba { $amount }
 journal-short-credit = Na strane Dal chýba { $amount }
 journal-invalid-balance = Neplatný zostatok denníka
 record-change-review = Skontrolovať zmeny záznamov
+record-change-more = { $count ->
+    [one] a ďalší { $count } záznam, ktorý zmenenú hodnotu iba číta.
+    [few] a ďalšie { $count } záznamy, ktoré zmenenú hodnotu iba čítajú.
+   *[other] a ďalších { $count } záznamov, ktoré zmenenú hodnotu iba čítajú.
+}
 record-state-waiting = Čaká sa
 record-state-invalid = Neplatná hodnota
 record-changed = Záznam sa zmenil. Znova ho načítajte.
 record-reload-required = Uložené. Na zobrazenie aktuálnych hodnôt znova načítajte záznam.
 conversion-refresh-help = Na upraviteľnom zázname s vlastným kurzom použite :exchange-rates refresh <stĺpec kurzu>.
+conversion-rate-changed = Kurz k dátumu { $date }: použili ste { $used }, teraz je { $current }.
+conversion-rate-changed-review = Skontrolujte zmenu príkazom :exchange-rates refresh { $column }
+conversion-rate-changed-kept = Sumy v tomto zázname zostávajú nezmenené.
 conversion-group-mismatch = Pre spoločný kurz použite rovnaké meny a rovnaký stĺpec dátumu.
 conversion-owner-link = Odkaz na vlastníka
 conversion-posting-link = Zaúčtovať prepočítanú sumu cez

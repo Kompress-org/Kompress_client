@@ -37,6 +37,11 @@ fn label(reason: WaitingReason) -> String {
     })
 }
 
+/// The command that lists the amounts of a profile waiting for a rate.
+pub fn command(profile: &str) -> String {
+    format!("healthcheck \"{}\"", profile.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 pub fn build(profile: &str, response: ListWaitingConversionsResponse) -> anyhow::Result<PickerData> {
     let mut entries = Vec::new();
     let mut choices = Vec::new();

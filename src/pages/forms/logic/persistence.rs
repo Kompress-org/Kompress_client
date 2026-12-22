@@ -21,6 +21,12 @@ pub struct FormSaveResult {
     pub profile_name: String,
     pub previous_journal_id: Option<i64>,
     pub journal_id: Option<i64>,
+    pub waiting_amounts: u64,
+}
+
+/// Amounts of the saved record and its dependents still waiting for a rate.
+pub fn waiting_amounts(affected: &[AffectedRecord]) -> u64 {
+    affected.iter().map(|record| u64::from(record.waiting_amounts)).sum()
 }
 
 #[derive(Debug, Clone)]
@@ -55,6 +61,7 @@ pub struct AsyncFormSaveResult {
     pub link_display_map: HashMap<usize, String>,
     pub resolved_links: HashMap<String, common::proto::kompress::tables_data::ResolvedTableLink>,
     pub conversion_proofs: HashMap<i64, crate::pages::forms::conversion_info::ProofDetails>,
+    pub changed_rates: Vec<common::proto::kompress::exchange_rates::ChangedRate>,
     pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     pub profile_name: String,
     pub previous_journal_id: Option<i64>,
@@ -437,6 +444,7 @@ async fn persist_form_state(
             form_state.update_from_response(record).map_err(anyhow::Error::msg)
         });
     if let Err(error) = loaded {
+        form_state.changed_rates.clear();
         form_state.reload_warning = Some(format!("{} · {error:#}", crate::tr!("record-reload-required")));
     } else {
         hydrate_link_display(grpc_client, form_state).await;
@@ -537,6 +545,7 @@ pub async fn execute_save_request(
         link_display_map: form_state.link_display_map,
         resolved_links: form_state.resolved_links,
         conversion_proofs: form_state.conversion_proofs,
+        changed_rates: form_state.changed_rates,
         table_column_types: form_state.table_column_types,
         profile_name: form_state.profile_name,
         previous_journal_id,
@@ -590,7 +599,10 @@ pub async fn save(
     } else {
         (SaveOutcome::NoChange, None, Vec::new())
     };
-    runtime::invalidate_records(app_state, &profile_name, affected_records, Some(&editor_instance));
+    let waiting_amounts = waiting_amounts(&affected_records);
+    if saved_row.is_some() {
+        runtime::invalidate_records(app_state, &profile_name, affected_records, Some(&editor_instance));
+    }
 
     for key in draft_keys {
         app_state.form_drafts.remove(&key);
@@ -617,6 +629,7 @@ pub async fn save(
         profile_name,
         previous_journal_id,
         journal_id,
+        waiting_amounts,
     }))
 }
 

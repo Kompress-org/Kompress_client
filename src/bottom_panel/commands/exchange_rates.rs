@@ -72,8 +72,7 @@ impl ContextualCommand for ExchangeRatesCommand {
         if let Some(rate) = arguments.strip_prefix("refresh ").map(str::trim).filter(|name| !name.is_empty()) {
             if let crate::navigation::Page::Form(path) = context.current_page
                 && let Some(form) = context.state.form_state_for_path(path)
-                && form.id > 0 && !form.is_search && form.journal_id.is_none()
-                && form.conversions.iter().any(|entry| entry.rate_column == rate && !entry.accounting && !entry.inherited)
+                && form.can_refresh_rate(rate)
             {
                 form.change_review = Some(common::proto::kompress::tables_data::RecordChangeReview {
                     refresh_rate_columns: vec![rate.to_string()], ..Default::default()

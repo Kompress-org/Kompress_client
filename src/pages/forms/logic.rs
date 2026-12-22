@@ -25,6 +25,7 @@ use tui_pages::canvas::CanvasAction;
 /// still correct, only its labelling is incomplete.
 pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut FormState) {
     crate::pages::forms::conversion_info::hydrate_proofs(grpc_client, form_state).await;
+    crate::pages::forms::conversion_info::hydrate_changed_rates(grpc_client, form_state).await;
     form_state.clear_accounting_period_details();
     if let Some(period_id) = form_state.pending_accounting_period_id() {
         match grpc_client.get_accounting_period(period_id).await {
@@ -211,6 +212,37 @@ mod tests {
             assert!(form.reload_warning.is_some());
             assert_eq!(app.forms_runtime.has_pending_work(), !dirty);
         }
+    }
+
+    #[test]
+    fn a_save_quietly_reloads_other_clean_records_that_may_read_it() {
+        use common::proto::kompress::tables_data::AffectedRecord;
+        for (id, dirty, profile, queued) in [
+            (42, false, "profile", true), (42, true, "profile", false),
+            (0, false, "profile", false), (42, false, "other", false),
+        ] {
+            let mut app = app_state();
+            let mut form = form_state(1, 1);
+            form.id = id;
+            form.has_unsaved_changes = dirty;
+            let edit_version = form.edit_version;
+            app.replace_form_editor("profile/table", form);
+            super::runtime::invalidate_records(&mut app, profile, vec![AffectedRecord {
+                table_name: "prices".into(), id: 7, row_revision: 2, ..Default::default()
+            }], None);
+            let form = app.form_state_for_path_ref("profile/table").unwrap();
+            assert!(form.reload_warning.is_none());
+            assert_eq!(form.edit_version, edit_version);
+            assert_eq!(app.forms_runtime.has_pending_work(), queued);
+        }
+    }
+
+    #[test]
+    fn waiting_amounts_are_summed_over_every_affected_record() {
+        use common::proto::kompress::tables_data::AffectedRecord;
+        let affected = [2, 0, 3].map(|waiting_amounts| AffectedRecord { waiting_amounts, ..Default::default() });
+        assert_eq!(super::waiting_amounts(&affected), 5);
+        assert_eq!(super::waiting_amounts(&[]), 0);
     }
 
     #[test]

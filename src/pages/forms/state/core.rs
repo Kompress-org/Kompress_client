@@ -208,14 +208,17 @@ impl FormState {
         &self,
         field_index: usize,
     ) -> Option<(String, Vec<(String, String)>)> {
-        if let Some(menu) = self.conversion_data_menu(field_index) {
-            return Some(menu);
+        let mut notices = self.changed_rate_rows();
+        if let Some((title, rows)) = self.conversion_data_menu(field_index) {
+            notices.extend(rows);
+            return Some((title, notices));
         }
         let (title, mut rows) = self.field_data_menu(field_index)?;
         if let Some(info) = self.column_info.get(&self.fields[field_index].data_key) {
             rows.extend(super::column_info_menu::column_info_rows(self, field_index, info));
         }
-        Some((title, rows))
+        notices.extend(rows);
+        Some((title, notices))
     }
 
     fn field_data_menu(
@@ -431,6 +434,7 @@ impl FormState {
             has_unsaved_changes: false,
             conversions: Vec::new(),
             conversion_proofs: HashMap::new(),
+            changed_rates: Vec::new(),
             conversion_previews: HashMap::new(),
             conversion_preview_display: HashMap::new(),
             draft_conversion_labels: HashMap::new(),

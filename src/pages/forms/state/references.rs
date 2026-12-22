@@ -269,6 +269,7 @@ impl FormState {
     pub fn reset_to_empty(&mut self) {
         self.reload_warning = None;
         self.field_state_labels.clear();
+        self.changed_rates.clear();
         self.draft_conversion_labels.clear();
         self.value_overrides.clear();
         self.hidden_script_values.clear();
@@ -336,6 +337,7 @@ impl FormState {
         }
         self.invalidate_pending_computed_recompute();
         self.field_state_labels = labels;
+        self.changed_rates.clear();
         self.script_dependency_cache = ScriptDependencyCache {
             field_states: record.field_states,
             ..Default::default()

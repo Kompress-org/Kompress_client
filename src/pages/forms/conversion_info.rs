@@ -6,7 +6,7 @@ use common::field_type::{FieldType, RateMode};
 use common::proto::kompress::common::Money;
 use common::proto::kompress::table_definition::ColumnDefinition;
 use common::proto::kompress::table_structure::{CompanionRole, TableColumn};
-use common::proto::kompress::exchange_rates::{ExchangeRateDateRule, ExchangeRateSelection, ExchangeRateSource, PreviewDirectConversionRequest, PreviewDirectConversionResponse};
+use common::proto::kompress::exchange_rates::{AcceptedRate, ExchangeRateDateRule, ExchangeRateSelection, ExchangeRateSource, PreviewDirectConversionRequest, PreviewDirectConversionResponse};
 use std::collections::HashMap;
 
 const CONVERSIONS: &str = "conversions";
@@ -191,6 +191,10 @@ pub(crate) fn rate_label(result: &PreviewDirectConversionResponse) -> Option<Str
     Some(format!("{} {base} = {} {foreign}", result.accounting_units.as_deref()?, result.foreign_units.as_deref()?))
 }
 
+fn accepted_rate_label(rate: &AcceptedRate) -> String {
+    format!("{} {} = {} {}", rate.source_units, rate.original_currency, rate.target_units, rate.target_currency)
+}
+
 pub(crate) fn display_date(form: &FormState, date: &str) -> String {
     use tui_pages::canvas::{FieldSemantic, JiffFieldType};
     FieldSemantic::display_value(&JiffFieldType::Date.with_date_order(form.jiff_date_order), date)
@@ -280,8 +284,7 @@ pub(crate) fn review_message(
                 source.push_str(&format!(" v{version}"));
             }
         }
-        let mut label = format!("{} {} = {} {} ({source})", rate.source_units, rate.original_currency,
-            rate.target_units, rate.target_currency);
+        let mut label = format!("{} ({source})", accepted_rate_label(rate));
         for (key, date) in [("conversion-info-basis-date", &rate.conversion_basis_date),
             ("conversion-info-rate-date", &rate.rate_date)] {
             if !date.is_empty() {
@@ -335,6 +338,9 @@ pub(crate) fn review_message(
         }
         lines.push(format!("{} #{} · r{}", row.table_name, row.id, row.row_revision));
         lines.extend(details);
+    }
+    if preview.unlisted_records > 0 {
+        lines.push(crate::tr!("record-change-more", "count" => preview.unlisted_records));
     }
     Ok(lines.join("\n"))
 }
@@ -702,6 +708,43 @@ impl FormState {
         })
     }
 
+    /// Only a saved record with its own accepted rate is asked about.
+    fn may_have_changed_rates(&self) -> bool {
+        self.id > 0 && !self.is_search && self.conversions.iter().any(|entry| {
+            !entry.rate_column.is_empty() && !entry.inherited && entry.accepted_id(self).is_some()
+        })
+    }
+
+    /// Whether a review can give this record the current rate of its column.
+    pub(crate) fn can_refresh_rate(&self, rate_column: &str) -> bool {
+        self.id > 0 && !self.is_search && self.journal_id.is_none()
+            && self.conversions.iter().any(|entry| entry.rate_column == rate_column && !entry.accounting && !entry.inherited)
+    }
+
+    /// Data menu rows for rates corrected after this record used them. The
+    /// record keeps its rate until the change is reviewed and accepted.
+    pub(crate) fn changed_rate_rows(&self) -> Vec<(String, String)> {
+        let mut rows = Vec::new();
+        for change in &self.changed_rates {
+            let (Some(used), Some(current)) = (&change.used, &change.current) else { continue };
+            let label = |rate: &AcceptedRate| {
+                let label = accepted_rate_label(rate);
+                if used.rate_date == current.rate_date { return label; }
+                format!("{label} ({})", display_date(self, &rate.rate_date))
+            };
+            rows.push((change.rate_column.clone(), crate::tr!("conversion-rate-changed",
+                "date" => display_date(self, &used.conversion_basis_date),
+                "used" => label(used), "current" => label(current))));
+            rows.push(if change.refreshable && self.can_refresh_rate(&change.rate_column) {
+                (crate::tr!("conversion-info-next"),
+                    crate::tr!("conversion-rate-changed-review", "column" => change.rate_column.clone()))
+            } else {
+                (crate::tr!("conversion-info-status"), crate::tr!("conversion-rate-changed-kept"))
+            });
+        }
+        rows
+    }
+
     /// Saved proofs not read yet; loaded with the row, never while drawing.
     pub fn pending_proof_ids(&self) -> Vec<i64> {
         self.conversions
@@ -954,6 +997,23 @@ pub async fn hydrate_proofs(
                 evidence,
             },
         );
+    }
+}
+
+/// Read which rates were corrected after the saved record used them. Like a
+/// proof, a refused or failed read shows nothing and never stops the form.
+pub async fn hydrate_changed_rates(
+    grpc: &mut crate::services::grpc_client::GrpcClient,
+    form: &mut FormState,
+) {
+    form.changed_rates.clear();
+    if !form.may_have_changed_rates() { return; }
+    let request = common::proto::kompress::exchange_rates::ListChangedRatesRequest {
+        profile_name: form.profile_name.clone(), table_name: form.table_name.clone(), record_id: form.id,
+    };
+    match grpc.list_changed_rates(request).await {
+        Ok(response) => form.changed_rates = response.rates,
+        Err(error) => tracing::debug!("Could not load changed rates of {} #{}: {error:#}", form.table_name, form.id),
     }
 }
 
@@ -1504,7 +1564,6 @@ mod tests {
 
     #[test]
     fn header_only_quote_can_wait_and_be_reviewed_without_a_synthetic_amount() {
-        use common::proto::kompress::exchange_rates::AcceptedRate;
         use common::proto::kompress::table_definition::ExchangeRateDefinition;
         use common::proto::kompress::tables_data::{ConversionChange, RecordChangePreview};
         let definitions = [ColumnDefinition {
@@ -1594,6 +1653,88 @@ mod tests {
         for label in ["Invoice #21 · r4", "Total", "Missing quote", "Lines #53", "Converted"] {
             assert!(text.contains(label));
         }
+    }
+
+    #[test]
+    fn change_review_counts_records_that_only_read_the_changed_value() {
+        use common::proto::kompress::tables_data::RecordChangePreview;
+        let mut preview = RecordChangePreview::default();
+        let more = |count: u32| crate::tr!("record-change-more", "count" => count);
+        assert!(!review_message(&form(), &preview).unwrap().contains(&more(0)));
+        preview.unlisted_records = 7;
+        assert!(more(7).contains('7'));
+        assert!(review_message(&form(), &preview).unwrap().ends_with(&more(7)));
+    }
+
+    fn form_with_changed_rate(refreshable: bool) -> FormState {
+        use common::proto::kompress::exchange_rates::ChangedRate;
+        let rate = |units: &str| AcceptedRate {
+            source_units: units.into(), original_currency: "CZK".into(),
+            target_units: "1".into(), target_currency: "EUR".into(),
+            conversion_basis_date: "2026-03-05".into(), rate_date: "2026-03-05".into(),
+            ..Default::default()
+        };
+        let mut form = form();
+        form.id = 7;
+        form.conversions[0].rate_column = "Invoice".into();
+        form.stored_row_data.insert("Invoice".into(), "114".into());
+        form.changed_rates = vec![ChangedRate {
+            rate_column: "Invoice".into(), used: Some(rate("25")), current: Some(rate("24")), refreshable,
+        }];
+        form
+    }
+
+    #[test]
+    fn a_changed_rate_is_told_on_every_field_with_what_can_be_done() {
+        let mut form = form_with_changed_rate(true);
+        let date = display_date(&form, "2026-03-05");
+        let notice = ("Invoice".to_string(), crate::tr!("conversion-rate-changed",
+            "date" => date, "used" => "25 CZK = 1 EUR", "current" => "24 CZK = 1 EUR"));
+        let review = crate::tr!("conversion-rate-changed-review", "column" => "Invoice");
+        let kept = crate::tr!("conversion-rate-changed-kept");
+        assert!(review.contains(":exchange-rates refresh Invoice"));
+        for field in 0..form.fields.len() {
+            let (_, rows) = form.semantic_data_menu(field).unwrap();
+            assert_eq!(rows[0], notice);
+            assert_eq!(rows[1].1, review);
+        }
+        // A posted record keeps its amounts whatever the server allows.
+        form.journal_id = Some(3);
+        assert_eq!(form.changed_rate_rows()[1].1, kept);
+        assert_eq!(form_with_changed_rate(false).changed_rate_rows()[1].1, kept);
+        // The dates are told only when another day's rate applies now.
+        let mut form = form_with_changed_rate(true);
+        form.changed_rates[0].current.as_mut().unwrap().rate_date = "2026-03-04".into();
+        let day = display_date(&form, "2026-03-04");
+        assert!(form.changed_rate_rows()[0].1.contains(&format!("24 CZK = 1 EUR ({day})")));
+    }
+
+    #[test]
+    fn changed_rates_are_asked_only_for_saved_records_with_their_own_rate() {
+        assert!(form_with_changed_rate(true).may_have_changed_rates());
+        let mut new = form_with_changed_rate(true);
+        new.id = 0;
+        let mut search = form_with_changed_rate(true);
+        search.is_search = true;
+        let mut inherited = form_with_changed_rate(true);
+        inherited.conversions[0].inherited = true;
+        let mut waiting = form_with_changed_rate(true);
+        waiting.stored_row_data.clear();
+        for form in [new, search, inherited, waiting] {
+            assert!(!form.may_have_changed_rates());
+        }
+    }
+
+    #[test]
+    fn another_record_does_not_keep_the_changed_rates_of_the_last_one() {
+        let mut form = form_with_changed_rate(true);
+        form.update_from_response(super::super::LoadedFormRecord::from_position_response(
+            HashMap::from([("id".to_string(), "8".to_string())]), 1,
+        )).unwrap();
+        assert!(form.changed_rates.is_empty());
+        let mut form = form_with_changed_rate(true);
+        form.reset_to_empty();
+        assert!(form.changed_rates.is_empty());
     }
 
     #[test]
