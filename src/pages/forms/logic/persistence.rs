@@ -231,6 +231,10 @@ pub fn versioned_update_affected_profiles(error: &anyhow::Error) -> Vec<String> 
         .unwrap_or_default()
 }
 
+fn requires_record_review(error: &anyhow::Error) -> bool {
+    has_grpc_error_reason(error, common::grpc_error::RATE_REVIEW_REQUIRED_REASON)
+}
+
 fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
     error
         .chain()
@@ -339,7 +343,6 @@ async fn persist_form_state(
     }
 
     super::companies::ensure_ready(form_state)?;
-    form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
     super::revaluation::validate(form_state).map_err(|error| anyhow!(error))?;
     #[cfg(feature = "validation")]
     validate_form_before_save(form_state)?;
@@ -393,7 +396,7 @@ async fn persist_form_state(
         }
         // A plain header edit may change a rate selected by a line's formula.
         // Only this server response can turn that failed write into a preview.
-        let direct = if form_state.needs_change_review() {
+        let direct = if form_state.change_review.is_some() {
             None
         } else if form_state.confirm_versioned_update {
             Some(grpc_client.put_table_data_confirmed(
@@ -407,7 +410,7 @@ async fn persist_form_state(
             ).await)
         };
         let update_result = if let Some(result) = direct
-            && !result.as_ref().is_err_and(|error| has_grpc_error_reason(error, common::grpc_error::RATE_REVIEW_REQUIRED_REASON))
+            && !result.as_ref().is_err_and(requires_record_review)
         {
             result
         } else {
@@ -511,7 +514,6 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
         let review = form_state.change_review.take();
         if form_state.is_search { return Ok(None); }
         super::companies::ensure_ready(form_state)?;
-        form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
         if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() && review.is_none() {
             return Ok(None);
         }

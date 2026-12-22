@@ -900,7 +900,7 @@ healthcheck-accept = Ready for acceptance
 healthcheck-invalid = Unknown conversion status
 healthcheck-usage = Usage: healthcheck [profile]; select a profile first
 healthcheck-failed = Healthcheck failed: { $error }
-rate-preview-review = Review the rate preview before saving.
+conversion-on-save = Calculated on save
 
 import-failure-error = error
 import-failure-file = file

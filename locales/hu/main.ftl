@@ -104,7 +104,7 @@ healthcheck-accept = Elfogadásra kész
 healthcheck-invalid = Ismeretlen átváltási állapot
 healthcheck-usage = Használat: healthcheck [profil]; előbb válasszon profilt
 healthcheck-failed = Az ellenőrzés sikertelen: { $error }
-rate-preview-review = Mentés előtt ellenőrizze az árfolyam előnézetét.
+conversion-on-save = Számítás mentéskor
 
 import-failure-error = hiba
 import-failure-file = fájl

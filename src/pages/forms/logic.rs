@@ -310,6 +310,34 @@ mod tests {
     }
 
     #[test]
+    fn a_review_response_keeps_the_draft_and_only_confirmation_sends_the_token() {
+        use common::grpc_error::{ERROR_REASON_METADATA_KEY, RATE_REVIEW_REQUIRED_REASON};
+        let mut state = app_state();
+        let path = "profile/table";
+        let mut form = form_state(1, 1);
+        form.id = 42;
+        form.values[0] = "Draft".into();
+        form.has_unsaved_changes = true;
+        state.replace_form_editor(path, form);
+        state.schema_cache.insert("profile.table".into(), std::sync::Arc::new(Default::default()));
+        let mut save = || super::build_save_request(&mut state, path).unwrap().unwrap().form_state;
+        assert!(save().change_review.is_none());
+        let mut status = tonic::Status::failed_precondition("review");
+        assert!(!super::requires_record_review(&anyhow::Error::new(status.clone())));
+        status.metadata_mut().insert(ERROR_REASON_METADATA_KEY, RATE_REVIEW_REQUIRED_REASON.parse().unwrap());
+        assert!(super::requires_record_review(&anyhow::Error::new(status).context("save")));
+        let cancelled = save();
+        assert_eq!(cancelled.values[0], "Draft");
+        assert!(cancelled.has_unsaved_changes && cancelled.change_review.is_none());
+        state.form_state_for_path(path).unwrap().change_review = Some(common::proto::kompress::tables_data::RecordChangeReview {
+            preview_token: "token".into(), ..Default::default()
+        });
+        let confirmed = super::build_save_request(&mut state, path).unwrap().unwrap();
+        assert_eq!(confirmed.form_state.change_review.unwrap().preview_token, "token");
+        assert!(state.form_state_for_path_ref(path).unwrap().change_review.is_none());
+    }
+
+    #[test]
     fn a_failed_refresh_does_not_repeat_on_an_ordinary_save_or_erase_the_draft() {
         let mut state = app_state();
         let path = "profile/table";

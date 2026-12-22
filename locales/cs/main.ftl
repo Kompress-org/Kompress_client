@@ -880,7 +880,7 @@ healthcheck-accept = Připraveno k potvrzení
 healthcheck-invalid = Neznámý stav přepočtu
 healthcheck-usage = Použití: healthcheck [profil]; nejprve vyberte profil
 healthcheck-failed = Kontrola selhala: { $error }
-rate-preview-review = Před uložením zkontrolujte náhled kurzu.
+conversion-on-save = Vypočítá se při uložení
 
 import-failure-error = chyba
 import-failure-file = soubor

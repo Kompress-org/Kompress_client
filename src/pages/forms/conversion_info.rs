@@ -531,25 +531,11 @@ impl FormState {
         self.confirm_versioned_update = false;
         self.confirmed_affected_profiles.clear();
         if !self.has_unsaved_changes && review.refresh_rate_columns.is_empty() { return false }
-        self.change_review = Some(common::proto::kompress::tables_data::RecordChangeReview {
+        self.change_review = (!review.refresh_rate_columns.is_empty()).then_some(common::proto::kompress::tables_data::RecordChangeReview {
             refresh_rate_columns: review.refresh_rate_columns,
             ..Default::default()
         });
         true
-    }
-
-    pub(crate) fn require_conversion_preview(&mut self) -> Result<(), String> {
-        if self.id > 0 && !self.has_unsaved_changes && self.has_waiting_conversion() { return Ok(()); }
-        for conversion in &self.conversions {
-            let Some(request) = conversion.preview_request(self)? else { continue; };
-            let ready = conversion.amount.or(conversion.mode).and_then(|index| self.conversion_previews.get(&index))
-                .is_some_and(|preview| preview.request == request && (preview.result.is_some() || preview.error.is_some()));
-            if !ready {
-                self.conversion_preview_pending = true;
-                return Err(crate::tr!("rate-preview-review"));
-            }
-        }
-        Ok(())
     }
 
     pub(super) fn manual_date_request(&self, index: usize) -> Option<PreviewDirectConversionRequest> {
@@ -579,9 +565,12 @@ impl FormState {
     pub(crate) fn conversion_input_changed(&mut self, field: usize) {
         self.pending_manual_dates.remove(&field);
         let owner = self.owner_link_column.as_deref().and_then(|name| field_index(self, name));
+        let basis = |conversion: &FormConversion, form: &Self| {
+            conversion.date.filter(|_| !matches!(conversion.mode(form), Ok(RateMode::EcbForDate | RateMode::Manual)))
+        };
         let affected = self.conversions.iter().filter(|conversion| {
             (conversion.inherited && owner == Some(field)) ||
-                [conversion.amount, conversion.currency_field, conversion.date, conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field))
+                [conversion.amount, conversion.currency_field, basis(conversion, self), conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field))
         }).cloned().collect::<Vec<_>>();
         if affected.is_empty() { return; }
         self.conversion_previews.clear();
@@ -609,7 +598,7 @@ impl FormState {
         for conversion in &self.conversions {
             let Some(output) = conversion.converted else { continue };
             if conversion.accounting || self.baseline_values.get(output).is_none_or(String::is_empty) { continue; }
-            let changed = [conversion.amount, conversion.currency_field, conversion.date,
+            let changed = [conversion.amount, conversion.currency_field, basis(conversion, self),
                 conversion.mode, conversion.rate_date, conversion.rate, owner.filter(|_| conversion.inherited)]
                 .into_iter().flatten().any(|index| self.values.get(index) != self.baseline_values.get(index)
                     || self.override_mode_changed(&self.fields[index].data_key));
@@ -624,7 +613,7 @@ impl FormState {
                     pending.push(script.target_column.clone());
                 }
             }
-            self.draft_conversion_labels.insert(column, crate::tr!("record-change-review"));
+            self.draft_conversion_labels.insert(column, crate::tr!("conversion-on-save"));
         }
     }
 
@@ -739,44 +728,6 @@ impl FormState {
     pub fn has_waiting_conversion(&self) -> bool {
         self.conversions.iter().any(|conversion| {
             conversion.rate_waiting(self) || conversion.amount.is_some_and(|field| self.waiting_conversion(field))
-        })
-    }
-
-    pub(crate) fn needs_change_review(&self) -> bool {
-        if self.change_review.is_some() || self.applicable_scripts().next().is_some()
-            || self.owner_destination().map_or(true, |owner| owner.is_some())
-        {
-            return true;
-        }
-        let changed = |index: usize| {
-            self.values.get(index) != self.baseline_values.get(index)
-                || self.accepted_company(index).is_some()
-                || self.fields.get(index).is_some_and(|field| self.override_mode_changed(&field.data_key))
-        };
-        let mut has_draft_rate = false;
-        for conversion in self.conversions.iter().filter(|conversion| !conversion.accounting) {
-            has_draft_rate = true;
-            // Hidden inputs and copied values can change during server-side calculation.
-            let header_only = conversion.amount_name.is_empty() && !conversion.rate_column.is_empty();
-            if (!header_only && (conversion.amount.is_none() || conversion.proof.is_none()))
-                || (!conversion.inherited && conversion.date.is_none())
-                || conversion.rate_waiting(self)
-                || (conversion.fixed_currency.is_empty() && conversion.currency_field.is_none())
-                || (self.proof_id(conversion).is_none() && conversion.status(self) == AmountStatus::WillConvert)
-                || [conversion.amount, conversion.currency_field, conversion.date,
-                    conversion.mode, conversion.rate_date, conversion.rate].into_iter().flatten().any(|index| {
-                        changed(index) || self.fields.get(index).is_some_and(|field| {
-                            (field.is_computed && !self.read_only_fields.contains(&index))
-                                || self.applicable_scripts().any(|script| script.target_column == field.data_key)
-                        })
-                    })
-            {
-                return true;
-            }
-        }
-        self.fields.iter().enumerate().any(|(index, field)| {
-            field.is_link && changed(index) && (has_draft_rate || self.accepted_company(index).is_some()
-                || self.linked_value_sources.iter().any(|source| source.link_column == field.data_key))
         })
     }
 
@@ -1443,14 +1394,14 @@ mod tests {
     }
 
     #[test]
-    fn editing_saved_money_defers_its_converted_value_until_review_or_undo() {
+    fn editing_saved_money_defers_its_converted_value_until_save_or_undo() {
         let mut form = choice_form();
         form.id = 7;
         form.values[1] = "4.00".into();
         form.values[2] = "123".into();
         form.sync_baseline();
         form.set_field_value_with_mode(0, "200".into(), true);
-        assert_eq!(form.get_display_value_for_field(1), crate::tr!("record-change-review"));
+        assert_eq!(form.get_display_value_for_field(1), crate::tr!("conversion-on-save"));
         assert_eq!(form.values[2], "123");
         form.set_field_value_with_mode(0, "100".into(), true);
         assert_eq!(form.get_display_value_for_field(1), "4.00");
@@ -1458,7 +1409,7 @@ mod tests {
     }
 
     #[test]
-    fn undoing_a_shared_rate_date_keeps_other_edits_and_requires_a_new_preview() {
+    fn undoing_a_shared_rate_date_keeps_other_edits_and_discards_the_approval() {
         use common::proto::kompress::tables_data::{ChangeDependency, ConversionChange, RecordChangePreview, RecordChangeReview};
         let mut form = choice_form();
         form.fields.push(field("Memo"));
@@ -1492,34 +1443,30 @@ mod tests {
         assert_eq!(form.values[8], "edited");
         assert!(form.has_unsaved_changes);
         assert!(form.reviewed_dates(&preview).is_empty());
-        assert!(form.change_review.unwrap().preview_token.is_empty());
+        assert!(form.change_review.is_none());
     }
 
     #[test]
-    fn unrelated_edits_keep_the_draft_proof_without_a_rate_dialog() {
-        let mut form = choice_form();
-        form.fields.push(field("Memo"));
-        form.values.push(String::new());
-        form.values[2] = "123".into();
-        form.sync_baseline();
-        form.values[8] = "note".into();
-        assert!(!form.needs_change_review());
-        for index in [0, 3, 4, 5, 6, 7] {
-            form.values[index].push('x');
-            assert!(form.needs_change_review());
-            form.values[index].pop();
+    fn only_automatic_marks_the_amount_stale_on_a_document_date_edit() {
+        for mode in [RateMode::Automatic, RateMode::EcbForDate, RateMode::Manual] {
+            let mut form = choice_form();
+            form.id = 7;
+            form.values[1] = "4.00".into();
+            form.values[2] = "123".into();
+            form.values[5] = mode.as_str().into();
+            form.sync_baseline();
+            form.set_field_value_with_mode(3, "2026-11-03".into(), true);
+            assert_eq!(form.draft_conversion_labels.contains_key("converted"), mode == RateMode::Automatic);
+            assert_eq!(form.values[2], "123");
+            assert!(form.change_review.is_none());
+            form.set_field_value_with_mode(0, "200".into(), true);
+            assert!(form.draft_conversion_labels.contains_key("converted"));
+            assert!(form.change_review.is_none());
         }
-        form.change_review = Some(common::proto::kompress::tables_data::RecordChangeReview {
-            refresh_rate_columns: vec!["Invoice".into()], ..Default::default()
-        });
-        assert!(form.needs_change_review());
-        form.values[2].clear();
-        form.sync_baseline();
-        assert!(form.needs_change_review());
     }
 
     #[test]
-    fn equal_amount_override_and_reset_still_need_change_review() {
+    fn equal_amount_override_and_reset_still_send_the_selected_mode() {
         use crate::pages::forms::scripts::{mark_value_override, reset_value_override};
         use kompress_app::scripts::{CopiedColumn, LinkedValueSource, OverrideWrite};
         let mut form = choice_form();
@@ -1531,18 +1478,15 @@ mod tests {
         });
         form.sync_baseline();
         mark_value_override(&mut form, 0);
-        assert!(form.needs_change_review());
         form.value_overrides.get_mut("amount").unwrap().expected = Some("100".into());
         form.sync_baseline();
-        assert!(!form.needs_change_review());
         assert!(reset_value_override(&mut form, 0));
         assert_eq!(form.values, form.baseline_values);
-        assert!(form.needs_change_review());
         assert_eq!(form.override_writes().unwrap()["amount"], OverrideWrite::Automatic);
     }
 
     #[test]
-    fn accepting_a_new_company_version_reviews_the_link_even_with_the_same_id() {
+    fn accepting_a_new_company_version_sends_the_version_even_with_the_same_id() {
         use crate::pages::forms::scripts::{mark_value_override, reset_value_override};
         use common::company_registry::DIRECTORY_TABLE;
         use common::proto::kompress::common::{CellKind, CellWrite};
@@ -1558,9 +1502,7 @@ mod tests {
         form.fields.push(company);
         form.values.push("42".into());
         form.sync_baseline();
-        assert!(!form.needs_change_review());
         form.company_autocomplete.selected.insert(8, (42, 3));
-        assert!(form.needs_change_review());
         assert!(form.accepted_company_links().contains("Company"));
         let schema = TableStructureResponse {
             columns: vec![TableColumn {
@@ -1591,26 +1533,6 @@ mod tests {
         assert!(form.accepted_company_links().is_empty());
         let writes = form.convert_save_data(&data, &schema).unwrap();
         assert_eq!(writes["Company"], CellWrite::automatic());
-    }
-
-    #[test]
-    fn script_targets_are_reviewed_even_when_not_calculated_by_the_editor() {
-        let mut form = choice_form();
-        form.values[2] = "123".into();
-        form.sync_baseline();
-        form.table_scripts.push(crate::pages::forms::FormTableScript {
-            applies_after_id: 0,
-            id: 1, enforcement: Default::default(), target_column: "amount".into(),
-            target_column_type: FieldType::Money, script: String::new(),
-            description: String::new(), display_equation: String::new(),
-            dependencies: Vec::new(), client_evaluable: false,
-        });
-        for index in [0, 3, 4, 5, 6, 7] {
-            form.table_scripts[0].target_column = form.fields[index].data_key.clone();
-            assert!(form.needs_change_review());
-        }
-        form.table_scripts[0].target_column = "unrelated".into();
-        assert!(form.needs_change_review());
     }
 
     #[test]
@@ -1734,7 +1656,6 @@ mod tests {
         assert!(form.conversion_data_menu(1).unwrap().1.iter().any(|(_, value)| value == &date));
         form.sync_baseline();
         assert!(!form.has_waiting_conversion());
-        assert!(!form.needs_change_review());
         assert!(!form.canonical_row_data().unwrap().contains_key("Invoice"));
     }
 
@@ -1975,7 +1896,7 @@ mod tests {
         use tui_pages::canvas::DataProvider;
         let mut form = choice_form();
         let request = form.conversions[0].preview_request(&form).unwrap().unwrap();
-        assert!(form.require_conversion_preview().is_err());
+        let draft = form.canonical_row_data().unwrap();
         form.conversion_previews.insert(0, ConversionPreview {
             request, edit_version: form.edit_version, error: None,
             result: Some(PreviewDirectConversionResponse {
@@ -1989,8 +1910,8 @@ mod tests {
         assert_eq!(form.display_value(1), Some("4.00 EUR"));
         assert!(form.display_value(7).unwrap().starts_with("1 EUR = 25 CZK"));
         assert!(form.display_value(7).unwrap().contains(&display_date(&form, "2026-10-30")));
-        assert!(form.require_conversion_preview().is_ok());
         let data = form.canonical_row_data().unwrap();
+        assert_eq!(data, draft);
         assert!(!data.contains_key("converted"));
         assert!(!data.contains_key("proof"));
         assert!(!data.contains_key("rate date"));
@@ -2049,7 +1970,7 @@ mod tests {
         assert_eq!(std::mem::take(&mut form.pending_manual_dates).into_iter().collect::<Vec<_>>(), [6]);
         let request = form.manual_date_request(6).unwrap();
         assert_eq!(form.apply_manual_date(6, &request, Err("offline".into())).unwrap_err(), "offline");
-        assert!(form.require_conversion_preview().is_ok());
+        assert_eq!(form.canonical_row_data().unwrap()["mode"], "manual");
         assert!(form.apply_manual_date(6, &request, Ok(Default::default())).is_err());
         form.apply_manual_date(6, &request, Ok(PreviewDirectConversionResponse {
             rate_date: Some("2026-10-30".into()), ..Default::default()
@@ -2057,7 +1978,7 @@ mod tests {
         assert!(!form.values[6].is_empty());
         form.set_field_value(6, String::new());
         assert!(form.values[6].is_empty() && form.pending_manual_dates.is_empty());
-        assert!(form.require_conversion_preview().is_ok());
+        assert_eq!(form.canonical_row_data().unwrap()["mode"], "manual");
         for case in 0..3 {
             let mut form = choice_form();
             match case {
