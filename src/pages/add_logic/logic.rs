@@ -65,16 +65,12 @@ impl TryFrom<&AddLogicState> for SaveLogicDraft {
         let table_definition_id = value
             .selected_table_id
             .ok_or_else(|| anyhow!(crate::tr!("error-no-target-table")))?;
-        let current_table = value
-            .selected_table_name
-            .as_deref()
-            .ok_or_else(|| anyhow!(crate::tr!("error-no-target-table-name")))?;
 
         Ok(Self {
             table_definition_id,
             logic_name: value.logic_name_input.trim().to_string(),
             target_column: value.target_column.trim().to_string(),
-            script: expand_script_reference_shorthand(&value.script_content, current_table),
+            script: expand_script_reference_shorthand(&value.script_content),
             enforcement: value.enforcement,
             description: value.description_input.trim().to_string(),
             display_equation: value.display_equation_input.trim().to_string(),

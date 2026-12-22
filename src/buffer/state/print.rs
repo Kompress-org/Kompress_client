@@ -8,7 +8,7 @@ pub struct PrintContext {
     pub enabled_document_templates: Vec<DocumentTemplateVersion>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PrintPreviewData {
     pub context: Option<PrintContext>,
     pub document_run_id: i64,
@@ -26,7 +26,7 @@ pub struct PrintPreviewData {
     pub archive_entries: Vec<DocumentArchiveEntry>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DocumentArchiveEntry {
     pub snapshot_id: i64,
     pub document_run_id: i64,
