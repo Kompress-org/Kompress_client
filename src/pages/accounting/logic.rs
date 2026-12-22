@@ -319,27 +319,24 @@ pub async fn review_close(
         previous.as_ref(),
         state.accounting.pages[profile].approval.approved,
     ) {
-        blockers.push(error.to_string());
+        blockers.push(CloseBlocker { label: error.to_string(), inspect: None });
     }
     let journals = loader::journals(grpc, profile).await?;
     for row in journals {
         if loader::matches_journal(&row, &period, JournalFilter::Blocking)? {
-            blockers.push(format!(
-                "Open journal {} · {} · {}",
-                row.journal_name,
-                format!("{} – {}", row.period_start, row.period_end),
-                crate::pages::ledger::balance_label(&loader::balance(&row)?)
-            ));
+            blockers.push(CloseBlocker {
+                label: format!(
+                    "Open journal {} #{} · {} to {} · {}",
+                    row.journal_name, row.journal_id, row.period_start, row.period_end,
+                    crate::pages::ledger::balance_label(&loader::balance(&row)?)
+                ),
+                inspect: Some(PickerChoice::Journal(row.journal_id)),
+            });
         }
     }
-    let balances = if blockers.is_empty() {
-        grpc.list_period_balances(period.id, true).await?
-    } else {
-        ListPeriodBalancesResponse {
-            revaluation_preview: "[]".into(),
-            ..Default::default()
-        }
-    };
+    // Retrieve unresolved documents even when open journals already prevent close.
+    let balances = grpc.list_period_balances(period.id, blockers.is_empty()).await?;
+    blockers.extend(balances.waiting_records.iter().map(|row| waiting_blocker(profile, row)));
     let document = report::close_document(&period, &balances, &blockers)?;
     let page = state.accounting.pages.get_mut(profile).context("Accounting page was closed")?;
     page.mode = FormMode::CloseReview;
@@ -350,6 +347,23 @@ pub async fn review_close(
         document,
     });
     Ok(())
+}
+
+fn waiting_blocker(profile: &str, row: &common::proto::kompress::common::WaitingRecord) -> CloseBlocker {
+    if row.record_id <= 0 || row.table_name.is_empty() {
+        return CloseBlocker { label: row.reason.clone(), inspect: None };
+    }
+    let mut label = format!("{} #{}", row.table_name, row.record_id);
+    for detail in [&row.column_name, &row.basis_date, &row.reason] {
+        if !detail.is_empty() {
+            label.push_str(" · ");
+            label.push_str(detail);
+        }
+    }
+    CloseBlocker {
+        label,
+        inspect: Some(PickerChoice::SourceRecord(profile.to_owned(), row.table_name.clone(), row.record_id)),
+    }
 }
 
 async fn save(
@@ -394,7 +408,7 @@ async fn save(
                 .context("Open the close review first")?;
             ensure!(
                 review.blockers.is_empty(),
-                "Resolve the open journals or period blockers before closing"
+                "Inspect the unresolved records and journals in the accounting menu, then refresh"
             );
             let preview = review
                 .preview
@@ -553,6 +567,21 @@ fn update_period(state: &mut AppState, updated: Period) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_opens_the_waiting_document_and_keeps_restricted_records_anonymous() {
+        use common::proto::kompress::common::WaitingRecord;
+        let row = WaitingRecord {
+            table_name: "Invoice".into(), record_id: i64::MAX, column_name: "Price".into(),
+            basis_date: "2026-11-25".into(), reason: "Missing quote".into(),
+        };
+        let blocker = waiting_blocker("Company", &row);
+        assert!(blocker.label.contains("2026-11-25"));
+        assert_eq!(blocker.inspect, Some(PickerChoice::SourceRecord("Company".into(), "Invoice".into(), i64::MAX)));
+        let blocked = waiting_blocker("Company", &WaitingRecord { reason: "Restricted".into(), ..Default::default() });
+        assert_eq!(blocked.label, "Restricted");
+        assert!(blocked.inspect.is_none());
+    }
 
     #[test]
     fn confirmation_keeps_original_profile_period_and_exact_preview() {

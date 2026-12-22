@@ -98,15 +98,21 @@ pub fn actions(page: &AccountingPage) -> PickerData {
             ("Approve profile permanently", AccountingAction::Approve),
         ]);
     }
+    let blocked = page.review.as_ref().filter(|review| !review.blockers.is_empty());
     if page.mode != FormMode::Period {
-        rows.push(("Save / confirm", AccountingAction::Save));
+        if blocked.is_none() {
+            rows.push(("Save / confirm", AccountingAction::Save));
+        }
         rows.push(("Revert / return to period", AccountingAction::Revert));
     }
+    let inspect = blocked.into_iter().flat_map(|review| &review.blockers).filter_map(|row| {
+        Some((format!("Inspect {}", row.label), vec![], row.inspect.clone()?))
+    });
     build(
         &page.profile,
         "accounting actions",
-        rows.into_iter()
-            .map(|(label, action)| (label.into(), vec![], PickerChoice::Action(action)))
+        inspect
+            .chain(rows.into_iter().map(|(label, action)| (label.into(), vec![], PickerChoice::Action(action))))
             .collect(),
         vec![],
         false,

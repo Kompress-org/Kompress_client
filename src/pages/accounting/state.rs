@@ -165,10 +165,16 @@ impl Permissions {
 }
 
 #[derive(Debug)]
+pub struct CloseBlocker {
+    pub label: String,
+    pub inspect: Option<PickerChoice>,
+}
+
+#[derive(Debug)]
 pub struct CloseReview {
     pub period: Period,
     pub preview: Option<String>,
-    pub blockers: Vec<String>,
+    pub blockers: Vec<CloseBlocker>,
     pub document: ReportDocument,
 }
 

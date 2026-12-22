@@ -1,6 +1,6 @@
 use super::{
     model::{Period, parse_revaluation},
-    state::ReportKind,
+    state::{CloseBlocker, ReportKind},
 };
 use crate::config::colors::themes::Theme;
 use crate::interaction::action::{KeybindAction, KeybindDefaults, ResolvedAction};
@@ -667,19 +667,19 @@ pub fn opening_status(value: i32) -> Result<String> {
 pub fn close_document(
     period: &Period,
     balances: &ListPeriodBalancesResponse,
-    blockers: &[String],
+    blockers: &[CloseBlocker],
 ) -> Result<ReportDocument> {
     if !blockers.is_empty() {
         return Ok(ReportDocument::new(
             format!("{} / close review", period.label()),
             format!(
-                "{} blockers. Resolve them, then refresh this review.",
+                "{} blockers. Use the accounting menu to inspect records and journals, then refresh.",
                 blockers.len()
             ),
             &["Close blocker"],
             blockers
                 .iter()
-                .map(|blocker| vec![blocker.clone()])
+                .map(|blocker| vec![blocker.label.clone()])
                 .collect(),
             vec![],
         ));
@@ -768,7 +768,7 @@ mod tests {
         })
         .unwrap();
         let blockers = (0..100)
-            .map(|id| format!("Open journal #{id}"))
+            .map(|id| CloseBlocker { label: format!("Open journal #{id}"), inspect: None })
             .collect::<Vec<_>>();
         let mut report =
             close_document(&period, &ListPeriodBalancesResponse::default(), &blockers).unwrap();
