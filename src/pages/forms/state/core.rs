@@ -390,7 +390,7 @@ impl FormState {
             .collect();
         let values = fields.iter().map(|field| {
             if field.field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode) {
-                common::field_type::RateMode::None.as_str().to_string()
+                common::field_type::RateMode::Automatic.as_str().to_string()
             } else { String::new() }
         }).collect::<Vec<_>>();
         let option_suggestions = fields.iter().enumerate().filter(|(_, field)| {
@@ -435,13 +435,14 @@ impl FormState {
             values,
             has_unsaved_changes: false,
             conversions: Vec::new(),
+            pending_manual_dates: HashSet::new(),
+            accepted_rate_dates: HashMap::new(),
             conversion_proofs: HashMap::new(),
             changed_rates: Vec::new(),
             conversion_previews: HashMap::new(),
             conversion_preview_display: HashMap::new(),
             draft_conversion_labels: HashMap::new(),
             conversion_preview_pending: true,
-            custom_rate_dates: HashMap::new(),
             pending_post_operation: None,
             autocomplete_active: false,
             autocomplete_suggestions: Vec::new(),
@@ -664,9 +665,9 @@ impl FormState {
                 && !self.fields[index].field_type.is_exchange_rate()
                 && !self.table_scripts.iter().any(|script| script.target_column == self.fields[index].data_key
                     && (script.enforcement.is_strict() || !script.applies_to(self.id)))
-                && !self.conversions.iter().any(|conversion| conversion.accepted_rate == Some(index)
+                && !self.conversions.iter().any(|conversion| conversion.accepted_rate == Some(index) || conversion.rate == Some(index)
                     || (conversion.rate_date == Some(index)
-                        && matches!(conversion.mode(self), Ok(common::field_type::RateMode::None | common::field_type::RateMode::Rate))))
+                        && matches!(conversion.mode(self), Ok(common::field_type::RateMode::Automatic))))
         })
     }
 

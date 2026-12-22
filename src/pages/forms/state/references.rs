@@ -273,9 +273,10 @@ impl FormState {
         self.draft_conversion_labels.clear();
         self.value_overrides.clear();
         self.hidden_script_values.clear();
+        self.pending_manual_dates.clear();
+        self.accepted_rate_dates.clear();
         self.conversion_previews.clear();
         self.conversion_preview_display.clear();
-        self.custom_rate_dates.clear();
         self.conversion_preview_pending = true;
         self.company_autocomplete.reset();
         self.child_count_request = None;
@@ -293,7 +294,7 @@ impl FormState {
             } else if self.child_references.contains_key(&index) {
                 *value = "empty".to_string();
             } else if self.fields[index].field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode) {
-                *value = common::field_type::RateMode::None.as_str().to_string();
+                *value = common::field_type::RateMode::Automatic.as_str().to_string();
             } else {
                 value.clear();
             }
@@ -345,9 +346,10 @@ impl FormState {
             field_states: record.field_states,
             ..Default::default()
         };
+        self.pending_manual_dates.clear();
+        self.accepted_rate_dates.clear();
         self.conversion_previews.clear();
         self.conversion_preview_display.clear();
-        self.custom_rate_dates.clear();
         self.conversion_preview_pending = true;
         self.company_autocomplete.reset();
         self.accounting_period_details = None;

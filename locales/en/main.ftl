@@ -900,10 +900,6 @@ healthcheck-accept = Ready for acceptance
 healthcheck-invalid = Unknown conversion status
 healthcheck-usage = Usage: healthcheck [profile]; select a profile first
 healthcheck-failed = Healthcheck failed: { $error }
-rate-mode-none = None (automatic)
-rate-mode-date = Date only
-rate-mode-rate = Rate only
-rate-mode-date-and-rate = Date and rate
 rate-preview-review = Review the rate preview before saving.
 
 import-failure-error = error
@@ -928,3 +924,9 @@ forms-stale-manual = manual
 forms-stale-automatic = automatic
 forms-script-override = Override { $actual } · Expected { $expected } · :reset_calculated
 forms-copied-override = Overridden { $actual } · Copied { $expected } · :reset_calculated
+
+rate-mode-automatic = Automatic (ECB)
+rate-mode-ecb_for_date = ECB for a date
+rate-mode-manual = Manual
+fx-rate-from = Rate from { $date }
+fx-later-date = The exchange rate date is after the document date.

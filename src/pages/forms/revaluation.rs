@@ -22,10 +22,9 @@ pub(crate) fn suggestions(field_type: &FieldType, query: &str) -> Vec<Suggestion
     }
     let options: &[(&str, &str)] = match field_type {
         FieldType::ExchangeRates(ExchangeRatesField::RateMode) => &[
-            (RateMode::None.as_str(), "rate-mode-none"),
-            (RateMode::Date.as_str(), "rate-mode-date"),
-            (RateMode::Rate.as_str(), "rate-mode-rate"),
-            (RateMode::DateAndRate.as_str(), "rate-mode-date-and-rate"),
+            (RateMode::Automatic.as_str(), "rate-mode-automatic"),
+            (RateMode::EcbForDate.as_str(), "rate-mode-ecb_for_date"),
+            (RateMode::Manual.as_str(), "rate-mode-manual"),
         ],
         FieldType::Accounting(AccountingField::RevaluationMode) => &[
             ("manual", "forms-fx-mode-manual"),

@@ -149,6 +149,8 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.script_dependency_cache = result.script_dependency_cache;
             form_state.link_display_map = result.link_display_map;
             form_state.resolved_links = result.resolved_links;
+            form_state.pending_manual_dates.clear();
+            form_state.accepted_rate_dates = result.accepted_rate_dates;
             form_state.conversion_proofs = result.conversion_proofs;
             form_state.changed_rates = result.changed_rates;
             form_state.conversion_previews.clear();

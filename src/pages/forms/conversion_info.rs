@@ -378,7 +378,9 @@ impl ConversionPreview {
         if let Some(date) = &result.rate_date {
             rows.push((crate::tr!("conversion-info-rate-date"), display_date(form, date)));
         }
-        rows.push((crate::tr!("conversion-info-source"), result.source_id.clone()));
+        if !result.source_id.is_empty() {
+            rows.push((crate::tr!("conversion-info-source"), result.source_id.clone()));
+        }
         rows
     }
 }
@@ -387,7 +389,7 @@ impl FormConversion {
     pub fn mode(&self, form: &FormState) -> Result<RateMode, &'static str> {
         match self.mode {
             Some(index) => RateMode::parse(form.values.get(index).map_or("", String::as_str)),
-            None => Ok(RateMode::None),
+            None => Ok(RateMode::Automatic),
         }
     }
 
@@ -397,6 +399,14 @@ impl FormConversion {
             .and_then(|value| value.parse::<i64>().ok()).filter(|id| *id > 0)
     }
 
+    fn later_rate_date(&self, form: &FormState) -> bool {
+        if !matches!(self.mode(form), Ok(RateMode::EcbForDate | RateMode::Manual)) { return false; }
+        let (Some(basis), Some(date)) = (self.date, self.rate_date) else { return false };
+        let parse = |index| form.canonical_server_value(index, self.value(form, Some(index))).ok()
+            .and_then(|value| value.parse::<jiff::civil::Date>().ok());
+        matches!((parse(date), parse(basis)), (Some(date), Some(basis)) if date > basis)
+    }
+
     fn rate_waiting(&self, form: &FormState) -> bool {
         !self.rate_column.is_empty() && self.accepted_id(form).is_none()
             && !self.currency(form).is_empty() && self.currency(form) != self.target
@@ -404,6 +414,9 @@ impl FormConversion {
     }
 
     pub fn preview_request(&self, form: &FormState) -> Result<Option<PreviewDirectConversionRequest>, String> {
+        if self.mode(form) == Ok(RateMode::Manual) && self.value(form, self.rate_date).is_empty() {
+            return Ok(None);
+        }
         if form.is_search || self.inherited || self.accepted_id(form).is_some() || form.proof_id(self).is_some() || self.status(form) != AmountStatus::WillConvert || self.target.is_empty() {
             return Ok(None);
         }
@@ -415,20 +428,11 @@ impl FormConversion {
             Ok(date)
         };
         let mut selection = ExchangeRateSelection::default();
-        if matches!(mode, RateMode::Date | RateMode::DateAndRate) {
+        if matches!(mode, RateMode::EcbForDate | RateMode::Manual) {
             selection.specific_rate_date = Some(date()?);
         }
-        if matches!(mode, RateMode::Rate | RateMode::DateAndRate) {
-            let id = self.value(form, self.rate).parse::<i64>().ok().filter(|id| *id > 0)
-                .ok_or_else(|| "Choose a saved rate".to_string())?;
-            selection.custom_rate_record_id = Some(id);
-            selection.custom_rate_version = self.rate.and_then(|index| form.fields.get(index))
-                .and_then(|field| form.resolved_links.get(&field.data_key))
-                .filter(|link| link.id == id).and_then(|link| link.saved.as_ref())
-                .map(|saved| saved.version).filter(|version| *version > 0);
-        }
-        selection.source = if mode == RateMode::Date { ExchangeRateSource::Official } else { ExchangeRateSource::SavedCustom } as i32;
-        selection.date_rule = if matches!(mode, RateMode::Date | RateMode::DateAndRate) {
+        selection.source = if mode == RateMode::EcbForDate { ExchangeRateSource::Official } else { ExchangeRateSource::SavedCustom } as i32;
+        selection.date_rule = if matches!(mode, RateMode::EcbForDate | RateMode::Manual) {
             ExchangeRateDateRule::SpecificPublicationDate
         } else { ExchangeRateDateRule::PreviousPublication } as i32;
         let basis_date = match self.date {
@@ -440,7 +444,7 @@ impl FormConversion {
             conversion_basis_date: basis_date,
             profile_name: form.profile_name.clone(),
             target_currency: (!self.accounting).then(|| self.target.clone()),
-            exchange_rate_selection: (mode != RateMode::None).then_some(selection),
+            exchange_rate_selection: (mode != RateMode::Automatic).then_some(selection),
         }))
     }
 
@@ -538,7 +542,7 @@ impl FormState {
         if self.id > 0 && !self.has_unsaved_changes && self.has_waiting_conversion() { return Ok(()); }
         for conversion in &self.conversions {
             let Some(request) = conversion.preview_request(self)? else { continue; };
-            let ready = conversion.amount.and_then(|index| self.conversion_previews.get(&index))
+            let ready = conversion.amount.or(conversion.mode).and_then(|index| self.conversion_previews.get(&index))
                 .is_some_and(|preview| preview.request == request && (preview.result.is_some() || preview.error.is_some()));
             if !ready {
                 self.conversion_preview_pending = true;
@@ -548,7 +552,32 @@ impl FormState {
         Ok(())
     }
 
+    pub(super) fn manual_date_request(&self, index: usize) -> Option<PreviewDirectConversionRequest> {
+        if self.is_search || self.conversion_field_locked(index) || self.read_only_fields.contains(&index)
+            || self.fields[index].is_computed || !self.values[index].is_empty() { return None; }
+        let rate = self.conversions.iter().find(|rate| rate.rate_date == Some(index))?;
+        if rate.inherited || rate.mode(self) != Ok(RateMode::Manual) { return None; }
+        let basis = self.canonical_server_value(rate.date?, rate.value(self, rate.date)).ok()?;
+        basis.parse::<jiff::civil::Date>().ok()?;
+        Some(PreviewDirectConversionRequest {
+            profile_name: self.profile_name.clone(), conversion_basis_date: basis, ..Default::default()
+        })
+    }
+
+    pub(super) fn apply_manual_date(&mut self, index: usize, request: &PreviewDirectConversionRequest,
+        result: Result<PreviewDirectConversionResponse, String>) -> Result<(), String>
+    {
+        use tui_pages::canvas::DataProvider;
+        if self.manual_date_request(index).as_ref() != Some(request) { return Ok(()); }
+        let date = result?.rate_date.filter(|value| value.parse::<jiff::civil::Date>().is_ok())
+            .ok_or_else(|| crate::tr!("conversion-info-unavailable"))?;
+        self.set_field_value(index, display_date(self, &date));
+        self.conversion_preview_pending = true;
+        Ok(())
+    }
+
     pub(crate) fn conversion_input_changed(&mut self, field: usize) {
+        self.pending_manual_dates.remove(&field);
         let owner = self.owner_link_column.as_deref().and_then(|name| field_index(self, name));
         let affected = self.conversions.iter().filter(|conversion| {
             (conversion.inherited && owner == Some(field)) ||
@@ -560,19 +589,16 @@ impl FormState {
         for conversion in affected {
             if conversion.mode == Some(field) {
                 let mode = conversion.mode(self);
-                if !matches!(mode, Ok(RateMode::Date | RateMode::DateAndRate)) {
-                    if let Some(index) = conversion.rate_date { self.values[index].clear(); }
-                }
-                if !matches!(mode, Ok(RateMode::Rate | RateMode::DateAndRate)) {
-                    if let Some(index) = conversion.rate {
+                if let Some(index) = conversion.rate_date {
+                    self.pending_manual_dates.remove(&index);
+                    if mode != Ok(RateMode::EcbForDate) && !conversion.inherited && !self.read_only_fields.contains(&index) {
                         self.values[index].clear();
-                        self.link_display_map.remove(&index);
-                        self.resolved_links.remove(&self.fields[index].data_key);
+                    }
+                    if mode == Ok(RateMode::Manual) && self.manual_date_request(index).is_some() {
+                        self.pending_manual_dates.insert(index);
+                        self.conversion_preview_pending = true;
                     }
                 }
-            }
-            if conversion.rate_date == Some(field) || conversion.mode == Some(field) {
-                self.clear_mismatched_rate(&conversion);
             }
         }
         // Keep the accepted proof available for inspection, but do not show
@@ -602,60 +628,41 @@ impl FormState {
         }
     }
 
-    pub(crate) fn clear_mismatched_rate(&mut self, conversion: &FormConversion) {
-        if conversion.mode(self) != Ok(RateMode::DateAndRate) { return; }
-        let Some(rate) = conversion.rate else { return; };
-        let id = self.values[rate].parse::<i64>().ok();
-        let saved_date = self.resolved_links.get(&self.fields[rate].data_key)
-            .filter(|link| Some(link.id) == id).and_then(|link| link.saved.as_ref())
-            .and_then(|saved| saved.data.get("rate_date"))
-            .or_else(|| id.and_then(|id| self.custom_rate_dates.get(&id)));
-        let typed_date = conversion.rate_date.and_then(|index| self.canonical_server_value(index, &self.values[index]).ok());
-        if saved_date.is_some_and(|date| Some(date.as_str()) != typed_date.as_deref()) {
-            self.values[rate].clear();
-            self.link_display_map.remove(&rate);
-            self.resolved_links.remove(&self.fields[rate].data_key);
+    fn dated_rate_label(&self, conversion: &FormConversion, mut label: String, used: Option<&str>) -> String {
+        if let Some(date) = used.filter(|date| !date.is_empty()) {
+            if !label.is_empty() { label.push_str(" · "); }
+            label.push_str(&crate::tr!("fx-rate-from", "date" => display_date(self, date)));
         }
-    }
-
-    pub(crate) fn rate_picker_constraints(&self, field: usize) -> Vec<common::proto::kompress::search::ColumnConstraint> {
-        use common::proto::kompress::search::{ColumnConstraint, MatchMode};
-        let Some(conversion) = self.conversions.iter().find(|conversion| conversion.rate == Some(field)) else { return Vec::new(); };
-        if conversion.mode(self) != Ok(RateMode::DateAndRate) { return Vec::new(); }
-        let date = conversion.rate_date.and_then(|index| self.canonical_server_value(index, &self.values[index]).ok())
-            .filter(|date| date.parse::<jiff::civil::Date>().is_ok());
-        date.into_iter().map(|date| ColumnConstraint { column: "rate_date".into(), query: date, mode: MatchMode::Exact as i32 }).collect()
-    }
-
-    pub(crate) fn rate_hit_allowed(&self, field: usize, hit: &common::proto::kompress::search::search_response::Hit) -> bool {
-        let Some(conversion) = self.conversions.iter().find(|conversion| conversion.rate == Some(field)) else { return true; };
-        let mode = conversion.mode(self);
-        if !matches!(mode, Ok(RateMode::Rate | RateMode::DateAndRate)) { return false; }
-        let constraints = self.rate_picker_constraints(field);
-        if mode == Ok(RateMode::DateAndRate) && constraints.is_empty() { return false; }
-        let Ok(data) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&hit.content_json) else { return constraints.is_empty(); };
-        if !constraints.iter().all(|constraint| data.get(&constraint.column).and_then(serde_json::Value::as_str) == Some(constraint.query.as_str())) { return false; }
-        if let (Some(accounting), Some(foreign)) = (data.get("accounting_currency").and_then(serde_json::Value::as_str), data.get("foreign_currency").and_then(serde_json::Value::as_str)) {
-            let source = conversion.currency(self);
-            if !source.is_empty() && !conversion.target.is_empty() {
-                return (accounting == source && foreign == conversion.target) || (foreign == source && accounting == conversion.target);
-            }
+        if conversion.later_rate_date(self) {
+            label.push_str(&format!(" · {}", crate::tr!("fx-later-date")));
         }
-        true
+        label
     }
 
     pub(crate) fn rebuild_conversion_preview_display(&mut self) {
         self.conversion_preview_display.clear();
         for conversion in &self.conversions {
             if let Some(id) = self.proof_id(conversion) {
-                if let Some(index) = conversion.rate {
-                    let rate = self.conversion_proofs.get(&id).and_then(proof_rate_label)
+                if let Some(index) = conversion.rate.or(conversion.accepted_rate) {
+                    let proof = self.conversion_proofs.get(&id);
+                    let date = proof.and_then(|proof| proof.evidence.as_ref()?.get("rate_date")).map(String::as_str);
+                    let rate = proof.and_then(proof_rate_label)
                         .unwrap_or_else(|| crate::tr!("conversion-info-unavailable"));
-                    self.conversion_preview_display.insert(index, rate);
+                    let label = self.dated_rate_label(conversion, rate, date);
+                    self.conversion_preview_display.insert(index, label);
                 }
                 continue;
             }
-            if conversion.accepted_id(self).is_some() || conversion.status(self) != AmountStatus::WillConvert { continue; }
+            if let Some(id) = conversion.accepted_id(self) {
+                if let Some(index) = conversion.rate.or(conversion.accepted_rate)
+                    && let Some(date) = self.accepted_rate_dates.get(&id)
+                {
+                    let label = self.dated_rate_label(conversion, String::new(), Some(date));
+                    self.conversion_preview_display.entry(index).or_insert(label);
+                }
+                continue;
+            }
+            if conversion.status(self) != AmountStatus::WillConvert { continue; }
             let preview = conversion.amount.and_then(|index| self.conversion_previews.get(&index)).and_then(|preview| preview.result.as_ref());
             let waiting = crate::tr!("rate-waiting");
             if let Some(index) = conversion.converted {
@@ -663,20 +670,15 @@ impl FormState {
                     self.conversion_preview_display.insert(index, preview.and_then(|preview| preview.converted.as_ref()).map(money_label).unwrap_or_else(|| waiting.clone()));
                 }
             }
-            if !matches!(conversion.mode(self), Ok(RateMode::Date | RateMode::DateAndRate)) {
+            if !matches!(conversion.mode(self), Ok(RateMode::EcbForDate | RateMode::Manual)) {
                 if let Some(index) = conversion.rate_date {
                     self.conversion_preview_display.insert(index, preview.and_then(|preview| preview.rate_date.as_deref()).map(|date| display_date(self, date)).unwrap_or_else(|| waiting.clone()));
                 }
             }
-            if !matches!(conversion.mode(self), Ok(RateMode::Rate | RateMode::DateAndRate)) {
-                if let Some(index) = conversion.rate {
-                    self.conversion_preview_display.insert(index, preview.and_then(rate_label).unwrap_or(waiting));
-                }
-            } else if let Some(index) = conversion.rate {
-                if let Some(rate) = preview.and_then(rate_label) {
-                    let link = self.link_display_map.get(&index).map(String::as_str).unwrap_or(&self.values[index]);
-                    self.conversion_preview_display.insert(index, format!("{link}: {rate}"));
-                }
+            if let Some(index) = conversion.rate {
+                let label = self.dated_rate_label(conversion, preview.and_then(rate_label).unwrap_or(waiting),
+                    preview.and_then(|result| result.rate_date.as_deref()));
+                self.conversion_preview_display.insert(index, label);
             }
         }
     }
@@ -729,8 +731,8 @@ impl FormState {
             let written = (conversion.accounting || self.journal_id.is_some()) && self.proof_id(conversion).is_some();
             conversion.accepted_rate == Some(field)
                 || (written && [conversion.amount, conversion.currency_field, conversion.date, conversion.mode, conversion.rate_date, conversion.rate].contains(&Some(field)))
-                || (conversion.rate_date == Some(field) && !matches!(conversion.mode(self), Ok(RateMode::Date | RateMode::DateAndRate)))
-                || (conversion.rate == Some(field) && !matches!(conversion.mode(self), Ok(RateMode::Rate | RateMode::DateAndRate)))
+                || (conversion.rate_date == Some(field) && !matches!(conversion.mode(self), Ok(RateMode::EcbForDate | RateMode::Manual)))
+                || conversion.rate == Some(field)
         })
     }
 
@@ -843,6 +845,9 @@ impl FormState {
             let mut rows = vec![(crate::tr!("conversion-info-converts-to"), self.target_label(conversion))];
             if let Some(id) = conversion.accepted_id(self) {
                 rows.push((crate::tr!("conversion-info-rate"), format!("#{id}")));
+                if let Some(date) = self.accepted_rate_dates.get(&id) {
+                    rows.push((crate::tr!("conversion-info-rate-date"), display_date(self, date)));
+                }
             } else if conversion.rate_waiting(self) {
                 rows.push((crate::tr!("conversion-info-status"), crate::tr!("rate-waiting")));
             }
@@ -863,6 +868,9 @@ impl FormState {
         } else {
             self.proof_rows(conversion)
         };
+        if conversion.later_rate_date(self) {
+            rows.insert(0, (crate::tr!("conversion-info-status"), crate::tr!("fx-later-date")));
+        }
         if !conversion.rate_column.is_empty() {
             let label = if conversion.inherited { crate::tr!("conversion-group-inherited") } else { crate::tr!("conversion-group") };
             rows.insert(0, (label, conversion.rate_column.clone()));
@@ -1060,6 +1068,12 @@ pub async fn hydrate_proofs(
                 .map(|response| response.data),
             None => None,
         };
+        if let Some(date) = evidence.as_ref().and_then(|row| row.get("rate_date"))
+            && let Some(key) = form.conversions.iter().find(|rate| form.proof_id(rate) == Some(id))
+                .and_then(|rate| rate.accepted_id(form))
+        {
+            form.accepted_rate_dates.insert(key, date.clone());
+        }
         form.conversion_proofs.insert(
             id,
             ProofDetails {
@@ -1067,6 +1081,14 @@ pub async fn hydrate_proofs(
                 evidence,
             },
         );
+    }
+    for id in form.conversions.iter().filter_map(|rate| rate.accepted_id(form)).collect::<std::collections::BTreeSet<_>>() {
+        if !form.accepted_rate_dates.contains_key(&id)
+            && let Ok(response) = grpc.get_table_data(profile.clone(), EVIDENCE.to_string(), id).await
+            && let Some(date) = response.data.get("rate_date")
+        {
+            form.accepted_rate_dates.insert(id, date.clone());
+        }
     }
 }
 
@@ -1196,7 +1218,7 @@ mod tests {
         assert_eq!(form.conversions.len(), 2);
         form.values[2] = "2026-11-02".into();
         form.values[11] = "CZK".into();
-        form.values[8] = "none".into();
+        form.values[8] = "automatic".into();
         for conversion in &mut form.conversions {
             assert_eq!((conversion.mode, conversion.rate_date, conversion.rate), (Some(8), Some(9), Some(10)));
             assert!(conversion.accounting);
@@ -1705,6 +1727,11 @@ mod tests {
         assert!(message.contains("25 CZK = 1 EUR"));
         assert!(message.contains("custom_rates #12 v3"));
         form.values[1] = "114".into();
+        form.accepted_rate_dates.insert(114, "2026-10-30".into());
+        form.rebuild_conversion_preview_display();
+        let date = display_date(&form, "2026-10-30");
+        assert!(form.conversion_preview_display[&1].contains(&date));
+        assert!(form.conversion_data_menu(1).unwrap().1.iter().any(|(_, value)| value == &date));
         form.sync_baseline();
         assert!(!form.has_waiting_conversion());
         assert!(!form.needs_change_review());
@@ -1876,21 +1903,20 @@ mod tests {
     }
 
     #[test]
-    fn all_four_modes_lock_only_their_noneditable_inputs_and_clear_on_switch() {
+    fn all_three_modes_lock_only_their_noneditable_inputs_and_clear_on_switch() {
         use tui_pages::canvas::DataProvider;
         for (mode, date_editable, rate_editable) in [
-            (RateMode::None, false, false), (RateMode::Date, true, false),
-            (RateMode::Rate, false, true), (RateMode::DateAndRate, true, true),
+            (RateMode::Automatic, false, false), (RateMode::EcbForDate, true, false),
+            (RateMode::Manual, true, false),
         ] {
             let mut form = choice_form();
-            form.values[5] = RateMode::DateAndRate.as_str().into();
+            form.values[5] = RateMode::Manual.as_str().into();
             form.values[6] = "2026-10-30".into();
             form.values[7] = "42".into();
             form.set_field_value(5, mode.as_str().into());
             assert_eq!(!form.is_computed_field(6), date_editable);
             assert_eq!(!form.is_computed_field(7), rate_editable);
             if !date_editable { assert!(form.values[6].is_empty()); }
-            if !rate_editable { assert!(form.values[7].is_empty()); }
             for index in [0, 3, 4, 5] { assert!(!form.is_computed_field(index)); }
             form.values[2] = "123".into();
             for index in [0, 3, 4, 5] { assert!(!form.is_computed_field(index)); }
@@ -1906,44 +1932,23 @@ mod tests {
     }
 
     #[test]
-    fn date_and_rate_filters_and_clears_a_saved_rate_when_its_date_differs() {
-        use tui_pages::canvas::DataProvider;
-        use common::proto::kompress::search::search_response::Hit;
-        let mut form = choice_form();
-        form.set_field_value(5, RateMode::DateAndRate.as_str().into());
-        form.set_field_value(6, "2026-10-30".into());
-        form.custom_rate_dates.insert(42, "2026-10-30".into());
-        form.set_field_value(7, "42".into());
-        let hit = |date: &str| Hit { id: 42, content_json: serde_json::json!({"rate_date": date}).to_string(), ..Default::default() };
-        assert!(form.rate_hit_allowed(7, &hit("2026-10-30")));
-        assert!(!form.rate_hit_allowed(7, &hit("2026-10-29")));
-        assert_eq!(form.rate_picker_constraints(7)[0].query, "2026-10-30");
-        form.set_field_value(6, "2026-10-29".into());
-        assert!(form.values[7].is_empty());
-        form.set_field_value(5, RateMode::Rate.as_str().into());
-        assert!(form.rate_picker_constraints(7).is_empty());
-        form.set_field_value(7, "42".into());
-        assert_eq!(form.values[7], "42");
-    }
-
-    #[test]
     fn mode_maps_to_preview_selection_and_accounting_keeps_posting_precision() {
         let mut form = choice_form();
-        for mode in [RateMode::None, RateMode::Date, RateMode::Rate, RateMode::DateAndRate] {
+        for mode in [RateMode::Automatic, RateMode::EcbForDate, RateMode::Manual] {
             form.values[5] = mode.as_str().into();
             form.values[6] = "2026-10-30".into();
             form.values[7] = "42".into();
             let request = form.conversions[0].preview_request(&form).unwrap().unwrap();
             assert_eq!(request.target_currency.as_deref(), Some("EUR"));
-            if mode == RateMode::None {
+            if mode == RateMode::Automatic {
                 assert!(request.exchange_rate_selection.is_none());
                 continue;
             }
             let selection = request.exchange_rate_selection.unwrap();
-            assert_eq!(selection.source, if mode == RateMode::Date { ExchangeRateSource::Official } else { ExchangeRateSource::SavedCustom } as i32);
-            assert_eq!(selection.date_rule, if mode == RateMode::Rate { ExchangeRateDateRule::PreviousPublication } else { ExchangeRateDateRule::SpecificPublicationDate } as i32);
-            assert_eq!(selection.custom_rate_record_id, (mode != RateMode::Date).then_some(42));
-            assert_eq!(selection.specific_rate_date.as_deref(), (mode != RateMode::Rate).then_some("2026-10-30"));
+            assert_eq!(selection.source, if mode == RateMode::EcbForDate { ExchangeRateSource::Official } else { ExchangeRateSource::SavedCustom } as i32);
+            assert_eq!(selection.date_rule, ExchangeRateDateRule::SpecificPublicationDate as i32);
+            assert_eq!(selection.custom_rate_record_id, None);
+            assert_eq!(selection.specific_rate_date.as_deref(), Some("2026-10-30"));
             assert!(selection.reason.is_empty());
         }
         form.conversions[0].accounting = true;
@@ -1982,66 +1987,97 @@ mod tests {
         });
         form.rebuild_conversion_preview_display();
         assert_eq!(form.display_value(1), Some("4.00 EUR"));
-        assert_eq!(form.display_value(7), Some("1 EUR = 25 CZK"));
+        assert!(form.display_value(7).unwrap().starts_with("1 EUR = 25 CZK"));
+        assert!(form.display_value(7).unwrap().contains(&display_date(&form, "2026-10-30")));
         assert!(form.require_conversion_preview().is_ok());
         let data = form.canonical_row_data().unwrap();
         assert!(!data.contains_key("converted"));
         assert!(!data.contains_key("proof"));
         assert!(!data.contains_key("rate date"));
-        assert_eq!(data["rate"], "");
-        assert_eq!(data["mode"], "none");
+        assert!(!data.contains_key("rate"));
+        assert_eq!(data["mode"], "automatic");
         form.reset_to_empty();
         assert!(form.conversion_previews.is_empty());
         assert!(form.conversion_preview_display.is_empty());
-        assert_eq!(form.values[5], "none");
-        assert_eq!(form.fetch_suggestions_sync(5, "").len(), 4);
+        assert_eq!(form.values[5], "automatic");
+        assert_eq!(form.fetch_suggestions_sync(5, "").len(), 3);
     }
 
 
     #[test]
-    fn saved_rate_preview_uses_the_links_exact_version() {
-        use common::proto::kompress::tables_data::{ResolvedTableLink, ResolvedTableLinkVersion};
-        let mut form = choice_form();
-        form.values[5] = "rate".into();
-        form.values[7] = "42".into();
-        form.resolved_links.insert("rate".into(), ResolvedTableLink {
-            id: 42, saved: Some(ResolvedTableLinkVersion { version: 3, ..Default::default() }), ..Default::default()
-        });
-        let request = form.conversions[0].preview_request(&form).unwrap().unwrap();
-        assert_eq!(request.exchange_rate_selection.unwrap().custom_rate_version, Some(3));
-        form.values[7] = "43".into();
-        let request = form.conversions[0].preview_request(&form).unwrap().unwrap();
-        assert_eq!(request.exchange_rate_selection.unwrap().custom_rate_version, None);
-    }
-
-    #[test]
-    fn rate_picker_hides_other_pairs_in_either_conversion_direction() {
-        use common::proto::kompress::search::search_response::Hit;
-        let mut form = choice_form();
-        form.values[5] = "rate".into();
-        let hit = |foreign: &str| Hit { content_json: serde_json::json!({
-            "accounting_currency": "EUR", "foreign_currency": foreign,
-        }).to_string(), ..Default::default() };
-        assert!(form.rate_hit_allowed(7, &hit("CZK")));
-        assert!(!form.rate_hit_allowed(7, &hit("USD")));
-        form.values[4] = "EUR".into();
-        form.conversions[0].target = "CZK".into();
-        assert!(form.rate_hit_allowed(7, &hit("CZK")));
-    }
-
-
-    #[test]
-    fn localized_rate_date_is_canonical_for_filter_and_preview() {
+    fn localized_rate_date_is_canonical_for_preview() {
         use tui_pages::canvas::{DataProvider, JiffDateOrder};
         let mut form = choice_form();
         form.set_jiff_date_order(JiffDateOrder::DayMonthYear);
-        form.set_field_value(5, "date_and_rate".into());
+        form.set_field_value(5, "manual".into());
+        assert!(form.pending_manual_dates.remove(&6));
+        let prefill = form.manual_date_request(6).unwrap();
+        assert!(prefill.original.is_none());
+        assert!(prefill.exchange_rate_selection.is_none());
         form.set_field_value(6, "30102026".into());
-        form.set_field_value(7, "42".into());
-        assert_eq!(form.rate_picker_constraints(7)[0].query, "2026-10-30");
         let request = form.conversions[0].preview_request(&form).unwrap().unwrap();
         assert_eq!(request.exchange_rate_selection.unwrap().specific_rate_date.as_deref(), Some("2026-10-30"));
         assert_eq!(display_date(&form, "2026-10-30"), "30-10-2026");
+    }
+
+    #[test]
+    fn manual_prefill_on_an_accepted_draft_survives_an_amount_edit() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = choice_form();
+        form.id = 7;
+        form.values[2] = "42".into();
+        form.values[6] = "2026-10-29".into();
+        form.sync_baseline();
+        form.set_field_value(5, "manual".into());
+        assert!(form.pending_manual_dates.remove(&6));
+        let request = form.manual_date_request(6).unwrap();
+        form.set_field_value(0, "200".into());
+        form.apply_manual_date(6, &request, Ok(PreviewDirectConversionResponse {
+            rate_date: Some("2026-10-30".into()), ..Default::default()
+        })).unwrap();
+        assert_eq!(form.canonical_server_value(6, &form.values[6]).unwrap(), "2026-10-30");
+        assert_eq!(form.values[0], "200");
+        assert_eq!(form.values[2], "42");
+    }
+
+    #[test]
+    fn manual_prefill_runs_once_per_shared_date_and_never_gates_save() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = choice_form();
+        form.conversions.push(form.conversions[0].clone());
+        form.set_field_value(5, "manual".into());
+        assert_eq!(std::mem::take(&mut form.pending_manual_dates).into_iter().collect::<Vec<_>>(), [6]);
+        let request = form.manual_date_request(6).unwrap();
+        assert_eq!(form.apply_manual_date(6, &request, Err("offline".into())).unwrap_err(), "offline");
+        assert!(form.require_conversion_preview().is_ok());
+        assert!(form.apply_manual_date(6, &request, Ok(Default::default())).is_err());
+        form.apply_manual_date(6, &request, Ok(PreviewDirectConversionResponse {
+            rate_date: Some("2026-10-30".into()), ..Default::default()
+        })).unwrap();
+        assert!(!form.values[6].is_empty());
+        form.set_field_value(6, String::new());
+        assert!(form.values[6].is_empty() && form.pending_manual_dates.is_empty());
+        assert!(form.require_conversion_preview().is_ok());
+        for case in 0..3 {
+            let mut form = choice_form();
+            match case {
+                0 => form.conversions[0].inherited = true,
+                1 => { form.read_only_fields.insert(6); }
+                _ => { form.values[2] = "42".into(); form.journal_id = Some(1); }
+            }
+            form.set_field_value(5, "manual".into());
+            assert!(form.pending_manual_dates.is_empty());
+        }
+    }
+
+    #[test]
+    fn only_entered_dates_show_the_later_date_note() {
+        let mut form = choice_form();
+        form.values[6] = display_date(&form, "2026-11-03");
+        for mode in ["automatic", "manual", "ecb_for_date"] {
+            form.values[5] = mode.into();
+            assert_eq!(form.conversions[0].later_rate_date(&form), mode != "automatic");
+        }
     }
 
     #[test]
@@ -2049,13 +2085,13 @@ mod tests {
         use tui_pages::canvas::{DataProvider, SuggestionQuery};
         let mut form = choice_form();
         let choices = form.fetch_suggestions_sync(5, "");
-        assert_eq!(choices.iter().map(|choice| choice.value_to_store.as_str()).collect::<Vec<_>>(), ["none", "date", "rate", "date_and_rate"]);
-        assert_eq!(choices[0].display_text, crate::tr!("rate-mode-none"));
+        assert_eq!(choices.iter().map(|choice| choice.value_to_store.as_str()).collect::<Vec<_>>(), ["automatic", "ecb_for_date", "manual"]);
+        assert_eq!(choices[0].display_text, crate::tr!("rate-mode-automatic"));
         form.accept_suggestion(5, 0, &choices[1], &SuggestionQuery::whole_field(""));
-        assert_eq!(form.values[5], "date");
+        assert_eq!(form.values[5], "ecb_for_date");
         form.conversion_preview_display.insert(1, "old preview".into());
         form.update_from_response(super::super::LoadedFormRecord::from_position_response(
-            HashMap::from([("id".into(), "42".into()), ("mode".into(), "none".into())]),
+            HashMap::from([("id".into(), "42".into()), ("mode".into(), "automatic".into())]),
             1,
         )).unwrap();
         assert!(form.conversion_preview_display.is_empty());

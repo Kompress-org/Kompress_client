@@ -880,10 +880,6 @@ healthcheck-accept = Pripravené na potvrdenie
 healthcheck-invalid = Neznámy stav prepočtu
 healthcheck-usage = Použitie: healthcheck [profil]; najprv vyberte profil
 healthcheck-failed = Kontrola zlyhala: { $error }
-rate-mode-none = Žiadny (automaticky)
-rate-mode-date = Iba dátum
-rate-mode-rate = Iba kurz
-rate-mode-date-and-rate = Dátum a kurz
 rate-preview-review = Pred uložením skontrolujte náhľad kurzu.
 
 import-failure-error = chyba
@@ -908,3 +904,9 @@ forms-stale-manual = ručne
 forms-stale-automatic = automaticky
 forms-script-override = Prepísané { $actual } · Očakávané { $expected } · :reset_calculated
 forms-copied-override = Prepísané { $actual } · Skopírované { $expected } · :reset_calculated
+
+rate-mode-automatic = Automaticky (ECB)
+rate-mode-ecb_for_date = ECB k dátumu
+rate-mode-manual = Ručne
+fx-rate-from = Kurz z { $date }
+fx-later-date = Dátum kurzu je po dátume dokladu.

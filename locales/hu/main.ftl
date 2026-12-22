@@ -104,10 +104,6 @@ healthcheck-accept = Elfogadásra kész
 healthcheck-invalid = Ismeretlen átváltási állapot
 healthcheck-usage = Használat: healthcheck [profil]; előbb válasszon profilt
 healthcheck-failed = Az ellenőrzés sikertelen: { $error }
-rate-mode-none = Nincs (automatikus)
-rate-mode-date = Csak dátum
-rate-mode-rate = Csak árfolyam
-rate-mode-date-and-rate = Dátum és árfolyam
 rate-preview-review = Mentés előtt ellenőrizze az árfolyam előnézetét.
 
 import-failure-error = hiba
@@ -132,3 +128,9 @@ forms-stale-manual = kézi
 forms-stale-automatic = automatikus
 forms-script-override = Felülírva { $actual } · Várt érték { $expected } · :reset_calculated
 forms-copied-override = Felülírva { $actual } · Másolt érték { $expected } · :reset_calculated
+
+rate-mode-automatic = Automatikus (EKB)
+rate-mode-ecb_for_date = EKB adott dátumra
+rate-mode-manual = Kézi
+fx-rate-from = A felhasznált árfolyam dátuma { $date }
+fx-later-date = Az árfolyam dátuma későbbi a bizonylat dátumánál.

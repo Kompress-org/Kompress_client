@@ -60,6 +60,7 @@ pub struct AsyncFormSaveResult {
     /// Link labels refreshed after the save, e.g. a new conversion proof.
     pub link_display_map: HashMap<usize, String>,
     pub resolved_links: HashMap<String, common::proto::kompress::tables_data::ResolvedTableLink>,
+    pub accepted_rate_dates: HashMap<i64, String>,
     pub conversion_proofs: HashMap<i64, crate::pages::forms::conversion_info::ProofDetails>,
     pub changed_rates: Vec<common::proto::kompress::exchange_rates::ChangedRate>,
     pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
@@ -581,6 +582,7 @@ pub async fn execute_save_request(
         script_dependency_cache: form_state.script_dependency_cache,
         link_display_map: form_state.link_display_map,
         resolved_links: form_state.resolved_links,
+        accepted_rate_dates: form_state.accepted_rate_dates,
         conversion_proofs: form_state.conversion_proofs,
         changed_rates: form_state.changed_rates,
         table_column_types: form_state.table_column_types,

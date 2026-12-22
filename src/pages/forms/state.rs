@@ -97,11 +97,12 @@ pub struct FormState {
     pub has_unsaved_changes: bool,
     pub pending_post_operation: Option<PostOperation>,
     pub conversions: Vec<super::conversion_info::FormConversion>,
+    pub pending_manual_dates: HashSet<usize>,
+    pub accepted_rate_dates: HashMap<i64, String>,
     pub conversion_previews: HashMap<usize, super::conversion_info::ConversionPreview>,
     pub conversion_preview_display: HashMap<usize, String>,
     pub(crate) draft_conversion_labels: HashMap<String, String>,
     pub conversion_preview_pending: bool,
-    pub custom_rate_dates: HashMap<i64, String>,
     pub conversion_proofs: HashMap<i64, super::conversion_info::ProofDetails>,
     pub changed_rates: Vec<common::proto::kompress::exchange_rates::ChangedRate>,
     pub autocomplete_active: bool,
@@ -441,8 +442,7 @@ impl DataProvider for FormState {
         {
             return super::revaluation::suggestions(&field.field_type, query);
         }
-        let hits = self.autocomplete_suggestions.iter().filter(|hit| self.rate_hit_allowed(field_index, hit)).cloned().collect::<Vec<_>>();
-        self.suggestion_items_for_hits(&hits, query)
+        self.suggestion_items_for_hits(&self.autocomplete_suggestions, query)
     }
 
     fn suggestion_completion(
@@ -475,16 +475,6 @@ impl DataProvider for FormState {
             return self.values[field_index].chars().count();
         }
         let value = suggestion.value_to_store.clone();
-        if self.conversions.iter().any(|conversion| conversion.rate == Some(field_index)) {
-            if let Some(hit) = self.autocomplete_suggestions.iter().find(|hit| hit.id.to_string() == value) {
-                if !self.rate_hit_allowed(field_index, hit) { return self.values[field_index].chars().count(); }
-                if let Ok(data) = serde_json::from_str::<HashMap<String, serde_json::Value>>(&hit.content_json)
-                    && let Some(date) = data.get("rate_date").and_then(serde_json::Value::as_str)
-                {
-                    self.custom_rate_dates.insert(hit.id, date.to_string());
-                }
-            }
-        }
         if self
             .fields
             .get(field_index)

@@ -62,11 +62,6 @@ pub fn schedule_active_form_picker_search(
     }
 
     let mut parsed_query = parse_form_picker_query(&query, &query_context);
-    if let Some(form) = app_state.form_state_for_path_ref(&path)
-        && let Some(field) = parsed_query.target_column.as_ref().and_then(|name| form.fields.iter().position(|field| &field.data_key == name))
-    {
-        parsed_query.must.extend(form.rate_picker_constraints(field));
-    }
     apply_picker_field_filters(&mut parsed_query, &field_filters);
     apply_default_order(&mut parsed_query, default_order_by.as_deref());
     if let Some(error) = parsed_query.order_error.as_deref() {
@@ -240,11 +235,6 @@ pub fn schedule_form_picker_fetch_more_if_needed(
     let default_order_by = form_picker.default_order_by.clone();
     let query_context = build_form_picker_query_context(app_state, &path, &available_columns);
     let mut parsed_query = parse_form_picker_query(&query, &query_context);
-    if let Some(form) = app_state.form_state_for_path_ref(&path)
-        && let Some(field) = parsed_query.target_column.as_ref().and_then(|name| form.fields.iter().position(|field| &field.data_key == name))
-    {
-        parsed_query.must.extend(form.rate_picker_constraints(field));
-    }
     apply_picker_field_filters(&mut parsed_query, &form_picker.field_filters);
     apply_default_order(&mut parsed_query, default_order_by.as_deref());
     if parsed_query.order_error.is_some() {
@@ -376,11 +366,6 @@ pub fn apply_pending_picker_results(
                 match result.result {
                     Ok(hits) => {
                         let received_len = hits.len();
-                        let hits = if let Some(form) = app_state.form_state_for_path_ref(&result.path)
-                            && let Some(field) = result.target_column.as_ref().and_then(|name| form.fields.iter().position(|field| &field.data_key == name))
-                        {
-                            hits.into_iter().filter(|hit| form.rate_hit_allowed(field, hit)).collect()
-                        } else { hits };
                         let current_table_name = app_state
                             .form_state_for_path_ref(&result.path)
                             .map(|form_state| form_state.table_name.clone());
