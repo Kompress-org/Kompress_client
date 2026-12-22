@@ -193,6 +193,26 @@ mod tests {
     }
 
     #[test]
+    fn long_reviews_keep_cancel_and_only_offer_save_on_the_last_authorized_page() {
+        use super::{RecordReview, ReviewAction};
+        let mut review = RecordReview {
+            id: 1, revision: 1, edit_version: 2, review: Default::default(), profiles: vec![],
+            message: format!("{}\nDue 60.00 → 50.00", "1234567890".repeat(12)),
+            change_position: None, revert_dates: vec![(3, "Date".into())], actions: vec![],
+        };
+        review.review.preview_token = "token".into();
+        let (_, first, _) = review.page(0, (80, 9));
+        assert_eq!(review.actions, [ReviewAction::Back, ReviewAction::Page(1), ReviewAction::RevertDate(3)]);
+        let (_, last, _) = review.page(1, (80, 9));
+        assert_eq!(review.actions, [ReviewAction::Back, ReviewAction::Page(0), ReviewAction::Save, ReviewAction::RevertDate(3)]);
+        assert_eq!(format!("{first}{last}").replace('\n', ""), review.message.replace('\n', ""));
+        review.review.preview_token.clear();
+        review.page(1, (80, 9));
+        assert!(!review.actions.contains(&ReviewAction::Save));
+        assert!(review.actions.contains(&ReviewAction::RevertDate(3)));
+    }
+
+    #[test]
     fn affected_records_keep_dirty_editors_and_queue_clean_ones() {
         use common::proto::kompress::tables_data::AffectedRecord;
         for dirty in [true, false] {

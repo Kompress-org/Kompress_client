@@ -239,7 +239,7 @@ impl ReportDocument {
     }
 }
 
-fn wrap_cell(value: &str, width: u16) -> Vec<String> {
+pub(crate) fn wrap_cell(value: &str, width: u16) -> Vec<String> {
     let mut lines = vec![String::new()];
     let mut used = 0;
     for ch in value.chars() {

@@ -339,6 +339,18 @@ pub(crate) fn review_message(
         lines.push(format!("{} #{} · r{}", row.table_name, row.id, row.row_revision));
         lines.extend(details);
     }
+    if !preview.dependencies.is_empty() {
+        lines.push(crate::tr!("record-change-inputs"));
+        for input in &preview.dependencies {
+            lines.push(format!("{} #{} · {} ← {} #{} · {}", input.table_name, input.id, input.column,
+                input.input_table, input.input_id, input.input_column));
+        }
+    }
+    if form.reviewed_rates(preview).any(|rate| rate.rate.is_some()
+        && rate.mode.is_some_and(|mode| !form.fields[mode].is_computed && !form.conversion_field_locked(mode)))
+    {
+        lines.push(crate::tr!("record-change-manual"));
+    }
     if preview.unlisted_records > 0 {
         lines.push(crate::tr!("record-change-more", "count" => preview.unlisted_records));
     }
@@ -464,6 +476,64 @@ impl FormConversion {
 }
 
 impl FormState {
+    fn reviewed_rates<'a>(
+        &'a self,
+        preview: &'a common::proto::kompress::tables_data::RecordChangePreview,
+    ) -> impl Iterator<Item = &'a FormConversion> {
+        self.conversions.iter().filter(move |rate| preview.conversions.iter().any(|change|
+            change.table_name == self.table_name && change.id == self.id && change.rate_column == rate.rate_column
+        ))
+    }
+
+    pub(super) fn reviewed_dates(
+        &self,
+        preview: &common::proto::kompress::tables_data::RecordChangePreview,
+    ) -> Vec<(usize, String)> {
+        // A line's custom rate can depend on a date on the edited header.
+        // Follow only the changes that actually led to reviewed rates.
+        let mut inputs = HashMap::new();
+        for edge in &preview.dependencies {
+            let key = (&edge.table_name, edge.id, &edge.column);
+            inputs.entry(key).or_insert_with(Vec::new).push((&edge.input_table, edge.input_id, &edge.input_column));
+        }
+        let mut pending = preview.conversions.iter().map(|rate|
+            (&rate.table_name, rate.id, &rate.rate_column)
+        ).collect::<Vec<_>>();
+        let mut seen = std::collections::HashSet::new();
+        while let Some(key) = pending.pop() {
+            if seen.insert(key) && let Some(sources) = inputs.get(&key) {
+                pending.extend(sources.iter().copied());
+            }
+        }
+        self.fields.iter().enumerate().filter(|(index, field)| {
+            field.field_type == FieldType::Date && !field.is_computed && !self.conversion_field_locked(*index)
+                && !self.is_overridable_field(&field.data_key)
+                && self.values.get(*index) != self.baseline_values.get(*index)
+                && seen.contains(&(&self.table_name, self.id, &field.data_key))
+        }).map(|(index, field)| (index, field.original_display_name.clone())).collect()
+    }
+
+    /// Keep unrelated edits and explicit refreshes. The old approval and
+    /// calculated values cannot authorize a different draft.
+    pub(crate) fn revert_reviewed_date(
+        &mut self,
+        index: usize,
+        review: common::proto::kompress::tables_data::RecordChangeReview,
+    ) -> bool {
+        use tui_pages::canvas::DataProvider;
+        let Some(date) = self.baseline_values.get(index).cloned() else { return false };
+        self.set_field_value(index, date);
+        if self.values.get(index) != self.baseline_values.get(index) { return false }
+        self.confirm_versioned_update = false;
+        self.confirmed_affected_profiles.clear();
+        if !self.has_unsaved_changes && review.refresh_rate_columns.is_empty() { return false }
+        self.change_review = Some(common::proto::kompress::tables_data::RecordChangeReview {
+            refresh_rate_columns: review.refresh_rate_columns,
+            ..Default::default()
+        });
+        true
+    }
+
     pub(crate) fn require_conversion_preview(&mut self) -> Result<(), String> {
         if self.id > 0 && !self.has_unsaved_changes && self.has_waiting_conversion() { return Ok(()); }
         for conversion in &self.conversions {
@@ -1363,6 +1433,44 @@ mod tests {
         form.set_field_value_with_mode(0, "100".into(), true);
         assert_eq!(form.get_display_value_for_field(1), "4.00");
         assert!(!form.has_unsaved_changes);
+    }
+
+    #[test]
+    fn undoing_a_shared_rate_date_keeps_other_edits_and_requires_a_new_preview() {
+        use common::proto::kompress::tables_data::{ChangeDependency, ConversionChange, RecordChangePreview, RecordChangeReview};
+        let mut form = choice_form();
+        form.fields.push(field("Memo"));
+        form.values.push(String::new());
+        form.fields[3].field_type = FieldType::Date;
+        form.id = 7;
+        form.values[2] = "123".into();
+        form.sync_baseline();
+        form.set_field_value_with_mode(8, "edited".into(), true);
+        form.set_field_value_with_mode(3, "2026-11-06".into(), true);
+        let preview = RecordChangePreview {
+            conversions: vec![ConversionChange {
+                table_name: "items".into(), id: 19, rate_column: "Sale".into(), ..Default::default()
+            }],
+            dependencies: vec![ChangeDependency {
+                table_name: "items".into(), id: 19, column: "Sale".into(),
+                input_table: "items".into(), input_id: 19, input_column: "Choice".into(),
+            }, ChangeDependency {
+                table_name: "items".into(), id: 19, column: "Choice".into(),
+                input_table: "quotes".into(), input_id: 7, input_column: "basis".into(),
+            }],
+            ..Default::default()
+        };
+        assert!(review_message(&form, &preview).unwrap().contains("Choice ← quotes #7 · basis"));
+        let dates = form.reviewed_dates(&preview);
+        assert_eq!(dates.len(), 1);
+        assert!(form.revert_reviewed_date(dates[0].0, RecordChangeReview {
+            preview_token: "must not be reused".into(), ..Default::default()
+        }));
+        assert_eq!(form.values[3], "2026-11-02");
+        assert_eq!(form.values[8], "edited");
+        assert!(form.has_unsaved_changes);
+        assert!(form.reviewed_dates(&preview).is_empty());
+        assert!(form.change_review.unwrap().preview_token.is_empty());
     }
 
     #[test]

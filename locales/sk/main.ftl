@@ -785,6 +785,9 @@ journal-short-credit = Na strane Dal chýba { $amount }
 journal-invalid-balance = Neplatný zostatok denníka
 formula-new-records = Nové vzorce platia iba pre nové záznamy.
 record-change-review = Skontrolovať zmeny záznamov
+record-change-inputs = Zmenené vstupy
+record-change-revert = Vrátiť { $field }
+record-change-manual = Ak chcete vybrať vlastný kurz, zrušte túto kontrolu a zmeňte režim kurzu v rozpísanom zázname.
 record-change-more = { $count ->
     [one] a ďalší { $count } záznam, ktorý zmenenú hodnotu iba číta.
     [few] a ďalšie { $count } záznamy, ktoré zmenenú hodnotu iba čítajú.

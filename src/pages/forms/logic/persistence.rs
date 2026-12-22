@@ -75,6 +75,14 @@ pub struct AsyncFormSaveFailure {
 
 pub type AsyncFormSaveOutcome = std::result::Result<AsyncFormSaveResult, AsyncFormSaveFailure>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReviewAction {
+    Back,
+    Page(usize),
+    RevertDate(usize),
+    Save,
+}
+
 #[derive(Clone, Debug)]
 pub struct RecordReview {
     pub id: i64,
@@ -84,15 +92,47 @@ pub struct RecordReview {
     pub profiles: Vec<String>,
     pub message: String,
     pub change_position: Option<i32>,
+    revert_dates: Vec<(usize, String)>,
+    pub(crate) actions: Vec<ReviewAction>,
 }
 
 impl RecordReview {
     pub fn show(&self, state: &mut AppState, instance: EditorInstanceId,
         orchestrator: &mut crate::focus_manager::ClientFocusManager, change_position: Option<i32>) {
-        state.pending_change_review = Some((instance, Self { change_position, ..self.clone() }));
+        Self { change_position, ..self.clone() }.show_page(state, instance, orchestrator, 0);
+    }
+
+    fn page(&mut self, page: usize, (width, height): (u16, u16)) -> (String, String, Vec<String>) {
+        // The modal uses 60% of the terminal width, four columns of padding
+        // and seven rows for its border and buttons.
+        let width = ((u32::from(width) * 60 / 100) as u16).saturating_sub(4);
+        let height = usize::from(height.saturating_sub(7).max(1));
+        let lines = crate::pages::accounting::report::wrap_cell(&self.message, width);
+        let pages = lines.len().div_ceil(height);
+        let page = page.min(pages - 1);
+        let mut title = crate::tr!("record-change-review");
+        if pages > 1 { title.push_str(&format!("  {}/{pages}", page + 1)); }
+        let mut buttons = vec![(crate::tr!("common-cancel"), ReviewAction::Back)];
+        if page > 0 { buttons.push(("←".into(), ReviewAction::Page(page - 1))); }
+        if page + 1 < pages {
+            buttons.push(("→".into(), ReviewAction::Page(page + 1)));
+        } else if !self.review.preview_token.is_empty() {
+            buttons.push((crate::tr!("common-save"), ReviewAction::Save));
+        }
+        buttons.extend(self.revert_dates.iter().map(|(date, name)|
+            (crate::tr!("record-change-revert", "field" => name.clone()), ReviewAction::RevertDate(*date))));
+        let (labels, actions) = buttons.into_iter().unzip();
+        self.actions = actions;
+        let start = page * height;
+        (title, lines[start..(start + height).min(lines.len())].join("\n"), labels)
+    }
+
+    pub(crate) fn show_page(mut self, state: &mut AppState, instance: EditorInstanceId,
+        orchestrator: &mut crate::focus_manager::ClientFocusManager, page: usize) {
+        let (title, message, buttons) = self.page(page, crossterm::terminal::size().unwrap_or((80, 24)));
+        state.pending_change_review = Some((instance, self));
         crate::dialog::show_dialog(
-            orchestrator, &crate::tr!("record-change-review"), &self.message,
-            vec![crate::tr!("common-cancel"), crate::tr!("common-save")],
+            orchestrator, &title, &message, buttons,
             crate::ui::handlers::context::DialogPurpose::ConfirmRecordReview,
         );
     }
@@ -350,7 +390,26 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let update_result = if form_state.needs_change_review() {
+        // A plain header edit may change a rate selected by a line's formula.
+        // Only this server response can turn that failed write into a preview.
+        let direct = if form_state.needs_change_review() {
+            None
+        } else if form_state.confirm_versioned_update {
+            Some(grpc_client.put_table_data_confirmed(
+                profile_name.clone(), table_name.clone(), form_state.id, converted_data.clone(),
+                form_state.row_revision, form_state.confirmed_affected_profiles.clone(),
+            ).await)
+        } else {
+            Some(grpc_client.put_table_data(
+                profile_name.clone(), table_name.clone(), form_state.id, converted_data.clone(),
+                form_state.row_revision,
+            ).await)
+        };
+        let update_result = if let Some(result) = direct
+            && !result.as_ref().is_err_and(|error| has_grpc_error_reason(error, common::grpc_error::RATE_REVIEW_REQUIRED_REASON))
+        {
+            result
+        } else {
             use common::proto::kompress::tables_data::{PutTableDataConfirmedRequest, PutTableDataRequest};
             let mut review = form_state.change_review.take().unwrap_or_default();
             if review.preview_token.is_empty() && review.owner.is_none()
@@ -374,6 +433,7 @@ async fn persist_form_state(
                     id: form_state.id, revision: form_state.row_revision, edit_version: form_state.edit_version,
                     review, profiles: form_state.confirmed_affected_profiles.clone(),
                     message: crate::tr!("record-change-review"), change_position: None,
+                    revert_dates: Vec::new(), actions: Vec::new(),
                 };
                 let preview = match grpc_client.preview_record_change(request).await {
                     Ok(preview) => preview,
@@ -384,34 +444,11 @@ async fn persist_form_state(
                     Err(error) => return Err(enrich_stale_error(grpc_client, form_state, error).await),
                 };
                 pending.message = super::conversion_info::review_message(form_state, &preview)?;
-                if preview.preview_token.is_empty() {
-                    return Err(anyhow!(pending.message));
-                }
+                pending.revert_dates = form_state.reviewed_dates(&preview);
                 pending.review.preview_token = preview.preview_token;
                 return Err(pending.into());
             }
             grpc_client.put_reviewed_table_data(request).await
-        } else if form_state.confirm_versioned_update {
-            grpc_client
-                .put_table_data_confirmed(
-                    profile_name.clone(),
-                    table_name.clone(),
-                    form_state.id,
-                    converted_data,
-                    form_state.row_revision,
-                    form_state.confirmed_affected_profiles.clone(),
-                )
-                .await
-        } else {
-            grpc_client
-                .put_table_data(
-                    profile_name.clone(),
-                    table_name.clone(),
-                    form_state.id,
-                    converted_data,
-                    form_state.row_revision,
-                )
-                .await
         }
         .context("Failed to put (update) table data");
         let response = match update_result {

@@ -206,20 +206,36 @@ impl ActionExecutor {
             }
 
             Some(DialogPurpose::ConfirmRecordReview) => {
+                use crate::pages::forms::logic::ReviewAction;
                 let (instance, review) = state.pending_change_review.take()?;
                 let path = instance.path().to_string();
-                if index == 1 && state.editor_instance_for_path(&path) == instance
-                    && let Some(form) = state.form_state_for_path(&path)
-                    && review.matches(form) && !review.review.preview_token.is_empty()
-                {
-                    form.change_review = Some(review.review);
-                    form.confirmed_affected_profiles = review.profiles;
-                    if let Some(delta) = review.change_position {
-                        return Some(AppAction::FormSaveAndChangePosition { path, delta });
-                    }
-                    return Some(AppAction::FormSave { path });
+                if state.editor_instance_for_path(&path) != instance
+                    || !state.form_state_for_path_ref(&path).is_some_and(|form| review.matches(form)) {
+                    state.interaction.command_message = crate::tr!("status-save-cancelled");
+                    return None;
                 }
-                state.interaction.command_message = crate::tr!("status-save-cancelled");
+                match *review.actions.get(index)? {
+                    ReviewAction::Page(page) => {
+                        review.show_page(state, instance, orchestrator?, page);
+                        return None;
+                    }
+                    ReviewAction::Save if !review.review.preview_token.is_empty() => {
+                        let form = state.form_state_for_path(&path)?;
+                        form.change_review = Some(review.review);
+                        form.confirmed_affected_profiles = review.profiles;
+                    }
+                    ReviewAction::RevertDate(date) => {
+                        if !state.form_state_for_path(&path)?.revert_reviewed_date(date, review.review) { return None }
+                    }
+                    _ => {
+                        state.interaction.command_message = crate::tr!("status-save-cancelled");
+                        return None;
+                    }
+                }
+                if let Some(delta) = review.change_position {
+                    return Some(AppAction::FormSaveAndChangePosition { path, delta });
+                }
+                return Some(AppAction::FormSave { path });
             }
 
             Some(DialogPurpose::ConfirmVersionedUpdate) => {

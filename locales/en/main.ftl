@@ -806,6 +806,9 @@ journal-short-credit = Credit short by { $amount }
 journal-invalid-balance = Invalid journal balance
 formula-new-records = New formulas apply only to new records.
 record-change-review = Review record changes
+record-change-inputs = Changed inputs
+record-change-revert = Undo { $field }
+record-change-manual = To choose a custom rate, cancel this review and change the rate mode in the draft.
 record-change-more = { $count ->
     [one] and { $count } more record that only reads the changed value.
    *[other] and { $count } more records that only read the changed value.
