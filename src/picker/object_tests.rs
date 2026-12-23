@@ -49,6 +49,7 @@ mod tests {
                             global: false,
                             profile_name: "finance".to_string(),
                             qr_input_config: None,
+                            group: None,
                         },
                         Table {
                             id: 2,
@@ -59,6 +60,7 @@ mod tests {
                             global: false,
                             profile_name: "finance".to_string(),
                             qr_input_config: None,
+                            group: None,
                         },
                     ],
                 },
@@ -73,6 +75,7 @@ mod tests {
                         global: false,
                         profile_name: "ops".to_string(),
                         qr_input_config: None,
+                        group: None,
                     }],
                 },
             ],

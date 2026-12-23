@@ -78,6 +78,7 @@ mod relationship_tests {
             global: false,
             profile_name: "test_profile".to_string(),
             qr_input_config: None,
+            group: None,
         }
     }
 
