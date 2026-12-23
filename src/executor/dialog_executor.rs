@@ -24,6 +24,7 @@ impl ActionExecutor {
         let (purpose, index) = match result {
             DialogResult::Selected { purpose, index } => (purpose, index),
             DialogResult::Dismissed => {
+                state.pending_save_review = None;
                 state.posting_templates.confirm = None;
                 state.posting_templates.discard = None;
                 state.accounting.pending = None;
@@ -201,6 +202,18 @@ impl ActionExecutor {
                 }
 
                 state.pending_post_as_new_path = None;
+                state.interaction.command_message = crate::tr!("status-save-cancelled");
+            }
+
+            Some(DialogPurpose::ReviewSave { .. }) => {
+                let (editor, review) = state.pending_save_review.take()?;
+                let path = editor.path().to_string();
+                if index == 0 && state.editor_instance_for_path(&path) == editor
+                    && let Some(form) = state.form_state_for_path(&path)
+                    && review.confirm(form)
+                {
+                    return Some(AppAction::FormSave { path });
+                }
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
 

@@ -25,6 +25,7 @@ pub enum DialogPurpose {
     RowStale,
     ConfirmPostAsNew,
     ConfirmVersionedUpdate,
+    ReviewSave { offset: usize },
     ComputedRefreshFailed,
     ExportFailed,
     ExportSuccess,

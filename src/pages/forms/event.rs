@@ -79,6 +79,7 @@ pub fn schedule_save_form(
     {
         form_state.confirm_versioned_update = false;
         form_state.confirmed_affected_profiles.clear();
+        form_state.confirmed_review = None;
         form_state.invalidate_pending_computed_recompute();
     }
     crate::pages::forms::runtime::clear_debounced_local_recompute(app_state, path);

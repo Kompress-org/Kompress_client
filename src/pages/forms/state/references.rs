@@ -25,6 +25,7 @@ impl FormState {
     }
 
     pub fn bump_edit_version(&mut self) {
+        self.confirmed_review = None;
         self.edit_version = self.edit_version.wrapping_add(1);
     }
 

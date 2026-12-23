@@ -888,6 +888,14 @@ column-required-by = needed by { $columns }
 
 add-logic-enforcement-strict = Strict
 add-logic-enforcement-overridable = Overridable
+save-review-title = Review changes before saving
+save-review-unavailable = Cannot save these changes
+save-review-owner = Owner
+save-review-current = This record
+save-review-copies = Copied values
+save-review-source = Source
+save-review-blocked = Columns with a negative balance: { $columns }
+save-review-hidden = Additional records you cannot view: { $count }
 forms-stale-manual = manual
 forms-stale-automatic = automatic
 forms-script-override = Override { $actual } · Expected { $expected } · :reset_calculated

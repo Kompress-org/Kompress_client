@@ -396,6 +396,10 @@ pub fn handle_side_effect(
                     .block_on(crate::pages::forms::event::save_form(state, &path, grpc))
             });
             if let Err(error) = saved {
+                let editor = state.editor_instance_for_path(&path);
+                if crate::ui::handlers::async_results::show_save_confirmation(state, orchestrator, &editor, &error) {
+                    return tui_pages::ActionExecution::Failed;
+                }
                 state.interaction.command_message =
                     crate::tr!("status-save-failed", "error" => error.to_string());
                 if is_row_stale(&error) {

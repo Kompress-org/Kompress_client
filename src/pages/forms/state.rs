@@ -58,6 +58,7 @@ pub struct FormState {
     pub is_global: bool,
     pub confirm_versioned_update: bool,
     pub confirmed_affected_profiles: Vec<String>,
+    pub confirmed_review: Option<common::proto::kompress::tables_data::PutTableDataConfirmedRequest>,
     /// Highest visible row id in ID mode; exact visible-row count in position
     /// mode or when `active_filter` is set.
     pub total_count: u64,

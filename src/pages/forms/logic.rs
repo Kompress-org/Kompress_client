@@ -155,6 +155,71 @@ mod tests {
     }
 
     #[test]
+    fn save_review_lists_changes_and_blocked_columns_in_order() {
+        use common::proto::kompress::common::{CellValue, Money, cell_value::Kind};
+        use common::proto::kompress::tables_data::{
+            DuplicateValueChange, OwnerMove, OwnerMovePreview, owner_move_preview::RecordChange,
+        };
+        let money = |amount: &str| Some(CellValue {
+            kind: Some(Kind::Money(Money { amount: amount.into(), currency: "EUR".into() })),
+        });
+        let preview = OwnerMovePreview {
+            owner: Some(OwnerMove { table_name: "orders".into(), old_id: 7, new_id: 12 }),
+            changes: vec![DuplicateValueChange {
+                column: "price".into(), before: money("10.5"), after: money("14.123"),
+                ..Default::default()
+            }],
+            records: vec![RecordChange {
+                table_name: "accounts".into(),
+                id: 8,
+                changes: vec![DuplicateValueChange {
+                    column: "balance".into(), before: money("1"), after: money("-2.623"),
+                    ..Default::default()
+                }],
+                blocked_columns: vec!["balance".into()],
+            }],
+            hidden_records: 2,
+            ..Default::default()
+        };
+        assert_eq!(super::save_review_message(&preview), [
+            "Owner orders: #7 → #12",
+            "This record",
+            "price: 10.50 EUR → 14.123 EUR",
+            "accounts #8",
+            "balance: 1.00 EUR → -2.623 EUR",
+            "Columns with a negative balance: balance",
+            "Additional records you cannot view: 2",
+        ].join("\n"));
+    }
+
+    #[test]
+    fn save_review_is_forgotten_after_an_edit() {
+        use common::proto::kompress::tables_data::{PutTableDataConfirmedRequest, PutTableDataRequest};
+        let mut form = form_state(1, 1);
+        form.id = 1;
+        form.set_field_value_with_mode(0, "reviewed".into(), true);
+        let mut review = super::SaveReview {
+            edit_version: form.edit_version,
+            request: PutTableDataConfirmedRequest {
+                update: Some(PutTableDataRequest { id: form.id, ..Default::default() }),
+                expected_affected_profiles: vec!["other".into()],
+                ..Default::default()
+            },
+            preview: Default::default(),
+        };
+        assert!(!review.clone().confirm(&mut form));
+        review.preview.preview_token = "token".into();
+        assert!(review.clone().confirm(&mut form));
+        let confirmed = form.confirmed_review.as_ref().unwrap();
+        assert_eq!(confirmed.owner_move.as_ref().unwrap().preview_token, "token");
+        assert_eq!(confirmed.expected_affected_profiles, ["other"]);
+        form.set_field_value_with_mode(0, "edited".into(), true);
+        assert!(!review.confirm(&mut form));
+        assert!(form.confirmed_review.is_none());
+        assert!(form.has_unsaved_changes);
+    }
+
+    #[test]
     fn stale_details_show_equal_text_when_the_server_changed_override_mode() {
         use common::proto::kompress::tables_data::{GetTableDataResponse, OverrideSource, ValueOverride};
         let mut form = form_state(1, 1);

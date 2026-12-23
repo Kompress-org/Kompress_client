@@ -145,6 +145,10 @@ impl ActionExecutor {
                                 .block_on(crate::pages::forms::event::save_form(state, path, grpc))
                         });
                         if let Err(error) = saved {
+                            let editor = state.editor_instance_for_path(path);
+                            if crate::ui::handlers::async_results::show_save_confirmation(state, orchestrator, &editor, &error) {
+                                return RoutingOutcome::none();
+                            }
                             crate::dialog::functions::show_dialog(
                                 orchestrator,
                                 &crate::tr!("dialog-save-failed-title"),

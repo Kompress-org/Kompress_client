@@ -1,3 +1,8 @@
+use common::proto::kompress::tables_data::{
+    DuplicateValueChange, OwnerMovePreview, PutTableDataConfirmedRequest, PutTableDataRequest,
+    PutTableDataResponse,
+};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormOutcome {
     Saved(FormSaveResult),
@@ -237,6 +242,133 @@ async fn enrich_stale_error(
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct SaveReview {
+    preview: OwnerMovePreview,
+    request: PutTableDataConfirmedRequest,
+    edit_version: u64,
+}
+
+impl SaveReview {
+    pub fn can_confirm(&self, form: &FormState) -> bool {
+        !self.preview.preview_token.is_empty()
+            && self.edit_version == form.edit_version
+            && self.request.update.as_ref().is_some_and(|update| {
+                update.id == form.id && update.expected_revision == form.row_revision
+            })
+    }
+
+    pub fn confirm(mut self, form: &mut FormState) -> bool {
+        if !self.can_confirm(form) { return false; }
+        self.request.owner_move = Some(common::proto::kompress::tables_data::OwnerMoveReview {
+            preview_token: self.preview.preview_token,
+            ..Default::default()
+        });
+        form.confirmed_review = Some(self.request);
+        true
+    }
+}
+
+impl std::fmt::Display for SaveReview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&save_review_message(&self.preview))
+    }
+}
+
+fn save_review_message(preview: &OwnerMovePreview) -> String {
+    use common::proto::kompress::common::{CellValue, cell_value::Kind};
+
+    fn value(cell: Option<&CellValue>) -> String {
+        match cell.and_then(|cell| cell.kind.as_ref()) {
+            None | Some(Kind::Empty(_)) => "∅".into(),
+            Some(Kind::Text(text) | Kind::Decimal(text) | Kind::Temporal(text)) => text.clone(),
+            Some(Kind::Boolean(true)) => crate::tr!("common-yes"),
+            Some(Kind::Boolean(false)) => crate::tr!("common-no"),
+            Some(Kind::Integer(value)) => value.to_string(),
+            Some(Kind::Money(money)) => super::conversion_info::money_label(money),
+            Some(Kind::Link(link)) => match link.version {
+                Some(version) => format!("#{} v{version}", link.id),
+                None => format!("#{}", link.id),
+            },
+        }
+    }
+
+    fn change_line(change: &DuplicateValueChange) -> String {
+        format!("{}: {} → {}", change.column, value(change.before.as_ref()), value(change.after.as_ref()))
+    }
+
+    let mut lines = Vec::new();
+    if let Some(owner) = &preview.owner {
+        lines.push(format!(
+            "{} {}: #{} → #{}", crate::tr!("save-review-owner"), owner.table_name, owner.old_id, owner.new_id
+        ));
+    }
+    if !preview.changes.is_empty() {
+        lines.push(crate::tr!("save-review-current"));
+        lines.extend(preview.changes.iter().map(change_line));
+    }
+    if !preview.underlying_copies.is_empty() {
+        lines.push(crate::tr!("save-review-copies"));
+        lines.extend(preview.underlying_copies.iter().map(change_line));
+    }
+    for source in &preview.refreshed_sources {
+        let position = |version: i64, entry: Option<i64>| match entry {
+            Some(id) => format!("v{version} #{id}"),
+            None => format!("v{version}"),
+        };
+        lines.push(format!(
+            "{} {} #{}: {} → {}", crate::tr!("save-review-source"), source.column, source.source_id,
+            position(source.before_version, source.before_entry_id),
+            position(source.after_version, source.after_entry_id),
+        ));
+    }
+    for record in &preview.records {
+        lines.push(format!("{} #{}", record.table_name, record.id));
+        lines.extend(record.changes.iter().map(change_line));
+        if !record.blocked_columns.is_empty() {
+            lines.push(crate::tr!("save-review-blocked", "columns" => record.blocked_columns.join(", ")));
+        }
+    }
+    if preview.hidden_records > 0 {
+        lines.push(crate::tr!("save-review-hidden", "count" => preview.hidden_records.to_string()));
+    }
+    lines.join("\n")
+}
+
+async fn update_form_row(
+    grpc_client: &mut GrpcClient,
+    form: &FormState,
+    data: HashMap<String, common::proto::kompress::common::CellWrite>,
+) -> Result<PutTableDataResponse> {
+    let update = PutTableDataRequest {
+        profile_name: form.profile_name.clone(),
+        table_name: form.table_name.clone(),
+        id: form.id,
+        data,
+        expected_revision: form.row_revision,
+    };
+    let mut request = PutTableDataConfirmedRequest::default();
+    let result = if form.confirm_versioned_update {
+        request.expected_affected_profiles = form.confirmed_affected_profiles.clone();
+        request.update = Some(update);
+        grpc_client.put_table_data_confirmed(request.clone()).await
+    } else {
+        let result = grpc_client.put_table_data(
+            update.profile_name.clone(), update.table_name.clone(), update.id,
+            update.data.clone(), update.expected_revision,
+        ).await;
+        request.update = Some(update);
+        result
+    };
+    let error = match result {
+        Err(error) if has_grpc_error_reason(&error, common::grpc_error::REVIEW_REQUIRED_REASON) => error,
+        other => return other,
+    };
+    request.owner_move = Some(Default::default());
+    let preview = grpc_client.preview_owner_move(request.clone()).await?;
+    Err(error.context(SaveReview { preview, request, edit_version: form.edit_version }))
+}
+
 async fn persist_form_state(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
@@ -258,13 +390,15 @@ async fn persist_form_state(
 
     let profile_name = form_state.profile_name.clone();
     let table_name = form_state.table_name.clone();
-    let data_map = form_state.canonical_row_data().map_err(anyhow::Error::msg)?;
-    let converted_data = form_state.convert_save_data(&data_map, schema)
-        .map_err(|user_error| anyhow!(user_error))?;
+    let convert = |form: &FormState| {
+        let data = form.canonical_row_data().map_err(anyhow::Error::msg)?;
+        form.convert_save_data(&data, schema).map_err(anyhow::Error::msg)
+    };
 
     let is_new_entry = is_new_entry(form_state);
 
     let (outcome, journal_id) = if is_new_entry {
+        let converted_data = convert(form_state)?;
         let operation = form_state.post_operation();
         let response = grpc_client.post_table_data(profile_name.clone(), table_name.clone(), converted_data, operation).await.context("Failed to post new table data")?;
 
@@ -300,27 +434,10 @@ async fn persist_form_state(
                 "Cannot update record: ID is 0, but not classified as new entry."
             ));
         }
-        let update_result = if form_state.confirm_versioned_update {
-            grpc_client
-                .put_table_data_confirmed(
-                    profile_name.clone(),
-                    table_name.clone(),
-                    form_state.id,
-                    converted_data,
-                    form_state.row_revision,
-                    form_state.confirmed_affected_profiles.clone(),
-                )
-                .await
+        let update_result = if let Some(request) = form_state.confirmed_review.take() {
+            grpc_client.put_table_data_confirmed(request).await
         } else {
-            grpc_client
-                .put_table_data(
-                    profile_name.clone(),
-                    table_name.clone(),
-                    form_state.id,
-                    converted_data,
-                    form_state.row_revision,
-                )
-                .await
+            update_form_row(grpc_client, form_state, convert(form_state)?).await
         }
         .context("Failed to put (update) table data");
         let response = match update_result {
@@ -421,8 +538,10 @@ pub async fn execute_save_request(
     let mut form_state = request.form_state;
     let draft_keys = AppState::draft_keys_for_form(&request.path, &form_state);
     let previous_journal_id = form_state.journal_id;
-    form_state.currency_source_links.clear();
-    form_state.follow_currency_sources(grpc_client).await?;
+    if form_state.confirmed_review.is_none() {
+        form_state.currency_source_links.clear();
+        form_state.follow_currency_sources(grpc_client).await?;
+    }
     let (outcome, journal_id) =
         persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
 

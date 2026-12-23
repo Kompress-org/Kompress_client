@@ -866,6 +866,14 @@ column-required-by = potřebné pro { $columns }
 
 add-logic-enforcement-strict = Přísný výpočet
 add-logic-enforcement-overridable = Přepisovatelný výpočet
+save-review-title = Před uložením zkontrolujte změny
+save-review-unavailable = Tyto změny nelze uložit
+save-review-owner = Vlastník
+save-review-current = Tento záznam
+save-review-copies = Zkopírované hodnoty
+save-review-source = Zdroj
+save-review-blocked = Záporný zůstatek ve sloupcích: { $columns }
+save-review-hidden = Počet dalších záznamů, které nemůžete zobrazit: { $count }
 forms-stale-manual = ručně
 forms-stale-automatic = automaticky
 forms-script-override = Přepsáno { $actual } · Očekáváno { $expected } · :reset_calculated
