@@ -1,5 +1,4 @@
 
-formula-new-records = A képlet csak a mentése után létrehozott rekordokra érvényes.
 conversion-required = Kötelező
 conversion-convert = Átváltás
 conversion-target = Célpénznem

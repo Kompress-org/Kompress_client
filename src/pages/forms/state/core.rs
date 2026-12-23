@@ -591,7 +591,7 @@ impl FormState {
     }
 
     pub fn is_overridable_field(&self, column: &str) -> bool {
-        self.is_overridable_copy(column) || self.applicable_scripts()
+        self.is_overridable_copy(column) || self.table_scripts.iter()
             .any(|script| script.target_column == column && !script.enforcement.is_strict())
     }
 

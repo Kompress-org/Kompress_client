@@ -88,7 +88,6 @@ export-no-data = No export data loaded.
 add-table-title = Create Table Definition
 
 # --- Logic script (src/pages/add_logic) -----------------------------------
-formula-new-records = This formula applies only to records created after you save it.
 add-logic-title = Add New Logic Script
 
 # --- Column validation (src/pages/add_validation*) ------------------------

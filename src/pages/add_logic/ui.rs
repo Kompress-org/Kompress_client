@@ -22,16 +22,13 @@ pub fn render_add_logic(
     state: &mut AddLogicPageState,
     focus_query: &FocusQuery,
 ) -> Option<CanvasSuggestionsOverlayAnchor> {
-    let mut main_block = Block::default()
+    let main_block = Block::default()
         .title(format!(" {} ", crate::tr!("add-logic-title")))
         .title_alignment(Alignment::Center)
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(theme.app_bg)
         .style(theme.app_bg);
-    if state.state().adding_formula {
-        main_block = main_block.title_bottom(crate::tr!("formula-new-records"));
-    }
     let inner_area = main_block.inner(area);
     f.render_widget(main_block, area);
 
