@@ -138,7 +138,6 @@ pub struct FormState {
     /// Scripts read those columns from here; it is empty on a new row.
     pub stored_row_data: HashMap<String, String>,
     /// Script results for targets the form does not show, set by every recompute.
-    /// A save submits them, because the server checks every script target.
     pub hidden_script_values: HashMap<String, String>,
     pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     pub column_money_rounding: HashMap<String, MoneyRounding>,

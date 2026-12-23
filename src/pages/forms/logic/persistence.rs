@@ -68,21 +68,6 @@ pub struct AsyncFormSaveCompletion {
     pub outcome: AsyncFormSaveOutcome,
 }
 
-#[derive(Debug)]
-struct ComputedPreparationError(String);
-
-impl std::fmt::Display for ComputedPreparationError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for ComputedPreparationError {}
-
-pub fn is_computed_value_mismatch(error: &anyhow::Error) -> bool {
-    has_grpc_error_reason(error, common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON)
-}
-
 pub fn is_row_stale(error: &anyhow::Error) -> bool {
     has_grpc_error_reason(error, common::grpc_error::ROW_STALE_REASON)
 }
@@ -252,91 +237,10 @@ async fn enrich_stale_error(
     }
 }
 
-pub fn is_computed_preparation_error(error: &anyhow::Error) -> bool {
-    error
-        .chain()
-        .any(|cause| cause.downcast_ref::<ComputedPreparationError>().is_some())
-}
-
-/// Capture the visible strict fields before fetching any new dependencies.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct DisplayedScripts {
-    id: i64,
-    operation: Option<uuid::Uuid>,
-    revision: i64,
-    edit_version: u64,
-    values: HashMap<String, String>,
-}
-
-impl DisplayedScripts {
-    fn capture(form: &FormState) -> Result<Self> {
-        let mut values = HashMap::new();
-        for script in &form.table_scripts {
-            if !script.client_evaluable || !script.enforcement.is_strict() {
-                continue;
-            }
-            if let Some((index, field)) = form.fields.iter().enumerate().find(|(index, field)| {
-                !form.is_reference_display(*index) && field.data_key == script.target_column
-            }) {
-                let value = form.canonical_server_value(index, &form.values[index]).map_err(anyhow::Error::msg)?;
-                values.insert(field.data_key.clone(), value);
-            }
-        }
-        Ok(Self {
-            id: form.id,
-            operation: form.pending_post_operation.as_ref().map(|op| op.idempotency_key),
-            revision: form.row_revision,
-            edit_version: form.edit_version,
-            values,
-        })
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct CalculationReview {
-    displayed: DisplayedScripts,
-    changes: Vec<kompress_app::scripts::ScriptChange>,
-}
-
-impl CalculationReview {
-    /// Update the preview only for the same draft. The next save still
-    /// recalculates and compares every strict result before sending it.
-    pub fn approve(&self, form: &mut FormState) -> bool {
-        if DisplayedScripts::capture(form).as_ref().ok() != Some(&self.displayed) {
-            return false;
-        }
-        for change in &self.changes {
-            let Some(index) = form.fields.iter().enumerate().position(|(index, field)| {
-                !form.is_reference_display(index) && field.data_key == change.column
-            }) else { return false };
-            form.set_field_value_with_mode(index, change.after.clone(), false);
-        }
-        true
-    }
-}
-
-impl std::fmt::Display for CalculationReview {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", crate::tr!("record-calculation-review"))?;
-        for change in &self.changes {
-            let label = |value: &str| {
-                if value.is_empty() { crate::tr!("record-calculation-blank") }
-                else if change.currency.is_empty() { value.to_owned() }
-                else { format!("{} {}", value, change.currency) }
-            };
-            write!(f, "\n{}  {} → {}", change.column, label(&change.before), label(&change.after))?;
-        }
-        Ok(())
-    }
-}
-
-impl std::error::Error for CalculationReview {}
-
 async fn persist_form_state(
     grpc_client: &mut GrpcClient,
     form_state: &mut FormState,
     schema: &TableStructureResponse,
-    displayed: DisplayedScripts,
 ) -> Result<(SaveOutcome, Option<i64>)> {
     if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() {
         return Ok((SaveOutcome::NoChange, None));
@@ -354,22 +258,9 @@ async fn persist_form_state(
 
     let profile_name = form_state.profile_name.clone();
     let table_name = form_state.table_name.clone();
-    let mut data_map: HashMap<String, String> = form_state
-        .canonical_row_data()
-        .map_err(|error| anyhow!(error))?;
-    data_map.extend(form_state.hidden_script_values.clone());
-    // The server accepts the write only if it matches its own calculation, so once it
-    // succeeds this is the stored row that scripts and links read until the next load.
-    let mut saved_row = form_state.script_row_data().map_err(|error| anyhow!(error))?;
-    saved_row.extend(form_state.hidden_script_values.clone());
-
+    let data_map = form_state.canonical_row_data().map_err(anyhow::Error::msg)?;
     let converted_data = form_state.convert_save_data(&data_map, schema)
         .map_err(|user_error| anyhow!(user_error))?;
-
-    let changes = kompress_app::scripts::script_changes(&displayed.values, &converted_data, schema)?;
-    if !changes.is_empty() {
-        return Err(CalculationReview { displayed, changes }.into());
-    }
 
     let is_new_entry = is_new_entry(form_state);
 
@@ -454,26 +345,17 @@ async fn persist_form_state(
             ));
         }
     };
-    saved_row.insert("id".to_string(), form_state.id.to_string());
-    saved_row.insert("row_revision".to_string(), form_state.row_revision.to_string());
-    form_state.stored_row_data = saved_row;
-    form_state.hidden_linked_values.clear();
-    if schema.columns.iter().any(|column| column.generated
-        && (column.generated_from == "accounting"
-            || common::field_type::FieldType::parse(&column.field_type).is_ok_and(|kind|
-                kind.is_money() || kind.link_target() == Some("conversions"))))
-    {
-        // The row is already saved: a failed refresh only leaves server values stale.
-        match grpc_client.get_table_data(profile_name, table_name, form_state.id).await {
-            Ok(response) => {
-                let record = super::LoadedFormRecord::from_table_response(response, form_state.current_position);
-                if let Err(error) = form_state.update_from_response(record) {
-                    tracing::debug!("Could not refresh the saved row: {error}");
-                }
+    // A failed refresh must not cause a committed write to be retried.
+    match grpc_client.get_table_data(profile_name, table_name, form_state.id).await {
+        Ok(response) => {
+            let record = super::LoadedFormRecord::from_table_response(response, form_state.current_position);
+            if let Err(error) = form_state.update_from_response(record) {
+                tracing::warn!("Could not refresh the saved row: {error}");
+            } else {
                 hydrate_link_display(grpc_client, form_state).await;
             }
-            Err(error) => tracing::debug!("Could not refresh the saved row: {error:#}"),
         }
+        Err(error) => tracing::warn!("Could not refresh the saved row: {error:#}"),
     }
 
     Ok((outcome, journal_id))
@@ -537,22 +419,12 @@ pub async fn execute_save_request(
     grpc_client: &mut GrpcClient,
 ) -> Result<AsyncFormSaveResult> {
     let mut form_state = request.form_state;
-    let displayed = DisplayedScripts::capture(&form_state)?;
     let draft_keys = AppState::draft_keys_for_form(&request.path, &form_state);
     let previous_journal_id = form_state.journal_id;
     form_state.currency_source_links.clear();
     form_state.follow_currency_sources(grpc_client).await?;
-    crate::pages::forms::logic::load_link_projections(grpc_client, &mut form_state)
-        .await
-        .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
-    if !form_state.table_scripts.is_empty() {
-        scripts::refresh_script_fields(grpc_client, &mut form_state, true)
-            .await
-            .map_err(|error| anyhow::Error::new(ComputedPreparationError(error.to_string())))?;
-    }
-
     let (outcome, journal_id) =
-        persist_form_state(grpc_client, &mut form_state, request.schema.as_ref(), displayed).await?;
+        persist_form_state(grpc_client, &mut form_state, request.schema.as_ref()).await?;
 
     Ok(AsyncFormSaveResult {
         path: request.path,
@@ -585,7 +457,7 @@ pub async fn save(
     grpc_client: &mut GrpcClient,
 ) -> Result<Option<FormSaveResult>> {
     let editor_instance = app_state.editor_instance_for_path(path);
-    let (schema, profile_name, displayed) = if let Some(fs) = app_state.form_state_for_path_ref(path) {
+    let (schema, profile_name) = if let Some(fs) = app_state.form_state_for_path_ref(path) {
         super::companies::ensure_ready(fs)?;
         let cache_key = format!("{}.{}", fs.profile_name, fs.table_name);
         let schema = app_state
@@ -598,7 +470,7 @@ pub async fn save(
                     fs.table_name
                 )
             })?;
-        (schema, fs.profile_name.clone(), DisplayedScripts::capture(fs)?)
+        (schema, fs.profile_name.clone())
     } else {
         return Ok(None);
     };
@@ -606,16 +478,13 @@ pub async fn save(
     if let Some(editor) = app_state.editor_for_path(path) {
         editor.data_provider_mut().currency_source_links.clear();
         editor.data_provider_mut().follow_currency_sources(grpc_client).await?;
-        crate::pages::forms::logic::load_link_projections(grpc_client, editor.data_provider_mut())
-            .await?;
-        runtime::refresh_computed_form(grpc_client, editor, true).await?;
     }
 
     let draft_keys = app_state.form_state_for_path_ref(path)
         .map(|form| AppState::draft_keys_for_form(path, form)).unwrap_or_default();
     let (outcome, saved_row) = if let Some(fs) = app_state.form_state_for_path(path) {
         let previous_journal_id = fs.journal_id;
-        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref(), displayed).await?;
+        let (outcome, journal_id) = persist_form_state(grpc_client, fs, schema.as_ref()).await?;
         let saved_row = if matches!(outcome, SaveOutcome::NoChange) {
             None
         } else {

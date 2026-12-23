@@ -77,6 +77,11 @@ pub fn build_form_validation_set(
 
 pub fn validate_form_before_save(form_state: &FormState) -> Result<()> {
     for (index, field) in form_state.fields.iter().enumerate() {
+        if field.is_computed || (form_state.is_overridable_field(&field.data_key)
+            && !form_state.value_overrides.get(&field.data_key).is_some_and(|entry| entry.is_manual()))
+        {
+            continue;
+        }
         let Some(validation) = form_state.server_validation(index) else {
             continue;
         };

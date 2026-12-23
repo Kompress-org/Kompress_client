@@ -73,9 +73,11 @@ impl FormState {
             .any(|(index, (value, baseline))| {
                 let column = &self.fields[index].data_key;
                 let manual = self.value_overrides.get(column).is_some_and(|entry| entry.is_manual());
-                !self.is_reference_display(index)
+                !self.fields[index].is_computed
+                    && !self.is_reference_display(index)
                     && !self.is_child_reference(index)
-                    && (value != baseline || manual != self.baseline_manual.contains_key(column))
+                    && (manual != self.baseline_manual.contains_key(column)
+                        || (value != baseline && (manual || !self.is_overridable_field(column))))
             });
     }
 

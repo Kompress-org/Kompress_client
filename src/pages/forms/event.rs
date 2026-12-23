@@ -136,6 +136,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.values = result.values;
             form_state.stored_row_data = result.stored_row_data;
             form_state.hidden_linked_values.clear();
+            form_state.hidden_script_values.clear();
             form_state.related_row_cache = result.related_row_cache;
             form_state.invalidate_pending_computed_recompute();
             form_state.value_overrides = result.value_overrides;
@@ -214,7 +215,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             }
 
             let form_state = editor.data_provider_mut();
-            if form_state.has_unsaved_changes {
+            if form_state.has_unsaved_changes || form_state.id != id {
                 continue;
             }
 
@@ -226,6 +227,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.values = values.clone();
             form_state.stored_row_data = stored_row_data.clone();
             form_state.hidden_linked_values.clear();
+            form_state.hidden_script_values.clear();
             form_state.related_row_cache = related_row_cache.clone();
             form_state.invalidate_pending_computed_recompute();
             form_state.value_overrides = value_overrides.clone();
