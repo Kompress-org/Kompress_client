@@ -168,11 +168,6 @@ fn render_columns_step(
         .split(area);
 
     let anchor = render_input_panel(f, chunks[0], theme, state, focus_query);
-    if common::field_type::FieldType::parse(&state.state().column_type_input).is_ok_and(|kind| kind.is_money())
-        && !state.state().columns.iter().any(|column| column.required
-            && common::field_type::FieldType::parse(&column.data_type).is_ok_and(|kind| kind == common::field_type::FieldType::Date)) {
-        f.render_widget(Paragraph::new(crate::tr!("conversion-date-required")).style(theme.muted), chunks[1]);
-    }
     render_button(
         f,
         chunks[2],
@@ -486,16 +481,6 @@ fn preview_rows<'a>(state: &AddTableState, step: AddTableStep, theme: &Theme) ->
                 &option,
                 "user",
             ));
-            if let Some(conversion) = &column.conversion {
-                let name = if conversion.column.is_empty() {
-                    format!("{} in {}", column.name, conversion.target_currency)
-                } else {
-                    conversion.column.clone()
-                };
-                let read_only = crate::tr!("conversion-read-only");
-                rows.push(preview_row(theme, "", &name, "money", &read_only, &crate::tr!("conversion-amount")));
-                rows.push(preview_row(theme, "", &format!("{name} conversion"), "link(conversions)", &format!("{read_only}, COPIED"), &crate::tr!("conversion-proof")));
-            }
         }
     }
 

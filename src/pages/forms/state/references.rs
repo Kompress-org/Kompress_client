@@ -86,7 +86,6 @@ impl FormState {
         if self.is_search { self.set_field_value(index, value); return; }
         if self.is_child_reference(index) { return; }
         if self.fields.get(index).is_some_and(|field| self.inactive_script(&field.data_key)) { return; }
-        if mark_unsaved && self.conversion_field_locked(index) { return; }
         if !self.filter_allows_value(index, &value) {
             return;
         }
@@ -99,7 +98,6 @@ impl FormState {
         };
         if changed {
             self.currency_source_changed(index);
-            if mark_unsaved { self.conversion_input_changed(index); }
             if mark_unsaved { self.clear_company_for_source(index); }
             self.clear_reference_display(index);
             if mark_unsaved {
@@ -235,17 +233,10 @@ impl FormState {
             .get(&field_index)
             .map(|display| display.read_only_fields.clone())
             .unwrap_or_default();
-        let mut changed_fields = Vec::new();
         for (position, read_only_field) in read_only_fields.into_iter().enumerate() {
             if let Some(value) = self.values.get_mut(read_only_field) {
-                let next = parts.get(position + 1).cloned().unwrap_or_default();
-                if *value != next { changed_fields.push(read_only_field); }
-                *value = next;
+                *value = parts.get(position + 1).cloned().unwrap_or_default();
             }
-        }
-        for index in changed_fields {
-            self.conversion_input_changed(index);
-            self.conversion_preview_pending = true;
         }
     }
 
@@ -274,10 +265,6 @@ impl FormState {
     pub fn reset_to_empty(&mut self) {
         self.value_overrides.clear();
         self.hidden_script_values.clear();
-        self.conversion_previews.clear();
-        self.conversion_preview_display.clear();
-        self.custom_rate_dates.clear();
-        self.conversion_preview_pending = true;
         self.company_autocomplete.reset();
         self.child_count_request = None;
         self.child_counts_pending = false;
@@ -290,8 +277,6 @@ impl FormState {
                 *value = "0".to_string();
             } else if self.child_references.contains_key(&index) {
                 *value = "empty".to_string();
-            } else if self.fields[index].field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode) {
-                *value = common::field_type::RateMode::None.as_str().to_string();
             } else {
                 value.clear();
             }
@@ -324,10 +309,6 @@ impl FormState {
     }
 
     pub fn update_from_response(&mut self, record: LoadedFormRecord) -> Result<(), String> {
-        self.conversion_previews.clear();
-        self.conversion_preview_display.clear();
-        self.custom_rate_dates.clear();
-        self.conversion_preview_pending = true;
         self.company_autocomplete.reset();
         self.accounting_period_details = None;
         self.child_count_request = None;

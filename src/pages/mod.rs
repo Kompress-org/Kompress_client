@@ -23,4 +23,3 @@ pub mod register;
 pub mod unsaved_close;
 pub mod widgets;
 
-pub mod healthcheck;

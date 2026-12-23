@@ -51,10 +51,9 @@ pub struct AsyncFormSaveResult {
     pub related_row_cache: HashMap<String, HashMap<String, String>>,
     pub value_overrides: HashMap<String, scripts::FormOverride>,
     pub script_dependency_cache: ScriptDependencyCache,
-    /// Link labels refreshed after the save, e.g. a new conversion proof.
+    /// Link labels refreshed after the save.
     pub link_display_map: HashMap<usize, String>,
     pub resolved_links: HashMap<String, common::proto::kompress::tables_data::ResolvedTableLink>,
-    pub conversion_proofs: HashMap<i64, crate::pages::forms::conversion_info::ProofDetails>,
     pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     pub profile_name: String,
     pub previous_journal_id: Option<i64>,
@@ -285,7 +284,9 @@ fn save_review_message(preview: &OwnerMovePreview) -> String {
             Some(Kind::Boolean(true)) => crate::tr!("common-yes"),
             Some(Kind::Boolean(false)) => crate::tr!("common-no"),
             Some(Kind::Integer(value)) => value.to_string(),
-            Some(Kind::Money(money)) => super::conversion_info::money_label(money),
+            Some(Kind::Money(money)) => common::iso_money::money_from_proto(money)
+                .map(|value| format!("{} {}", common::iso_money::money_text(&value), money.currency))
+                .unwrap_or_else(|error| error.to_string()),
             Some(Kind::Link(link)) => match link.version {
                 Some(version) => format!("#{} v{version}", link.id),
                 None => format!("#{}", link.id),
@@ -374,7 +375,7 @@ async fn persist_form_state(
     form_state: &mut FormState,
     schema: &TableStructureResponse,
 ) -> Result<(SaveOutcome, Option<i64>)> {
-    if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() {
+    if !form_state.has_unsaved_changes {
         return Ok((SaveOutcome::NoChange, None));
     }
 
@@ -383,7 +384,6 @@ async fn persist_form_state(
     }
 
     super::companies::ensure_ready(form_state)?;
-    form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
     super::revaluation::validate(form_state).map_err(|error| anyhow!(error))?;
     #[cfg(feature = "validation")]
     validate_form_before_save(form_state)?;
@@ -496,8 +496,7 @@ pub fn build_save_request(app_state: &mut AppState, path: &str) -> Result<Option
 
         if form_state.is_search { return Ok(None); }
         super::companies::ensure_ready(form_state)?;
-        form_state.require_conversion_preview().map_err(anyhow::Error::msg)?;
-        if !form_state.has_unsaved_changes && !form_state.has_waiting_conversion() {
+        if !form_state.has_unsaved_changes {
             return Ok(None);
         }
         if is_new_entry(form_state) && form_state.pending_post_operation.is_none() {
@@ -562,7 +561,6 @@ pub async fn execute_save_request(
         script_dependency_cache: form_state.script_dependency_cache,
         link_display_map: form_state.link_display_map,
         resolved_links: form_state.resolved_links,
-        conversion_proofs: form_state.conversion_proofs,
         table_column_types: form_state.table_column_types,
         profile_name: form_state.profile_name,
         previous_journal_id,

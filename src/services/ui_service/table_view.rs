@@ -349,20 +349,6 @@ impl UiService {
             }
         }
 
-        form_state.conversions = crate::pages::forms::conversion_info::from_schema(
-            &form_state,
-            &table_structure.columns,
-            table_detail.map_or(&[], |table| table.columns.as_slice()),
-        ).map_err(anyhow::Error::msg)?;
-        if form_state.conversions.iter().any(|conversion| conversion.target.is_empty()) {
-            let settings = grpc_client.get_profile_exchange_rate_settings(profile_name.to_string()).await
-                .context("Failed to load accounting conversion currency")?;
-            for conversion in &mut form_state.conversions {
-                if conversion.target.is_empty() {
-                    conversion.target = settings.accounting_currency.clone();
-                }
-            }
-        }
         if let Some(table) = table_detail {
             let rules = common::carry::CarryRules::try_from(table.carry_rules.clone().unwrap_or_default())
                 .map_err(anyhow::Error::msg)

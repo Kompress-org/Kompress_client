@@ -5,8 +5,8 @@ impl DataProvider for AddTableState {
 
     fn field_name(&self, index: usize) -> &str {
         match index {
-            14..=18 => &self.conversion_labels[index - 14],
-            19..=21 => &self.posting_labels[index - 19],
+            Self::REQUIRED_FIELD_INDEX => &self.required_label,
+            15..=17 => &self.posting_labels[index - 15],
             Self::SCOPE_FIELD_INDEX => "Scope",
             Self::PROFILE_NAME_FIELD_INDEX => "Profile name",
             Self::ACCOUNTING_CURRENCY_FIELD_INDEX => "Accounting currency",
@@ -30,10 +30,6 @@ impl DataProvider for AddTableState {
     fn field_value(&self, index: usize) -> &str {
         match index {
             Self::REQUIRED_FIELD_INDEX => &self.column_required_input,
-            Self::CONVERT_FIELD_INDEX => &self.column_convert_input,
-            Self::CONVERSION_TARGET_FIELD_INDEX => &self.conversion_target_input,
-            Self::CONVERSION_NAME_FIELD_INDEX => &self.conversion_name_input,
-            Self::CONVERSION_DATE_FIELD_INDEX => &self.conversion_date_input,
             Self::POSTING_LINK_FIELD_INDEX => &self.posting_link_input,
             Self::POSTING_TARGET_FIELD_INDEX => &self.posting_target_input,
             Self::POSTING_DATE_FIELD_INDEX => &self.posting_date_input,
@@ -60,15 +56,6 @@ impl DataProvider for AddTableState {
     fn set_field_value(&mut self, index: usize, value: String) {
         match index {
             Self::REQUIRED_FIELD_INDEX => self.column_required_input = value,
-            Self::CONVERT_FIELD_INDEX => {
-                self.column_convert_input = if self.required_dates().next().is_some() { value } else { "no".to_string() };
-                if self.conversion_enabled() && self.conversion_target_input.is_empty() {
-                    self.conversion_target_input = self.conversion_target();
-                }
-            }
-            Self::CONVERSION_TARGET_FIELD_INDEX => self.conversion_target_input = value,
-            Self::CONVERSION_NAME_FIELD_INDEX => self.conversion_name_input = value,
-            Self::CONVERSION_DATE_FIELD_INDEX => self.conversion_date_input = value,
             Self::POSTING_LINK_FIELD_INDEX => self.posting_link_input = value,
             Self::POSTING_TARGET_FIELD_INDEX => self.posting_target_input = value,
             Self::POSTING_DATE_FIELD_INDEX => self.posting_date_input = value,
@@ -115,10 +102,6 @@ impl DataProvider for AddTableState {
             Self::REQUIRED_FIELD_INDEX => FieldVisibility::when(
                 self.canonical_column_type_input().is_some_and(|kind|
                     FieldType::parse(&kind).is_ok_and(|kind| kind == FieldType::Date))),
-            Self::CONVERT_FIELD_INDEX => FieldVisibility::when(
-                FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())),
-            Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_NAME_FIELD_INDEX
-            | Self::CONVERSION_DATE_FIELD_INDEX => FieldVisibility::when(self.conversion_enabled()),
             Self::POSTING_LINK_FIELD_INDEX => FieldVisibility::when(self.posting_available()),
             Self::POSTING_TARGET_FIELD_INDEX => FieldVisibility::when(self.posting_enabled()),
             Self::POSTING_DATE_FIELD_INDEX => FieldVisibility::when(self.posting_needs_date()),
@@ -142,7 +125,7 @@ impl DataProvider for AddTableState {
     }
 
     fn supports_suggestions(&self, field_index: usize) -> bool {
-        if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::OVERRIDABLE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX
+        if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::OVERRIDABLE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX
             | Self::POSTING_LINK_FIELD_INDEX | Self::POSTING_DATE_FIELD_INDEX) {
             return true;
         }
@@ -160,7 +143,7 @@ impl DataProvider for AddTableState {
     }
 
     fn suggestion_trigger(&self, field_index: usize) -> SuggestionTrigger {
-        if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::OVERRIDABLE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX | Self::CONVERT_FIELD_INDEX | Self::CONVERSION_TARGET_FIELD_INDEX | Self::CONVERSION_DATE_FIELD_INDEX
+        if matches!(field_index, Self::LINK_MODE_FIELD_INDEX | Self::OVERRIDABLE_FIELD_INDEX | Self::REQUIRED_FIELD_INDEX
             | Self::POSTING_LINK_FIELD_INDEX | Self::POSTING_DATE_FIELD_INDEX) {
             return SuggestionTrigger::WhenFieldStarts;
         }
@@ -188,15 +171,11 @@ impl DataProvider for AddTableState {
         } else if field_index == Self::POSTING_LINK_FIELD_INDEX {
             self.link_columns().filter(|column| column.name.to_lowercase().starts_with(&query.to_lowercase()))
                 .map(|column| SuggestionItem { display_text: column.name.clone(), value_to_store: column.name.clone() }).collect()
-        } else if field_index == Self::CONVERSION_DATE_FIELD_INDEX || field_index == Self::POSTING_DATE_FIELD_INDEX {
+        } else if field_index == Self::POSTING_DATE_FIELD_INDEX {
             self.required_dates().filter(|column| column.name.to_lowercase().starts_with(&query.to_lowercase()))
                 .map(|column| SuggestionItem { display_text: column.name.clone(), value_to_store: column.name.clone() }).collect()
-        } else if field_index == Self::CONVERSION_TARGET_FIELD_INDEX {
-            currency_suggestions(query)
         } else if field_index == Self::REQUIRED_FIELD_INDEX || field_index == Self::OVERRIDABLE_FIELD_INDEX {
             fixed_suggestions(query, INDEXING_VALUES)
-        } else if field_index == Self::CONVERT_FIELD_INDEX {
-            fixed_suggestions(query, if self.required_dates().next().is_some() { INDEXING_VALUES } else { &["no"] })
         } else if field_index == Self::SCOPE_FIELD_INDEX {
             fixed_suggestions(query, &["profile", "global"])
         } else if self.is_profile_name_field(field_index) {

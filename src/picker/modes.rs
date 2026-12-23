@@ -19,7 +19,6 @@ pub enum ClientPickerMode {
     Keybindings,
     /// Carry menu rows in the same order as the picker entries.
     Carry(Vec<crate::pages::forms::carry_picker::CarryMenuItem>),
-    Healthcheck(crate::pages::healthcheck::Context),
     PostingTemplates(crate::pages::posting_templates::picker::ContextData),
     Accounting(crate::pages::accounting::state::AccountingPicker),
     AdminObjects(AdminObjectPickerState),

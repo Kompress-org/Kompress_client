@@ -63,12 +63,14 @@ pub fn initialize_value_overrides(
     }
     for index in 0..form.fields.len() {
         let column = form.fields[index].data_key.clone();
-        if !form.is_overridable_copy(&column) || form.value_overrides.contains_key(&column) {
+        if form.value_overrides.contains_key(&column)
+            || !(form.is_overridable_copy(&column) || form.is_exchange_rate_field(&column))
+        {
             continue;
         }
-        let copied = form.canonical_server_value(index, &form.values[index])?;
+        let automatic = form.canonical_server_value(index, &form.values[index])?;
         form.value_overrides.insert(column, FormOverride {
-            expected: Some(copied),
+            expected: Some(automatic),
             ..Default::default()
         });
     }
@@ -97,7 +99,7 @@ pub fn reset_value_override(form: &mut FormState, index: usize) -> bool {
     }
     let expected = entry.live_expected.clone().or_else(|| entry.expected.clone()).unwrap_or_default();
     let Ok(value) = form.editor_value_from_server(index, &expected) else { return false; };
-    if form.is_overridable_copy(&field.data_key) {
+    if form.is_overridable_copy(&field.data_key) || form.is_exchange_rate_field(&field.data_key) {
         form.value_overrides.insert(field.data_key.clone(), FormOverride {
             expected: Some(expected),
             ..Default::default()

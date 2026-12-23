@@ -169,10 +169,10 @@ pub(crate) fn column_info_rows(
     if let Some(currency) = &info.fixed_currency {
         rows.push(("Fixed currency".to_string(), currency.clone()));
     }
-    if !info.conversion_inputs.is_empty() {
+    if !info.related_columns.is_empty() {
         rows.push((
-            "Conversion inputs".to_string(),
-            info.conversion_inputs.join(", "),
+            crate::tr!("column-related"),
+            info.related_columns.join(", "),
         ));
     }
     if let Some(operator) = info.boolean_ledger {

@@ -43,11 +43,7 @@ fn active_semantic_data_menu(
     router: &mut Router,
     app_state: &AppState,
     focus: Option<&FocusTarget>,
-    healthcheck_data: Option<(String, Vec<(String, String)>)>,
 ) -> Option<(String, Vec<(String, String)>)> {
-    if healthcheck_data.is_some() {
-        return healthcheck_data;
-    }
     if let Page::Print(page) = &mut router.current {
         page.refresh_sources(app_state);
         return page.unresolved_target_data_menu();
@@ -808,12 +804,10 @@ pub async fn run_ui() -> Result<()> {
                 app_state.interaction.data_menu.clear();
                 data_menu_view = active_view;
             }
-            let healthcheck_data = event_handler.tui.focus.with_picker(crate::pages::healthcheck::data_menu).flatten();
             let semantic_data = active_semantic_data_menu(
                 &mut router,
                 &app_state,
                 event_handler.tui.focus.current_target().as_ref(),
-                healthcheck_data,
             );
             match semantic_data {
                 Some((title, rows)) => app_state.interaction.data_menu.set_automatic(title, rows),
