@@ -153,13 +153,21 @@ impl FormState {
 
     pub fn set_table_scripts(&mut self, scripts: Vec<FormTableScript>) {
         self.table_scripts = scripts;
+        self.refresh_script_targets();
+    }
 
-        let computed_targets = self
-            .table_scripts
-            .iter()
-            .filter(|script| script.enforcement.is_strict())
-            .map(|script| script.target_column.as_str())
-            .collect::<HashSet<_>>();
+    pub(super) fn applicable_scripts(&self) -> impl Iterator<Item = &FormTableScript> {
+        self.table_scripts.iter().filter(|script| script.applies_to(self.id))
+    }
+
+    pub(super) fn inactive_script(&self, column: &str) -> bool {
+        self.table_scripts.iter().any(|script| script.target_column == column && !script.applies_to(self.id))
+    }
+
+    fn refresh_script_targets(&mut self) {
+        let scripts = self.table_scripts.iter()
+            .map(|script| (script.target_column.as_str(), script))
+            .collect::<HashMap<_, _>>();
         let reference_display_fields = self
             .reference_displays
             .values()
@@ -179,12 +187,15 @@ impl FormState {
             .collect::<HashSet<_>>();
 
         for (index, field) in self.fields.iter_mut().enumerate() {
+            let script = scripts.get(field.data_key.as_str());
+            let inactive = script.is_some_and(|script| !script.applies_to(self.id));
             field.is_computed = self.quantity_ledger_fields.contains(&index)
                 || self.server_owned_fields.contains(&index)
                 || self.read_only_fields.contains(&index)
                 || reference_display_fields.contains(&index)
                 || child_reference_fields.contains(&index)
-                || computed_targets.contains(field.data_key.as_str());
+                || inactive
+                || script.is_some_and(|script| script.enforcement.is_strict());
             field.display_name = if child_reference_fields.contains(&index) {
                 format!("{} [ch]", field.original_display_name)
             } else if self.server_owned_fields.contains(&index)
@@ -193,7 +204,7 @@ impl FormState {
                 format!("{} [linked]", field.original_display_name)
             } else if reference_display_fields.contains(&index) {
                 format!("{} [link]", field.original_display_name)
-            } else if field.is_computed {
+            } else if field.is_computed && !inactive {
                 format!("{} [auto]", field.original_display_name)
             } else {
                 field.original_display_name.clone()

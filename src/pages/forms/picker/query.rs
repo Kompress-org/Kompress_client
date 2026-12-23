@@ -81,7 +81,7 @@ fn build_form_picker_query_context(
     let target_links = form_state
         .fields
         .iter()
-        .filter(|field| field.is_link)
+        .filter(|field| field.is_link && !form_state.inactive_script(&field.data_key))
         .filter_map(|field| {
             Some(FormPickerTargetLink {
                 column_name: field.data_key.clone(),

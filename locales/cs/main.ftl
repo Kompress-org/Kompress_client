@@ -83,6 +83,7 @@ export-no-data = Nejsou načtena žádná data k exportu.
 add-table-title = Vytvořit definici tabulky
 
 # --- Logic script (src/pages/add_logic) -----------------------------------
+formula-new-records = Vzorec platí jen pro záznamy vytvořené po jeho uložení.
 add-logic-title = Přidat nový logický skript
 
 # --- Column validation (src/pages/add_validation*) ------------------------

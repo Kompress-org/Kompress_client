@@ -49,16 +49,14 @@ pub fn initialize_value_overrides(
     if form.id == 0 {
         return Ok(());
     }
-    for script in &form.table_scripts {
-        if script.enforcement.is_strict() {
-            continue;
-        }
-        form.value_overrides.insert(script.target_column.clone(), FormOverride {
+    form.value_overrides = form.applicable_scripts()
+        .filter(|script| !script.enforcement.is_strict())
+        .map(|script| (script.target_column.clone(), FormOverride {
             live_expected: previous.get(&script.target_column).and_then(|entry| entry.live_expected.clone()),
             ..Default::default()
-        });
-    }
+        })).collect();
     for value in values {
+        if form.inactive_script(&value.column) { continue; }
         let entry = form.value_overrides.entry(value.column).or_default();
         entry.mode = OverrideMode::Manual;
         entry.expected = Some(value.expected_value);

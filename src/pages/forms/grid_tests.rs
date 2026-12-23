@@ -112,7 +112,7 @@ mod tests {
                 field_index: 0,
                 data_key: "number".to_string(),
                 display_name: "Number".to_string(),
-                editable: true,
+                editable_after_id: Some(0),
             }],
             rows: vec![
                 FormGridRow {
@@ -152,13 +152,13 @@ mod tests {
                     field_index: 2,
                     data_key: "number".to_string(),
                     display_name: "Number".to_string(),
-                    editable: true,
+                    editable_after_id: Some(0),
                 },
                 FormGridColumn {
                     field_index: 5,
                     data_key: "customer".to_string(),
                     display_name: "Customer".to_string(),
-                    editable: true,
+                    editable_after_id: Some(0),
                 },
             ],
             rows: vec![FormGridRow {

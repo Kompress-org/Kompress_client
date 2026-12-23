@@ -64,6 +64,7 @@ mod tests {
             ]),
         );
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -132,6 +133,7 @@ mod tests {
             },
         );
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 2,
             target_column: "total".to_string(),
@@ -203,6 +205,7 @@ mod tests {
             );
         }
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 3,
             target_column: "total".to_string(),
@@ -243,6 +246,7 @@ mod tests {
     #[test]
     fn prepared_context_exposes_only_declared_columns() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -290,6 +294,7 @@ mod tests {
     #[test]
     fn count_over_money_is_a_plain_decimal_value() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "item_count".to_string(),
@@ -337,6 +342,7 @@ mod tests {
     #[test]
     fn empty_money_min_stays_empty_instead_of_becoming_money() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "minimum".to_string(),
@@ -384,6 +390,7 @@ mod tests {
     #[test]
     fn money_sum_is_typed_and_checked_against_target_currency() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -438,6 +445,7 @@ mod tests {
     #[test]
     fn bigint_same_table_dependency_is_rejected_before_execution() {
         let script = FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "copy".to_string(),
@@ -478,6 +486,7 @@ mod tests {
     #[test]
     fn unknown_dependency_type_is_rejected() {
         let script = FormTableScript::try_from(StoredTableScript {
+            applies_after_id: 0,
             id: 1,
             target_column: "total".to_string(),
             target_column_type: "text".to_string(),
@@ -502,6 +511,7 @@ mod tests {
     #[test]
     fn quantity_effect_dependency_remains_client_evaluable() {
         let script = FormTableScript::try_from(StoredTableScript {
+            applies_after_id: 0,
             id: 1,
             target_column: "processed".to_string(),
             target_column_type: "int".to_string(),
@@ -545,6 +555,7 @@ mod tests {
         form.sync_baseline();
         form.set_table_scripts(vec![
             FormTableScript {
+                applies_after_id: 0,
                 enforcement: Default::default(),
                 id: 1,
                 target_column: "subtotal".to_string(),
@@ -563,6 +574,7 @@ mod tests {
                 client_evaluable: true,
             },
             FormTableScript {
+                applies_after_id: 0,
                 enforcement: Default::default(),
                 id: 2,
                 target_column: "grand_total".to_string(),
@@ -602,6 +614,7 @@ mod tests {
         );
         form.values = vec!["7".to_string(), "42".to_string()];
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -637,6 +650,7 @@ mod tests {
         );
         form.values = vec!["7".to_string(), "42".to_string()];
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -675,6 +689,7 @@ mod tests {
         );
         form.column_money_rounding.insert("total".to_string(), MoneyRounding::HalfUp);
         form.set_table_scripts(vec![FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: "total".to_string(),
@@ -698,6 +713,7 @@ mod tests {
 
     fn loop_test_script(target: &str, target_type: &str, source: &str, inputs: &[&str]) -> FormTableScript {
         FormTableScript {
+            applies_after_id: 0,
             enforcement: Default::default(),
             id: 1,
             target_column: target.to_string(),
@@ -953,6 +969,50 @@ mod tests {
             loop_test_script("total", "INT", "(decimal-mul @unit 2)", &["unit"]),
         ]);
         form
+    }
+
+    #[test]
+    fn new_formula_keeps_old_values_and_activates_on_navigation() {
+        use crate::pages::forms::LoadedFormRecord;
+        use tui_pages::canvas::DataProvider;
+
+        let mut form = overridable_form();
+        form.table_scripts[0].applies_after_id = 42;
+        let record = |id: &str| LoadedFormRecord::from_position_response(HashMap::from([
+            ("id".into(), id.into()), ("price".into(), "10".into()), ("unit".into(), "7".into()),
+        ]), 1);
+        form.update_from_response(record("42")).unwrap();
+        form.set_field_value(1, "99".into());
+        form.set_field_value(0, "11".into());
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values[1], "7");
+        assert_eq!(form.values[2], "14");
+        assert!(!form.value_overrides.contains_key("unit"));
+        assert!(!form.canonical_row_data().unwrap().contains_key("unit"));
+
+        let mut grid = crate::pages::forms::grid::FormGridState::from_response(&form, common::proto::kompress::search2::Search2Response {
+            hits: [42, 43].into_iter().map(|id| common::proto::kompress::search2::search2_response::Hit {
+                id, content_json: "{}".into(), ..Default::default()
+            }).collect(),
+            total_count: 2,
+        });
+        grid.select_cell(42, 1);
+        assert!(!grid.begin_edit(false));
+        grid.move_down();
+        assert!(grid.begin_edit(false));
+
+        form.update_from_response(record("43")).unwrap();
+        assert!(!form.is_computed_field(1));
+        form.set_field_value(0, "12".into());
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values[1], "12");
+        assert_eq!(form.values[2], "24");
+
+        form.update_from_response(record("42")).unwrap();
+        form.begin_new_row();
+        form.set_field_value(0, "13".into());
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.values[1], "13");
     }
 
     #[test]

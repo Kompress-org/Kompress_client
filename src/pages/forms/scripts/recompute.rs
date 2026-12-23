@@ -1,5 +1,5 @@
 fn has_calculated_link(form: &FormState) -> bool {
-    form.table_scripts.iter().any(|script| {
+    form.applicable_scripts().any(|script| {
         script.client_evaluable && script.target_column_type.link_target().is_some()
     })
 }
@@ -33,7 +33,7 @@ async fn refresh_linked_context(
         stored_manual: form.baseline_manual.clone(),
     };
     let mut pending = kompress_app::scripts::ScriptWriteBatch {
-        scripts: form.table_scripts.clone(),
+        scripts: form.applicable_scripts().cloned().collect(),
         sources: form.linked_value_sources.clone(),
     };
     let mut candidate = form.clone();
@@ -69,8 +69,7 @@ async fn load_script_cache(
     form_state: &mut FormState,
 ) -> Result<()> {
     let needs_hydration = form_state
-        .table_scripts
-        .iter()
+        .applicable_scripts()
         .filter(|script| script.client_evaluable)
         .flat_map(|script| script.dependencies.iter())
         .any(|dependency| {
@@ -108,8 +107,7 @@ async fn load_script_cache(
 /// Aggregates and generated links can change which external values an edit reads.
 pub fn script_edits_need_hydration(form_state: &FormState) -> bool {
     has_calculated_link(form_state) || form_state
-        .table_scripts
-        .iter()
+        .applicable_scripts()
         .filter(|script| script.client_evaluable)
         .flat_map(|script| script.dependencies.iter())
         .any(|dependency| {
@@ -124,8 +122,7 @@ pub fn recompute_script_fields(
     let target_indices = client_script_target_index_map(form_state);
     // Targets the form does not show are still calculated, because other scripts may read them.
     let scripts = form_state
-        .table_scripts
-        .iter()
+        .applicable_scripts()
         .filter(|script| script.client_evaluable)
         .cloned()
         .collect::<Vec<_>>();
@@ -192,8 +189,7 @@ fn client_script_target_index_map(form_state: &FormState) -> HashMap<String, usi
         .collect::<HashMap<_, _>>();
 
     form_state
-        .table_scripts
-        .iter()
+        .applicable_scripts()
         .filter(|script| script.client_evaluable)
         .filter_map(|script| {
             field_index_by_key
@@ -222,7 +218,7 @@ fn script_depends_on_field(
 }
 
 pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_index: usize) {
-    if form_state.table_scripts.is_empty() {
+    if form_state.applicable_scripts().next().is_none() {
         return;
     }
 
@@ -232,7 +228,7 @@ pub fn clear_dependent_script_fields(form_state: &mut FormState, changed_field_i
 
     let target_index_by_key = client_script_target_index_map(form_state);
     let current_table = form_state.table_name.clone();
-    let all_scripts = form_state.table_scripts.clone();
+    let all_scripts = form_state.applicable_scripts().cloned().collect::<Vec<_>>();
     let mut pending_keys = VecDeque::from([changed_field.data_key.clone()]);
     let mut visited_keys = HashSet::new();
     let mut cleared_targets = HashSet::from([changed_field_index]);
@@ -292,7 +288,7 @@ pub fn compute_script_field_updates(
 pub(crate) fn collect_script_field_updates(
     form_state: &mut FormState,
 ) -> (Vec<(usize, String)>, Option<String>) {
-    if form_state.table_scripts.is_empty() {
+    if form_state.applicable_scripts().next().is_none() {
         return (Vec::new(), None);
     }
 
@@ -305,7 +301,7 @@ pub(crate) fn collect_script_field_updates(
         .iter()
         .enumerate()
         .filter(|(index, field)| {
-            form_state.table_scripts.iter().any(|script| {
+            form_state.applicable_scripts().any(|script| {
                 script.client_evaluable && script.target_column == field.data_key
             }) && !form_state.is_reference_display(*index)
         })

@@ -30,7 +30,8 @@ pub struct FormGridColumn {
     pub field_index: usize,
     pub data_key: String,
     pub display_name: String,
-    pub editable: bool,
+    /// The user may edit the column on rows after this id. `None` when it is never editable.
+    pub editable_after_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,10 +65,18 @@ impl FormGridState {
                 field_index: index,
                 data_key: field.data_key.clone(),
                 display_name: field.original_display_name.clone(),
-                editable: !field.is_computed
-                    && !form.server_owned_fields.contains(&index)
-                    && !form.is_reference_display(index)
-                    && !form.is_filter_locked_field(index),
+                editable_after_id: if form.server_owned_fields.contains(&index)
+                    || form.read_only_fields.contains(&index)
+                    || form.quantity_ledger_fields.contains(&index)
+                    || form.is_reference_display(index)
+                    || form.is_filter_locked_field(index)
+                {
+                    None
+                } else if let Some(script) = form.table_scripts.iter().find(|script| script.target_column == field.data_key) {
+                    (!script.enforcement.is_strict()).then_some(script.applies_after_id)
+                } else {
+                    (!field.is_computed).then_some(0)
+                },
             })
             .collect::<Vec<_>>();
         let rows = response
@@ -236,7 +245,8 @@ impl FormGridState {
     pub fn selected_column_is_editable(&self) -> bool {
         self.columns
             .get(self.selected_column)
-            .is_some_and(|column| column.editable)
+            .and_then(|column| column.editable_after_id)
+            .is_some_and(|id| self.rows.get(self.selected_row).is_some_and(|row| row.id > id))
     }
 
     fn selected_row_is_dirty(&self) -> bool {
