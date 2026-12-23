@@ -1,5 +1,4 @@
 
-formula-new-records = A képlet csak a mentése után létrehozott rekordokra érvényes.
 field-required = Kötelező
 journal-short-debit = A tartozik oldalon hiányzik { $amount }
 journal-short-credit = A követel oldalon hiányzik { $amount }

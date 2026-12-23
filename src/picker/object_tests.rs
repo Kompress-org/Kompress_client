@@ -48,8 +48,7 @@ mod tests {
                             table_kind: common::proto::kompress::table_definition::ManagedTableKind::Dynamic.into(),
                             global: false,
                             profile_name: "finance".to_string(),
-                            qr_input_config: None,
-                            group: None,
+                            ..Table::default()
                         },
                         Table {
                             id: 2,
@@ -59,8 +58,7 @@ mod tests {
                             table_kind: common::proto::kompress::table_definition::ManagedTableKind::Dynamic.into(),
                             global: false,
                             profile_name: "finance".to_string(),
-                            qr_input_config: None,
-                            group: None,
+                            ..Table::default()
                         },
                     ],
                 },
@@ -74,8 +72,7 @@ mod tests {
                         table_kind: common::proto::kompress::table_definition::ManagedTableKind::Dynamic.into(),
                         global: false,
                         profile_name: "ops".to_string(),
-                        qr_input_config: None,
-                        group: None,
+                        ..Table::default()
                     }],
                 },
             ],

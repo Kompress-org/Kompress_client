@@ -85,7 +85,6 @@ impl FormState {
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
         if self.is_search { self.set_field_value(index, value); return; }
         if self.is_child_reference(index) { return; }
-        if self.fields.get(index).is_some_and(|field| self.inactive_script(&field.data_key)) { return; }
         if !self.filter_allows_value(index, &value) {
             return;
         }
@@ -255,13 +254,6 @@ impl FormState {
             .collect()
     }
 
-    fn set_record_id(&mut self, id: i64) {
-        let previous = std::mem::replace(&mut self.id, id);
-        if self.table_scripts.iter().any(|script| script.applies_to(previous) != script.applies_to(id)) {
-            self.refresh_script_targets();
-        }
-    }
-
     pub fn reset_to_empty(&mut self) {
         self.value_overrides.clear();
         self.hidden_script_values.clear();
@@ -270,7 +262,7 @@ impl FormState {
         self.child_counts_pending = false;
         self.journal_id = None;
         self.pending_post_operation = None;
-        self.set_record_id(0);
+        self.id = 0;
         self.row_revision = 0;
         for (index, value) in self.values.iter_mut().enumerate() {
             if self.quantity_ledger_fields.contains(&index) {
@@ -348,7 +340,7 @@ impl FormState {
 
         if let Some(id_str) = id_str_opt {
             if let Ok(parsed_id) = id_str.parse::<i64>() {
-                self.set_record_id(parsed_id);
+                self.id = parsed_id;
             } else {
                 tracing::error!(
                     "Failed to parse 'id' field '{}' for table {}.{}",
@@ -356,10 +348,10 @@ impl FormState {
                     self.profile_name,
                     self.table_name
                 );
-                self.set_record_id(0);
+                self.id = 0;
             }
         } else {
-            self.set_record_id(0);
+            self.id = 0;
         }
 
         self.row_revision = response_data

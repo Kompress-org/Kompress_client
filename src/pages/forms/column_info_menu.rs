@@ -17,11 +17,10 @@ pub(crate) fn column_info_rows(
     info: &ColumnInfo,
 ) -> Vec<(String, String)> {
     let mut rows = Vec::new();
-    let inactive = form.inactive_script(&info.name);
-    if !inactive && let Some(origin) = origin_label(form, info) {
+    if let Some(origin) = origin_label(form, info) {
         rows.push(("Origin".to_string(), origin));
     }
-    if let Some(editability) = editability_label(if inactive { FieldEditability::ReadOnly } else { info.editability }) {
+    if let Some(editability) = editability_label(info.editability) {
         rows.push(("Editability".to_string(), editability.to_string()));
     }
     if info.unique {
@@ -31,7 +30,7 @@ pub(crate) fn column_info_rows(
         rows.push(("Rounded".to_string(), "Yes".to_string()));
     }
 
-    if !inactive && let Some(script) = &info.script {
+    if let Some(script) = &info.script {
         if !script.description.is_empty() {
             rows.push(("Description".to_string(), script.description.clone()));
         }

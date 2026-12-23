@@ -62,8 +62,6 @@ pub async fn process_pending_table_structure_fetch(
                                 } else {
                                     *command_message = format!("Invalid script enforcement for '{}'", script.target_column);
                                 }
-                            } else {
-                                page.state_mut().adding_formula = true;
                             }
                         }
                         Err(error) => *command_message = format!("Could not load the existing table script: {error}"),
