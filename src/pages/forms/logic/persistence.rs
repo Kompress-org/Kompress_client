@@ -147,7 +147,7 @@ pub fn versioned_update_affected_profiles(error: &anyhow::Error) -> Vec<String> 
         .unwrap_or_default()
 }
 
-fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
+pub(crate) fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
     error
         .chain()
         .find_map(|cause| cause.downcast_ref::<tonic::Status>())
@@ -274,7 +274,7 @@ impl std::fmt::Display for SaveReview {
     }
 }
 
-fn save_review_message(preview: &OwnerMovePreview) -> String {
+pub(crate) fn save_review_message(preview: &OwnerMovePreview) -> String {
     use common::proto::kompress::common::{CellValue, cell_value::Kind};
 
     fn value(cell: Option<&CellValue>) -> String {

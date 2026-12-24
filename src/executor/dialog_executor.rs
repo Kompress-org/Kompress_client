@@ -206,7 +206,11 @@ impl ActionExecutor {
             }
 
             Some(DialogPurpose::ReviewSave { .. }) => {
-                let (editor, review) = state.pending_save_review.take()?;
+                use crate::state::app::state::PendingSaveReview;
+                let (editor, review) = match state.pending_save_review.take()? {
+                    PendingSaveReview::Form(editor, review) => (editor, review),
+                    PendingSaveReview::Reopen(mutation) => return (index == 0).then_some(AppAction::AccountingMutation(mutation)),
+                };
                 let path = editor.path().to_string();
                 if index == 0 && state.editor_instance_for_path(&path) == editor
                     && let Some(form) = state.form_state_for_path(&path)
