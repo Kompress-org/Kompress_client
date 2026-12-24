@@ -25,6 +25,7 @@ mod tests {
             column_type("bigint", ""),
             column_type("date", "temporal"),
             column_type("duration", ""),
+            column_type("exchange_rate", ""),
             column_type("gtin_8", "gtin"),
             column_type("gtin_12", "gtin"),
             column_type("gtin_13", "gtin"),
@@ -105,7 +106,7 @@ mod tests {
     #[test]
     fn money_column_input_adds_rounding_field() {
         let mut state = AddTableState::default();
-        assert_eq!(state.field_count(), 23);
+        assert_eq!(state.field_count(), 20);
         assert_eq!(state.input_field_count(), 6);
         assert_eq!(state.field_name(10), "Indexing");
         assert_eq!(state.field_value(10), "no");
@@ -118,8 +119,8 @@ mod tests {
 
         state.column_type_input = "money".to_string();
 
-        assert_eq!(state.field_count(), 23);
-        assert_eq!(state.input_field_count(), 9);
+        assert_eq!(state.field_count(), 20);
+        assert_eq!(state.input_field_count(), 8);
         assert_eq!(state.field_name(8), "Rounding");
         assert_eq!(state.field_value(8), "none");
         assert_eq!(state.field_name(9), "Currency");
@@ -390,7 +391,6 @@ mod tests {
             selected: false,
             required: false,
             overridable: false,
-            conversion: None,
             ledger_postings: Vec::new(),
         });
         assert!(state.supports_column_type("from(customer.name)"));
@@ -461,46 +461,4 @@ mod tests {
         assert!(state.add_column_from_inputs().is_some());
         assert!(state.columns.is_empty());
     }
-
-    #[test]
-    fn conversion_draft_requires_required_date_and_preserves_contract() {
-        let mut state = AddTableState::default();
-        state.column_type_input = "money".into();
-        state.set_field_value(AddTableState::CONVERT_FIELD_INDEX, "yes".into());
-        assert_eq!(state.column_convert_input, "no");
-        assert_eq!(state.fetch_suggestions_sync(AddTableState::CONVERT_FIELD_INDEX, "").len(), 1);
-        for (name, kind, required) in [("optional_date", "date", false), ("timestamp", "instant", true), ("invoice_date", "date", true)] {
-            state.column_name_input = name.into();
-            state.column_type_input = kind.into();
-            state.column_required_input = if required { "yes" } else { "no" }.into();
-            state.add_column_from_inputs();
-        }
-        let dates = state.fetch_suggestions_sync(AddTableState::CONVERSION_DATE_FIELD_INDEX, "");
-        assert_eq!(dates.len(), 1);
-        assert_eq!(dates[0].value_to_store, "invoice_date");
-        state.column_name_input = "price".into();
-        state.column_type_input = "money".into();
-        state.column_currency_input = "USD".into();
-        state.profile_accounting_currency = "EUR".into();
-        state.set_field_value(AddTableState::CONVERT_FIELD_INDEX, "yes".into());
-        assert_eq!(state.field_value(AddTableState::CONVERSION_TARGET_FIELD_INDEX), "EUR");
-        state.set_field_value(AddTableState::CONVERSION_TARGET_FIELD_INDEX, "czk".into());
-        assert_eq!(state.profile_accounting_currency, "EUR");
-        state.conversion_date_input = "optional_date".into();
-        state.add_column_from_inputs();
-        assert_eq!(state.columns.len(), 3);
-        state.conversion_date_input = "invoice_date".into();
-        state.add_column_from_inputs();
-        let conversion = state.columns[3].conversion.as_ref().unwrap();
-        assert_eq!(conversion.column, "");
-        assert_eq!(conversion.target_currency, "CZK");
-        assert_eq!(conversion.date_column, "invoice_date");
-        assert_eq!(state.conversion_target_input, "");
-        assert_eq!(state.column_convert_input, "no");
-        assert_eq!(state.preview_column_row(4), 8);
-        state.columns[2].selected = true;
-        assert!(state.delete_selected_columns().is_err());
-        assert_eq!(state.columns.len(), 4);
-    }
-
 }

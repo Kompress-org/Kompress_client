@@ -93,21 +93,6 @@ mod tests {
     }
 
     #[test]
-    fn conversion_targets_the_accounting_currency_of_the_profile_it_is_in() {
-        let mut state = AddTableState {
-            creating_new_profile: false,
-            profile_accounting_currency: "EUR".to_string(),
-            accounting_currency: "czk".to_string(),
-            ..AddTableState::default()
-        };
-        assert_eq!(state.conversion_target(), "EUR");
-        state.creating_new_profile = true;
-        assert_eq!(state.conversion_target(), "CZK");
-        state.conversion_target_input = "usd".to_string();
-        assert_eq!(state.conversion_target(), "USD");
-    }
-
-    #[test]
     fn new_profile_accounting_currency_must_exist_in_iso_registry() {
         let mut state = AddTableState {
             creating_new_profile: true,
@@ -171,7 +156,6 @@ mod tests {
                 selected: false,
                 required: false,
                 overridable: false,
-                conversion: None,
                 ledger_postings: Vec::new(),
             });
 
@@ -207,7 +191,6 @@ mod tests {
                 selected: false,
                 required: false,
                 overridable: false,
-                conversion: None,
                 ledger_postings: Vec::new(),
             });
 
@@ -241,7 +224,6 @@ mod tests {
                 selected: false,
                 required: false,
                 overridable: false,
-                conversion: None,
                 ledger_postings: Vec::new(),
             });
 
@@ -255,34 +237,4 @@ mod tests {
             Some(AppAction::ShowDialog { .. })
         ));
     }
-    #[test]
-    fn conversion_draft_preview_focus_skips_generated_rows() {
-        use crate::pages::add_table::data::{ColumnDefinition, MoneyMode};
-        let mut page = AddTablePageState::new("books".into());
-        for (name, conversion) in [("price", true), ("date", false)] {
-            page.state_mut().columns.push(ColumnDefinition {
-                link_mode: common::proto::kompress::table_definition::LinkMode::Lookup,
-                name: name.into(),
-                data_type: if conversion { "money" } else { "date" }.into(),
-                indexed: false,
-                quantity_ledger: false,
-                money_mode: MoneyMode::Exact,
-                currency: "EUR".into(),
-                selected: false,
-                required: !conversion,
-                overridable: false,
-                conversion: conversion.then(|| common::proto::kompress::table_definition::ConversionDefinition {
-                    column: "Converted price".into(),
-                    target_currency: "EUR".into(),
-                    date_column: "date".into(),
-                }),
-                ledger_postings: Vec::new(),
-            });
-        }
-        assert_eq!(page.state().preview_column_row(0), 2);
-        assert_eq!(page.state().preview_column_row(1), 5);
-        assert_eq!(page.column_count(), 2);
-        assert_eq!(page.row_display_candidate_count(), 3);
-    }
-
 }

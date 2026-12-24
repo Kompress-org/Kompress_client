@@ -1068,7 +1068,7 @@ mod tests {
     fn a_missing_or_invalid_stored_override_source_is_rejected() {
         let mut form = overridable_form();
         form.id = 1;
-        for source in [0, -1, 3] {
+        for source in [0, -1, 4] {
             let value = common::proto::kompress::tables_data::ValueOverride {
                 column: "unit".into(), source, ..Default::default()
             };

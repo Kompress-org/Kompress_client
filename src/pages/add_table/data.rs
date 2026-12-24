@@ -1,4 +1,4 @@
-use common::field_type::{AccountingField, FieldType};
+use common::field_type::{AccountingField, ExchangeRatesField, FieldType};
 use common::proto::kompress::table_definition::{
     ColumnTypeSpelling, LinkMode, list_column_types_response::ColumnType as ProtoColumnType,
 };
@@ -23,12 +23,16 @@ impl std::ops::Deref for ColumnType {
 impl TryFrom<ProtoColumnType> for ColumnType {
     type Error = common::field_type::ParseFieldTypeError;
 
-    fn try_from(metadata: ProtoColumnType) -> Result<Self, Self::Error> {
+    fn try_from(mut metadata: ProtoColumnType) -> Result<Self, Self::Error> {
         let field_type = if matches!(metadata.spelling(), ColumnTypeSpelling::Link | ColumnTypeSpelling::Options) {
             None
         } else {
             Some(FieldType::parse(&metadata.name)?)
         };
+        // The terminal has no editor for the required currency and basis date bindings.
+        if field_type == Some(FieldType::ExchangeRates(ExchangeRatesField::ExchangeRate)) {
+            metadata.declarable = false;
+        }
         Ok(Self { metadata, field_type })
     }
 }
@@ -66,7 +70,6 @@ pub struct ColumnDefinition {
     pub required: bool,
     /// A COPIED linked value the user may override per row.
     pub overridable: bool,
-    pub conversion: Option<common::proto::kompress::table_definition::ConversionDefinition>,
     pub ledger_postings: Vec<common::proto::kompress::table_definition::LedgerPostingDefinition>,
 }
 
@@ -109,18 +112,12 @@ pub struct AddTableState {
     /// Empty means rows are identified by their id alone.
     pub row_display_columns: Vec<String>,
     pub accounting_currency: String,
-    /// The accounting currency an existing profile already has, as loaded from the server.
-    pub profile_accounting_currency: String,
     pub rate_source_id: String,
     /// Comma-separated ISO codes enabled when a profile is created.
     pub initial_foreign_currencies: String,
     pub column_currency_input: String,
     pub column_required_input: String,
-    pub column_convert_input: String,
-    pub conversion_target_input: String,
-    pub conversion_name_input: String,
-    pub conversion_date_input: String,
-    pub(super) conversion_labels: [String; 5],
+    pub(super) required_label: String,
     pub posting_link_input: String,
     pub posting_target_input: String,
     pub posting_date_input: String,
@@ -166,16 +163,11 @@ impl Default for AddTableState {
             table_name: String::new(),
             row_display_columns: Vec::new(),
             accounting_currency: String::new(),
-            profile_accounting_currency: String::new(),
             rate_source_id: String::new(),
             initial_foreign_currencies: String::new(),
             column_currency_input: String::new(),
             column_required_input: "no".to_string(),
-            column_convert_input: "no".to_string(),
-            conversion_target_input: String::new(),
-            conversion_name_input: String::new(),
-            conversion_date_input: String::new(),
-            conversion_labels: ["conversion-required", "conversion-convert", "conversion-target", "conversion-name", "conversion-date"].map(crate::i18n::lookup),
+            required_label: crate::tr!("field-required"),
             posting_link_input: String::new(),
             posting_target_input: String::new(),
             posting_date_input: String::new(),
@@ -207,7 +199,7 @@ impl Default for AddTableState {
 }
 
 impl AddTableState {
-    const FIELD_COUNT: usize = 24;
+    const FIELD_COUNT: usize = 20;
     const SCOPE_FIELD_INDEX: usize = 0;
     const PROFILE_NAME_FIELD_INDEX: usize = 1;
     const ACCOUNTING_CURRENCY_FIELD_INDEX: usize = 2;
@@ -224,30 +216,11 @@ impl AddTableState {
     const INITIAL_FOREIGN_CURRENCIES_FIELD_INDEX: usize = 13;
 
     const REQUIRED_FIELD_INDEX: usize = 14;
-    const CONVERT_FIELD_INDEX: usize = 15;
-    const CONVERSION_TARGET_FIELD_INDEX: usize = 16;
-    const CONVERSION_NAME_FIELD_INDEX: usize = 17;
-    const CONVERSION_DATE_FIELD_INDEX: usize = 18;
-    const POSTING_LINK_FIELD_INDEX: usize = 19;
-    const POSTING_TARGET_FIELD_INDEX: usize = 20;
-    const POSTING_DATE_FIELD_INDEX: usize = 21;
-    const LINK_MODE_FIELD_INDEX: usize = 22;
-    const OVERRIDABLE_FIELD_INDEX: usize = 23;
-
-    fn conversion_enabled(&self) -> bool {
-        FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money())
-            && self.column_convert_input == "yes"
-    }
-
-    pub(super) fn conversion_target(&self) -> String {
-        if !self.conversion_target_input.is_empty() {
-            self.conversion_target_input.trim().to_ascii_uppercase()
-        } else if self.creating_new_profile {
-            self.accounting_currency.to_ascii_uppercase()
-        } else {
-            self.profile_accounting_currency.clone()
-        }
-    }
+    const POSTING_LINK_FIELD_INDEX: usize = 15;
+    const POSTING_TARGET_FIELD_INDEX: usize = 16;
+    const POSTING_DATE_FIELD_INDEX: usize = 17;
+    const LINK_MODE_FIELD_INDEX: usize = 18;
+    const OVERRIDABLE_FIELD_INDEX: usize = 19;
 
     /// Whether the column being added can post into a ledger: a number,
     /// money, yes/no or text column that is no ledger itself, in a table
@@ -312,7 +285,6 @@ impl AddTableState {
 
     pub fn preview_column_row(&self, index: usize) -> usize {
         self.preview_user_column_offset() + index
-            + self.columns.iter().take(index).filter(|column| column.conversion.is_some()).count() * 2
     }
 
     pub fn is_global(&self) -> bool {
@@ -460,18 +432,6 @@ impl AddTableState {
         } else {
             String::new()
         };
-        let conversion = if self.conversion_enabled() {
-            if !self.required_dates().any(|column| column.name == self.conversion_date_input) {
-                return Some(crate::tr!("conversion-date-required"));
-            }
-            Some(common::proto::kompress::table_definition::ConversionDefinition {
-                column: self.conversion_name_input.trim().to_string(),
-                target_currency: self.conversion_target(),
-                date_column: self.conversion_date_input.clone(),
-            })
-        } else {
-            None
-        };
         let ledger_postings = if self.posting_enabled() {
             let link = self.posting_link_input.trim();
             if !self.link_columns().any(|column| column.name == link) {
@@ -536,7 +496,6 @@ impl AddTableState {
             selected: false,
             required: parsed_type == Some(FieldType::Date) && self.column_required_input == "yes",
             overridable: self.overridable_available() && self.column_overridable_input == "yes",
-            conversion,
             ledger_postings,
         });
 
@@ -544,10 +503,6 @@ impl AddTableState {
         self.posting_link_input.clear();
         self.posting_target_input.clear();
         self.posting_date_input.clear();
-        self.column_convert_input = "no".to_string();
-        self.conversion_target_input.clear();
-        self.conversion_name_input.clear();
-        self.conversion_date_input.clear();
         self.column_name_input.clear();
         self.column_type_input.clear();
         self.column_link_mode_input = LinkMode::Lookup.label().to_string();
@@ -590,10 +545,6 @@ impl AddTableState {
             .filter(|column| column.selected)
             .map(|column| column.name.clone())
             .collect::<Vec<_>>();
-        if self.columns.iter().any(|column| !column.selected && column.conversion.as_ref()
-            .is_some_and(|conversion| deleted_names.contains(&conversion.date_column))) {
-            return Err(crate::tr!("conversion-date-in-use"));
-        }
         if self.columns.iter().any(|column| !column.selected && column.ledger_postings.iter()
             .any(|posting| deleted_names.contains(&posting.link_column)
                 || deleted_names.contains(&posting.date_column))) {

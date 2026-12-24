@@ -60,15 +60,6 @@ struct AsyncLinkProjection {
     data: std::result::Result<HashMap<String, String>, String>,
 }
 
-struct AsyncConversionPreview {
-    editor_instance: EditorInstanceId,
-    edit_version: u64,
-    amount: usize,
-    request: common::proto::kompress::exchange_rates::PreviewDirectConversionRequest,
-    result: std::result::Result<common::proto::kompress::exchange_rates::PreviewDirectConversionResponse, String>,
-    custom_rate_date: Option<(i64, String)>,
-}
-
 struct AsyncCurrencySources {
     editor_instance: EditorInstanceId,
     edit_version: u64,
@@ -90,8 +81,6 @@ struct PendingLocalRecompute {
 pub struct FormRuntime {
     currency_sender: mpsc::UnboundedSender<AsyncCurrencySources>,
     currency_receiver: mpsc::UnboundedReceiver<AsyncCurrencySources>,
-    conversion_preview_sender: mpsc::UnboundedSender<AsyncConversionPreview>,
-    conversion_preview_receiver: mpsc::UnboundedReceiver<AsyncConversionPreview>,
     pub(crate) company_sender: mpsc::UnboundedSender<super::companies::SelectionResult>,
     pub(crate) company_receiver: mpsc::UnboundedReceiver<super::companies::SelectionResult>,
     child_count_sender: mpsc::UnboundedSender<AsyncChildCounts>,
@@ -117,7 +106,6 @@ pub struct FormRuntime {
 impl FormRuntime {
     pub fn new() -> Self {
         let (currency_sender, currency_receiver) = mpsc::unbounded_channel();
-        let (conversion_preview_sender, conversion_preview_receiver) = mpsc::unbounded_channel();
         let (company_sender, company_receiver) = mpsc::unbounded_channel();
         let (child_count_sender, child_count_receiver) = mpsc::unbounded_channel();
         let (link_projection_sender, link_projection_receiver) = mpsc::unbounded_channel();
@@ -132,8 +120,6 @@ impl FormRuntime {
         Self {
             currency_sender,
             currency_receiver,
-            conversion_preview_sender,
-            conversion_preview_receiver,
             company_sender,
             company_receiver,
             child_count_sender,
@@ -591,10 +577,8 @@ pub fn process_pending_updates(
                 form.currency_source_links = snapshot.currency_source_links;
                 form.paired_currencies = snapshot.paired_currencies;
                 if !changed.is_empty() {
-                    for index in changed { form.conversion_input_changed(index); }
                     form.bump_edit_version();
                     form.recompute_unsaved_changes();
-                    form.conversion_preview_pending = true;
                     currency_refreshes.push(update.editor_instance);
                     needs_redraw = true;
                 }
@@ -604,72 +588,6 @@ pub fn process_pending_updates(
     }
     for editor_instance in currency_refreshes {
         let _ = schedule_full_computed_refresh_for_instance(grpc_client, app_state, &editor_instance);
-    }
-
-    for (editor_instance, editor) in &mut app_state.form_editor {
-        let form = editor.data_provider_mut();
-        if !std::mem::take(&mut form.conversion_preview_pending) || form.is_search { continue; }
-        form.rebuild_conversion_preview_display();
-        needs_redraw = true;
-        for conversion in &form.conversions {
-            let Some(amount) = conversion.amount else { continue; };
-            let Ok(Some(request)) = conversion.preview_request(form) else { continue; };
-            if form.conversion_previews.get(&amount).is_some_and(|preview| preview.request == request && (preview.result.is_some() || (preview.error.is_none() && preview.edit_version == form.edit_version))) { continue; }
-            form.conversion_previews.insert(amount, super::conversion_info::ConversionPreview {
-                request: request.clone(), edit_version: form.edit_version, result: None, error: None,
-            });
-            let editor_instance = editor_instance.clone();
-            let edit_version = form.edit_version;
-            let sender = app_state.forms_runtime.conversion_preview_sender.clone();
-            let mut client = grpc_client.clone();
-            app_state.forms_runtime.begin_job();
-            tokio::spawn(async move {
-                let mut custom_rate_date = None;
-                if let Some(selection) = &request.exchange_rate_selection {
-                    if let Some(id) = selection.custom_rate_record_id {
-                        let row = match selection.custom_rate_version {
-                            Some(version) => client.get_table_data_version(request.profile_name.clone(), "custom_rates".into(), id, version).await,
-                            None => client.get_table_data(request.profile_name.clone(), "custom_rates".into(), id).await,
-                        };
-                        custom_rate_date = row.ok().and_then(|row| row.data.get("rate_date").cloned()).map(|date| (id, date));
-                    }
-                }
-                let result = client.preview_direct_conversion(request.clone()).await.map_err(|error| error.to_string());
-                let _ = sender.send(AsyncConversionPreview { editor_instance, edit_version, amount, request, result, custom_rate_date });
-            });
-        }
-    }
-    while let Ok(update) = app_state.forms_runtime.conversion_preview_receiver.try_recv() {
-        app_state.forms_runtime.finish_job();
-        let Some(editor) = app_state.editor_for_instance(&update.editor_instance) else { continue; };
-        let form = editor.data_provider_mut();
-        if form.edit_version != update.edit_version { continue; }
-        let Some(conversion) = form.conversions.iter().find(|conversion| conversion.amount == Some(update.amount)).cloned() else { continue; };
-        if form.proof_id(&conversion).is_some() { continue; }
-        if conversion.preview_request(form).ok().flatten().as_ref() != Some(&update.request) { continue; }
-        if !form.conversion_previews.get(&update.amount).is_some_and(|preview| preview.request == update.request) { continue; }
-        if let Some((id, date)) = update.custom_rate_date {
-            form.custom_rate_dates.insert(id, date);
-            let before = form.values.clone();
-            form.clear_mismatched_rate(&conversion);
-            if form.values != before {
-                form.conversion_previews.clear();
-                form.bump_edit_version();
-                form.recompute_unsaved_changes();
-                form.conversion_preview_pending = true;
-                form.rebuild_conversion_preview_display();
-                needs_redraw = true;
-                continue;
-            }
-        }
-        if let Some(preview) = form.conversion_previews.get_mut(&update.amount) {
-            match update.result {
-                Ok(result) => { preview.result = Some(result); preview.error = None; }
-                Err(error) => { preview.result = None; preview.error = Some(error); }
-            }
-        }
-        form.rebuild_conversion_preview_display();
-        needs_redraw = true;
     }
 
     for (editor_instance, editor) in &mut app_state.form_editor {
@@ -842,12 +760,7 @@ pub fn process_pending_updates(
                     form_state.script_dependency_cache = script_dependency_cache;
                 }
                 for (index, value) in application.values {
-                    let changed = form_state.values.get(index) != Some(&value);
                     form_state.set_field_value_with_mode(index, value, false);
-                    if changed {
-                        form_state.conversion_input_changed(index);
-                        form_state.conversion_preview_pending = true;
-                    }
                 }
                 if let Some(values) = application.linked_values {
                     form_state.apply_saved_linked_values(values);

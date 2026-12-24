@@ -1750,6 +1750,56 @@ mod tests {
     }
 
     #[test]
+    fn exchange_rate_fields_only_send_manual_edits_and_resets() {
+        use common::proto::kompress::common::{CellKind, cell_value::Kind, cell_write::Operation};
+        use common::proto::kompress::table_structure::{CompanionRole, TableColumn, TableStructureResponse};
+        use common::proto::kompress::tables_data::{OverrideSource, ValueOverride};
+        use crate::pages::forms::scripts::reset_value_override;
+
+        let mut state = FormState::new("sales".into(), "invoice".into(), vec![
+            semantic_field("date"), semantic_field("numeric"),
+        ]);
+        let schema = TableStructureResponse { columns: vec![
+            TableColumn {
+                name: "date".into(), field_type: "date".into(), cell_kind: CellKind::Temporal as i32,
+                generated_role: CompanionRole::ExchangeRateDate as i32, ..Default::default()
+            },
+            TableColumn {
+                name: "numeric".into(), field_type: "numeric".into(), cell_kind: CellKind::Decimal as i32,
+                generated_role: CompanionRole::ExchangeRate as i32, ..Default::default()
+            },
+        ] };
+        state.column_info = kompress_app::field_info::build_table_column_info("invoice", &schema, &[], &[], &[])
+            .unwrap().into_iter().map(|info| (info.name.clone(), info)).collect();
+        let writes = |form: &FormState| form.convert_save_data(&form.canonical_row_data().unwrap(), &schema).unwrap();
+
+        assert!(writes(&state).is_empty());
+        state.set_field_value(0, "2026-10-30".into());
+        let mut insert = writes(&state);
+        assert!(matches!(insert.remove("date").unwrap().operation,
+            Some(Operation::Manual(value)) if value.kind == Some(Kind::Temporal("2026-10-30".into()))));
+        assert!(insert.is_empty());
+        assert!(reset_value_override(&mut state, 0));
+        assert!(writes(&state).is_empty());
+
+        state.update_from_response(LoadedFormRecord::from_position_response(HashMap::from([
+            ("id".into(), "1".into()), ("date".into(), "2026-10-30".into()), ("numeric".into(), "1.25".into()),
+        ]), 1).with_value_overrides(vec![ValueOverride {
+            column: "date".into(), source: OverrideSource::ExchangeRate as i32,
+            expected_value: "2026-10-29".into(), ..Default::default()
+        }])).unwrap();
+        assert!(writes(&state).is_empty());
+        state.set_field_value(1, "1.3".into());
+        assert!(matches!(writes(&state).remove("numeric").unwrap().operation,
+            Some(Operation::Manual(value)) if value.kind == Some(Kind::Decimal("1.3".into()))));
+        assert!(reset_value_override(&mut state, 1));
+        assert_eq!(state.field_value(1), "1.25");
+        assert!(writes(&state).is_empty());
+        assert!(reset_value_override(&mut state, 0));
+        assert!(matches!(writes(&state)["date"].operation, Some(Operation::Automatic(_))));
+    }
+
+    #[test]
     fn deliberate_new_row_inputs_are_manual_and_clear_restores_automatic() {
         use kompress_app::scripts::{CopiedColumn, LinkedValueSource, OverrideWrite};
         let mut state = FormState::new("sales".into(), "items".into(), vec![semantic_field("text")]);
@@ -2267,7 +2317,7 @@ mod tests {
             ledger_sources: Vec::new(),
             ledger_targets: Vec::new(),
             fixed_currency: None,
-            conversion_inputs: Vec::new(),
+            related_columns: Vec::new(),
             validation: None,
             carry: None,
         }

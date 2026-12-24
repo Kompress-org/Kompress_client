@@ -245,7 +245,6 @@ fn add_table_selecting_columns_section_defers_to_declared_count() {
         selected: false,
         required: false,
         overridable: false,
-        conversion: None,
         ledger_postings: Vec::new(),
     });
     let result = page
@@ -280,7 +279,6 @@ fn add_table_selecting_preview_defers_to_declared_display_candidates() {
         selected: false,
         required: false,
         overridable: false,
-        conversion: None,
         ledger_postings: Vec::new(),
     });
 
@@ -316,7 +314,6 @@ fn add_table_selecting_preview_item_changes_display_columns() {
         selected: false,
         required: false,
         overridable: false,
-        conversion: None,
         ledger_postings: Vec::new(),
     });
 

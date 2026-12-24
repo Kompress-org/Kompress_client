@@ -767,19 +767,9 @@ posting-template-discard = Zahodiť
 intro-btn-posting-templates = Predkontácie
 posting-template-select-profile = Vyberte profil na otvorenie predkontácií.
 
-conversion-required = Povinný
-conversion-convert = Konvertovať
-conversion-target = Cieľová mena
-conversion-name = Názov vytvoreného stĺpca (voliteľný)
-conversion-date = Dátum zo stĺpca
 journal-short-debit = Na strane Má dať chýba { $amount }
 journal-short-credit = Na strane Dal chýba { $amount }
 journal-invalid-balance = Neplatný zostatok denníka
-conversion-date-required = Najprv pridajte povinný stĺpec DATE; konverzia ho vyžaduje.
-conversion-date-in-use = Tento dátumový stĺpec sa používa na konverziu.
-conversion-read-only = Iba na čítanie
-conversion-amount = Prepočítaná suma
-conversion-proof = Doklad o konverzii
 posting-link = Zapisovať cez prepojenie
 posting-target = Zapisovať do stĺpca
 posting-date = Dátum zápisu z
@@ -790,29 +780,7 @@ link-mode-invalid = Režim odkazu musí byť LOOKUP alebo COPIED.
 linked-value-mode-needs-copied = Odkaz { $link } je COPIED, preto hodnoty čítané cez neho musia byť tiež COPIED.
 posting-column-in-use = Tento stĺpec používa zápis do knihy.
 
-conversion-nothing-used = Nie je čo prepočítať: pre tento riadok nebol použitý žiadny kurz
-
-conversion-info-converts-to = Prepočíta sa na
-conversion-info-accounting-currency = Účtovná mena
-conversion-info-date-from = Dátum z
-conversion-info-status = Stav
-conversion-info-waiting = Čaká sa na sumu, menu alebo dátum
-conversion-info-nothing = Nie je čo prepočítať (už { $currency })
-conversion-info-will-convert = Prepočíta sa
-conversion-info-details = Podrobnosti
-conversion-info-unavailable = Nedostupné
-conversion-info-original = Pôvodná suma
-conversion-info-converted = Prepočítaná suma
-conversion-info-rate = Kurz
-conversion-info-source = Zdroj
-conversion-info-method = Metóda
-conversion-info-basis-date = Rozhodný dátum
-conversion-info-rate-date = Dátum kurzu
-conversion-info-reason = Dôvod
-conversion-info-by = Vybral
-conversion-info-at = Čas
-conversion-info-proof = Doklad
-conversion-info-next = Ďalej
+rate-menu-accounting-currency = Účtovná mena
 rate-menu-title = Výmenné kurzy: { $profile }
 rate-menu-default = predvolený { $source }
 
@@ -825,27 +793,6 @@ rate-command-added = Pridané { $currency }/{ $source } do { $profile } (predvol
 rate-command-usage = Použitie: exchange-rates PROFILE [FOREIGN_CURRENCY SOURCE [default]]
 rate-command-failed = Nastavenia výmenných kurzov zlyhali: { $error }
 rate-menu-enabled-sources = Povolené zdroje
-rate-waiting = Čaká na kurz
-rate-waiting-next = Zmeňte režim kurzu v riadku alebo riadok znova uložte
-
-healthcheck-title = Riadky čakajúce na kurz
-healthcheck-description = Nájsť riadky čakajúce na výmenný kurz
-healthcheck-ready = Všetko má kurz
-healthcheck-cut-off = Riadky čakajúce na kurz — zoznam je skrátený
-healthcheck-search = Hľadať čakajúce riadky
-healthcheck-table = Tabuľka
-healthcheck-record = Záznam
-healthcheck-column = Stĺpec sumy
-healthcheck-amount = Suma
-healthcheck-target = Cieľová mena
-healthcheck-date = Dátum
-healthcheck-usage = Použitie: healthcheck [profil]; najprv vyberte profil
-healthcheck-failed = Kontrola zlyhala: { $error }
-rate-mode-none = Žiadny (automaticky)
-rate-mode-date = Iba dátum
-rate-mode-rate = Iba kurz
-rate-mode-date-and-rate = Dátum a kurz
-rate-preview-review = Pred uložením skontrolujte náhľad kurzu.
 
 import-failure-error = chyba
 import-failure-file = súbor
@@ -861,6 +808,7 @@ import-failure-row = riadok
 import-failure-column = stĺpec
 import-failure-empty = (prázdne)
 
+column-related = Súvisiace stĺpce
 column-required-by = potrebné pre { $columns }
 
 add-logic-enforcement-strict = Prísny výpočet

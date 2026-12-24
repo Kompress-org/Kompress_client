@@ -3,7 +3,6 @@
 pub mod behaviour;
 pub mod carry_picker;
 mod column_info_menu;
-pub mod conversion_info;
 pub(crate) mod companies;
 pub mod cursor;
 mod decimal;

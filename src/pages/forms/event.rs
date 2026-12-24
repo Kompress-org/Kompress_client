@@ -144,10 +144,6 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.script_dependency_cache = result.script_dependency_cache;
             form_state.link_display_map = result.link_display_map;
             form_state.resolved_links = result.resolved_links;
-            form_state.conversion_proofs = result.conversion_proofs;
-            form_state.conversion_previews.clear();
-            form_state.conversion_preview_display.clear();
-            form_state.conversion_preview_pending = true;
             form_state.table_column_types = result.table_column_types;
             form_state.sync_baseline();
             saved_values = Some((

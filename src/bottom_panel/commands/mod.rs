@@ -2,7 +2,6 @@ pub mod accounting;
 pub mod carry;
 mod cursor;
 mod exchange_rates;
-mod healthcheck;
 mod preview;
 mod profile;
 mod server;
@@ -78,7 +77,6 @@ static COMMANDS: &[&dyn ContextualCommand] = &[
     &carry::CARRY_COMMAND,
     &carry::CARRY_RESET_COMMAND,
     &exchange_rates::EXCHANGE_RATES_COMMAND,
-    &healthcheck::HEALTHCHECK_COMMAND,
     &server::MODULES_COMMAND,
     &server::TABLE_SETTINGS_COMMAND,
     &server::ERRORS_COMMAND,

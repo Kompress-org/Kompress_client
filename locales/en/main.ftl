@@ -789,19 +789,9 @@ posting-template-discard = Discard
 intro-btn-posting-templates = Posting templates
 posting-template-select-profile = Select a profile to open posting templates.
 
-conversion-required = Required
-conversion-convert = Convert
-conversion-target = Target currency
-conversion-name = Generated column name (optional)
-conversion-date = Date from
 journal-short-debit = Debit short by { $amount }
 journal-short-credit = Credit short by { $amount }
 journal-invalid-balance = Invalid journal balance
-conversion-date-required = Add a required DATE column first; conversion needs one.
-conversion-date-in-use = This date column is used by a conversion.
-conversion-read-only = Read-only
-conversion-amount = Converted amount
-conversion-proof = Conversion proof
 posting-link = Post through link
 posting-target = Post into column
 posting-date = Post date from
@@ -812,29 +802,7 @@ link-mode-invalid = Link mode must be LOOKUP or COPIED.
 linked-value-mode-needs-copied = Link { $link } is COPIED, so values read through it must be COPIED too.
 posting-column-in-use = This column is used by a ledger posting.
 
-conversion-nothing-used = Nothing to convert: no rate was used for this row
-
-conversion-info-converts-to = Converts to
-conversion-info-accounting-currency = Accounting currency
-conversion-info-date-from = Date from
-conversion-info-status = Status
-conversion-info-waiting = Waiting for amount, currency or date
-conversion-info-nothing = Nothing to convert (already { $currency })
-conversion-info-will-convert = Will convert
-conversion-info-details = Details
-conversion-info-unavailable = Unavailable
-conversion-info-original = Original
-conversion-info-converted = Converted
-conversion-info-rate = Rate
-conversion-info-source = Source
-conversion-info-method = Method
-conversion-info-basis-date = Basis date
-conversion-info-rate-date = Rate date
-conversion-info-reason = Reason
-conversion-info-by = By
-conversion-info-at = At
-conversion-info-proof = Proof
-conversion-info-next = Next
+rate-menu-accounting-currency = Accounting currency
 rate-menu-title = Exchange rates: { $profile }
 rate-menu-default = default { $source }
 
@@ -847,27 +815,6 @@ rate-command-added = Added { $currency }/{ $source } to { $profile } (default so
 rate-command-usage = Usage: exchange-rates PROFILE [FOREIGN_CURRENCY SOURCE [default]]
 rate-command-failed = Exchange-rate settings failed: { $error }
 rate-menu-enabled-sources = Enabled sources
-rate-waiting = Waiting for rate
-rate-waiting-next = Change the row’s rate mode or save the row again
-
-healthcheck-title = Rows waiting for a rate
-healthcheck-description = Find rows waiting for an exchange rate
-healthcheck-ready = Everything has a rate
-healthcheck-cut-off = Rows waiting for a rate — list cut off
-healthcheck-search = Search waiting rows
-healthcheck-table = Table
-healthcheck-record = Record
-healthcheck-column = Amount column
-healthcheck-amount = Amount
-healthcheck-target = Target currency
-healthcheck-date = Date
-healthcheck-usage = Usage: healthcheck [profile]; select a profile first
-healthcheck-failed = Healthcheck failed: { $error }
-rate-mode-none = None (automatic)
-rate-mode-date = Date only
-rate-mode-rate = Rate only
-rate-mode-date-and-rate = Date and rate
-rate-preview-review = Review the rate preview before saving.
 
 import-failure-error = error
 import-failure-file = file
@@ -883,6 +830,7 @@ import-failure-row = row
 import-failure-column = column
 import-failure-empty = (empty)
 
+column-related = Related columns
 column-required-by = needed by { $columns }
 
 add-logic-enforcement-strict = Strict

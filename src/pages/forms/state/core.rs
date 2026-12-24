@@ -122,26 +122,19 @@ impl FormState {
     pub fn apply_followed_currency(&mut self, group: &common::money_layout::MoneyGroup, followed: common::money_layout::FollowedCurrency) {
         let Some(name) = Self::currency_group_name(group) else { return; };
         if let Some(index) = self.fields.iter().position(|field| field.data_key == name) {
-            if self.values[index] != followed.currency {
-                self.values[index] = followed.currency;
-                self.conversion_input_changed(index);
-            }
+            self.values[index] = followed.currency;
         }
         self.paired_currencies.insert(name.to_string(), followed.paired);
         if followed.clear_amounts {
             for amount in &group.amounts {
                 if let Some(index) = self.fields.iter().position(|field| &field.data_key == amount) {
-                    if !self.values[index].is_empty() {
-                        self.values[index].clear();
-                        self.conversion_input_changed(index);
-                    }
+                    self.values[index].clear();
                 }
             }
         }
         if let Some(currency) = followed.notice {
             tracing::warn!("Currency source for '{name}' uses {currency}; keeping the entered amounts and currency");
         }
-        self.conversion_preview_pending = true;
         self.recompute_unsaved_changes();
     }
 
@@ -197,9 +190,6 @@ impl FormState {
         &self,
         field_index: usize,
     ) -> Option<(String, Vec<(String, String)>)> {
-        if let Some(menu) = self.conversion_data_menu(field_index) {
-            return Some(menu);
-        }
         let (title, mut rows) = self.field_data_menu(field_index)?;
         if let Some(info) = self.column_info.get(&self.fields[field_index].data_key) {
             rows.extend(super::column_info_menu::column_info_rows(self, field_index, info));
@@ -372,14 +362,7 @@ impl FormState {
                 )
             })
             .collect();
-        let values = fields.iter().map(|field| {
-            if field.field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode) {
-                common::field_type::RateMode::None.as_str().to_string()
-            } else { String::new() }
-        }).collect::<Vec<_>>();
-        let option_suggestions = fields.iter().enumerate().filter(|(_, field)| {
-            field.field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode)
-        }).map(|(index, field)| (index, super::revaluation::suggestions(&field.field_type, ""))).collect();
+        let values = vec![String::new(); fields.len()];
         let len = values.len();
         FormState {
             is_search: false,
@@ -415,17 +398,11 @@ impl FormState {
             baseline_manual: HashMap::new(),
             values,
             has_unsaved_changes: false,
-            conversions: Vec::new(),
-            conversion_proofs: HashMap::new(),
-            conversion_previews: HashMap::new(),
-            conversion_preview_display: HashMap::new(),
-            conversion_preview_pending: true,
-            custom_rate_dates: HashMap::new(),
             pending_post_operation: None,
             autocomplete_active: false,
             autocomplete_suggestions: Vec::new(),
             suggestion_catalog: Vec::new(),
-            option_suggestions,
+            option_suggestions: HashMap::new(),
             company_source_fields: HashMap::new(),
             company_autocomplete: Default::default(),
             selected_suggestion_index: None,
@@ -517,9 +494,6 @@ impl FormState {
     }
 
     pub fn canonical_server_value(&self, index: usize, raw: &str) -> Result<String, String> {
-        if !self.is_search && self.fields.get(index).is_some_and(|field| field.field_type == common::field_type::FieldType::ExchangeRates(common::field_type::ExchangeRatesField::RateMode)) {
-            return common::field_type::RateMode::parse(raw).map(|mode| mode.as_str().to_string()).map_err(str::to_string);
-        }
         let canonical = self
             .field_semantics
             .get(index)
@@ -590,8 +564,15 @@ impl FormState {
         Ok(row_data)
     }
 
+    pub fn is_exchange_rate_field(&self, column: &str) -> bool {
+        use kompress_app::field_info::{FieldEditability, FieldOriginKind};
+        self.column_info.get(column).is_some_and(|info| {
+            info.origin == FieldOriginKind::Fx && info.editability == FieldEditability::AutoEditable
+        })
+    }
+
     pub fn is_overridable_field(&self, column: &str) -> bool {
-        self.is_overridable_copy(column) || self.table_scripts.iter()
+        self.is_exchange_rate_field(column) || self.is_overridable_copy(column) || self.table_scripts.iter()
             .any(|script| script.target_column == column && !script.enforcement.is_strict())
     }
 
@@ -610,7 +591,7 @@ impl FormState {
                     continue;
                 }
                 OverrideWrite::Manual(self.canonical_server_value(index, &self.values[index])?)
-            } else if was_manual || self.id == 0 {
+            } else if was_manual || (self.id == 0 && !self.is_exchange_rate_field(&field.data_key)) {
                 OverrideWrite::Automatic
             } else {
                 continue;
@@ -628,8 +609,6 @@ impl FormState {
                 && !self.quantity_ledger_fields.contains(&index)
                 && !self.server_owned_fields.contains(&index)
                 && !self.read_only_fields.contains(&index)
-                && !self.conversions.iter().any(|conversion| conversion.rate_date == Some(index)
-                    && matches!(conversion.mode(self), Ok(common::field_type::RateMode::None | common::field_type::RateMode::Rate)))
         })
     }
 
