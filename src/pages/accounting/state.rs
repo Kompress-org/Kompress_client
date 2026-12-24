@@ -312,6 +312,7 @@ pub enum Mutation {
         preview: String,
     },
     Reopen {
+        preview_token: String,
         profile: String,
         period: Period,
     },

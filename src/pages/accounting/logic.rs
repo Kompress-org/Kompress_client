@@ -241,7 +241,7 @@ async fn run(
             let page = &state.accounting.pages[&profile];
             let period = selected(state, &profile)?;
             model::check_reopen(&period, &page.periods, page.approval.approved)?;
-            return Ok(Some(confirm(state, Mutation::Reopen { profile, period })));
+            return Ok(Some(confirm(state, Mutation::Reopen { profile, period, preview_token: String::new() })));
         }
         AccountingAction::Approve => {
             clean(&state.accounting.pages[&profile])?;
@@ -476,10 +476,30 @@ pub fn mutate(
                     update_period(state, updated);
                     format!("Closed {}", period.label())
                 }
-                Mutation::Reopen { period, .. } => {
+                Mutation::Reopen { period, preview_token, .. } => {
+                    use crate::pages::forms::logic::{has_grpc_error_reason, save_review_message};
                     require_manage(grpc).await?;
-                    let updated =
-                        Period::try_from(grpc.reopen_accounting_period(period.id).await?)?;
+                    let updated = match grpc.reopen_accounting_period(period.id, preview_token.clone()).await {
+                        Err(error) if has_grpc_error_reason(&error, common::grpc_error::REVIEW_REQUIRED_REASON) => {
+                            let preview = grpc.preview_reopen_accounting_period(period.id).await?;
+                            let message = save_review_message(&preview);
+                            let (title, buttons) = if preview.preview_token.is_empty() {
+                                state.pending_save_review = None;
+                                (crate::tr!("save-review-unavailable"), vec![crate::tr!("common-ok")])
+                            } else {
+                                state.pending_save_review = Some(crate::state::app::state::PendingSaveReview::Reopen(
+                                    Mutation::Reopen {
+                                        profile: profile.clone(), period: period.clone(), preview_token: preview.preview_token,
+                                    },
+                                ));
+                                (crate::tr!("save-review-title"), vec!["Reopen period".into(), crate::tr!("common-cancel")])
+                            };
+                            return Ok(Some(AppAction::ShowDialog {
+                                title, message, buttons, purpose: crate::ui::DialogPurpose::ReviewSave { offset: 0 },
+                            }));
+                        }
+                        result => Period::try_from(result?)?,
+                    };
                     update_period(state, updated);
                     format!("Reopened {}", period.label())
                 }

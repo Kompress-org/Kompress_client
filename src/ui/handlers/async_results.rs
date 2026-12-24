@@ -285,7 +285,7 @@ pub(crate) fn show_save_confirmation(
         app_state.pending_save_review = None;
         let can_save = app_state.form_state_for_instance_ref(editor).is_some_and(|form| review.can_confirm(form));
         let (title, buttons) = if can_save {
-            app_state.pending_save_review = Some((editor.clone(), review.clone()));
+            app_state.pending_save_review = Some(crate::state::app::state::PendingSaveReview::Form(editor.clone(), review.clone()));
             (crate::tr!("save-review-title"), vec![crate::tr!("common-save"), crate::tr!("common-cancel")])
         } else {
             (crate::tr!("save-review-unavailable"), vec![crate::tr!("common-ok")])

@@ -250,6 +250,11 @@ impl CarryScope {
     }
 }
 
+pub enum PendingSaveReview {
+    Form(EditorInstanceId, crate::pages::forms::SaveReview),
+    Reopen(crate::pages::accounting::state::Mutation),
+}
+
 pub struct AppState {
     // Core editor state
     pub current_dir: String,
@@ -302,7 +307,7 @@ pub struct AppState {
     pub pending_form_version_save: Option<PendingFormVersionSave>,
     pub pending_post_as_new_path: Option<String>,
     pub pending_versioned_update_path: Option<String>,
-    pub pending_save_review: Option<(EditorInstanceId, crate::pages::forms::SaveReview)>,
+    pub pending_save_review: Option<PendingSaveReview>,
     pub pending_missing_account: Option<PendingMissingAccount>,
     #[cfg(feature = "ui-debug")]
     pub debug_state: Option<DebugState>,
