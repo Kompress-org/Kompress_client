@@ -35,6 +35,7 @@ fn table_columns(add_table_state: &AddTableState) -> Vec<ProtoColumnDefinition> 
                     MoneyMode::Exact => MoneyRounding::None.into(),
                 },
                 quantity_ledger: column.quantity_ledger,
+                ledger_override: column.quantity_ledger && column.overridable,
                 boolean_ledger: 0,
                 currency: column.currency.clone(),
                 required: column.required,

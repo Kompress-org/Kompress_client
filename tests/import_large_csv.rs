@@ -72,6 +72,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
             columns: vec![ColumnDefinition {
                 link_mode: 0,
                 quantity_ledger: false,
+                ledger_override: false,
                 boolean_ledger: 0,
                 name: "name".to_string(),
                 field_type: "text".to_string(),

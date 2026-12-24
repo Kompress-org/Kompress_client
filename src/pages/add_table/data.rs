@@ -236,11 +236,10 @@ impl AddTableState {
             && self.link_columns().next().is_some()
     }
 
-    /// Whether the column being added is a COPIED linked value, the only kind
-    /// a row may override.
     fn overridable_available(&self) -> bool {
-        parse_projection_type(&self.column_type_input).is_some()
-            && LinkMode::from_label(&self.column_link_mode_input) == Some(LinkMode::Copied)
+        (self.column_quantity_ledger_input == "yes" && FieldType::parse(&self.column_type_input).is_ok_and(|kind| kind.is_money()))
+            || (parse_projection_type(&self.column_type_input).is_some()
+                && LinkMode::from_label(&self.column_link_mode_input) == Some(LinkMode::Copied))
     }
 
     fn posting_enabled(&self) -> bool {
@@ -449,6 +448,7 @@ impl AddTableState {
                 String::new()
             };
             vec![common::proto::kompress::table_definition::LedgerPostingDefinition {
+                same_currency_source: false,
                 link_column: link.to_string(),
                 target_column: self.posting_target_input.trim().to_string(),
                 date_column,
