@@ -78,6 +78,7 @@ impl FormState {
                     && !self.is_reference_display(index)
                     && !self.is_child_reference(index)
                     && (manual != self.baseline_manual.contains_key(column)
+                        || self.value_overrides.get(column).and_then(|entry| entry.ledger.as_ref()).is_some_and(|review| review.confirmed)
                         || (value != baseline && (manual || !self.is_overridable_field(column))))
             });
     }
@@ -365,6 +366,14 @@ impl FormState {
         self.value_overrides.clear();
         self.hidden_script_values.clear();
         super::scripts::initialize_value_overrides(self, record.value_overrides)?;
+        for (column, point) in record.ledger_points {
+            let entry = self.value_overrides.entry(column).or_default();
+            if !entry.is_manual() {
+                let review = super::scripts::LedgerReview::from_point(point)?;
+                entry.expected = Some(common::iso_money::money_text(&review.balance));
+                entry.ledger = Some(review);
+            }
+        }
         self.currency_source_links.clear();
         self.paired_currencies = self.money_groups.iter().filter_map(|group| {
             let name = Self::currency_group_name(group)?;

@@ -180,6 +180,7 @@ pub(crate) struct AccountingPeriodDetails {
 #[derive(Debug, Clone)]
 pub struct LoadedFormRecord {
     value_overrides: Vec<ValueOverride>,
+    ledger_points: HashMap<String, common::proto::kompress::common::LedgerPoint>,
     data: HashMap<String, String>,
     resolved_links: HashMap<String, ResolvedTableLink>,
     position: u64,
@@ -205,6 +206,7 @@ impl LoadedFormRecord {
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
         Self {
             value_overrides: Vec::new(),
+            ledger_points: HashMap::new(),
             data,
             resolved_links: HashMap::new(),
             position,
@@ -218,6 +220,7 @@ impl LoadedFormRecord {
     ) -> Self {
         Self {
             value_overrides: response.value_overrides,
+            ledger_points: response.ledger_points,
             data: response.data,
             resolved_links: response.resolved_links,
             position,

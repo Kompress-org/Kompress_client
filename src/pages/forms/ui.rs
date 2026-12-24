@@ -31,6 +31,22 @@ pub fn render_form_page(
         .map(|(field, entry)| {
             let actual = form.get_display_value_for_field(index);
             let expected = entry.live_expected.as_deref().or(entry.expected.as_deref()).unwrap_or_default();
+            if let Some(review) = &entry.ledger {
+                use common::iso_money::money_text;
+                let currency = review.balance.currency().iso_alpha_code;
+                let position = |id: Option<i64>| id.map(|id| format!("#{id}")).unwrap_or_else(|| crate::tr!("forms-ledger-empty"));
+                let current = format!("{} {} {currency}", position(review.reference.entry_id), money_text(&review.balance));
+                let automatic = crate::tr!("forms-ledger-automatic", "balance" => current);
+                if let Some((original, balance)) = &review.original
+                    && review.moved() && form.values.get(index) == form.baseline_values.get(index)
+                {
+                    let before = format!("{} {} {currency}", position(original.entry_id), money_text(balance));
+                    let changed = crate::tr!("forms-ledger-changed", "before" => before);
+                    let carry = review.carry.as_ref().map(|value| format!(" · :keep_difference {} {currency}", money_text(value))).unwrap_or_default();
+                    return format!("{changed} · :keep_amount {actual}{carry} · {automatic}");
+                }
+                return format!("{actual} · {automatic}");
+            }
             if form.is_overridable_copy(&field.data_key) {
                 crate::tr!("forms-copied-override", "actual" => actual, "expected" => expected)
             } else {

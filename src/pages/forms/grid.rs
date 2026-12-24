@@ -68,6 +68,7 @@ impl FormGridState {
                     && !form.server_owned_fields.contains(&index)
                     && !form.read_only_fields.contains(&index)
                     && !form.quantity_ledger_fields.contains(&index)
+                    && !form.column_info.get(&field.data_key).is_some_and(|info| info.quantity_ledger)
                     && !form.is_reference_display(index)
                     && !form.is_filter_locked_field(index),
             })

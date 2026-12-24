@@ -41,11 +41,15 @@ impl FormState {
                 let kind = common::proto::kompress::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
                 kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)
             };
-            let value = match mode {
+            let mut value = match mode {
                 Some(OverrideWrite::Automatic) => CellWrite::automatic(),
                 Some(OverrideWrite::Manual(value)) => CellWrite::manual(plain(&value)?),
                 None => plain(raw)?.into(),
             };
+            if column.quantity_ledger && self.id != 0 {
+                value.ledger_reference = Some(self.value_overrides.get(field)
+                    .and_then(|entry| entry.ledger.as_ref()).ok_or_else(|| crate::tr!("forms-ledger-reload"))?.reference);
+            }
             converted.insert(field.clone(), value);
         }
         Ok(converted)
@@ -572,7 +576,10 @@ impl FormState {
     }
 
     pub fn is_overridable_field(&self, column: &str) -> bool {
-        self.is_exchange_rate_field(column) || self.is_overridable_copy(column) || self.table_scripts.iter()
+        self.column_info.get(column).is_some_and(|info| info.quantity_ledger
+            && info.editability == kompress_app::field_info::FieldEditability::AutoEditable)
+            || self.value_overrides.get(column).is_some_and(|entry| entry.ledger.is_some())
+            || self.is_exchange_rate_field(column) || self.is_overridable_copy(column) || self.table_scripts.iter()
             .any(|script| script.target_column == column && !script.enforcement.is_strict())
     }
 
@@ -587,7 +594,9 @@ impl FormState {
             }
             let was_manual = self.baseline_manual.contains_key(&field.data_key);
             let mode = if self.value_overrides.get(&field.data_key).is_some_and(|entry| entry.is_manual()) {
-                if was_manual && self.baseline_values.get(index) == Some(&self.values[index]) {
+                if was_manual && self.baseline_values.get(index) == Some(&self.values[index])
+                    && !self.value_overrides[&field.data_key].ledger.as_ref().is_some_and(|review| review.confirmed)
+                {
                     continue;
                 }
                 OverrideWrite::Manual(self.canonical_server_value(index, &self.values[index])?)

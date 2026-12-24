@@ -161,7 +161,7 @@ impl UiService {
         let quantity_ledger_columns = table_structure
             .columns
             .iter()
-            .filter(|column| column.quantity_ledger)
+            .filter(|column| column.quantity_ledger && column.read_only)
             .map(|column| column.name.clone())
             .collect::<std::collections::HashSet<_>>();
 

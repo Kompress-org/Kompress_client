@@ -91,6 +91,10 @@ pub enum KeybindAction {
     SaveVersion,
     #[strum(serialize = "reset_calculated")]
     ResetCalculated,
+    #[strum(serialize = "keep_amount")]
+    KeepLedgerAmount,
+    #[strum(serialize = "keep_difference")]
+    KeepLedgerDifference,
     #[strum(serialize = "go_to_definition")]
     GoToDefinition,
 

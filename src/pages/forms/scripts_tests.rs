@@ -1068,11 +1068,50 @@ mod tests {
     fn a_missing_or_invalid_stored_override_source_is_rejected() {
         let mut form = overridable_form();
         form.id = 1;
-        for source in [0, -1, 4] {
+        for source in [0, -1, 5] {
             let value = common::proto::kompress::tables_data::ValueOverride {
                 column: "unit".into(), source, ..Default::default()
             };
             assert!(initialize_value_overrides(&mut form, vec![value]).is_err());
+        }
+    }
+
+    #[test]
+    fn ledger_review_binds_all_three_actions_to_the_loaded_movement() {
+        use common::proto::kompress::common::{CellKind, LedgerPoint, LedgerReference, Money, cell_value::Kind, cell_write::Operation};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        use common::proto::kompress::tables_data::{OverrideSource, ValueOverride};
+
+        let money = |amount: &str| Money { amount: amount.into(), currency: "EUR".into() };
+        let point = |id, amount: &str| LedgerPoint {
+            reference: Some(LedgerReference { entry_id: Some(id) }), balance: Some(money(amount)),
+        };
+        let mut form = FormState::new("finance".into(), "basket".into(), vec![make_field("total", FieldType::Money, false)]);
+        form.id = 7;
+        form.values[0] = "99.99".into();
+        initialize_value_overrides(&mut form, vec![ValueOverride {
+            column: "total".into(), source: OverrideSource::QuantityLedger as i32,
+            ledger_decision: Some(point(2, "100.00")), ledger_current: Some(point(3, "120.00")),
+            keep_difference: Some(money("119.99")), ..Default::default()
+        }]).unwrap();
+        form.sync_baseline();
+        let schema = TableStructureResponse { columns: vec![TableColumn {
+            name: "total".into(), field_type: "money".into(), currency: "EUR".into(),
+            quantity_ledger: true, cell_kind: CellKind::Money as i32, ..Default::default()
+        }], ..Default::default() };
+        let writes = |form: &FormState| form.convert_save_data(&form.canonical_row_data().unwrap(), &schema).unwrap();
+        assert!(writes(&form).is_empty());
+        for (choice, amount) in [(KeepLedger::Amount, "99.99"), (KeepLedger::Difference, "119.99")] {
+            let mut draft = form.clone();
+            assert!(keep_ledger_value(&mut draft, 0, choice));
+            assert!(draft.has_unsaved_changes);
+            let write = writes(&draft).remove("total").unwrap();
+            assert_eq!(write.ledger_reference, Some(LedgerReference { entry_id: Some(3) }));
+            assert!(matches!(write.operation, Some(Operation::Manual(cell)) if cell.kind == Some(Kind::Money(money(amount)))));
+            assert!(reset_value_override(&mut draft, 0));
+            let reset = writes(&draft).remove("total").unwrap();
+            assert_eq!(reset.ledger_reference, write.ledger_reference);
+            assert!(matches!(reset.operation, Some(Operation::Automatic(_))));
         }
     }
 
@@ -1087,6 +1126,7 @@ mod tests {
                 overridden_at: "2026-11-21T00:00:00Z".into(),
                 overridden_by: None,
                 source: common::proto::kompress::tables_data::OverrideSource::Script as i32,
+                ..Default::default()
             },
         ]).unwrap();
         form.sync_baseline();

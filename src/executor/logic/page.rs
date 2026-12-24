@@ -347,11 +347,18 @@ impl ActionExecutor {
                 &action,
             ),
             Page::Form(path) => {
-                if matches!(action, ResolvedAction::Keybind(KeybindAction::ResetCalculated)) {
+                if let ResolvedAction::Keybind(command @ (KeybindAction::ResetCalculated
+                    | KeybindAction::KeepLedgerAmount | KeybindAction::KeepLedgerDifference)) = &action
+                {
+                    use crate::pages::forms::scripts::{KeepLedger, keep_ledger_value, reset_value_override};
                     let reset = state.editor_for_path(path).is_some_and(|editor| {
                         let index = editor.current_field();
                         let form = editor.data_provider_mut();
-                        !form.is_search && crate::pages::forms::scripts::reset_value_override(form, index)
+                        !form.is_search && match command {
+                            KeybindAction::KeepLedgerAmount => keep_ledger_value(form, index, KeepLedger::Amount),
+                            KeybindAction::KeepLedgerDifference => keep_ledger_value(form, index, KeepLedger::Difference),
+                            _ => reset_value_override(form, index),
+                        }
                     });
                     if reset {
                         let _ = crate::pages::forms::runtime::schedule_full_computed_refresh(grpc, state, path);
