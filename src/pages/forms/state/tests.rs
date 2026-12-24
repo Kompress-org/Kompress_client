@@ -87,6 +87,40 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_currency_is_saved_together_with_its_unchanged_amount() {
+        use common::proto::kompress::common::{CellKind, cell_value::Kind};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        let columns = ["Amount", "Mena", "Note"].map(|name| TableColumn {
+            name: name.into(),
+            field_type: if name == "Amount" { "money" } else { "text" }.into(),
+            cell_kind: if name == "Amount" { CellKind::Money } else { CellKind::Text } as i32,
+            currency_column: if name == "Amount" { "Mena" } else { "" }.into(),
+            ..Default::default()
+        }).to_vec();
+        let fields = columns.iter().map(|column| FieldDefinition {
+            original_display_name: column.name.clone(), display_name: column.name.clone(),
+            data_key: column.name.clone(), field_type: common::field_type::FieldType::parse(&column.field_type).unwrap(),
+            is_link: false, is_computed: false, link_target_table: None,
+        }).collect();
+        let schema = TableStructureResponse { columns, ..Default::default() };
+        let mut form = FormState::new("books".into(), "invoice".into(), fields);
+        form.id = 42;
+        form.values = ["10.50", "EUR", "draft"].map(str::to_owned).to_vec();
+        form.sync_baseline();
+        let save = |form: &FormState| form.convert_save_data(&form.canonical_row_data().unwrap(), &schema).unwrap();
+
+        form.set_field_value(2, "sent".into());
+        assert_eq!(save(&form).into_keys().collect::<Vec<_>>(), ["Note"]);
+        form.sync_baseline();
+        form.set_field_value(1, "CZK".into());
+        let saved = save(&form);
+        assert_eq!(saved.len(), 2);
+        assert!(saved.contains_key("Mena"));
+        let Some(Kind::Money(money)) = &saved["Amount"].plain_value().unwrap().kind else { panic!("expected money") };
+        assert_eq!((money.amount.as_str(), money.currency.as_str()), ("10.50", "CZK"));
+    }
+
+    #[test]
     fn fixed_currency_is_shown_but_never_written_or_passed_to_scripts() {
         use common::proto::kompress::table_structure::TableColumn;
         let columns = [TableColumn {

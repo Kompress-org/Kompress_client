@@ -77,6 +77,7 @@ mod relationship_tests {
             table_kind: common::proto::kompress::table_definition::ManagedTableKind::Dynamic.into(),
             global: false,
             profile_name: "test_profile".to_string(),
+            ..Table::default()
         }
     }
 

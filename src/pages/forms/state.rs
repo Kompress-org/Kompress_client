@@ -58,6 +58,7 @@ pub struct FormState {
     pub is_global: bool,
     pub confirm_versioned_update: bool,
     pub confirmed_affected_profiles: Vec<String>,
+    pub confirmed_review: Option<common::proto::kompress::tables_data::PutTableDataConfirmedRequest>,
     /// Highest visible row id in ID mode; exact visible-row count in position
     /// mode or when `active_filter` is set.
     pub total_count: u64,
@@ -138,7 +139,6 @@ pub struct FormState {
     /// Scripts read those columns from here; it is empty on a new row.
     pub stored_row_data: HashMap<String, String>,
     /// Script results for targets the form does not show, set by every recompute.
-    /// A save submits them, because the server checks every script target.
     pub hidden_script_values: HashMap<String, String>,
     pub table_column_types: HashMap<String, HashMap<String, common::field_type::FieldType>>,
     pub column_money_rounding: HashMap<String, MoneyRounding>,

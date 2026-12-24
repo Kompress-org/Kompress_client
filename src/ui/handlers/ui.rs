@@ -682,7 +682,6 @@ pub async fn run_ui() -> Result<()> {
                 let (save_needs_redraw, action_macro_completion) = process_form_save_result(
                     &mut save_form_result_receiver,
                     &mut app_state,
-                    &grpc_client,
                     &mut event_handler.tui.focus,
                 );
                 needs_redraw |= save_needs_redraw;

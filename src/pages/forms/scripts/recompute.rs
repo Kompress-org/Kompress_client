@@ -1,4 +1,4 @@
-pub fn has_calculated_link(form: &FormState) -> bool {
+fn has_calculated_link(form: &FormState) -> bool {
     form.table_scripts.iter().any(|script| {
         script.client_evaluable && script.target_column_type.link_target().is_some()
     })
@@ -28,7 +28,10 @@ async fn refresh_linked_context(
         load_script_cache(grpc_client, form).await?;
         return Ok(None);
     }
-    let overrides = crate::pages::forms::logic::linked_write_modes(form)?;
+    let overrides = kompress_app::scripts::ValueWrites {
+        submitted: form.override_writes().map_err(anyhow::Error::msg)?,
+        stored_manual: form.baseline_manual.clone(),
+    };
     let mut pending = kompress_app::scripts::ScriptWriteBatch {
         scripts: form.table_scripts.clone(),
         sources: form.linked_value_sources.clone(),
@@ -41,7 +44,7 @@ async fn refresh_linked_context(
             let row = candidate.script_row_data().map_err(anyhow::Error::msg)?;
             copies.extend(kompress_app::scripts::saved_linked_values(
                 grpc_client, &form.profile_name, &batch.sources, &form.stored_row_data,
-                &row, &HashSet::new(), &overrides,
+                &row, &overrides,
             ).await?);
             candidate.apply_saved_linked_values(copies.clone());
         }

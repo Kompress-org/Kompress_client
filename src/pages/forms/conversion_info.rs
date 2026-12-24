@@ -126,7 +126,7 @@ pub struct ConversionPreview {
     pub error: Option<String>,
 }
 
-fn money_label(money: &Money) -> String {
+pub(super) fn money_label(money: &Money) -> String {
     common::iso_money::money_from_proto(money)
         .map(|value| format!("{} {}", common::iso_money::money_text(&value), money.currency))
         .unwrap_or_else(|error| error.to_string())

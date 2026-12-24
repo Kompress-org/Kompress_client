@@ -64,43 +64,6 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
     }
 }
 
-pub(super) fn linked_write_modes(form_state: &FormState) -> Result<kompress_app::scripts::ValueWrites> {
-    Ok(kompress_app::scripts::ValueWrites {
-        submitted: form_state.override_writes().map_err(anyhow::Error::msg)?,
-        stored_manual: form_state.baseline_manual.clone(),
-    })
-}
-
-/// Puts the copied values the server will store into the form before a save, by
-/// the server's rule, so scripts calculate from them.
-pub async fn load_link_projections(
-    grpc_client: &mut GrpcClient,
-    form_state: &mut FormState,
-) -> Result<()> {
-    // Script-generated links must settle before their projections can be loaded.
-    if scripts::has_calculated_link(form_state)
-        || form_state.linked_value_sources.is_empty()
-        || (form_state.table_scripts.is_empty()
-            && !form_state.linked_value_sources.iter().flat_map(|source| &source.columns).any(|column| column.overridable))
-    {
-        return Ok(());
-    }
-    let row_data = form_state.script_row_data().map_err(anyhow::Error::msg)?;
-    let overrides = linked_write_modes(form_state)?;
-    let values = kompress_app::scripts::saved_linked_values(
-        grpc_client,
-        &form_state.profile_name,
-        &form_state.linked_value_sources,
-        &form_state.stored_row_data,
-        &row_data,
-        &std::collections::HashSet::new(),
-        &overrides,
-    )
-    .await?;
-    form_state.apply_saved_linked_values(values);
-    Ok(())
-}
-
 include!("logic/persistence.rs");
 include!("logic/interaction.rs");
 include!("logic/delete.rs");
@@ -118,23 +81,6 @@ mod tests {
     use crate::pages::forms::{FieldDefinition, FormFilter, FormState};
     use crate::state::app::state::AppState;
     use std::collections::HashMap;
-
-    #[test]
-    fn recognizes_computed_value_mismatch_status_through_error_context() {
-        let mut status = tonic::Status::failed_precondition("computed value changed");
-        status.metadata_mut().insert(
-            common::grpc_error::ERROR_REASON_METADATA_KEY,
-            tonic::metadata::MetadataValue::from_static(
-                common::grpc_error::COMPUTED_VALUE_MISMATCH_REASON,
-            ),
-        );
-        let error = anyhow::Error::new(status).context("save request failed");
-
-        assert!(super::is_computed_value_mismatch(&error));
-        assert!(!super::is_computed_value_mismatch(&anyhow::anyhow!(
-            "ordinary save failure"
-        )));
-    }
 
     #[test]
     fn reads_structured_missing_account_details() {
@@ -209,41 +155,68 @@ mod tests {
     }
 
     #[test]
-    fn calculation_approval_belongs_to_the_displayed_revision_and_edit() {
-        let mut form = form_state(1, 1);
-        form.id = 42;
-        form.row_revision = 3;
-        form.set_table_scripts(vec![FormTableScript {
-            id: 1, target_column: "name".into(), target_column_type: common::field_type::FieldType::Text,
-            script: String::new(), description: String::new(), display_equation: String::new(),
-            dependencies: Vec::new(), client_evaluable: true, enforcement: Default::default(),
-        }]);
-        form.values[0] = "shown".into();
-        let review = super::CalculationReview {
-            displayed: super::DisplayedScripts::capture(&form).unwrap(),
-            changes: vec![kompress_app::scripts::ScriptChange {
-                column: "name".into(), before: "shown".into(), after: "approved".into(), currency: String::new(),
-            }],
+    fn save_review_lists_changes_and_blocked_columns_in_order() {
+        use common::proto::kompress::common::{CellValue, Money, cell_value::Kind};
+        use common::proto::kompress::tables_data::{
+            DuplicateValueChange, OwnerMove, OwnerMovePreview, owner_move_preview::RecordChange,
         };
-        let mut newer = form.clone();
-        newer.edit_version += 1;
-        assert!(!review.approve(&mut newer));
-        assert_eq!(newer.values[0], "shown");
-        let mut draft = form.clone();
-        draft.post_operation();
-        assert!(!review.approve(&mut draft));
-        let mut other = form.clone();
-        other.id += 1;
-        assert!(!review.approve(&mut other));
-        let mut refreshed = form.clone();
-        refreshed.values[0] = "updated".into();
-        assert!(!review.approve(&mut refreshed));
-        form.row_revision += 1;
-        assert!(!review.approve(&mut form));
-        form.row_revision -= 1;
-        assert!(review.approve(&mut form));
-        assert_eq!(form.values[0], "approved");
-        assert!(!review.approve(&mut form));
+        let money = |amount: &str| Some(CellValue {
+            kind: Some(Kind::Money(Money { amount: amount.into(), currency: "EUR".into() })),
+        });
+        let preview = OwnerMovePreview {
+            owner: Some(OwnerMove { table_name: "orders".into(), old_id: 7, new_id: 12 }),
+            changes: vec![DuplicateValueChange {
+                column: "price".into(), before: money("10.5"), after: money("14.123"),
+                ..Default::default()
+            }],
+            records: vec![RecordChange {
+                table_name: "accounts".into(),
+                id: 8,
+                changes: vec![DuplicateValueChange {
+                    column: "balance".into(), before: money("1"), after: money("-2.623"),
+                    ..Default::default()
+                }],
+                blocked_columns: vec!["balance".into()],
+            }],
+            hidden_records: 2,
+            ..Default::default()
+        };
+        assert_eq!(super::save_review_message(&preview), [
+            "Owner orders: #7 → #12",
+            "This record",
+            "price: 10.50 EUR → 14.123 EUR",
+            "accounts #8",
+            "balance: 1.00 EUR → -2.623 EUR",
+            "Columns with a negative balance: balance",
+            "Additional records you cannot view: 2",
+        ].join("\n"));
+    }
+
+    #[test]
+    fn save_review_is_forgotten_after_an_edit() {
+        use common::proto::kompress::tables_data::{PutTableDataConfirmedRequest, PutTableDataRequest};
+        let mut form = form_state(1, 1);
+        form.id = 1;
+        form.set_field_value_with_mode(0, "reviewed".into(), true);
+        let mut review = super::SaveReview {
+            edit_version: form.edit_version,
+            request: PutTableDataConfirmedRequest {
+                update: Some(PutTableDataRequest { id: form.id, ..Default::default() }),
+                expected_affected_profiles: vec!["other".into()],
+                ..Default::default()
+            },
+            preview: Default::default(),
+        };
+        assert!(!review.clone().confirm(&mut form));
+        review.preview.preview_token = "token".into();
+        assert!(review.clone().confirm(&mut form));
+        let confirmed = form.confirmed_review.as_ref().unwrap();
+        assert_eq!(confirmed.owner_move.as_ref().unwrap().preview_token, "token");
+        assert_eq!(confirmed.expected_affected_profiles, ["other"]);
+        form.set_field_value_with_mode(0, "edited".into(), true);
+        assert!(!review.confirm(&mut form));
+        assert!(form.confirmed_review.is_none());
+        assert!(form.has_unsaved_changes);
     }
 
     #[test]

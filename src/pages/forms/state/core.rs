@@ -8,16 +8,26 @@ impl FormState {
         use kompress_app::scripts::OverrideWrite;
         let mut writes = self.override_writes()?;
         let mut converted = HashMap::new();
-        for (field, raw) in data {
+        for (index, definition) in self.fields.iter().enumerate() {
+            if definition.is_computed { continue; }
+            let field = &definition.data_key;
+            let Some(raw) = data.get(field) else { continue };
             let mode = writes.remove(field);
-            if mode.is_none() && self.is_overridable_field(field) {
-                continue;
-            }
             let column = schema.columns.iter().find(|column| &column.name == field)
                 .ok_or_else(|| format!("Unknown column '{field}'"))?;
+            let edited = |index: usize| self.baseline_values.get(index) != self.values.get(index)
+                || self.company_autocomplete.selected.contains_key(&index);
+            let changed = if self.id == 0 {
+                !raw.is_empty()
+            } else {
+                // A new currency applies to its amounts only when they are sent with it.
+                edited(index) || self.fields.iter().position(|field| field.data_key == column.currency_column).is_some_and(edited)
+            };
+            if mode.is_none() && (!changed || self.is_overridable_field(field)) {
+                continue;
+            }
             let plain = |raw: &str| {
-                if let Some(index) = self.fields.iter().position(|item| &item.data_key == field)
-                    && let Some(&(id, version)) = self.company_autocomplete.selected.get(&index)
+                if let Some(&(id, version)) = self.company_autocomplete.selected.get(&index)
                     && raw.parse::<i64>().ok() == Some(id)
                 {
                     return kompress_app::value::accepted_link_value(id, version);
@@ -383,6 +393,7 @@ impl FormState {
             is_global: false,
             confirm_versioned_update: false,
             confirmed_affected_profiles: Vec::new(),
+            confirmed_review: None,
             total_count: 0,
             current_position: 1,
             loaded_position: 1,
@@ -611,7 +622,8 @@ impl FormState {
 
     pub fn canonical_row_data(&self) -> Result<HashMap<String, String>, String> {
         self.canonical_values(|index| {
-            !self.is_reference_display(index)
+            !self.fields[index].is_computed
+                && !self.is_reference_display(index)
                 && !self.is_child_reference(index)
                 && !self.quantity_ledger_fields.contains(&index)
                 && !self.server_owned_fields.contains(&index)

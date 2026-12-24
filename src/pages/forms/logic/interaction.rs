@@ -396,17 +396,13 @@ pub fn handle_side_effect(
                     .block_on(crate::pages::forms::event::save_form(state, &path, grpc))
             });
             if let Err(error) = saved {
+                let editor = state.editor_instance_for_path(&path);
+                if crate::ui::handlers::async_results::show_save_confirmation(state, orchestrator, &editor, &error) {
+                    return tui_pages::ActionExecution::Failed;
+                }
                 state.interaction.command_message =
                     crate::tr!("status-save-failed", "error" => error.to_string());
-                if error.is::<CalculationReview>() {
-                    crate::dialog::functions::show_dialog(
-                        orchestrator,
-                        &crate::tr!("dialog-computed-values-changed-title"),
-                        &error.to_string(),
-                        vec![crate::tr!("common-ok")],
-                        crate::ui::handlers::context::DialogPurpose::ComputedValuesChanged,
-                    );
-                } else if is_row_stale(&error) {
+                if is_row_stale(&error) {
                     crate::dialog::functions::show_dialog(
                         orchestrator,
                         &crate::tr!("dialog-row-stale-title"),

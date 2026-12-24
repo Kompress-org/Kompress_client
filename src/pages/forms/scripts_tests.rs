@@ -734,7 +734,7 @@ mod tests {
         recompute_script_fields(&mut form, true).expect("the later subtotal calculation resolves the first-pass error");
 
         assert_eq!(form.values, vec!["7", "8.00", "16.00"]);
-        assert!(form.has_unsaved_changes());
+        assert!(!form.has_unsaved_changes());
     }
 
     #[test]
@@ -978,6 +978,33 @@ mod tests {
         recompute_script_fields(&mut form, false).unwrap();
         assert_eq!(form.values, ["12", "12", "24", "1"]);
         assert!(!form.value_overrides.contains_key("unit"));
+    }
+
+    #[test]
+    fn save_sends_changed_inputs_and_manual_values_without_strict_previews() {
+        use common::proto::kompress::common::{CellKind, cell_value::Kind, cell_write::Operation};
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        use tui_pages::canvas::DataProvider;
+
+        let mut form = overridable_form();
+        form.id = 42;
+        form.values = ["10", "10", "20", "3"].map(str::to_owned).to_vec();
+        form.sync_baseline();
+        form.set_field_value(1, "7".into());
+        form.set_field_value(3, String::new());
+        recompute_script_fields(&mut form, false).unwrap();
+        assert_eq!(form.script_row_data().unwrap()["total"], "14");
+
+        let schema = TableStructureResponse { columns: form.fields.iter().map(|field| TableColumn {
+            name: field.data_key.clone(), field_type: "int".into(), cell_kind: CellKind::Integer as i32,
+            ..Default::default()
+        }).collect() };
+        let inputs = form.canonical_row_data().unwrap();
+        assert!(!inputs.contains_key("total"));
+        let writes = form.convert_save_data(&inputs, &schema).unwrap();
+        assert_eq!(writes.len(), 2);
+        assert!(matches!(&writes["unit"].operation, Some(Operation::Manual(value)) if value.kind == Some(Kind::Integer(7))));
+        assert!(matches!(writes["note"].plain_value().unwrap().kind, Some(Kind::Empty(_))));
     }
 
     #[test]

@@ -294,6 +294,11 @@ impl ActionExecutor {
         pane_editors: &mut PaneEditors,
         action_ticket: tui_pages::ActionTicket,
     ) -> RoutingOutcome<AppAction> {
+        if matches!(nav, KeybindDefaults::Up | KeybindDefaults::Down)
+            && crate::dialog::ui::scroll_review(orchestrator, matches!(nav, KeybindDefaults::Down))
+        {
+            return RoutingOutcome::none();
+        }
         match nav {
             KeybindDefaults::Up | KeybindDefaults::Left | KeybindDefaults::Prev => {
                 orchestrator.apply_client_focus_intent(FocusIntent::Prev);

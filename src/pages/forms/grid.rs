@@ -66,6 +66,8 @@ impl FormGridState {
                 display_name: field.original_display_name.clone(),
                 editable: !field.is_computed
                     && !form.server_owned_fields.contains(&index)
+                    && !form.read_only_fields.contains(&index)
+                    && !form.quantity_ledger_fields.contains(&index)
                     && !form.is_reference_display(index)
                     && !form.is_filter_locked_field(index),
             })
