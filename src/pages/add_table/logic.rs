@@ -68,6 +68,7 @@ async fn handle_save_table_action(
         table_name: add_table_state.table_name.clone(),
         columns,
         indexes,
+        unique_groups: Vec::new(),
         profile_name: add_table_state.profile_name.clone(),
         row_display_columns: add_table_state.row_display_columns.clone(),
         accounting_currency: if add_table_state.creating_new_profile {
