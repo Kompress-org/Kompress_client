@@ -82,6 +82,7 @@ async fn imports_more_than_one_chunk() -> anyhow::Result<()> {
                 linked_value: None,
                 row_currency: None,
                 exchange_rate: None,
+                link_conditions: Vec::new(),
                 ledger_postings: Vec::new(),
                 child_reference: None,
                 accounting: None,
