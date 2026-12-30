@@ -233,6 +233,7 @@ pub struct PendingFormDelete {
 #[derive(Debug, Clone)]
 pub struct PendingFormVersionSave {
     pub path: String,
+    pub request: common::proto::kompress::tables_data::CreateRecordVersionRequest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,7 +307,6 @@ pub struct AppState {
     pub pending_form_delete: Option<PendingFormDelete>,
     pub pending_form_version_save: Option<PendingFormVersionSave>,
     pub pending_post_as_new_path: Option<String>,
-    pub pending_versioned_update_path: Option<String>,
     pub pending_save_review: Option<PendingSaveReview>,
     pub pending_missing_account: Option<PendingMissingAccount>,
     #[cfg(feature = "ui-debug")]
@@ -413,7 +413,6 @@ impl AppState {
             pending_form_delete: None,
             pending_form_version_save: None,
             pending_post_as_new_path: None,
-            pending_versioned_update_path: None,
             pending_save_review: None,
             pending_missing_account: None,
 

@@ -354,7 +354,8 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                     None
                 } else {
                     let row = client.get_table_data(profile, DIRECTORY_TABLE.into(), selection.id).await?;
-                    anyhow::ensure!(row.row_version == selection.version && selection.version > 0,
+                    anyhow::ensure!(selection.version > 0
+                        && row.data.get("row_revision").and_then(|v| v.parse().ok()) == Some(selection.version),
                         "Company changed during selection. Repeat the lookup.");
                     Some(row)
                 };
@@ -431,7 +432,10 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 form.resolved_links.insert(column, ResolvedTableLink {
                     id: selection.id,
                     saved: Some(ResolvedTableLinkVersion {
-                        version: selection.version, data: row.data,
+                        live: false,
+                        links: HashMap::new(),
+                        revision: selection.version,
+                        data: row.data,
                         row_display_values: row.row_display_values, row_display_columns: row.row_display_columns,
                     }),
                     ..Default::default()

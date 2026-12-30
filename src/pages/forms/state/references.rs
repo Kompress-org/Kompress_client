@@ -15,6 +15,12 @@ impl FormState {
             .unwrap_or(false)
     }
 
+    fn held_lookup(&self, index: usize) -> bool {
+        let link = self.company_source_fields.get(&index).map_or(index, |(link, _)| *link);
+        self.lookups_suspended && self.is_link_field(link)
+            && self.link_modes.get(&self.fields[link].data_key) != Some(&LinkMode::Copied)
+    }
+
     pub fn invalidate_pending_computed_recompute(&mut self) {
         self.computed_recompute_version = self.computed_recompute_version.wrapping_add(1);
     }
@@ -85,7 +91,7 @@ impl FormState {
     pub fn set_field_value_with_mode(&mut self, index: usize, value: String, mark_unsaved: bool) {
         if self.is_search { self.set_field_value(index, value); return; }
         if self.is_child_reference(index) { return; }
-        if !self.filter_allows_value(index, &value) {
+        if self.held_lookup(index) || !self.filter_allows_value(index, &value) {
             return;
         }
         let changed = match self.values.get_mut(index) {
@@ -136,10 +142,6 @@ impl FormState {
     }
 
     /// Link fields holding a row id whose display parts are not known yet.
-    ///
-    /// A record loaded from the server carries only the foreign key, so the
-    /// referenced row has to be looked up before the field can show anything
-    /// but a bare id.
     pub fn pending_link_hydrations(&self) -> Vec<PendingLinkHydration> {
         self.fields
             .iter()
@@ -157,19 +159,19 @@ impl FormState {
                             })))
             })
             .filter_map(|(index, field)| {
+                let id = self.values.get(index)?.trim().parse::<i64>().ok()?;
+                let stored = self.stored_row_data.get(&field.data_key).and_then(|value| value.parse::<i64>().ok());
+                if stored == Some(id) && !self.resolved_links.get(&field.data_key).is_some_and(|link| link.id == id)
+                    && (self.held_lookup(index) || self.link_modes.get(&field.data_key) == Some(&LinkMode::Copied)
+                        || self.column_info.get(&field.data_key).and_then(|info| super::column_info_menu::linked_value_mode(self, info))
+                            == Some(kompress_app::field_info::ColumnLinkMode::Copied))
+                {
+                    return None;
+                }
                 Some(PendingLinkHydration {
                     field_index: index,
                     table_name: field.link_target_table.clone()?,
-                    id: self.values.get(index)?.trim().parse::<i64>().ok()?,
-                    version: if self.link_modes.get(&field.data_key) == Some(&LinkMode::Copied) {
-                        self.resolved_links.get(&field.data_key)
-                            .filter(|link| Some(link.id) == self.values.get(index).and_then(|value| value.trim().parse::<i64>().ok()))
-                            .and_then(|link| link.saved.as_ref())
-                            .map(|saved| saved.version)
-                            .unwrap_or(0)
-                    } else {
-                        0
-                    },
+                    id,
                 })
             })
             .collect()
@@ -264,6 +266,9 @@ impl FormState {
         self.pending_post_operation = None;
         self.id = 0;
         self.row_revision = 0;
+        self.version_review_token.clear();
+        self.lookups_suspended = false;
+        self.pending_version = None;
         for (index, value) in self.values.iter_mut().enumerate() {
             if self.quantity_ledger_fields.contains(&index) {
                 *value = "0".to_string();
@@ -359,6 +364,9 @@ impl FormState {
             .and_then(|revision| revision.parse::<i64>().ok())
             .unwrap_or(0);
         self.stored_row_data = record.data;
+        self.version_review_token = record.version_review_token;
+        self.lookups_suspended = record.lookups_suspended;
+        self.pending_version = None;
         for reference in self.child_references.keys() {
             self.stored_row_data.remove(&self.fields[*reference].data_key);
         }

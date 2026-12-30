@@ -129,7 +129,7 @@ fn client_action(function: KeyFunction) -> Option<ResolvedAction> {
         F::PreviousEntry => keybind(K::PreviousEntry),
         F::NextEntry => keybind(K::NextEntry),
         F::DeleteEntry => keybind(K::DeleteEntry),
-        F::SaveVersion => keybind(K::SaveVersion),
+        F::SaveVersion => keybind(K::SaveVersion(None)),
         F::GoToDefinition => keybind(K::GoToDefinition),
         F::FindFilePaletteToggle => cmd(C::FindFilePaletteToggle),
         F::PickerToggle => cmd(C::PickerToggle),
@@ -341,9 +341,9 @@ fn original_registry() -> tui_pages::ActionRegistry<ResolvedAction> {
         )
         .modes(NOR),
         BindableActionInfo::new(
-            ResolvedAction::Keybind(K::SaveVersion),
+            ResolvedAction::Keybind(K::SaveVersion(None)),
             "save_version",
-            "Save the current table-row version",
+            "Create a version of the saved record and related data",
         )
         .modes(NOR),
         BindableActionInfo::new(

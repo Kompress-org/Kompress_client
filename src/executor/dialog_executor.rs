@@ -183,14 +183,14 @@ impl ActionExecutor {
                     if let Some(pending) = state.pending_form_version_save.take() {
                         return Some(AppAction::SaveFormRowVersion {
                             path: pending.path,
-                            save_after: false,
+                            request: pending.request,
                         });
                     }
                     return None;
                 }
 
                 state.pending_form_version_save = None;
-                state.interaction.command_message = "Saving the row version was cancelled.".to_string();
+                state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
 
             Some(DialogPurpose::ConfirmPostAsNew) => {
@@ -216,25 +216,6 @@ impl ActionExecutor {
                     && let Some(form) = state.form_state_for_path(&path)
                     && review.confirm(form)
                 {
-                    return Some(AppAction::FormSave { path });
-                }
-                state.interaction.command_message = crate::tr!("status-save-cancelled");
-            }
-
-            Some(DialogPurpose::ConfirmVersionedUpdate) => {
-                let Some(path) = state.pending_versioned_update_path.take() else {
-                    return None;
-                };
-                if index == 0 {
-                    return Some(AppAction::SaveFormRowVersion {
-                        path,
-                        save_after: true,
-                    });
-                }
-                if index == 1 {
-                    if let Some(form) = state.form_state_for_path(&path) {
-                        form.confirm_versioned_update = true;
-                    }
                     return Some(AppAction::FormSave { path });
                 }
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
