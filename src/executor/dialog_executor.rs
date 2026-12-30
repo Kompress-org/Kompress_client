@@ -221,19 +221,6 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-save-cancelled");
             }
 
-            Some(DialogPurpose::ConfirmVersionedUpdate) => {
-                let Some(path) = state.pending_versioned_update_path.take() else {
-                    return None;
-                };
-                if index == 0 {
-                    if let Some(form) = state.form_state_for_path(&path) {
-                        form.confirm_versioned_update = true;
-                    }
-                    return Some(AppAction::FormSave { path });
-                }
-                state.interaction.command_message = crate::tr!("status-save-cancelled");
-            }
-
             Some(DialogPurpose::MissingAccount) => {
                 let pending = state.pending_missing_account.take()?;
                 if index == 0 {

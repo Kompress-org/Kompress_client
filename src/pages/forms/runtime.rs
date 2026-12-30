@@ -649,11 +649,11 @@ pub fn process_pending_updates(
             let profile_name = state.profile_name.clone();
             let editor_instance = editor_instance.clone();
             let sender = app_state.forms_runtime.link_projection_sender.clone();
-            let mut client = grpc_client.clone();
+            let client = grpc_client.clone();
             app_state.forms_runtime.begin_job();
             tokio::spawn(async move {
                 let data = client
-                    .get_table_data_version(profile_name, load.table_name, load.id, 0)
+                    .get_table_data(profile_name, load.table_name, load.id)
                     .await
                     .map(|response| response.data)
                     .map_err(|error| error.to_string());

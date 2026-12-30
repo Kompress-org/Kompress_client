@@ -24,7 +24,6 @@ pub enum DialogPurpose {
     MissingAccount,
     RowStale,
     ConfirmPostAsNew,
-    ConfirmVersionedUpdate,
     ReviewSave { offset: usize },
     ComputedRefreshFailed,
     ExportFailed,

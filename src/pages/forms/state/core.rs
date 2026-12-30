@@ -229,8 +229,9 @@ impl FormState {
             if let Some(link) = self.resolved_links.get(&field.data_key)
                 && let Some(saved) = link.saved.as_ref()
             {
-                if copied {
-                    rows.push(("Saved version".to_string(), saved.version.to_string()));
+                let accepted = link.baseline.as_ref().or(copied.then_some(saved));
+                if let Some(position) = accepted {
+                    rows.push(("Accepted revision".to_string(), position.revision.to_string()));
                 }
                 let status = ResolvedTableLinkStatus::try_from(link.status)
                     .unwrap_or(ResolvedTableLinkStatus::Unavailable);
@@ -238,8 +239,8 @@ impl FormState {
                     "Status".to_string(),
                     match status {
                         ResolvedTableLinkStatus::Current => "Current".to_string(),
-                        ResolvedTableLinkStatus::Superseded if copied => {
-                            "Newer version available".to_string()
+                        ResolvedTableLinkStatus::Superseded if accepted.is_some() => {
+                            "Source changed".to_string()
                         }
                         ResolvedTableLinkStatus::Superseded => "Current".to_string(),
                         ResolvedTableLinkStatus::Unavailable => {
@@ -252,9 +253,10 @@ impl FormState {
                     },
                 ));
 
-                let newer = if copied { link.newer.as_ref() } else { None };
+                let newer = accepted.and(link.newer.as_ref());
+                let saved = accepted.unwrap_or(saved);
                 if let Some(newer) = newer {
-                    rows.push(("Current version".to_string(), newer.version.to_string()));
+                    rows.push(("Current revision".to_string(), newer.revision.to_string()));
                 }
                 let changed = newer
                     .map(|newer| newer.changed_fields.iter().collect::<HashSet<_>>())
@@ -374,8 +376,6 @@ impl FormState {
             profile_name,
             table_name,
             is_global: false,
-            confirm_versioned_update: false,
-            confirmed_affected_profiles: Vec::new(),
             confirmed_review: None,
             total_count: 0,
             current_position: 1,

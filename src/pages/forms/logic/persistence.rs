@@ -120,33 +120,6 @@ pub fn missing_account_details(error: &anyhow::Error) -> Option<MissingAccountDe
     })
 }
 
-pub fn is_versioned_update_confirmation(error: &anyhow::Error) -> bool {
-    has_grpc_error_reason(
-        error,
-        common::grpc_error::VERSIONED_UPDATE_CONFIRMATION_REASON,
-    )
-}
-
-pub fn versioned_update_affected_profiles(error: &anyhow::Error) -> Vec<String> {
-    error
-        .chain()
-        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
-        .and_then(|status| {
-            status
-                .metadata()
-                .get(common::grpc_error::AFFECTED_PROFILES_METADATA_KEY)
-        })
-        .and_then(|value| value.to_str().ok())
-        .map(|profiles| {
-            profiles
-                .split(',')
-                .filter(|profile| !profile.is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 pub(crate) fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
     error
         .chain()
@@ -348,24 +321,18 @@ async fn update_form_row(
         data,
         expected_revision: form.row_revision,
     };
-    let mut request = PutTableDataConfirmedRequest::default();
-    let result = if form.confirm_versioned_update {
-        request.expected_affected_profiles = form.confirmed_affected_profiles.clone();
-        request.update = Some(update);
-        grpc_client.put_table_data_confirmed(request.clone()).await
-    } else {
-        let result = grpc_client.put_table_data(
-            update.profile_name.clone(), update.table_name.clone(), update.id,
-            update.data.clone(), update.expected_revision,
-        ).await;
-        request.update = Some(update);
-        result
-    };
+    let result = grpc_client.put_table_data(
+        update.profile_name.clone(), update.table_name.clone(), update.id,
+        update.data.clone(), update.expected_revision,
+    ).await;
     let error = match result {
         Err(error) if has_grpc_error_reason(&error, common::grpc_error::REVIEW_REQUIRED_REASON) => error,
         other => return other,
     };
-    request.owner_move = Some(Default::default());
+    let request = PutTableDataConfirmedRequest {
+        update: Some(update),
+        owner_move: Some(Default::default()),
+    };
     let preview = grpc_client.preview_owner_move(request.clone()).await?;
     Err(error.context(SaveReview { preview, request, edit_version: form.edit_version }))
 }
@@ -446,8 +413,6 @@ async fn persist_form_state(
         };
 
         if response.success {
-            form_state.confirm_versioned_update = false;
-            form_state.confirmed_affected_profiles.clear();
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
             scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
@@ -691,7 +656,7 @@ pub async fn revert(
                 }
                 clear_draft = true;
                 refresh_computed = true;
-                "Changes discarded, reloaded last saved version".to_string()
+                "Changes discarded, reloaded record".to_string()
             }
         }
     } else {

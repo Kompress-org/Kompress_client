@@ -37,14 +37,16 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
     }
     let profile_name = form_state.profile_name.clone();
     for pending in form_state.pending_link_hydrations() {
-        let response = grpc_client
-            .get_table_data_version(
-                profile_name.clone(),
-                pending.table_name.clone(),
-                pending.id,
-                pending.version,
-            )
-            .await;
+        if let Some(resolved) = form_state.resolved_links.get(&form_state.fields[pending.field_index].data_key)
+            .filter(|link| link.id == pending.id)
+        {
+            if let Some(saved) = resolved.saved.clone() {
+                form_state.apply_link_hydration(pending.field_index, &saved.row_display_values, pending.id);
+                form_state.apply_link_projection_hydration(pending.field_index, pending.id, &saved.data);
+            }
+            continue;
+        }
+        let response = grpc_client.get_table_data(profile_name.clone(), pending.table_name.clone(), pending.id).await;
         let Ok(response) = response else {
             tracing::debug!(
                 "Could not resolve link {}.{} id {} for display",
@@ -201,7 +203,6 @@ mod tests {
             edit_version: form.edit_version,
             request: PutTableDataConfirmedRequest {
                 update: Some(PutTableDataRequest { id: form.id, ..Default::default() }),
-                expected_affected_profiles: vec!["other".into()],
                 ..Default::default()
             },
             preview: Default::default(),
@@ -211,7 +212,6 @@ mod tests {
         assert!(review.clone().confirm(&mut form));
         let confirmed = form.confirmed_review.as_ref().unwrap();
         assert_eq!(confirmed.owner_move.as_ref().unwrap().preview_token, "token");
-        assert_eq!(confirmed.expected_affected_profiles, ["other"]);
         form.set_field_value_with_mode(0, "edited".into(), true);
         assert!(!review.confirm(&mut form));
         assert!(form.confirmed_review.is_none());

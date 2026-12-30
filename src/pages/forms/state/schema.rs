@@ -347,7 +347,6 @@ impl FormState {
                 field_index,
                 table_name,
                 id,
-                version: 0,
             });
         }
         (loads, cleared)

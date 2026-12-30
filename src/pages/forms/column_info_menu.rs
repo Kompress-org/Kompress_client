@@ -126,7 +126,7 @@ pub(crate) fn column_info_rows(
                         )
                     })
             {
-                rows.push(("Status".to_string(), "Newer version available".to_string()));
+                rows.push(("Status".to_string(), "Source changed".to_string()));
             }
         }
         if let Some(script) = &source.source_script {
