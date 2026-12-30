@@ -824,8 +824,14 @@ mod tests {
                 || value == "Source changed"));
         let link = state.resolved_links.get_mut("customer").unwrap();
         link.baseline = link.saved.clone();
+        let live = link.saved.as_mut().unwrap();
+        live.revision = 7;
+        live.data.insert("vat".into(), "456".into());
+        live.data.insert("quantity".into(), "95".into());
         let (_, lookup_rows) = state.semantic_data_menu(0).expect("lookup accepted baseline");
-        assert!(lookup_rows.contains(&("vat changed".to_string(), "123 → 456".to_string())));
+        assert!(lookup_rows.contains(&row("Accepted revision", "2")));
+        assert!(lookup_rows.contains(&row("vat changed", "123 → 456")));
+        assert!(lookup_rows.contains(&row("quantity", "95")));
 
         let link = state.resolved_links.get_mut("customer").unwrap();
         link.status = common::proto::kompress::tables_data::ResolvedTableLinkStatus::Deleted as i32;
@@ -1449,14 +1455,14 @@ mod tests {
             id: 42,
             baseline: None,
             saved: Some(ResolvedTableLinkVersion {
-                version: 2,
+                revision: 2,
                 data: HashMap::from([("vat".to_string(), "123".to_string())]),
                 row_display_values: vec!["Acme".to_string()],
                 ..Default::default()
             }),
             status: ResolvedTableLinkStatus::Superseded as i32,
             newer: Some(ResolvedTableLinkUpdate {
-                version: 3,
+                revision: 3,
                 data: HashMap::from([("vat".to_string(), "456".to_string())]),
                 ..Default::default()
             }),
@@ -1521,7 +1527,7 @@ mod tests {
             record.resolved_links.insert("customer_id".to_string(), ResolvedTableLink {
                 id: 42,
                 saved: Some(ResolvedTableLinkVersion {
-                    version: 2,
+                    revision: 2,
                     data: source_value
                         .map(|value| ("vat".to_string(), value.to_string()))
                         .into_iter()
@@ -1567,6 +1573,31 @@ mod tests {
             ("text".to_string(), "123".to_string()),
         ]), 1)).unwrap();
         state
+    }
+
+    #[test]
+    fn lookup_hydration_keeps_an_independently_copied_field() {
+        use kompress_app::field_info::{ColumnLinkMode, LinkedValueSource};
+        let mut state = projected_customer_form();
+        state.link_modes.insert("customer_id".into(), LinkMode::Lookup);
+        let mut info = plain_column_info("text");
+        info.linked_value = Some(LinkedValueSource {
+            link_column: "customer_id".into(),
+            source_column: "vat".into(),
+            source_table: Some("customer".into()),
+            mode: Some(ColumnLinkMode::Copied),
+            overridable: false,
+            source_script: None,
+        });
+        with_info(&mut state, info);
+
+        let live = HashMap::from([("vat".into(), "456".into())]);
+        state.apply_link_projection_hydration(0, 42, &live);
+        assert_eq!(state.field_value(1), "123");
+
+        state.set_field_value(0, "43".into());
+        state.apply_link_projection_hydration(0, 43, &live);
+        assert_eq!(state.field_value(1), "456");
     }
 
     #[test]

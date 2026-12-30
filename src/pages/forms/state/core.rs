@@ -230,8 +230,8 @@ impl FormState {
                 && let Some(saved) = link.saved.as_ref()
             {
                 let accepted = link.baseline.as_ref().or(copied.then_some(saved));
-                if let Some(position) = accepted {
-                    rows.push(("Accepted revision".to_string(), position.revision.to_string()));
+                if let Some(position) = accepted.filter(|position| position.revision > 0) {
+                    rows.push((crate::tr!("link-accepted-revision"), position.revision.to_string()));
                 }
                 let status = ResolvedTableLinkStatus::try_from(link.status)
                     .unwrap_or(ResolvedTableLinkStatus::Unavailable);
@@ -240,7 +240,7 @@ impl FormState {
                     match status {
                         ResolvedTableLinkStatus::Current => "Current".to_string(),
                         ResolvedTableLinkStatus::Superseded if accepted.is_some() => {
-                            "Source changed".to_string()
+                            crate::tr!("link-source-changed")
                         }
                         ResolvedTableLinkStatus::Superseded => "Current".to_string(),
                         ResolvedTableLinkStatus::Unavailable => {
@@ -254,9 +254,8 @@ impl FormState {
                 ));
 
                 let newer = accepted.and(link.newer.as_ref());
-                let saved = accepted.unwrap_or(saved);
                 if let Some(newer) = newer {
-                    rows.push(("Current revision".to_string(), newer.revision.to_string()));
+                    rows.push((crate::tr!("link-current-revision"), newer.revision.to_string()));
                 }
                 let changed = newer
                     .map(|newer| newer.changed_fields.iter().collect::<HashSet<_>>())
@@ -264,22 +263,16 @@ impl FormState {
                 let columns = saved
                     .data
                     .keys()
-                    .chain(newer.into_iter().flat_map(|newer| newer.data.keys()))
+                    .chain(changed.iter().copied())
                     .filter(|column| !matches!(column.as_str(), "id" | "deleted" | "row_revision"))
                     .collect::<BTreeSet<_>>();
                 for column in columns {
-                    let saved_value = saved.data.get(column).cloned().unwrap_or_default();
-                    let current = newer
-                        .and_then(|newer| newer.data.get(column))
-                        .cloned()
-                        .unwrap_or_default();
                     if changed.contains(column) {
-                        rows.push((
-                            format!("{column} changed"),
-                            format!("{saved_value} → {current}"),
-                        ));
+                        let before = accepted.and_then(|row| row.data.get(column)).cloned().unwrap_or_default();
+                        let current = newer.and_then(|row| row.data.get(column)).cloned().unwrap_or_default();
+                        rows.push((format!("{column} changed"), format!("{before} → {current}")));
                     } else {
-                        rows.push((column.clone(), saved_value));
+                        rows.push((column.clone(), saved.data.get(column).cloned().unwrap_or_default()));
                     }
                 }
             }

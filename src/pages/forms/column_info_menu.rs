@@ -126,7 +126,7 @@ pub(crate) fn column_info_rows(
                         )
                     })
             {
-                rows.push(("Status".to_string(), "Source changed".to_string()));
+                rows.push(("Status".to_string(), crate::tr!("link-source-changed")));
             }
         }
         if let Some(script) = &source.source_script {
@@ -230,7 +230,7 @@ fn origin_label(form: &FormState, info: &ColumnInfo) -> Option<String> {
 }
 
 /// The linked value's own mode, or else the mode of the link it reads through.
-fn linked_value_mode(form: &FormState, info: &ColumnInfo) -> Option<ColumnLinkMode> {
+pub(super) fn linked_value_mode(form: &FormState, info: &ColumnInfo) -> Option<ColumnLinkMode> {
     let source = info.linked_value.as_ref()?;
     source.mode.or_else(|| {
         form.column_info
