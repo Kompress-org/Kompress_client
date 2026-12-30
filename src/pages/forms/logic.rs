@@ -37,14 +37,18 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
     }
     let profile_name = form_state.profile_name.clone();
     for pending in form_state.pending_link_hydrations() {
-        let response = grpc_client
-            .get_table_data_version(
-                profile_name.clone(),
-                pending.table_name.clone(),
-                pending.id,
-                pending.version,
-            )
-            .await;
+        if let Some(resolved) = form_state.resolved_links.get(&form_state.fields[pending.field_index].data_key)
+            .filter(|link| link.id == pending.id)
+        {
+            if let Some(saved) = &resolved.saved {
+                let display = saved.row_display_values.clone();
+                let data = saved.data.clone();
+                form_state.apply_link_hydration(pending.field_index, &display, pending.id);
+                form_state.apply_link_projection_hydration(pending.field_index, pending.id, &data);
+            }
+            continue;
+        }
+        let response = grpc_client.get_table_data(profile_name.clone(), pending.table_name.clone(), pending.id).await;
         let Ok(response) = response else {
             tracing::debug!(
                 "Could not resolve link {}.{} id {} for display",
@@ -69,7 +73,7 @@ include!("logic/delete.rs");
 #[cfg(test)]
 mod tests {
     use super::{
-        save_version_confirmation_message, handle_form_action, handle_form_content_changed, step_entry,
+        still_reviewed, version_request, handle_form_action, handle_form_content_changed, step_entry,
     };
     use crate::executor::action::AppAction;
     use crate::executor::handler::tests::PageOutcomeExt as _;
@@ -177,6 +181,10 @@ mod tests {
                 }],
                 blocked_columns: vec!["balance".into()],
             }],
+            refreshed_sources: vec![common::proto::kompress::tables_data::RefreshedSource {
+                column: "price".into(), source_id: 13, before_version: 6, after_version: 9,
+                ..Default::default()
+            }],
             hidden_records: 2,
             ..Default::default()
         };
@@ -184,6 +192,7 @@ mod tests {
             "Owner orders: #7 → #12",
             "This record",
             "price: 10.50 EUR → 14.123 EUR",
+            "Source price #13: Revision 6 → Revision 9",
             "accounts #8",
             "balance: 1.00 EUR → -2.623 EUR",
             "Columns with a negative balance: balance",
@@ -201,7 +210,6 @@ mod tests {
             edit_version: form.edit_version,
             request: PutTableDataConfirmedRequest {
                 update: Some(PutTableDataRequest { id: form.id, ..Default::default() }),
-                expected_affected_profiles: vec!["other".into()],
                 ..Default::default()
             },
             preview: Default::default(),
@@ -211,7 +219,6 @@ mod tests {
         assert!(review.clone().confirm(&mut form));
         let confirmed = form.confirmed_review.as_ref().unwrap();
         assert_eq!(confirmed.owner_move.as_ref().unwrap().preview_token, "token");
-        assert_eq!(confirmed.expected_affected_profiles, ["other"]);
         form.set_field_value_with_mode(0, "edited".into(), true);
         assert!(!review.confirm(&mut form));
         assert!(form.confirmed_review.is_none());
@@ -242,20 +249,66 @@ mod tests {
     }
 
     #[test]
-    fn save_version_confirmation_describes_the_saved_row_not_unsaved_edits() {
+    fn explicit_version_only_accepts_the_reviewed_clean_record() {
+        let mut form = form_state(1, 1);
+        assert!(version_request(&form, None).is_none());
+        form.id = 42;
+        form.row_revision = 7;
+        assert!(version_request(&form, None).is_none());
+        form.version_review_token = "live-10".into();
+        let request = version_request(&form, Some("Order confirmed")).unwrap();
+        assert_eq!(request.name, "Order confirmed");
+        assert_eq!((request.id, request.expected_revision), (42, 7));
+        assert!(uuid::Uuid::parse_str(&request.operation_id).is_ok());
+        let next = version_request(&form, None).unwrap();
+        assert_ne!(request.operation_id, next.operation_id);
+        assert!(!next.name.is_empty());
+        assert!(still_reviewed(&form, &request));
+        form.row_revision += 1;
+        assert!(!still_reviewed(&form, &request));
+        form.row_revision = request.expected_revision;
+        form.id += 1;
+        assert!(!still_reviewed(&form, &request));
+        form.id = request.id;
+        form.has_unsaved_changes = true;
+        assert!(!still_reviewed(&form, &request));
+        assert!(version_request(&form, None).is_none());
+    }
+
+    #[test]
+    fn a_changed_lookup_invalidates_confirmation_but_a_lost_reply_keeps_the_operation_id() {
         let mut form = form_state(1, 1);
         form.id = 42;
-        form.baseline_values[0] = "ACME Ltd".to_string();
-        form.values[0] = "Unsaved rename".to_string();
-        form.has_unsaved_changes = true;
+        form.row_revision = 7;
+        form.version_review_token = "live-15".into();
+        let request = version_request(&form, Some("Approved")).unwrap();
+        assert_eq!(request.version_review_token, "live-15");
+        form.pending_version = Some(request.clone());
+        assert_eq!(version_request(&form, Some("Approved")).unwrap(), request);
+        form.version_review_token = "live-20".into();
+        assert!(!still_reviewed(&form, &request));
+        let reviewed = version_request(&form, Some("Approved")).unwrap();
+        assert_eq!(request.expected_revision, reviewed.expected_revision);
+        assert_ne!(request.operation_id, reviewed.operation_id);
+    }
 
-        let message = save_version_confirmation_message(&form);
-
-        assert!(message.contains("Table: table"));
-        assert!(message.contains("Row: 42"));
-        assert!(message.contains("Name: ACME Ltd"));
-        assert!(!message.contains("Unsaved rename"));
-        assert!(message.contains("Unsaved edits are not included"));
+    #[test]
+    fn global_version_uses_the_reviewed_workspace_profile() {
+        let mut form = form_state(1, 1);
+        form.id = 42;
+        form.row_revision = 7;
+        form.version_review_token = "sales".into();
+        form.table_name = "einvoices".into();
+        form.is_global = true;
+        form.owner_profile = "global".into();
+        form.profile_name = "sales".into();
+        let request = version_request(&form, Some("Issued")).unwrap();
+        assert_eq!(request.profile_name, "sales");
+        assert!(still_reviewed(&form, &request));
+        form.profile_name = "warehouse".into();
+        assert!(!still_reviewed(&form, &request));
+        form.is_search = true;
+        assert!(version_request(&form, None).is_none());
     }
 
     #[test]

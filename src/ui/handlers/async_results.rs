@@ -291,23 +291,6 @@ pub(crate) fn show_save_confirmation(
             (crate::tr!("save-review-unavailable"), vec![crate::tr!("common-ok")])
         };
         show_dialog(orchestrator, &title, &review.to_string(), buttons, DialogPurpose::ReviewSave { offset: 0 });
-    } else if crate::pages::forms::is_versioned_update_confirmation(error) {
-        app_state.pending_versioned_update_path = Some(editor.path().to_string());
-        if let Some(form) = app_state.form_state_for_path(editor.path()) {
-            form.confirmed_affected_profiles = crate::pages::forms::versioned_update_affected_profiles(error);
-        }
-        app_state.interaction.command_message = crate::tr!("status-save-failed", "error" => error.to_string());
-        show_dialog(
-            orchestrator,
-            "Referenced data is in use",
-            &format!("{error:#}"),
-            vec![
-                "Save version first".to_string(),
-                "Update anyway".to_string(),
-                crate::tr!("common-cancel"),
-            ],
-            DialogPurpose::ConfirmVersionedUpdate,
-        );
     } else {
         return false;
     }

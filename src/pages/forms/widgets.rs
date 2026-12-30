@@ -153,7 +153,7 @@ pub fn blocks_form_action(app_state: &AppState, path: &str, action: &ResolvedAct
                     | KeybindAction::NextEntry
                     | KeybindAction::PreviousEntry
                     | KeybindAction::DeleteEntry
-                    | KeybindAction::SaveVersion
+                    | KeybindAction::SaveVersion(_)
                     | KeybindAction::ResetCalculated
                     | KeybindAction::GoToDefinition
                     | KeybindAction::CommandLine(

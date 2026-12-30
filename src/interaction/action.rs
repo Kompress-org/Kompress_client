@@ -88,7 +88,7 @@ pub enum KeybindAction {
     #[strum(serialize = "delete_entry")]
     DeleteEntry,
     #[strum(serialize = "save_version")]
-    SaveVersion,
+    SaveVersion(Option<String>),
     #[strum(serialize = "reset_calculated")]
     ResetCalculated,
     #[strum(serialize = "go_to_definition")]

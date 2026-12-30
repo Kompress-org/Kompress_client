@@ -77,8 +77,6 @@ pub fn schedule_save_form(
         .editor_for_instance(&editor_instance)
         .map(|editor| editor.data_provider_mut())
     {
-        form_state.confirm_versioned_update = false;
-        form_state.confirmed_affected_profiles.clear();
         form_state.confirmed_review = None;
         form_state.invalidate_pending_computed_recompute();
     }
@@ -129,6 +127,9 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         }
 
         if unchanged_since_save {
+            form_state.version_review_token.clone_from(&result.version_review_token);
+            form_state.lookups_suspended = result.lookups_suspended;
+            form_state.pending_version = None;
             form_state.journal_id = result.journal_id;
             form_state.id = result.id;
             form_state.row_revision = result.row_revision;
@@ -142,8 +143,8 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.invalidate_pending_computed_recompute();
             form_state.value_overrides = result.value_overrides;
             form_state.script_dependency_cache = result.script_dependency_cache;
-            form_state.link_display_map = result.link_display_map;
-            form_state.resolved_links = result.resolved_links;
+            form_state.link_display_map.clone_from(&result.link_display_map);
+            form_state.resolved_links.clone_from(&result.resolved_links);
             form_state.table_column_types = result.table_column_types;
             form_state.sync_baseline();
             saved_values = Some((
@@ -159,6 +160,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             ));
         } else if let SaveOutcome::CreatedNew(id) = result.outcome {
             if form_state.id == 0 {
+                form_state.version_review_token.clear();
                 form_state.journal_id = result.journal_id;
                 form_state.stored_row_data = result.stored_row_data;
                 form_state.hidden_linked_values.clear();
@@ -171,6 +173,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         } else if matches!(result.outcome, SaveOutcome::UpdatedExisting)
             && form_state.id == result.id
         {
+            form_state.version_review_token.clear();
             form_state.journal_id = result.journal_id;
             form_state.row_revision = result.row_revision;
             form_state.stored_row_data = result.stored_row_data;
@@ -218,6 +221,11 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
 
             form_state.id = id;
             form_state.row_revision = result.row_revision;
+            form_state.version_review_token.clone_from(&result.version_review_token);
+            form_state.lookups_suspended = result.lookups_suspended;
+            form_state.pending_version = None;
+            form_state.link_display_map.clone_from(&result.link_display_map);
+            form_state.resolved_links.clone_from(&result.resolved_links);
             form_state.journal_id = result.journal_id;
             form_state.total_count = total_count;
             form_state.current_position = current_position;

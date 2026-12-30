@@ -534,6 +534,8 @@ mod tests {
         );
         state
             .update_from_response(LoadedFormRecord {
+                version_review_token: "reviewed".into(),
+                lookups_suspended: false,
                 value_overrides: Vec::new(),
                 data: HashMap::from([
                     ("id".to_string(), "9".to_string()),
@@ -546,10 +548,12 @@ mod tests {
             .expect("row should load");
 
         assert_eq!(state.journal_id, Some(42));
+        assert_eq!(state.version_review_token, "reviewed");
 
         state.reset_to_empty();
 
         assert_eq!(state.journal_id, None);
+        assert!(state.version_review_token.is_empty());
     }
 
     #[test]
@@ -767,7 +771,7 @@ mod tests {
     }
 
     #[test]
-    fn linked_row_versions_and_changes_are_available_in_the_data_menu() {
+    fn accepted_revisions_and_changes_are_available_in_the_data_menu() {
         let mut state = FormState::new(
             "profile".to_string(),
             "invoice".to_string(),
@@ -788,9 +792,10 @@ mod tests {
             "customer".to_string(),
             common::proto::kompress::tables_data::ResolvedTableLink {
                 id: 7,
+                baseline: None,
                 saved: Some(
                     common::proto::kompress::tables_data::ResolvedTableLinkVersion {
-                        version: 2,
+                        revision: 2,
                         data: HashMap::from([("vat".to_string(), "123".to_string())]),
                         ..Default::default()
                     },
@@ -799,7 +804,7 @@ mod tests {
                     as i32,
                 newer: Some(
                     common::proto::kompress::tables_data::ResolvedTableLinkUpdate {
-                        version: 7,
+                        revision: 7,
                         data: HashMap::from([("vat".to_string(), "456".to_string())]),
                         changed_fields: vec!["vat".to_string()],
                         ..Default::default()
@@ -810,8 +815,8 @@ mod tests {
 
         let (_, rows) = state.semantic_data_menu(0).expect("link data menu");
 
-        assert!(rows.contains(&("Saved version".to_string(), "2".to_string())));
-        assert!(rows.contains(&("Current version".to_string(), "7".to_string())));
+        assert!(rows.contains(&("Accepted revision".to_string(), "2".to_string())));
+        assert!(rows.contains(&("Current revision".to_string(), "7".to_string())));
         assert!(rows.contains(&("vat changed".to_string(), "123 → 456".to_string())));
 
         state.link_modes.insert("customer".to_string(), LinkMode::Lookup);
@@ -819,9 +824,18 @@ mod tests {
         assert!(lookup_rows.contains(&("Link mode".to_string(), "LOOKUP".to_string())));
         assert!(lookup_rows.contains(&("vat".to_string(), "123".to_string())));
         assert!(!lookup_rows.iter().any(|(label, value)|
-            label == "Saved version" || label == "Current version" || label == "vat changed"
-                || value == "Newer version available"));
-        state.link_modes.insert("customer".to_string(), LinkMode::Copied);
+            label == "Accepted revision" || label == "Current revision" || label == "vat changed"
+                || value == "Source changed"));
+        let link = state.resolved_links.get_mut("customer").unwrap();
+        link.baseline = link.saved.clone();
+        let live = link.saved.as_mut().unwrap();
+        live.revision = 7;
+        live.data.insert("vat".into(), "456".into());
+        live.data.insert("quantity".into(), "95".into());
+        let (_, lookup_rows) = state.semantic_data_menu(0).expect("lookup accepted baseline");
+        assert!(lookup_rows.contains(&row("Accepted revision", "2")));
+        assert!(lookup_rows.contains(&row("vat changed", "123 → 456")));
+        assert!(lookup_rows.contains(&row("quantity", "95")));
 
         let link = state.resolved_links.get_mut("customer").unwrap();
         link.status = common::proto::kompress::tables_data::ResolvedTableLinkStatus::Deleted as i32;
@@ -831,7 +845,7 @@ mod tests {
         assert!(
             !deleted_rows
                 .iter()
-                .any(|(label, _)| label == "Current version")
+                .any(|(label, _)| label == "Current revision")
         );
     }
 
@@ -1401,7 +1415,6 @@ mod tests {
                 field_index: 0,
                 table_name: "customer".to_string(),
                 id: 42,
-                version: 0,
             }]
         );
 
@@ -1444,15 +1457,16 @@ mod tests {
         ]), 1);
         record.resolved_links.insert("customer_id".to_string(), ResolvedTableLink {
             id: 42,
+            baseline: None,
             saved: Some(ResolvedTableLinkVersion {
-                version: 2,
+                revision: 2,
                 data: HashMap::from([("vat".to_string(), "123".to_string())]),
                 row_display_values: vec!["Acme".to_string()],
                 ..Default::default()
             }),
             status: ResolvedTableLinkStatus::Superseded as i32,
             newer: Some(ResolvedTableLinkUpdate {
-                version: 3,
+                revision: 3,
                 data: HashMap::from([("vat".to_string(), "456".to_string())]),
                 ..Default::default()
             }),
@@ -1466,9 +1480,9 @@ mod tests {
 
         state.link_modes.insert("customer_id".to_string(), LinkMode::Copied);
         state.link_display_map.clear();
-        assert_eq!(state.pending_link_hydrations()[0].version, 2);
+        assert_eq!(state.pending_link_hydrations()[0].id, 42);
         state.link_modes.insert("customer_id".to_string(), LinkMode::Lookup);
-        assert_eq!(state.pending_link_hydrations()[0].version, 0);
+        assert_eq!(state.pending_link_hydrations()[0].id, 42);
         state.link_modes.insert("customer_id".to_string(), LinkMode::Copied);
 
         state.set_field_value(0, "43".to_string());
@@ -1479,7 +1493,6 @@ mod tests {
             field_index: 0,
             table_name: "customer".to_string(),
             id: 43,
-            version: 0,
         }]);
     }
 
@@ -1518,7 +1531,7 @@ mod tests {
             record.resolved_links.insert("customer_id".to_string(), ResolvedTableLink {
                 id: 42,
                 saved: Some(ResolvedTableLinkVersion {
-                    version: 2,
+                    revision: 2,
                     data: source_value
                         .map(|value| ("vat".to_string(), value.to_string()))
                         .into_iter()
@@ -1567,6 +1580,48 @@ mod tests {
     }
 
     #[test]
+    fn missing_copies_and_held_lookups_never_hydrate_from_the_live_product() {
+        let mut state = projected_customer_form();
+        state.link_modes.insert("customer_id".into(), LinkMode::Copied);
+        assert!(state.pending_link_hydrations().is_empty());
+        state.link_modes.insert("customer_id".into(), LinkMode::Lookup);
+        assert_eq!(state.pending_link_hydrations()[0].id, 42);
+        state.lookups_suspended = true;
+        assert!(state.pending_link_hydrations().is_empty());
+        state.set_field_value(0, "43".into());
+        state.apply_link_projection_hydration(0, 42, &HashMap::from([("vat".into(), "999".into())]));
+        assert_eq!(state.field_value(0), "42");
+        assert_eq!(state.field_value(1), "123");
+        state.reset_to_empty();
+        assert!(!state.lookups_suspended);
+    }
+
+    #[test]
+    fn lookup_hydration_keeps_an_independently_copied_field() {
+        use kompress_app::field_info::{ColumnLinkMode, LinkedValueSource};
+        let mut state = projected_customer_form();
+        state.link_modes.insert("customer_id".into(), LinkMode::Lookup);
+        let mut info = plain_column_info("text");
+        info.linked_value = Some(LinkedValueSource {
+            link_column: "customer_id".into(),
+            source_column: "vat".into(),
+            source_table: Some("customer".into()),
+            mode: Some(ColumnLinkMode::Copied),
+            overridable: false,
+            source_script: None,
+        });
+        with_info(&mut state, info);
+
+        let live = HashMap::from([("vat".into(), "456".into())]);
+        state.apply_link_projection_hydration(0, 42, &live);
+        assert_eq!(state.field_value(1), "123");
+
+        state.set_field_value(0, "43".into());
+        state.apply_link_projection_hydration(0, 43, &live);
+        assert_eq!(state.field_value(1), "456");
+    }
+
+    #[test]
     fn changed_links_load_their_projections_and_ignore_stale_rows() {
         let mut state = projected_customer_form();
         let (loads, _) = state.begin_link_projection_loads();
@@ -1579,7 +1634,6 @@ mod tests {
             field_index: 0,
             table_name: "customer".to_string(),
             id: 43,
-            version: 0,
         }]);
         assert!(state.begin_link_projection_loads().0.is_empty(), "a running load is not repeated");
 
@@ -2502,7 +2556,7 @@ mod tests {
             row("Origin", "From customer → name (Copied)"),
             row("Source", "customer → customers.name"),
             row("Mode", "Copied"),
-            row("Status", "Newer version available"),
+            row("Status", "Source changed"),
         ]);
 
         let source = state.column_info.get_mut("customer_name").unwrap().linked_value.as_mut().unwrap();
@@ -2521,7 +2575,7 @@ mod tests {
         with_info(&mut state, customer);
         let (_, rows) = state.semantic_data_menu(0).expect("display column data menu");
         assert!(rows.contains(&row("Mode", "Copied")));
-        assert!(rows.contains(&row("Status", "Newer version available")));
+        assert!(rows.contains(&row("Status", "Source changed")));
     }
 
     #[test]

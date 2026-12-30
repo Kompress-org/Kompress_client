@@ -48,6 +48,9 @@ pub struct FormState {
     pub is_search: bool,
     pub id: i64,
     pub row_revision: i64,
+    pub version_review_token: String,
+    pub lookups_suspended: bool,
+    pub pending_version: Option<common::proto::kompress::tables_data::CreateRecordVersionRequest>,
     pub journal_id: Option<i64>,
     pub profile_name: String,
     /// The profile the server stores this table in, as the server reported it.
@@ -56,8 +59,6 @@ pub struct FormState {
     pub owner_profile: String,
     pub table_name: String,
     pub is_global: bool,
-    pub confirm_versioned_update: bool,
-    pub confirmed_affected_profiles: Vec<String>,
     pub confirmed_review: Option<common::proto::kompress::tables_data::PutTableDataConfirmedRequest>,
     /// Highest visible row id in ID mode; exact visible-row count in position
     /// mode or when `active_filter` is set.
@@ -179,6 +180,8 @@ pub(crate) struct AccountingPeriodDetails {
 
 #[derive(Debug, Clone)]
 pub struct LoadedFormRecord {
+    version_review_token: String,
+    lookups_suspended: bool,
     value_overrides: Vec<ValueOverride>,
     data: HashMap<String, String>,
     resolved_links: HashMap<String, ResolvedTableLink>,
@@ -204,6 +207,8 @@ impl LoadedFormRecord {
 
     pub fn from_position_response(data: HashMap<String, String>, position: u64) -> Self {
         Self {
+            version_review_token: String::new(),
+            lookups_suspended: false,
             value_overrides: Vec::new(),
             data,
             resolved_links: HashMap::new(),
@@ -218,6 +223,8 @@ impl LoadedFormRecord {
     ) -> Self {
         Self {
             value_overrides: response.value_overrides,
+            version_review_token: response.version_review_token,
+            lookups_suspended: response.lookups_suspended,
             data: response.data,
             resolved_links: response.resolved_links,
             position,
@@ -232,7 +239,6 @@ pub struct PendingLinkHydration {
     pub field_index: usize,
     pub table_name: String,
     pub id: i64,
-    pub version: i64,
 }
 
 /// Which linked row a link field's projected values belong to.
@@ -334,7 +340,7 @@ impl DataProvider for FormState {
         {
             return;
         }
-        if !self.filter_allows_value(index, &value) {
+        if self.held_lookup(index) || !self.filter_allows_value(index, &value) {
             return;
         }
         let changed = match self.values.get_mut(index) {

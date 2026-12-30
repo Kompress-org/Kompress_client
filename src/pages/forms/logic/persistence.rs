@@ -44,6 +44,8 @@ pub struct AsyncFormSaveResult {
     pub edit_version: u64,
     pub id: i64,
     pub row_revision: i64,
+    pub version_review_token: String,
+    pub lookups_suspended: bool,
     pub total_count: u64,
     pub current_position: u64,
     pub values: Vec<String>,
@@ -118,33 +120,6 @@ pub fn missing_account_details(error: &anyhow::Error) -> Option<MissingAccountDe
             .to_string(),
         field: binary(common::grpc_error::ACCOUNT_FIELD_METADATA_KEY)?,
     })
-}
-
-pub fn is_versioned_update_confirmation(error: &anyhow::Error) -> bool {
-    has_grpc_error_reason(
-        error,
-        common::grpc_error::VERSIONED_UPDATE_CONFIRMATION_REASON,
-    )
-}
-
-pub fn versioned_update_affected_profiles(error: &anyhow::Error) -> Vec<String> {
-    error
-        .chain()
-        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
-        .and_then(|status| {
-            status
-                .metadata()
-                .get(common::grpc_error::AFFECTED_PROFILES_METADATA_KEY)
-        })
-        .and_then(|value| value.to_str().ok())
-        .map(|profiles| {
-            profiles
-                .split(',')
-                .filter(|profile| !profile.is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 pub(crate) fn has_grpc_error_reason(error: &anyhow::Error, expected_reason: &str) -> bool {
@@ -288,7 +263,7 @@ pub(crate) fn save_review_message(preview: &OwnerMovePreview) -> String {
                 .map(|value| format!("{} {}", common::iso_money::money_text(&value), money.currency))
                 .unwrap_or_else(|error| error.to_string()),
             Some(Kind::Link(link)) => match link.version {
-                Some(version) => format!("#{} v{version}", link.id),
+                Some(revision) => format!("#{} {} {revision}", link.id, crate::tr!("save-review-revision")),
                 None => format!("#{}", link.id),
             },
         }
@@ -313,9 +288,10 @@ pub(crate) fn save_review_message(preview: &OwnerMovePreview) -> String {
         lines.extend(preview.underlying_copies.iter().map(change_line));
     }
     for source in &preview.refreshed_sources {
-        let position = |version: i64, entry: Option<i64>| match entry {
-            Some(id) => format!("v{version} #{id}"),
-            None => format!("v{version}"),
+        let label = crate::tr!("save-review-revision");
+        let position = |revision: i64, entry: Option<i64>| match entry {
+            Some(id) => format!("{label} {revision} #{id}"),
+            None => format!("{label} {revision}"),
         };
         lines.push(format!(
             "{} {} #{}: {} → {}", crate::tr!("save-review-source"), source.column, source.source_id,
@@ -348,24 +324,18 @@ async fn update_form_row(
         data,
         expected_revision: form.row_revision,
     };
-    let mut request = PutTableDataConfirmedRequest::default();
-    let result = if form.confirm_versioned_update {
-        request.expected_affected_profiles = form.confirmed_affected_profiles.clone();
-        request.update = Some(update);
-        grpc_client.put_table_data_confirmed(request.clone()).await
-    } else {
-        let result = grpc_client.put_table_data(
-            update.profile_name.clone(), update.table_name.clone(), update.id,
-            update.data.clone(), update.expected_revision,
-        ).await;
-        request.update = Some(update);
-        result
-    };
+    let result = grpc_client.put_table_data(
+        update.profile_name.clone(), update.table_name.clone(), update.id,
+        update.data.clone(), update.expected_revision,
+    ).await;
     let error = match result {
         Err(error) if has_grpc_error_reason(&error, common::grpc_error::REVIEW_REQUIRED_REASON) => error,
         other => return other,
     };
-    request.owner_move = Some(Default::default());
+    let request = PutTableDataConfirmedRequest {
+        update: Some(update),
+        owner_move: Some(Default::default()),
+    };
     let preview = grpc_client.preview_owner_move(request.clone()).await?;
     Err(error.context(SaveReview { preview, request, edit_version: form.edit_version }))
 }
@@ -446,8 +416,6 @@ async fn persist_form_state(
         };
 
         if response.success {
-            form_state.confirm_versioned_update = false;
-            form_state.confirmed_affected_profiles.clear();
             form_state.row_revision = response.row_revision;
             form_state.has_unsaved_changes = false;
             scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
@@ -462,7 +430,16 @@ async fn persist_form_state(
             ));
         }
     };
-    // A failed refresh must not cause a committed write to be retried.
+    refresh_after_write(grpc_client, form_state).await;
+    Ok((outcome, journal_id))
+}
+
+// A failed refresh must not cause a committed write to be retried.
+async fn refresh_after_write(grpc_client: &mut GrpcClient, form_state: &mut FormState) {
+    form_state.version_review_token.clear();
+    form_state.pending_version = None;
+    let profile_name = form_state.profile_name.clone();
+    let table_name = form_state.table_name.clone();
     match grpc_client.get_table_data(profile_name, table_name, form_state.id).await {
         Ok(response) => {
             let record = super::LoadedFormRecord::from_table_response(response, form_state.current_position);
@@ -474,8 +451,6 @@ async fn persist_form_state(
         }
         Err(error) => tracing::warn!("Could not refresh the saved row: {error:#}"),
     }
-
-    Ok((outcome, journal_id))
 }
 
 fn is_new_entry(form_state: &FormState) -> bool {
@@ -552,6 +527,8 @@ pub async fn execute_save_request(
         edit_version: request.edit_version,
         id: form_state.id,
         row_revision: form_state.row_revision,
+        version_review_token: form_state.version_review_token,
+        lookups_suspended: form_state.lookups_suspended,
         total_count: form_state.total_count,
         current_position: form_state.current_position,
         values: form_state.values,
@@ -691,7 +668,7 @@ pub async fn revert(
                 }
                 clear_draft = true;
                 refresh_computed = true;
-                "Changes discarded, reloaded last saved version".to_string()
+                "Changes discarded, reloaded record".to_string()
             }
         }
     } else {

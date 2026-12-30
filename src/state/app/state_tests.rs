@@ -137,6 +137,8 @@ mod child_carry_tests {
                 edit_version: form.edit_version,
                 id: 19,
                 row_revision: 1,
+                version_review_token: "created".into(),
+                lookups_suspended: false,
                 total_count: 3,
                 current_position: 3,
                 values: form.values,
@@ -176,6 +178,8 @@ mod child_carry_tests {
                 edit_version: form.edit_version,
                 id: 19,
                 row_revision: 2,
+                version_review_token: "updated".into(),
+                lookups_suspended: true,
                 total_count: 1,
                 current_position: 1,
                 values: form.values,
@@ -193,6 +197,8 @@ mod child_carry_tests {
 
         let form = app.form_state_for_path_ref(PATH).unwrap();
         assert_eq!(form.link_display_map[&0], "100.00:2");
+        assert_eq!(form.version_review_token, "updated");
+        assert!(form.lookups_suspended);
     }
 
     #[test]
@@ -229,6 +235,8 @@ mod child_carry_tests {
                 edit_version: form.edit_version,
                 id: 19,
                 row_revision: 2,
+                version_review_token: "updated".into(),
+                lookups_suspended: false,
                 total_count: 2,
                 current_position: 1,
                 values: form.values,

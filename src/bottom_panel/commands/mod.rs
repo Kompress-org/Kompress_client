@@ -134,6 +134,9 @@ pub fn execute(input: &str, context: &mut CommandExecutionContext<'_>) -> Comman
         }
         return command.execute(arguments, context);
     }
+    if let Some(action) = named_version_action(input) {
+        return CommandExecutionResult::Action(action);
+    }
     if execute_form_row_command(input, context) {
         return CommandExecutionResult::Handled;
     }
@@ -157,6 +160,13 @@ fn single_argument(arguments: &str) -> Option<&str> {
         return None;
     }
     Some(argument)
+}
+
+fn named_version_action(input: &str) -> Option<ResolvedAction> {
+    use crate::interaction::action::KeybindAction;
+    let (command, name) = input.trim().split_once(char::is_whitespace)?;
+    matches!(command, "save-version" | "save_version")
+        .then(|| ResolvedAction::Keybind(KeybindAction::SaveVersion(Some(name.trim().to_owned()))))
 }
 
 fn execute_form_row_command(input: &str, context: &mut CommandExecutionContext<'_>) -> bool {
@@ -188,6 +198,15 @@ fn execute_form_row_command(input: &str, context: &mut CommandExecutionContext<'
 mod tests {
     use super::{BTreeMap, CommandCompletionContext, completions};
     use crate::interaction::command_registry;
+
+    #[test]
+    fn named_version_command_keeps_spaces_and_leaves_the_shortcut_to_the_registry() {
+        use crate::interaction::action::{KeybindAction, ResolvedAction};
+        assert_eq!(super::named_version_action("save-version   Customer approved  "),
+            Some(ResolvedAction::Keybind(KeybindAction::SaveVersion(Some("Customer approved".into())))));
+        assert_eq!(super::named_version_action("save-version"), None);
+        assert_eq!(super::named_version_action("save Customer approved"), None);
+    }
 
     fn context<'a>(themes: &'a [String], profiles: &'a [String]) -> CommandCompletionContext<'a> {
         CommandCompletionContext {
