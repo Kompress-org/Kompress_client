@@ -274,6 +274,24 @@ mod tests {
     }
 
     #[test]
+    fn global_version_uses_the_reviewed_workspace_profile() {
+        let mut form = form_state(1, 1);
+        form.id = 42;
+        form.row_revision = 7;
+        form.table_name = "einvoices".into();
+        form.is_global = true;
+        form.owner_profile = "global".into();
+        form.profile_name = "sales".into();
+        let request = version_request(&form, Some("Issued")).unwrap();
+        assert_eq!(request.profile_name, "sales");
+        assert!(still_reviewed(&form, &request));
+        form.profile_name = "warehouse".into();
+        assert!(!still_reviewed(&form, &request));
+        form.is_search = true;
+        assert!(version_request(&form, None).is_none());
+    }
+
+    #[test]
     fn previous_entry_keybind_changes_form_position() {
         let state = app_state();
         let result = handle_form_action(
