@@ -37,14 +37,18 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
     }
     let profile_name = form_state.profile_name.clone();
     for pending in form_state.pending_link_hydrations() {
-        let response = grpc_client
-            .get_table_data_version(
-                profile_name.clone(),
-                pending.table_name.clone(),
-                pending.id,
-                pending.version,
-            )
-            .await;
+        if let Some(resolved) = form_state.resolved_links.get(&form_state.fields[pending.field_index].data_key)
+            .filter(|link| link.id == pending.id)
+        {
+            if let Some(saved) = &resolved.saved {
+                let display = saved.row_display_values.clone();
+                let data = saved.data.clone();
+                form_state.apply_link_hydration(pending.field_index, &display, pending.id);
+                form_state.apply_link_projection_hydration(pending.field_index, pending.id, &data);
+            }
+            continue;
+        }
+        let response = grpc_client.get_table_data(profile_name.clone(), pending.table_name.clone(), pending.id).await;
         let Ok(response) = response else {
             tracing::debug!(
                 "Could not resolve link {}.{} id {} for display",
@@ -177,6 +181,10 @@ mod tests {
                 }],
                 blocked_columns: vec!["balance".into()],
             }],
+            refreshed_sources: vec![common::proto::kompress::tables_data::RefreshedSource {
+                column: "price".into(), source_id: 13, before_version: 6, after_version: 9,
+                ..Default::default()
+            }],
             hidden_records: 2,
             ..Default::default()
         };
@@ -184,6 +192,7 @@ mod tests {
             "Owner orders: #7 → #12",
             "This record",
             "price: 10.50 EUR → 14.123 EUR",
+            "Source price #13: Revision 6 → Revision 9",
             "accounts #8",
             "balance: 1.00 EUR → -2.623 EUR",
             "Columns with a negative balance: balance",

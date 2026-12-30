@@ -136,10 +136,6 @@ impl FormState {
     }
 
     /// Link fields holding a row id whose display parts are not known yet.
-    ///
-    /// A record loaded from the server carries only the foreign key, so the
-    /// referenced row has to be looked up before the field can show anything
-    /// but a bare id.
     pub fn pending_link_hydrations(&self) -> Vec<PendingLinkHydration> {
         self.fields
             .iter()
@@ -161,15 +157,6 @@ impl FormState {
                     field_index: index,
                     table_name: field.link_target_table.clone()?,
                     id: self.values.get(index)?.trim().parse::<i64>().ok()?,
-                    version: if self.link_modes.get(&field.data_key) == Some(&LinkMode::Copied) {
-                        self.resolved_links.get(&field.data_key)
-                            .filter(|link| Some(link.id) == self.values.get(index).and_then(|value| value.trim().parse::<i64>().ok()))
-                            .and_then(|link| link.saved.as_ref())
-                            .map(|saved| saved.version)
-                            .unwrap_or(0)
-                    } else {
-                        0
-                    },
                 })
             })
             .collect()

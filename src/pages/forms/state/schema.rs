@@ -260,8 +260,13 @@ impl FormState {
                 let column = self.fields[field_index].data_key.clone();
                 let overridable = self.is_overridable_copy(&column);
                 // A field may have been refreshed independently of its link.
-                let saved = overridable && self.stored_row_data.get(&self.fields[reference_field].data_key)
-                    .and_then(|value| value.parse::<i64>().ok()) == Some(id);
+                let copied = self.column_info.get(&column)
+                    .and_then(|info| super::column_info_menu::linked_value_mode(self, info))
+                    == Some(kompress_app::field_info::ColumnLinkMode::Copied);
+                let saved = (overridable || copied)
+                    && !self.company_autocomplete.selected.contains_key(&reference_field)
+                    && self.stored_row_data.get(&self.fields[reference_field].data_key)
+                        .and_then(|value| value.parse::<i64>().ok()) == Some(id);
                 let source_value = if saved {
                     self.baseline_manual.get(&column).or_else(|| self.stored_row_data.get(&column))
                 } else {
@@ -347,7 +352,6 @@ impl FormState {
                 field_index,
                 table_name,
                 id,
-                version: 0,
             });
         }
         (loads, cleared)

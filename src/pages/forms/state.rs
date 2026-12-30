@@ -232,7 +232,6 @@ pub struct PendingLinkHydration {
     pub field_index: usize,
     pub table_name: String,
     pub id: i64,
-    pub version: i64,
 }
 
 /// Which linked row a link field's projected values belong to.

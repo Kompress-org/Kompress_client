@@ -431,6 +431,8 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 form.resolved_links.insert(column, ResolvedTableLink {
                     id: selection.id,
                     saved: Some(ResolvedTableLinkVersion {
+                        links: HashMap::new(),
+                        revision: row.data.get("row_revision").and_then(|value| value.parse().ok()).unwrap_or_default(),
                         version: selection.version, data: row.data,
                         row_display_values: row.row_display_values, row_display_columns: row.row_display_columns,
                     }),
