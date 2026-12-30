@@ -261,7 +261,7 @@ pub(crate) fn save_review_message(preview: &OwnerMovePreview) -> String {
                 .map(|value| format!("{} {}", common::iso_money::money_text(&value), money.currency))
                 .unwrap_or_else(|error| error.to_string()),
             Some(Kind::Link(link)) => match link.version {
-                Some(version) => format!("#{} v{version}", link.id),
+                Some(revision) => format!("#{} {} {revision}", link.id, crate::tr!("save-review-revision")),
                 None => format!("#{}", link.id),
             },
         }
@@ -286,9 +286,10 @@ pub(crate) fn save_review_message(preview: &OwnerMovePreview) -> String {
         lines.extend(preview.underlying_copies.iter().map(change_line));
     }
     for source in &preview.refreshed_sources {
-        let position = |version: i64, entry: Option<i64>| match entry {
-            Some(id) => format!("v{version} #{id}"),
-            None => format!("v{version}"),
+        let label = crate::tr!("save-review-revision");
+        let position = |revision: i64, entry: Option<i64>| match entry {
+            Some(id) => format!("{label} {revision} #{id}"),
+            None => format!("{label} {revision}"),
         };
         lines.push(format!(
             "{} {} #{}: {} → {}", crate::tr!("save-review-source"), source.column, source.source_id,

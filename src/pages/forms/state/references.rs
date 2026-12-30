@@ -136,10 +136,6 @@ impl FormState {
     }
 
     /// Link fields holding a row id whose display parts are not known yet.
-    ///
-    /// A record loaded from the server carries only the foreign key, so the
-    /// referenced row has to be looked up before the field can show anything
-    /// but a bare id.
     pub fn pending_link_hydrations(&self) -> Vec<PendingLinkHydration> {
         self.fields
             .iter()

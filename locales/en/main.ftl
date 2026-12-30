@@ -840,6 +840,7 @@ save-review-unavailable = Cannot save these changes
 save-review-owner = Owner
 save-review-current = This record
 save-review-copies = Copied values
+save-review-revision = Revision
 save-review-source = Source
 save-review-blocked = Columns with a negative balance: { $columns }
 save-review-hidden = Additional records you cannot view: { $count }

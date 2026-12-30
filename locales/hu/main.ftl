@@ -57,6 +57,7 @@ save-review-unavailable = Ezek a módosítások nem menthetők
 save-review-owner = Tulajdonos
 save-review-current = Ez a rekord
 save-review-copies = Másolt értékek
+save-review-revision = Módosítás
 save-review-source = Forrás
 save-review-blocked = Negatív egyenleg az alábbi oszlopokban: { $columns }
 save-review-hidden = Az Ön számára nem látható további rekordok száma: { $count }

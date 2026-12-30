@@ -179,6 +179,10 @@ mod tests {
                 }],
                 blocked_columns: vec!["balance".into()],
             }],
+            refreshed_sources: vec![common::proto::kompress::tables_data::RefreshedSource {
+                column: "price".into(), source_id: 13, before_version: 6, after_version: 9,
+                ..Default::default()
+            }],
             hidden_records: 2,
             ..Default::default()
         };
@@ -186,6 +190,7 @@ mod tests {
             "Owner orders: #7 → #12",
             "This record",
             "price: 10.50 EUR → 14.123 EUR",
+            "Source price #13: Revision 6 → Revision 9",
             "accounts #8",
             "balance: 1.00 EUR → -2.623 EUR",
             "Columns with a negative balance: balance",

@@ -818,6 +818,7 @@ save-review-unavailable = Tyto změny nelze uložit
 save-review-owner = Vlastník
 save-review-current = Tento záznam
 save-review-copies = Zkopírované hodnoty
+save-review-revision = Revize
 save-review-source = Zdroj
 save-review-blocked = Záporný zůstatek ve sloupcích: { $columns }
 save-review-hidden = Počet dalších záznamů, které nemůžete zobrazit: { $count }
