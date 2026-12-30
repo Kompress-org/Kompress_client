@@ -69,7 +69,7 @@ include!("logic/delete.rs");
 #[cfg(test)]
 mod tests {
     use super::{
-        save_version_confirmation_message, handle_form_action, handle_form_content_changed, step_entry,
+        still_reviewed, version_request, handle_form_action, handle_form_content_changed, step_entry,
     };
     use crate::executor::action::AppAction;
     use crate::executor::handler::tests::PageOutcomeExt as _;
@@ -242,20 +242,28 @@ mod tests {
     }
 
     #[test]
-    fn save_version_confirmation_describes_the_saved_row_not_unsaved_edits() {
+    fn explicit_version_only_accepts_the_reviewed_clean_record() {
         let mut form = form_state(1, 1);
+        assert!(version_request(&form, None).is_none());
         form.id = 42;
-        form.baseline_values[0] = "ACME Ltd".to_string();
-        form.values[0] = "Unsaved rename".to_string();
+        form.row_revision = 7;
+        let request = version_request(&form, Some("Order confirmed")).unwrap();
+        assert_eq!(request.name, "Order confirmed");
+        assert_eq!((request.id, request.expected_revision), (42, 7));
+        assert!(uuid::Uuid::parse_str(&request.operation_id).is_ok());
+        let next = version_request(&form, None).unwrap();
+        assert_ne!(request.operation_id, next.operation_id);
+        assert!(!next.name.is_empty());
+        assert!(still_reviewed(&form, &request));
+        form.row_revision += 1;
+        assert!(!still_reviewed(&form, &request));
+        form.row_revision = request.expected_revision;
+        form.id += 1;
+        assert!(!still_reviewed(&form, &request));
+        form.id = request.id;
         form.has_unsaved_changes = true;
-
-        let message = save_version_confirmation_message(&form);
-
-        assert!(message.contains("Table: table"));
-        assert!(message.contains("Row: 42"));
-        assert!(message.contains("Name: ACME Ltd"));
-        assert!(!message.contains("Unsaved rename"));
-        assert!(message.contains("Unsaved edits are not included"));
+        assert!(!still_reviewed(&form, &request));
+        assert!(version_request(&form, None).is_none());
     }
 
     #[test]

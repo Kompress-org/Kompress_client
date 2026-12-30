@@ -69,7 +69,7 @@ pub fn load_from_config(config: &Config) -> CommandRegistry {
     register_aliases!(
         "save_version",
         &commands.save_version,
-        ResolvedAction::Keybind(KeybindAction::SaveVersion)
+        ResolvedAction::Keybind(KeybindAction::SaveVersion(None))
     );
     register_aliases!(
         "find_file_palette_toggle",
@@ -147,7 +147,7 @@ pub fn system_defaults() -> CommandRegistry {
         (
             "save_version",
             "save-version",
-            ResolvedAction::Keybind(KeybindAction::SaveVersion),
+            ResolvedAction::Keybind(KeybindAction::SaveVersion(None)),
         ),
         (
             "find_file_palette_toggle",
@@ -201,7 +201,7 @@ mod tests {
 
         assert_eq!(
             registry.match_action("save-version"),
-            Some(ResolvedAction::Keybind(KeybindAction::SaveVersion))
+            Some(ResolvedAction::Keybind(KeybindAction::SaveVersion(None)))
         );
     }
 }

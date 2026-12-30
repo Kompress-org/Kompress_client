@@ -825,3 +825,10 @@ forms-stale-manual = ručně
 forms-stale-automatic = automaticky
 forms-script-override = Přepsáno { $actual } · Očekáváno { $expected } · :reset_calculated
 forms-copied-override = Přepsáno { $actual } · Zkopírováno { $expected } · :reset_calculated
+
+record-version-create = Vytvořit verzi
+record-version-manual = Ruční verze
+record-version-save-first = Před vytvořením verze záznam uložte nebo zahoďte neuložené změny.
+record-version-stale = Záznam se změnil. Před vytvořením verze jej znovu zkontrolujte.
+record-version-confirm = Uložit verzi „{ $name }“ pro { $profile }.{ $table } č. { $id } a související záznamy? Vlastní název můžete zadat za příkazem :save-version.
+record-version-created = Uložená verze č. { $number } · { $name }

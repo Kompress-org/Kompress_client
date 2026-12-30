@@ -98,10 +98,11 @@ pub enum AppAction {
     },
     ConfirmSaveFormRowVersion {
         path: String,
+        request: common::proto::kompress::tables_data::CreateRecordVersionRequest,
     },
     SaveFormRowVersion {
         path: String,
-        save_after: bool,
+        request: common::proto::kompress::tables_data::CreateRecordVersionRequest,
     },
     SetSelectedProfile {
         profile_name: Option<String>,

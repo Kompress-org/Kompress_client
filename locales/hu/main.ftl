@@ -64,3 +64,11 @@ forms-stale-manual = kézi
 forms-stale-automatic = automatikus
 forms-script-override = Felülírva { $actual } · Várt érték { $expected } · :reset_calculated
 forms-copied-override = Felülírva { $actual } · Másolt érték { $expected } · :reset_calculated
+
+record-version-create = Verzió létrehozása
+record-version-manual = Kézi verzió
+record-version-save-first = Verzió létrehozása előtt mentse a rekordot vagy vesse el a függőben lévő módosításokat.
+record-version-stale = A rekord megváltozott. A verzió létrehozása előtt ellenőrizze újra.
+record-version-confirm = Menti a(z) { $profile }.{ $table } #{ $id } rekordot és a kapcsolódó rekordokat „{ $name }” néven? Saját nevet a :save-version parancs után adhat meg.
+record-version-created = A(z) { $number }. verzió mentve · { $name }
+status-save-failed = A mentés sikertelen. { $error }

@@ -788,6 +788,7 @@ mod tests {
             "customer".to_string(),
             common::proto::kompress::tables_data::ResolvedTableLink {
                 id: 7,
+                baseline: None,
                 saved: Some(
                     common::proto::kompress::tables_data::ResolvedTableLinkVersion {
                         version: 2,
@@ -1444,6 +1445,7 @@ mod tests {
         ]), 1);
         record.resolved_links.insert("customer_id".to_string(), ResolvedTableLink {
             id: 42,
+            baseline: None,
             saved: Some(ResolvedTableLinkVersion {
                 version: 2,
                 data: HashMap::from([("vat".to_string(), "123".to_string())]),

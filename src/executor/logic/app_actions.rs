@@ -253,18 +253,17 @@ impl ActionExecutor {
                 ));
                 None
             }
-            AppAction::ConfirmSaveFormRowVersion { path } => {
-                let Some(form) = state.form_state_for_path_ref(&path) else {
-                    return None;
-                };
-                let message = crate::pages::forms::logic::save_version_confirmation_message(form);
+            AppAction::ConfirmSaveFormRowVersion { path, request } => {
+                let message = crate::tr!("record-version-confirm",
+                    "name" => request.name.as_str(), "profile" => request.profile_name.as_str(),
+                    "table" => request.table_name.as_str(), "id" => request.id.to_string());
                 state.pending_form_version_save =
-                    Some(crate::state::app::state::PendingFormVersionSave { path });
+                    Some(crate::state::app::state::PendingFormVersionSave { path, request });
                 orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
                     crate::dialog::DialogData::new(
-                        "Save row version",
+                        crate::tr!("record-version-create"),
                         message,
-                        vec!["Save version".to_string(), crate::tr!("common-cancel")],
+                        vec![crate::tr!("record-version-create"), crate::tr!("common-cancel")],
                         crate::ui::handlers::context::DialogPurpose::ConfirmSaveFormRowVersion,
                     ),
                 ));

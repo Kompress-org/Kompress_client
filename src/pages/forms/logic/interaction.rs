@@ -23,7 +23,7 @@ pub fn handle_form_action(
     state: &AppState,
 ) -> PageOutcome {
     if state.form_state_for_path_ref(path).is_some_and(|form| form.is_search) {
-        if matches!(action, ResolvedAction::Keybind(KeybindAction::SaveVersion | KeybindAction::DeleteEntry)) {
+        if matches!(action, ResolvedAction::Keybind(KeybindAction::SaveVersion(_) | KeybindAction::DeleteEntry)) {
             return PageOutcome::none();
         }
         let result = handle_form_action_with_unsaved_state(action, path, false);
@@ -32,20 +32,20 @@ pub fn handle_form_action(
             PageOutcome::none()
         } else { result };
     }
-    if matches!(action, ResolvedAction::Keybind(KeybindAction::SaveVersion)) {
+    if let ResolvedAction::Keybind(KeybindAction::SaveVersion(name)) = action {
         let Some(form) = state.form_state_for_path_ref(path) else {
             return PageOutcome::none();
         };
-        if form.id <= 0 {
+        let Some(request) = version_request(form, name.as_deref()) else {
             return crate::executor::handler::app(AppAction::ShowDialog {
-                title: "Save row version".to_string(),
-                message: "Only a saved row can have a version saved.".to_string(),
+                title: crate::tr!("record-version-create"),
+                message: crate::tr!("record-version-save-first"),
                 buttons: vec![crate::tr!("common-ok")],
                 purpose: crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
             });
-        }
+        };
         return crate::executor::handler::app(AppAction::ConfirmSaveFormRowVersion {
-            path: path.to_string(),
+            path: path.to_string(), request,
         });
     }
     if matches!(action, ResolvedAction::Keybind(KeybindAction::DeleteEntry)) {
@@ -73,73 +73,28 @@ pub fn handle_form_action(
     handle_form_action_with_unsaved_state(action, path, has_unsaved_changes)
 }
 
-pub fn save_version_confirmation_message(form: &FormState) -> String {
-    const DISPLAYED_FIELDS: usize = 6;
-    const DISPLAYED_VALUE_CHARS: usize = 60;
-
-    let mut saved_fields = form
-        .fields
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| {
-            !form.is_reference_display(*index)
-                && !form.is_child_reference(*index)
-                && !form.quantity_ledger_fields.contains(index)
-        })
-        .map(|(index, field)| {
-            let saved_value = form
-                .baseline_values
-                .get(index)
-                .map(String::as_str)
-                .unwrap_or_default();
-            let display_value = if form.values.get(index).map(String::as_str) == Some(saved_value) {
-                form.get_display_value_for_field(index)
-            } else {
-                saved_value
-            };
-            let display_value = display_value.replace(['\n', '\r'], " ");
-            let mut characters = display_value.chars();
-            let shortened = characters
-                .by_ref()
-                .take(DISPLAYED_VALUE_CHARS)
-                .collect::<String>();
-            let value = if characters.next().is_some() {
-                format!("{shortened}…")
-            } else if shortened.is_empty() {
-                "(empty)".to_string()
-            } else {
-                shortened
-            };
-            format!("{}: {value}", field.original_display_name)
-        })
-        .collect::<Vec<_>>();
-
-    let hidden_count = saved_fields.len().saturating_sub(DISPLAYED_FIELDS);
-    saved_fields.truncate(DISPLAYED_FIELDS);
-    if hidden_count > 0 {
-        saved_fields.push(format!("… and {hidden_count} more field(s)"));
+fn version_request(
+    form: &FormState, name: Option<&str>,
+) -> Option<common::proto::kompress::tables_data::CreateRecordVersionRequest> {
+    if form.id <= 0 || form.row_revision <= 0 || form.has_unsaved_changes() || form.is_search {
+        return None;
     }
+    Some(common::proto::kompress::tables_data::CreateRecordVersionRequest {
+        profile_name: form.profile_name.clone(),
+        table_name: form.table_name.clone(),
+        id: form.id,
+        expected_revision: form.row_revision,
+        name: name.map(str::to_owned).unwrap_or_else(|| crate::tr!("record-version-manual")),
+        operation_id: uuid::Uuid::new_v4().to_string(),
+    })
+}
 
-    let scope = if form.is_global {
-        "Global".to_string()
-    } else {
-        format!("Profile {}", form.profile_name)
-    };
-    let saved_data = if saved_fields.is_empty() {
-        "(no displayable fields)".to_string()
-    } else {
-        saved_fields.join("\n")
-    };
-    let unsaved_note = if form.has_unsaved_changes() {
-        "\n\nUnsaved edits are not included; the version will contain the last saved data shown above."
-    } else {
-        ""
-    };
-
-    format!(
-        "Save a version of the current row?\n\nTable: {}\nRow: {}\nScope: {}\n\nSaved data:\n{}{}\n\nExisting references keep this saved version. New references use the next version.",
-        form.table_name, form.id, scope, saved_data, unsaved_note
-    )
+fn still_reviewed(
+    form: &FormState, request: &common::proto::kompress::tables_data::CreateRecordVersionRequest,
+) -> bool {
+    !form.has_unsaved_changes() && !form.is_search && form.id == request.id
+        && form.row_revision == request.expected_revision && form.table_name == request.table_name
+        && form.profile_name == request.profile_name
 }
 
 pub fn handle_form_action_with_unsaved_state(
@@ -476,45 +431,21 @@ pub fn handle_side_effect(
                 crate::pages::forms::cursor::apply_navigation_cursor(state, &path);
             }
         }
-        AppAction::SaveFormRowVersion { path, save_after } => {
-            let Some(form) = state.form_state_for_path_ref(&path).cloned() else {
+        AppAction::SaveFormRowVersion { path, request } => {
+            if !state.form_state_for_path_ref(&path).is_some_and(|form| still_reviewed(form, &request)) {
+                state.interaction.command_message = crate::tr!("record-version-stale");
                 return tui_pages::ActionExecution::Failed;
-            };
+            }
             let result = tokio::task::block_in_place(|| {
-                tokio::runtime::Handle::current().block_on(grpc.save_row_version(
-                    common::proto::kompress::tables_data::SaveRowVersionRequest {
-                        profile_name: form.profile_name,
-                        table_name: form.table_name,
-                        id: form.id,
-                        expected_revision: form.row_revision,
-                    },
-                ))
+                tokio::runtime::Handle::current().block_on(grpc.create_record_version(request))
             });
             match result {
-                Ok(response) if response.success => {
-                    if let Some(form) = state.form_state_for_path(&path) {
-                        form.row_revision = response.row_revision;
-                    }
-                    state.interaction.command_message = format!(
-                        "Saved row version for profiles: {}",
-                        if response.affected_profiles.is_empty() {
-                            "none".to_string()
-                        } else {
-                            response.affected_profiles.join(", ")
-                        }
-                    );
-                    if save_after {
-                        return crate::pages::forms::event::schedule_save_form(
-                            state,
-                            grpc,
-                            &path,
-                            action_ticket,
-                        );
-                    }
+                Ok(version) => {
+                    state.interaction.command_message = crate::tr!("record-version-created",
+                        "number" => version.number.to_string(), "name" => version.name);
                 }
-                Ok(_) => return tui_pages::ActionExecution::Failed,
                 Err(error) => {
-                    state.interaction.command_message = format!("Saving the row version failed: {error:#}");
+                    state.interaction.command_message = crate::tr!("status-save-failed", "error" => format!("{error:#}"));
                     return tui_pages::ActionExecution::Failed;
                 }
             }

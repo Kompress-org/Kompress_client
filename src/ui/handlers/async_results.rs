@@ -302,8 +302,7 @@ pub(crate) fn show_save_confirmation(
             "Referenced data is in use",
             &format!("{error:#}"),
             vec![
-                "Save version first".to_string(),
-                "Update anyway".to_string(),
+                crate::tr!("common-save"),
                 crate::tr!("common-cancel"),
             ],
             DialogPurpose::ConfirmVersionedUpdate,

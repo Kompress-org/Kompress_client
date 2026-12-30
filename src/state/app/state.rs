@@ -233,6 +233,7 @@ pub struct PendingFormDelete {
 #[derive(Debug, Clone)]
 pub struct PendingFormVersionSave {
     pub path: String,
+    pub request: common::proto::kompress::tables_data::CreateRecordVersionRequest,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

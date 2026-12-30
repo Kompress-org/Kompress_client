@@ -847,3 +847,10 @@ forms-stale-manual = manual
 forms-stale-automatic = automatic
 forms-script-override = Override { $actual } · Expected { $expected } · :reset_calculated
 forms-copied-override = Overridden { $actual } · Copied { $expected } · :reset_calculated
+
+record-version-create = Create version
+record-version-manual = Manual version
+record-version-save-first = Save the record or discard your pending edits before creating a version.
+record-version-stale = The record changed. Review it again before creating a version.
+record-version-confirm = Save “{ $name }” for { $profile }.{ $table } #{ $id } and its related records? To specify a name, use :save-version followed by the name.
+record-version-created = Saved version #{ $number } · { $name }
