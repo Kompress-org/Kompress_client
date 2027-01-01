@@ -27,10 +27,10 @@ impl FormState {
                 continue;
             }
             let plain = |raw: &str| {
-                if let Some(&(id, version)) = self.company_autocomplete.selected.get(&index)
+                if let Some(&(id, revision)) = self.company_autocomplete.selected.get(&index)
                     && raw.parse::<i64>().ok() == Some(id)
                 {
-                    return kompress_app::value::accepted_link_value(id, version);
+                    return kompress_app::value::accepted_link_value(id, revision);
                 }
                 let field_type = common::field_type::FieldType::parse(&column.field_type).map_err(|error| error.to_string())?;
                 let currency = common::money_layout::row_currency(column, |name| {
