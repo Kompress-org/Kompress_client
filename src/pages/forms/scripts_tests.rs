@@ -919,6 +919,228 @@ mod tests {
         assert!(pinned.value_overrides["price"].is_manual());
     }
 
+    fn copy_source(link: &str, copies: &[&str]) -> kompress_app::scripts::LinkedValueSource {
+        kompress_app::scripts::LinkedValueSource {
+            link_column: link.into(),
+            target_table: format!("{link}s"),
+            columns: copies.iter().map(|copy| kompress_app::scripts::CopiedColumn {
+                output: (*copy).into(), source: (*copy).into(), overridable: true,
+            }).collect(),
+        }
+    }
+
+    /// Three pieces of product 2 for customer 1, as saved. The form does not
+    /// show the copied price and discount, and no link is calculated.
+    fn hidden_copy_form() -> FormState {
+        let mut form = FormState::new(
+            "finance".into(), "invoice".into(),
+            vec![
+                make_field("product", FieldType::Link("products".into()), true),
+                make_field("customer", FieldType::Link("customers".into()), true),
+                make_field("quantity", FieldType::Int, false),
+                make_field("total", FieldType::Int, false),
+            ],
+        );
+        form.table_column_types.get_mut("invoice").unwrap().extend([
+            ("price".to_string(), FieldType::Int), ("discount".to_string(), FieldType::Int),
+        ]);
+        form.linked_value_sources = vec![copy_source("product", &["price"]), copy_source("customer", &["discount"])];
+        form.set_table_scripts(vec![
+            loop_test_script("total", "INT", "(decimal-mul @price @quantity)", &["price", "quantity"]),
+        ]);
+        form.id = 7;
+        form.stored_row_data = [
+            ("product", "2"), ("customer", "1"), ("price", "10"), ("discount", "5"), ("quantity", "3"), ("total", "30"),
+        ].map(|(column, value)| (column.to_string(), value.to_string())).into();
+        form.values = ["2", "1", "3", "30"].map(str::to_owned).to_vec();
+        form.sync_baseline();
+        form
+    }
+
+    fn total(form: &FormState) -> String {
+        let mut form = form.clone();
+        recompute_script_fields(&mut form, false).unwrap();
+        form.values[3].clone()
+    }
+
+    fn links_to_load(form: &FormState) -> Vec<String> {
+        copies_to_load(form).into_iter().map(|source| source.link_column).collect()
+    }
+
+    /// Hands the form what the linked records answered.
+    fn load(form: &mut FormState, copies: &[(&str, &str)]) -> HashMap<String, String> {
+        keep_hidden_copies(form, copies.iter()
+            .map(|(column, value)| (column.to_string(), value.to_string())).collect())
+    }
+
+    #[test]
+    fn a_hidden_copy_follows_its_link_without_any_calculated_link() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = hidden_copy_form();
+        assert!(!has_calculated_link(&form));
+        assert!(links_to_load(&form).is_empty(), "the saved link has its copies in the saved row");
+        assert_eq!(total(&form), "30");
+        form.set_field_value(2, "4".into());
+        assert!(links_to_load(&form).is_empty());
+        assert_eq!(total(&form), "40");
+
+        form.set_field_value(0, "5".into());
+        assert_eq!(links_to_load(&form), ["product"]);
+        assert_eq!(total(&form), "", "never the price of the old product");
+        let kept = load(&mut form, &[("price", "12"), ("quantity", "99")]);
+        assert_eq!(kept, HashMap::from([("price".to_string(), "12".to_string())]), "shown fields load on their own");
+        assert_eq!(total(&form), "48");
+
+        form.set_field_value(2, "5".into());
+        assert!(links_to_load(&form).is_empty(), "another edit loads nothing again");
+        assert_eq!(total(&form), "60");
+
+        form.set_field_value(0, "6".into());
+        assert_eq!(links_to_load(&form), ["product"]);
+        assert_eq!(total(&form), "");
+        form.set_field_value(0, "2".into());
+        assert!(links_to_load(&form).is_empty());
+        assert_eq!(total(&form), "50", "back at the saved product and its saved price");
+
+        form.set_field_value(0, String::new());
+        assert!(links_to_load(&form).is_empty(), "an empty link has nothing to load");
+        assert_eq!(total(&form), "");
+    }
+
+    #[test]
+    fn newer_values_of_the_same_record_reach_a_hidden_copy_once_accepted() {
+        use common::domain::ReviewedLink;
+        use tui_pages::canvas::DataProvider;
+        let mut form = hidden_copy_form();
+        let link = ReviewedLink::new(2, 8).unwrap();
+        form.company_autocomplete.selected.insert(0, link);
+        form.drop_hidden_copies(0);
+        assert_eq!(links_to_load(&form), ["product"], "the record is the same, its accepted values are not");
+        assert_eq!(form.accepted_links(), HashMap::from([("product".to_string(), link)]));
+        assert_eq!(total(&form), "");
+
+        load(&mut form, &[("price", "11")]);
+        assert_eq!(total(&form), "33");
+        form.set_field_value(2, "4".into());
+        assert!(links_to_load(&form).is_empty());
+        assert_eq!(total(&form), "44");
+
+        // The save stored the accepted price and nothing is accepted any more.
+        form.stored_row_data.insert("price".into(), "11".into());
+        form.sync_baseline();
+        form.drop_saved_copies();
+        assert!(form.hidden_linked_values.is_empty());
+        assert!(links_to_load(&form).is_empty());
+        assert_eq!(total(&form), "44");
+    }
+
+    #[test]
+    fn only_links_with_a_copy_that_scripts_read_are_loaded() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = hidden_copy_form();
+        form.set_field_value(1, "9".into());
+        assert!(links_to_load(&form).is_empty(), "no script reads the discount");
+        assert_eq!(total(&form), "30");
+        form.set_field_value(0, "5".into());
+        assert_eq!(links_to_load(&form), ["product"]);
+
+        let mut aggregate = loop_test_script("total", "INT", "1", &[]);
+        aggregate.dependencies.push(FormScriptDependency {
+            target_table: "items".into(),
+            link_column: String::new(),
+            name_in_script: "items".into(),
+            kind: FormScriptDependencyKind::RelatedAggregate {
+                operation: AggregateOperation::Sum, column: Some("price".into()), via_table: "invoice".into(),
+            },
+        });
+        form.set_table_scripts(vec![aggregate]);
+        assert_eq!(links_to_load(&form), ["product", "customer"], "the server aggregates with the whole row");
+    }
+
+    #[test]
+    fn a_manual_hidden_value_outlives_its_link() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = hidden_copy_form();
+        form.value_overrides.insert("price".into(), FormOverride {
+            mode: OverrideMode::Manual, expected: Some("9".into()), live_expected: None,
+        });
+        form.sync_baseline();
+        form.set_field_value(0, "5".into());
+        assert!(links_to_load(&form).is_empty());
+        assert_eq!(total(&form), "30");
+        form.set_field_value(0, String::new());
+        assert_eq!(total(&form), "30");
+    }
+
+    #[test]
+    fn copies_below_a_hidden_copied_link_move_with_it() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = hidden_copy_form();
+        form.table_column_types.get_mut("invoice").unwrap().extend([
+            ("category".to_string(), FieldType::Link("categorys".into())), ("rate".to_string(), FieldType::Int),
+        ]);
+        form.linked_value_sources = vec![copy_source("category", &["rate"]), copy_source("product", &["category"])];
+        form.set_table_scripts(vec![
+            loop_test_script("total", "INT", "(decimal-mul @rate @quantity)", &["rate", "quantity"]),
+        ]);
+        form.stored_row_data.extend([
+            ("category".to_string(), "3".to_string()), ("rate".to_string(), "2".to_string()),
+        ]);
+        assert_eq!(total(&form), "6");
+
+        form.set_field_value(0, "5".into());
+        assert_eq!(links_to_load(&form), ["product", "category"]);
+        assert_eq!(total(&form), "");
+        load(&mut form, &[("category", "4"), ("rate", "6")]);
+        assert!(links_to_load(&form).is_empty());
+        assert_eq!(total(&form), "18");
+
+        form.set_field_value(0, "2".into());
+        assert!(form.hidden_linked_values.is_empty());
+        assert_eq!(total(&form), "6");
+    }
+
+    #[test]
+    fn a_company_that_was_only_typed_loads_nothing() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = hidden_copy_form();
+        form.fields[0].link_target_table = Some(common::company_registry::DIRECTORY_TABLE.into());
+        form.set_field_value(0, "12345678".into());
+        assert!(links_to_load(&form).is_empty(), "the typed number is no record");
+        assert_eq!(total(&form), "");
+    }
+
+    #[test]
+    fn a_link_changed_during_a_save_keeps_its_loaded_copy() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = hidden_copy_form();
+        form.set_field_value(0, "5".into());
+        load(&mut form, &[("price", "12")]);
+
+        // The finished save had stored the product chosen before.
+        form.stored_row_data.extend([
+            ("product".to_string(), "4".to_string()), ("price".to_string(), "8".to_string()),
+        ]);
+        form.drop_saved_copies();
+        assert_eq!(total(&form), "36");
+        form.stored_row_data.insert("product".into(), "5".into());
+        form.drop_saved_copies();
+        assert_eq!(total(&form), "24", "the saved row answers for its own link");
+    }
+
+    #[test]
+    fn a_new_row_loads_the_hidden_copies_of_its_first_link() {
+        use tui_pages::canvas::DataProvider;
+        let mut form = hidden_copy_form();
+        form.reset_to_empty();
+        form.set_field_value(2, "3".into());
+        assert!(links_to_load(&form).is_empty());
+        form.set_field_value(0, "5".into());
+        assert_eq!(links_to_load(&form), ["product"]);
+        load(&mut form, &[("price", "12")]);
+        assert_eq!(total(&form), "36");
+    }
+
     #[test]
     fn related_aggregates_make_edits_hydrate() {
         let mut form = hidden_target_form();

@@ -374,11 +374,87 @@ impl FormState {
         }
     }
 
+    /// The sources that copy through this link, with those of the links it copies.
+    pub fn copied_through(&self, link_column: &str) -> Vec<&kompress_app::scripts::LinkedValueSource> {
+        let mut sources = Vec::<&kompress_app::scripts::LinkedValueSource>::new();
+        let mut pending = vec![link_column];
+        while let Some(link) = pending.pop() {
+            if sources.iter().any(|source| source.link_column == link) { continue; }
+            if let Some(source) = self.linked_value_sources.iter().find(|source| source.link_column == link) {
+                pending.extend(source.columns.iter().map(|column| column.output.as_str()));
+                sources.push(source);
+            }
+        }
+        sources
+    }
+
+    /// The links whose copies in the stored row belong to another record or to
+    /// values that were accepted again, with the record they hold now. A copied
+    /// link moves only with the link it is copied through.
+    pub fn moved_links(&self) -> Vec<(&str, Option<i64>)> {
+        self.fields.iter().enumerate()
+            .filter(|(_, field)| field.is_link
+                && self.linked_value_sources.iter().any(|source| source.link_column == field.data_key)
+                && !self.linked_value_sources.iter().flat_map(|source| &source.columns)
+                    .any(|column| column.output == field.data_key))
+            .filter_map(|(index, field)| {
+                let stored = self.stored_row_data.get(&field.data_key)
+                    .and_then(|value| value.trim().parse::<i64>().ok()).filter(|id| *id > 0);
+                // A company that was only typed is not selected yet.
+                let selected = self.link_id(index)
+                    .filter(|_| !self.company_autocomplete.unaccepted.contains(&index));
+                (selected != stored || self.accepted_link(index).is_some())
+                    .then_some((field.data_key.as_str(), selected))
+            })
+            .collect()
+    }
+
+    /// Every column copied through a link that moved.
+    fn moved_copies(&self) -> HashSet<String> {
+        self.moved_links().into_iter()
+            .flat_map(|(link, _)| self.copied_through(link))
+            .flat_map(|source| &source.columns)
+            .map(|column| column.output.clone())
+            .collect()
+    }
+
+    fn is_manual_copy(&self, column: &str) -> bool {
+        self.value_overrides.get(column).is_some_and(|entry| entry.is_manual())
+    }
+
+    /// Whether the form neither shows nor holds the copy a moved link needs.
+    /// A manual value stays, whatever its link does.
+    pub fn lacks_copy(&self, column: &str) -> bool {
+        !self.hidden_linked_values.contains_key(column) && !self.is_manual_copy(column)
+            && !self.fields.iter().any(|field| field.data_key == column)
+    }
+
+    /// Hidden copies belong to one reviewed record and go with it, together with
+    /// the copies of the links below.
+    pub fn drop_hidden_copies(&mut self, link: usize) {
+        let Some(field) = self.fields.get(link) else { return; };
+        let copies = self.copied_through(&field.data_key).into_iter()
+            .flat_map(|source| &source.columns)
+            .map(|column| column.output.clone())
+            .collect::<Vec<_>>();
+        for column in copies {
+            self.hidden_linked_values.remove(&column);
+        }
+    }
+
+    /// The stored row of a finished save holds the copies of the links it saved.
+    /// Only a link that changed during the save still needs its loaded ones.
+    pub fn drop_saved_copies(&mut self) {
+        let moved = self.moved_copies();
+        self.hidden_linked_values.retain(|column, _| moved.contains(column));
+    }
+
     /// Puts the copied values a save resolved into the form: shown columns get
-    /// their display value, the others are kept for the scripts. They now belong
-    /// to the links on screen, so the background load has nothing left to do.
+    /// their display value, the others are kept for the scripts until their link
+    /// changes. Shown columns now belong to the link on screen, so its background
+    /// load has nothing left to do.
     pub fn apply_saved_linked_values(&mut self, values: HashMap<String, String>) {
-        self.hidden_linked_values.clear();
+        let mut filled = HashSet::new();
         for (column, value) in values {
             let shown = self
                 .link_projection_fields
@@ -388,6 +464,7 @@ impl FormState {
                 .find(|field_index| self.fields[*field_index].data_key == column);
             match shown {
                 Some(field_index) => {
+                    filled.insert(field_index);
                     self.values[field_index] = self
                         .editor_value_from_server(field_index, &value)
                         .unwrap_or_else(|error| {
@@ -400,7 +477,16 @@ impl FormState {
                 }
             }
         }
-        self.mark_link_projections_loaded();
+        let links = self.link_projection_fields.iter()
+            .filter(|(_, projected)| projected.iter().any(|(field_index, _)| filled.contains(field_index)))
+            .map(|(link, _)| *link)
+            .collect::<Vec<_>>();
+        for link in links {
+            match self.link_id(link) {
+                Some(id) => self.link_projection_states.insert(link, LinkProjectionState::Loaded(id)),
+                None => self.link_projection_states.remove(&link),
+            };
+        }
     }
 
     /// Applies a loaded linked row if the link still waits for it, and says whether

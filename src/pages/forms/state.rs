@@ -125,7 +125,8 @@ pub struct FormState {
     /// Every link of the table that copies values, including copied columns the
     /// form does not show. A save resolves them as the server does.
     pub linked_value_sources: Vec<kompress_app::scripts::LinkedValueSource>,
-    /// Copied values a save loaded for columns the form does not show.
+    /// Copied values loaded for columns the form does not show. They stay until
+    /// their link changes.
     pub hidden_linked_values: HashMap<String, String>,
     pub app_mode: AppMode,
     pub value_overrides: HashMap<String, super::scripts::FormOverride>,

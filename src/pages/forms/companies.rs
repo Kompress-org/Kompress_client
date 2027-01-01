@@ -430,6 +430,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                     .or_default() += 1;
                 form.company_autocomplete.unaccepted.remove(&update.field);
                 form.company_autocomplete.selected.insert(update.field, link);
+                form.drop_hidden_copies(update.field);
                 form.apply_link_hydration(update.field, &row.row_display_values, id);
                 form.apply_link_projection_hydration(update.field, id, &row.data);
                 let column = form.fields[update.field].data_key.clone();

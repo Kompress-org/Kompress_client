@@ -163,7 +163,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
                 form_state.version_review_token.clear();
                 form_state.journal_id = result.journal_id;
                 form_state.stored_row_data = result.stored_row_data;
-                form_state.hidden_linked_values.clear();
+                form_state.drop_saved_copies();
                 form_state.id = id;
                 form_state.record_revision = result.record_revision;
                 form_state.total_count = form_state.total_count.max(result.total_count);
@@ -177,7 +177,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.journal_id = result.journal_id;
             form_state.record_revision = result.record_revision;
             form_state.stored_row_data = result.stored_row_data;
-            form_state.hidden_linked_values.clear();
+            form_state.drop_saved_copies();
             form_state.update_saved_baseline(result.values, &result.value_overrides);
         }
     }

@@ -1713,6 +1713,21 @@ mod tests {
     }
 
     #[test]
+    fn a_loaded_hidden_copy_leaves_the_background_load_of_the_shown_one_running() {
+        let mut state = projected_customer_form();
+        state.set_field_value(0, "43".to_string());
+        let (loads, _) = state.begin_link_projection_loads();
+        assert_eq!(loads.len(), 1);
+
+        state.apply_saved_linked_values(HashMap::from([("discount".to_string(), "10".to_string())]));
+
+        let linked = HashMap::from([("vat".to_string(), "999".to_string())]);
+        assert!(state.finish_link_projection_load(0, 43, Some(&linked)));
+        assert_eq!(state.field_value(1), "999");
+        assert_eq!(state.script_row_data().unwrap()["discount"], "10");
+    }
+
+    #[test]
     fn a_manual_copy_survives_link_changes_and_can_reset_even_at_the_same_value() {
         use common::proto::kompress::common::{CellKind, cell_value::Kind, cell_write::Operation};
         use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};

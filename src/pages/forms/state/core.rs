@@ -562,8 +562,13 @@ impl FormState {
     /// The row scripts read: the stored row overlaid with every column the form shows.
     /// Read-only columns count too: the server resolves link projections from the
     /// selected link before it runs scripts, so a stale stored projection would not match.
+    /// The stored copies of a link that moved are left out, so a script never reads the old
+    /// record's values while the new ones load.
     pub fn script_row_data(&self) -> Result<HashMap<String, String>, String> {
         let mut row_data = self.stored_row_data.clone();
+        for column in self.moved_copies() {
+            if !self.is_manual_copy(&column) { row_data.remove(&column); }
+        }
         row_data.extend(self.hidden_linked_values.clone());
         row_data.extend(self.canonical_values(|index| {
             !self.is_reference_display(index) && !self.is_child_reference(index)

@@ -210,15 +210,7 @@ impl FormState {
         {
             self.clear_projection(field_index);
         }
-        if let Some(link_column) = self.fields.get(reference_field).map(|field| &field.data_key) {
-            for source in &self.linked_value_sources {
-                if source.link_column == *link_column {
-                    for copied in &source.columns {
-                        self.hidden_linked_values.remove(&copied.output);
-                    }
-                }
-            }
-        }
+        self.drop_hidden_copies(reference_field);
     }
 
     /// Names a link field from its first display value and fills the remaining
