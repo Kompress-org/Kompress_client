@@ -40,6 +40,8 @@ import-failure-aggregate = { $operation }({ $table }.{ $column }) összesen { $c
 import-failure-row = sor
 import-failure-column = oszlop
 import-failure-empty = (üres)
+import-contract-changed = A(z) { $table } tábla mezői vagy szabályai az előnézet óta megváltoztak. Semmi sem lett importálva. Nyissa meg újra a fájl előnézetét, és ellenőrizze.
+import-contract-replaced = A(z) { $table } táblát törölték, és a neve most egy másik tábláé. Semmi sem lett importálva. Ha az új táblába szeretne importálni, nyissa meg újra a fájl előnézetét.
 
 column-related = Kapcsolódó oszlopok
 column-required-by = szükséges ehhez: { $columns }

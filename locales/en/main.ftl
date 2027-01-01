@@ -830,6 +830,8 @@ import-failure-aggregate = { $operation }({ $table }.{ $column }) over { $count 
 import-failure-row = row
 import-failure-column = column
 import-failure-empty = (empty)
+import-contract-changed = The fields or rules of table { $table } changed after the preview. Nothing was imported. Preview the file again and check it.
+import-contract-replaced = Table { $table } was deleted and another table now has its name. Nothing was imported. Preview the file again if you want to import into the new table.
 
 column-related = Related columns
 column-required-by = needed by { $columns }

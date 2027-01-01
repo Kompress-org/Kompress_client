@@ -808,6 +808,8 @@ import-failure-aggregate = { $operation }({ $table }.{ $column }) cez { $count }
 import-failure-row = riadok
 import-failure-column = stĺpec
 import-failure-empty = (prázdne)
+import-contract-changed = Polia alebo pravidlá tabuľky { $table } sa od náhľadu zmenili. Nič sa neimportovalo. Zobrazte náhľad súboru znova a skontrolujte ho.
+import-contract-replaced = Tabuľka { $table } bola odstránená a jej názov má teraz iná tabuľka. Nič sa neimportovalo. Ak chcete importovať do novej tabuľky, zobrazte náhľad súboru znova.
 
 column-related = Súvisiace stĺpce
 column-required-by = potrebné pre { $columns }

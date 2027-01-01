@@ -1,3 +1,6 @@
+use anyhow::{Result, bail};
+use common::domain::ImportContractRef;
+use kompress_app::import_export::ResolvedImportTarget;
 use serde::{Deserialize, Serialize};
 use tui_pages::canvas::DataProvider;
 
@@ -8,6 +11,45 @@ pub struct CsvPreview {
     pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
     pub total_preview_rows: usize,
+}
+
+/// The tables a preview of this file was made for. Importing the file later has
+/// to find the same tables at the same revision, whatever their names lead to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewedImport {
+    csv_path: String,
+    profile_name: String,
+    tables: Vec<(String, ImportContractRef)>,
+}
+
+impl ReviewedImport {
+    pub fn new(csv_path: &str, target: &ResolvedImportTarget) -> Self {
+        Self {
+            csv_path: csv_path.trim().to_string(),
+            profile_name: target.profile_name.clone(),
+            tables: target.tables.iter().map(|table| (table.name.clone(), table.contract)).collect(),
+        }
+    }
+
+    /// Refuses tables that are no longer the previewed ones. Another file or
+    /// profile was never previewed, so there is nothing to compare it with.
+    pub fn ensure_current(&self, csv_path: &str, target: &ResolvedImportTarget) -> Result<()> {
+        if self.csv_path != csv_path.trim() || self.profile_name != target.profile_name {
+            return Ok(());
+        }
+        for table in &target.tables {
+            let Some((_, reviewed)) = self.tables.iter().find(|(name, _)| *name == table.name) else {
+                continue;
+            };
+            if reviewed.table_id != table.contract.table_id {
+                bail!(crate::tr!("import-contract-replaced", "table" => table.name.as_str()));
+            }
+            if reviewed.revision != table.contract.revision {
+                bail!(crate::tr!("import-contract-changed", "table" => table.name.as_str()));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -32,6 +74,9 @@ pub struct ImportData {
     pub progress: ImportProgress,
     pub failed_csv_row: Option<usize>,
     pub preview: CsvPreview,
+    /// Kept until the import succeeds, so a retry never takes over a table that
+    /// changed after the preview.
+    pub reviewed: Option<ReviewedImport>,
     pub status_message: String,
     pub has_unsaved_changes: bool,
 }
@@ -65,6 +110,7 @@ impl Default for ImportData {
             progress: ImportProgress::default(),
             failed_csv_row: None,
             preview: CsvPreview::default(),
+            reviewed: None,
             status_message: "Select a CSV file path, preview it, then import in chunks."
                 .to_string(),
             has_unsaved_changes: false,

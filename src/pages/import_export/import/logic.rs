@@ -1,13 +1,13 @@
 use crate::config::storage::ClientPaths;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
 use crate::pages::import_export::common::csv::{CsvRecordReader, csv_writer};
-use crate::pages::import_export::import::data::{CsvPreview, ImportData, ImportProgress};
+use crate::pages::import_export::import::data::{CsvPreview, ImportData, ImportProgress, ReviewedImport};
 use crate::pages::import_export::import::state::ImportPageState;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, bail};
 use common::proto::kompress::table_definition::ProfileTreeResponse;
-use common::proto::kompress::tables_data::{StageTableDataImportRequest, TableDataImportRow};
+use common::proto::kompress::tables_data::TableDataImportRow;
 use kompress_app::import_export::{
     CSV_IMPORT_PREVIEW_ROW_LIMIT, ImportHeader, ImportTable, ResolvedImportTarget,
     column_header_row, load_import_tables_for_profile, profile_has_tables, profile_header_row,
@@ -163,6 +163,7 @@ pub async fn preview_csv(
         rows.push(row);
     }
 
+    state.reviewed = Some(ReviewedImport::new(&state.csv_path, &resolved));
     state.preview = CsvPreview {
         profile_header: profile_header_row(&state.target_profile),
         table_headers: resolved.header.table_headers,
@@ -192,6 +193,9 @@ pub async fn import_csv(
     let mut reader = CsvRecordReader::new(file);
     let resolved =
         resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
+    if let Some(reviewed) = &state.reviewed {
+        reviewed.ensure_current(&state.csv_path, &resolved)?;
+    }
     state.preview = CsvPreview {
         profile_header: profile_header_row(&state.target_profile),
         table_headers: resolved.header.table_headers.clone(),
@@ -280,6 +284,7 @@ pub async fn import_csv(
             "This import changes inventory and requires review in the desktop application. No rows were saved."
         );
     }
+    state.reviewed = None;
     progress.inserted_ids_count = usize::try_from(committed.inserted_rows).unwrap_or_default();
     progress.last_error.clear();
     state.progress = progress.clone();
@@ -490,13 +495,7 @@ async fn send_table_chunk(
     table: &ImportTable,
     rows: Vec<TableDataImportRow>,
 ) -> Result<()> {
-    let request = StageTableDataImportRequest {
-        import_id: import_id.to_string(),
-        table_name: table.name.clone(),
-        rows,
-        expected_import_revision: table.revision,
-    };
-
+    let request = table.contract.stage_request(import_id.to_string(), table.name.clone(), rows);
     grpc.stage_table_data_import(request).await?;
     Ok(())
 }
@@ -665,6 +664,48 @@ fn save_progress(progress: &ImportProgress) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn target(table_id: i64, import_revision: i64) -> ResolvedImportTarget {
+        use common::proto::kompress::table_structure::GetTableImportDescriptorResponse;
+        ResolvedImportTarget {
+            profile_name: "firma".into(),
+            tables: vec![ImportTable::from_descriptor(GetTableImportDescriptorResponse {
+                table_name: "sklad".into(), table_id, import_revision, ..Default::default()
+            }).unwrap()],
+            header: ImportHeader { table_headers: Vec::new(), columns: Vec::new() },
+        }
+    }
+
+    #[test]
+    fn an_import_refuses_a_table_that_changed_or_was_replaced_after_the_preview() {
+        let reviewed = ReviewedImport::new(" sklad.csv ", &target(41, 6));
+        assert!(reviewed.ensure_current("sklad.csv", &target(41, 6)).is_ok());
+
+        let changed = reviewed.ensure_current("sklad.csv", &target(41, 7)).unwrap_err().to_string();
+        assert_eq!(changed, crate::tr!("import-contract-changed", "table" => "sklad"));
+        // A recreated table can have any revision, also the previewed one.
+        for revision in [6, 1] {
+            let replaced = reviewed.ensure_current("sklad.csv", &target(42, revision)).unwrap_err().to_string();
+            assert_eq!(replaced, crate::tr!("import-contract-replaced", "table" => "sklad"));
+        }
+
+        assert!(reviewed.ensure_current("other.csv", &target(42, 1)).is_ok());
+        assert!(reviewed.ensure_current("sklad.csv", &ResolvedImportTarget {
+            profile_name: "other".into(), ..target(42, 1)
+        }).is_ok());
+    }
+
+    #[test]
+    fn every_staged_chunk_names_the_previewed_table_and_revision() {
+        let target = target(i64::MAX, 9_007_199_254_740_993);
+        for table in &target.tables {
+            for _chunk in 0..2 {
+                let request = table.contract.stage_request("import".into(), table.name.clone(), Vec::new());
+                assert_eq!(request.table_name, "sklad");
+                assert_eq!((request.table_id, request.expected_import_revision), (i64::MAX, 9_007_199_254_740_993));
+            }
+        }
+    }
 
     #[test]
     fn import_failure_preserves_problem_and_row_through_context() {
