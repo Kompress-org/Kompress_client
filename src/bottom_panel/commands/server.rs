@@ -3,6 +3,7 @@ use super::{
     ContextualCommand,
 };
 use anyhow::{Context, Result, bail};
+use common::proto::kompress::auth::PermissionAction;
 use common::proto::kompress::table_definition::{
     self as proto, table_definition_client::TableDefinitionClient,
 };
@@ -443,10 +444,10 @@ impl ServerCommand {
                     crate::services::auth::AuthClient::with_channel(context.grpc.channel.clone())
                         .await?;
                 if deny {
-                    auth.grant_permission(&token, role.clone(), object, "deny_read".into())
+                    auth.grant_permission(&token, role.clone(), object, PermissionAction::DenyRead)
                         .await?;
                 } else {
-                    auth.revoke_permission(&token, role.clone(), object, "deny_read".into())
+                    auth.revoke_permission(&token, role.clone(), object, PermissionAction::DenyRead)
                         .await?;
                 }
                 Ok("Diagnostic restriction updated. Other inherited or global restrictions still apply.".into())

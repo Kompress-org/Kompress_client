@@ -1,6 +1,6 @@
 use super::model::{Period, kind_label};
 use super::report::ReportDocument;
-use common::proto::kompress::{accounting::*, auth::AuthorizationSnapshot};
+use common::proto::kompress::{accounting::*, auth::{AuthorizationSnapshot, PermissionAction}};
 use std::collections::HashMap;
 use tui_pages::canvas::{ComputedContext, ComputedProvider, DataProvider, FormEditor};
 
@@ -151,11 +151,11 @@ pub struct Permissions {
 impl Permissions {
     pub fn permits(&self, access: Access, profile: &str) -> bool {
         let (object, action) = match access {
-            Access::ReadJournal => (format!("journal:{profile}"), "read"),
-            Access::Manage => ("struct:accounting".to_string(), "manage"),
+            Access::ReadJournal => (format!("journal:{profile}"), PermissionAction::Read),
+            Access::Manage => ("struct:accounting".to_string(), PermissionAction::Manage),
         };
         self.snapshot.permissions.iter().any(|permission| {
-            permission.action == action
+            permission.action() == action
                 && match permission.object.strip_suffix('*') {
                     Some(prefix) => object.starts_with(prefix),
                     None => permission.object == object,
@@ -368,7 +368,7 @@ mod tests {
                 role: "custom-accountant".into(),
                 permissions: vec![Permission {
                     object: "journal:company*".into(),
-                    action: "read".into(),
+                    action: PermissionAction::Read as i32,
                 }],
             },
         };
