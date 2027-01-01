@@ -151,6 +151,38 @@ mod tests {
         super::set_language(crate::config::binds::config::Language::English);
     }
 
+    /// Asks the catalogue directly, because `set_language` changes the whole
+    /// process and tests run side by side.
+    #[test]
+    fn a_region_uses_its_language_and_an_unknown_language_uses_english() {
+        use fluent_templates::Loader;
+
+        let lookup = |language: &str, key: &str| {
+            super::LOCALES.try_lookup(&language.parse().unwrap(), key)
+        };
+        assert_eq!(lookup("sk", "login-title").as_deref(), Some("Prihlásenie"));
+        assert_eq!(lookup("sk-SK", "login-title").as_deref(), Some("Prihlásenie"));
+        assert_eq!(lookup("cs", "login-title").as_deref(), Some("Přihlášení"));
+        assert_eq!(lookup("de", "login-title").as_deref(), Some("Login"));
+        assert_eq!(lookup("de", "does-not-exist"), None);
+    }
+
+    #[test]
+    fn arguments_are_inserted_without_isolation_marks() {
+        use fluent_templates::Loader;
+
+        let args = std::collections::HashMap::from([(
+            std::borrow::Cow::Borrowed("endpoint"),
+            super::fluent_value::FluentValue::from("localhost"),
+        )]);
+        assert_eq!(
+            super::LOCALES
+                .try_lookup_with_args(&super::en(), "login-server-status", &args)
+                .as_deref(),
+            Some("Server: localhost · connected")
+        );
+    }
+
     /// Every locale must declare exactly the same set of keys as the English
     /// source. A failure here means a translator added/removed/renamed a key, or
     /// a developer added a key to `en` without seeding `sk`/`cs`.
