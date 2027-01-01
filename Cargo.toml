@@ -47,7 +47,7 @@ rusty-money = { workspace = true }
 rust_decimal = { workspace = true }
 fluent-templates = "0.15.1"
 unic-langid = "0.9.6"
-jiff = { version = "0.2.46", default-features = false, features = ["std", "tzdb-bundle-always"] }
+jiff = { version = "1.2.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
 phonenumber = "0.3.10"
 iban_validate = "5.0.1"
 email_address = "0.3.1"

@@ -898,6 +898,23 @@ mod tests {
     }
 
     #[test]
+    fn policy_durations_are_edited_in_whole_units() {
+        for (text, unit, seconds) in [
+            ("30", jiff::Unit::Minute, 1_800),
+            ("12", jiff::Unit::Hour, 43_200),
+            ("90", jiff::Unit::Day, 7_776_000),
+        ] {
+            assert_eq!(policy_seconds(text, unit).unwrap(), seconds);
+            assert_eq!(whole_units(seconds, unit), text);
+            // A started unit is not shown as a whole one.
+            assert_eq!(whole_units(seconds + 59, unit), text);
+        }
+        assert_eq!(whole_units(86_399, jiff::Unit::Day), "0");
+        assert!(policy_seconds("-1", jiff::Unit::Minute).is_err());
+        assert!(policy_seconds("4294967295", jiff::Unit::Hour).is_err());
+    }
+
+    #[test]
     fn verification_rejects_missing_or_ambiguous_proof() {
         let mut fields = Fields::new(Mode::Verify);
         assert!(fields.proof().is_err());
