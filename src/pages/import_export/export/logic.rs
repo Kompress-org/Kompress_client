@@ -1,7 +1,7 @@
 use crate::config::storage::ClientPaths;
 use crate::dialog::state::DialogData;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
-use crate::pages::import_export::common::csv::write_csv_record;
+use crate::pages::import_export::common::csv::csv_writer;
 use crate::pages::import_export::common::schema::exportable_columns;
 use crate::pages::import_export::export::data::{ExportData, ExportPreview};
 use crate::pages::import_export::export::state::ExportPageState;
@@ -13,7 +13,6 @@ use kompress_app::import_export::{
     export_table_header_row, maximum_export_row_count,
 };
 use std::fs::File;
-use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
 pub fn handle_export_csv_action(
@@ -91,12 +90,12 @@ pub async fn export_csv(
 
     let file = File::create(&export_path)
         .with_context(|| format!("Failed to create export file '{}'", export_path.display()))?;
-    let mut writer = BufWriter::new(file);
+    let mut writer = csv_writer(file);
     let multi_table = tables.len() > 1;
     if multi_table {
-        write_csv_record(&mut writer, &export_table_header_row(&tables))?;
+        writer.write_record(export_table_header_row(&tables))?;
     }
-    write_csv_record(&mut writer, &export_column_header_row(&tables))?;
+    writer.write_record(export_column_header_row(&tables))?;
     for position in 1..=max_count {
         let position = i32::try_from(position)
             .with_context(|| format!("Row position {} exceeds supported range", position))?;
@@ -126,7 +125,7 @@ pub async fn export_csv(
                     .map(|column| response.data.get(column).cloned().unwrap_or_default()),
             );
         }
-        write_csv_record(&mut writer, &values)?;
+        writer.write_record(values)?;
     }
     writer.flush()?;
 
