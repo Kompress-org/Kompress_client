@@ -519,25 +519,7 @@ pub fn selected_profile(profile: Option<String>) -> Result<()> {
         session.server,
         Uuid::parse_str(&view.user_id)?
     ));
-    let temporary = store.root().join(format!("profile-{}.tmp", Uuid::new_v4()));
-    let write = (|| -> Result<()> {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&temporary)?;
-        file.write_all(&serde_json::to_vec(&profile)?)?;
-        file.sync_all()?;
-        std::fs::rename(&temporary, path)?;
-        Ok(())
-    })();
-    if write.is_err() {
-        let _ = std::fs::remove_file(temporary);
-    }
-    write?;
+    common::atomic_file::write_private(&path, &serde_json::to_vec(&profile)?)?;
     *PROFILE.lock().map_err(|_| anyhow::anyhow!("PROFILE state lock poisoned"))? = profile;
     Ok(())
 }

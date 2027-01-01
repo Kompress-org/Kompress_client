@@ -171,6 +171,30 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_cursor_is_saved_through_a_link() {
+        let target = temporary_config("# linked\n[cursor]\nrow = \"start\"\ncolumn = \"start\"\n");
+        let link = target.with_extension("link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let mut config = FormNavigationConfig::load_from_path(&link).unwrap();
+        config.set_row_for_table(
+            "sales/invoices",
+            FormCursorRowPlacement::Keyword(FormCursorRowKeyword::End),
+        );
+        assert_eq!(
+            config
+                .persist_table_cursor(&link, "sales/invoices")
+                .unwrap(),
+            PersistTableResult::SavedOverride
+        );
+        assert!(link.is_symlink());
+        let saved = std::fs::read_to_string(&target).unwrap();
+        assert!(saved.contains("# linked") && saved.contains("sales/invoices"));
+        std::fs::remove_file(link).unwrap();
+        std::fs::remove_file(target).unwrap();
+    }
+
     #[test]
     fn clearing_the_only_cursor_override_removes_the_table_from_the_file() {
         let path = temporary_config(
