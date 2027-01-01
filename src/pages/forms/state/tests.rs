@@ -677,6 +677,23 @@ mod tests {
     }
 
     #[test]
+    fn email_domain_is_shown_only_for_a_valid_host() {
+        for (address, domain) in [
+            ("user@example.com", "example.com"),
+            ("user@účtovníctvo.sk", "účtovníctvo.sk"),
+            ("user@[127.0.0.1]", "[127.0.0.1]"),
+        ] {
+            assert_eq!(
+                super::email_data_facts(address),
+                vec![("Domain".to_string(), domain.to_string())]
+            );
+        }
+        for address in ["not-an-email", "user@my_host.sk", "user@[127.0.0.256]"] {
+            assert!(super::email_data_facts(address).is_empty(), "{address:?}");
+        }
+    }
+
+    #[test]
     fn credit_card_menu_never_exposes_the_full_number() {
         let card_number = "4539571147647251";
         let mut state = FormState::new(
