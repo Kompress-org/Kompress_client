@@ -117,7 +117,7 @@ fn document_entry(
         template_path: Some(format!("/templates/{template_name}.txt")),
         data_json: format!(r#"{{"run":{document_run_id}}}"#),
         change_kind: common::proto::kompress::document_data::DocumentDataChangeKind::Generated,
-        revision: 1,
+        document_revision: 1,
         document_version: 1,
         draft_revision: Some(1),
         updated_at: updated_at.to_string(),

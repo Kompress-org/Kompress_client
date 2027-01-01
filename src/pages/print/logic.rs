@@ -209,7 +209,7 @@ pub fn handle_export_json_action(
         context: page.context.clone(),
         document_run_id: response.document_id,
         schema_id: Some(response.schema_id),
-        revision: response.revision,
+        document_revision: response.document_revision,
         document_version: response.document_version,
         draft_revision: None,
         source_records: response.source_records,
@@ -241,9 +241,10 @@ fn parse_document_change_kind(
     Ok(change_kind)
 }
 
+/// A draft has no public template number yet, also when its document was issued before.
 fn template_label(document: &Document) -> String {
-    document.history.iter()
-        .find(|version| version.issued && version.last_revision == document.revision)
+    document.issued_versions.iter()
+        .find(|version| version.issued_revision == document.document_revision)
         .and_then(|version| version.template_version)
         .map_or_else(|| "Template".to_string(), |version| format!("Template v{version}"))
 }
@@ -262,7 +263,7 @@ pub(crate) fn document_to_list_entry(item: Document) -> anyhow::Result<DocumentL
         template_path: None,
         data_json: item.data_json,
         change_kind,
-        revision: item.revision,
+        document_revision: item.document_revision,
         document_version: item.document_version,
         draft_revision,
         updated_at: item.updated_at,
@@ -586,17 +587,61 @@ mod request_tests {
 
     #[test]
     fn preview_shows_the_template_number_of_the_selected_version() {
-        use common::proto::kompress::document_data::{Document, DocumentVersion};
-        let document = Document {
+        use common::proto::kompress::document_data::{Document, DocumentDraft, IssuedDocumentVersion};
+        let mut document = Document {
             template_revision_id: 501,
-            revision: 4,
-            history: vec![
-                DocumentVersion { last_revision: 4, issued: true, template_version: Some(2), ..Default::default() },
-                DocumentVersion { last_revision: 7, issued: true, template_version: Some(3), ..Default::default() },
+            document_revision: 4,
+            issued_versions: vec![
+                IssuedDocumentVersion { issued_revision: 4, template_version: Some(2), ..Default::default() },
+                IssuedDocumentVersion { issued_revision: 7, template_version: Some(3), ..Default::default() },
+                IssuedDocumentVersion { issued_revision: 9, template_version: None, ..Default::default() },
             ],
+            draft: Some(DocumentDraft { document_revision: 11, draft_revision: 2, ..Default::default() }),
             ..Default::default()
         };
         assert_eq!(super::template_label(&document), "Template v2");
+        for unnumbered in [9, 11] {
+            document.document_revision = unnumbered;
+            assert_eq!(super::template_label(&document), "Template");
+        }
+    }
+
+    #[test]
+    fn a_draft_after_an_issue_is_never_shown_as_the_version_it_may_become() {
+        use common::proto::kompress::document_data::{
+            Document, DocumentDataChangeKind, DocumentDraft, DocumentState, IssuedDocumentVersion,
+        };
+        let issued = Document {
+            document_id: 9,
+            document_revision: 3,
+            document_version: 1,
+            draft_revision: 3,
+            state: DocumentState::Issued.into(),
+            change_kind: DocumentDataChangeKind::Generated.into(),
+            issued_versions: vec![IssuedDocumentVersion {
+                document_version: 1, first_revision: 1, issued_revision: 3, template_version: Some(1),
+            }],
+            draft: Some(DocumentDraft {
+                prospective_version: 2, first_revision: 4, document_revision: 5, draft_revision: 2,
+            }),
+            ..Default::default()
+        };
+        let draft = Document {
+            document_revision: 5,
+            document_version: 2,
+            draft_revision: 2,
+            state: DocumentState::Draft.into(),
+            ..issued.clone()
+        };
+        let shown = |document: &Document| {
+            let entry = super::document_to_list_entry(document.clone()).unwrap();
+            let picker = super::build_document_picker(vec![document.clone()], None, None).unwrap();
+            let version = picker.rows.entries()[0].fields.iter()
+                .find(|field| field.key == "version").unwrap().value.clone();
+            (entry.document_revision, entry.draft_revision, entry.template_name.unwrap(), version)
+        };
+        assert_eq!(shown(&issued), (3, None, "Template v1".to_string(), "v1".to_string()));
+        assert_eq!(shown(&draft), (5, Some(2), "Template".to_string(), "Draft".to_string()));
     }
 
     #[test]

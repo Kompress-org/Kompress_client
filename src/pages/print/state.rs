@@ -339,7 +339,7 @@ pub(crate) fn load_latest_document(data: &mut PrintPreviewData) {
         .max_by(|left, right| {
             left.updated_at
                 .cmp(&right.updated_at)
-                .then_with(|| left.revision.cmp(&right.revision))
+                .then_with(|| left.document_revision.cmp(&right.document_revision))
                 .then_with(|| left.snapshot_id.cmp(&right.snapshot_id))
         })
         .cloned()
@@ -354,7 +354,7 @@ pub(crate) fn load_document(data: &mut PrintPreviewData, entry: DocumentListEntr
     data.context = None;
     data.document_run_id = entry.document_run_id;
     data.schema_id = entry.schema_id;
-    data.revision = entry.revision;
+    data.document_revision = entry.document_revision;
     data.document_version = entry.document_version;
     data.draft_revision = entry.draft_revision;
     data.source_records = entry.source_records;
