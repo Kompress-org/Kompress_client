@@ -677,6 +677,23 @@ mod tests {
     }
 
     #[test]
+    fn email_domain_is_shown_only_for_a_valid_host() {
+        for (address, domain) in [
+            ("user@example.com", "example.com"),
+            ("user@účtovníctvo.sk", "účtovníctvo.sk"),
+            ("user@[127.0.0.1]", "[127.0.0.1]"),
+        ] {
+            assert_eq!(
+                super::email_data_facts(address),
+                vec![("Domain".to_string(), domain.to_string())]
+            );
+        }
+        for address in ["not-an-email", "user@my_host.sk", "user@[127.0.0.256]"] {
+            assert!(super::email_data_facts(address).is_empty(), "{address:?}");
+        }
+    }
+
+    #[test]
     fn credit_card_menu_never_exposes_the_full_number() {
         let card_number = "4539571147647251";
         let mut state = FormState::new(
@@ -892,7 +909,7 @@ mod tests {
         .unwrap();
         let date = JiffFieldType::Date.with_date_order(JiffDateOrder::DayMonthYear);
         let known = ClientFieldSemantic::Jiff(date, words.clone(), Some("UTC".to_string()), None);
-        let today = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date();
+        let today = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
         let shown = date.presentation_value(&today.to_string()).unwrap();
         for word in ["dnes", "today"] {
             assert_eq!(
@@ -2142,7 +2159,7 @@ mod tests {
     }
 
     fn today_compact() -> String {
-        jiff::Zoned::now().date().strftime("%Y%m%d").to_string()
+        jiff::ZonedDateTime::now().date().strftime("%Y%m%d").to_string()
     }
 
     #[test]

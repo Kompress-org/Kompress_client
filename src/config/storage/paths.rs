@@ -308,4 +308,20 @@ mod tests {
         }
         assert!(validate_output_filename("report-2026.txt").is_ok());
     }
+
+    // `dirs` and `directories` are upgraded separately. Exports and settings are found only
+    // while both name the same places.
+    #[test]
+    fn standard_directories_keep_their_locations() {
+        let base = directories::BaseDirs::new().unwrap();
+        let user = directories::UserDirs::new().unwrap();
+        assert_eq!(dirs::home_dir().as_deref(), Some(base.home_dir()));
+        assert_eq!(dirs::document_dir().as_deref(), user.document_dir());
+        assert_eq!(dirs::download_dir().as_deref(), user.download_dir());
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            ClientPaths::discover().unwrap().config_dir(),
+            base.config_dir().join("kompress_client")
+        );
+    }
 }
