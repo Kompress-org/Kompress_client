@@ -86,7 +86,7 @@ pub async fn refresh_active_add_table_relations(
             .profile_tree
             .profiles
             .iter()
-            .filter(|profile| profile.name != app_state.profile_tree.shared_profile_name)
+            .filter(|profile| profile.name != app_state.profile_tree.global_profile_name)
             .map(|profile| profile.name.clone())
             .collect();
         page.state_mut().profiles_loaded = true;

@@ -31,14 +31,14 @@ pub fn sidebar_table_targets(
 ) -> Vec<SidebarTableTarget> {
     let active_profile_name = selected_profile
         .filter(|profile| !profile.is_empty())
-        .unwrap_or(&profile_tree.shared_profile_name);
+        .unwrap_or(&profile_tree.global_profile_name);
     let active_profile = profile_tree
         .profiles
         .iter()
         .find(|profile| profile.name == active_profile_name);
     let mut targets = Vec::new();
 
-    if active_profile_name != profile_tree.shared_profile_name
+    if active_profile_name != profile_tree.global_profile_name
         && let Some(profile) = active_profile
     {
         targets.extend(
@@ -170,7 +170,7 @@ pub fn render_sidebar(
     let active_profile_name = selected_profile
         .as_deref()
         .filter(|profile| !profile.is_empty())
-        .unwrap_or(&profile_tree.shared_profile_name);
+        .unwrap_or(&profile_tree.global_profile_name);
     let targets = sidebar_table_targets(
         profile_tree,
         selected_profile.as_deref(),
@@ -186,9 +186,9 @@ pub fn render_sidebar(
     let mut rows: Vec<(String, Option<usize>)> = Vec::new();
     for (name, global) in [
         (active_profile_name, false),
-        (profile_tree.shared_profile_name.as_str(), true),
+        (profile_tree.global_profile_name.as_str(), true),
     ] {
-        if !global && active_profile_name == profile_tree.shared_profile_name {
+        if !global && active_profile_name == profile_tree.global_profile_name {
             continue;
         }
         if !rows.is_empty() {
@@ -370,16 +370,16 @@ mod tests {
     fn profile_tree() -> ProfileTreeResponse {
         let global = Table {
             name: "customers".to_string(),
-            profile_name: "shared".to_string(),
+            profile_name: "server-owned-global".to_string(),
             global: true,
             ..Table::default()
         };
         ProfileTreeResponse {
-            shared_profile_name: "shared".to_string(),
+            global_profile_name: "server-owned-global".to_string(),
             enabled_modules: Default::default(),
             profiles: vec![
                 Profile {
-                    name: "shared".to_string(),
+                    name: "server-owned-global".to_string(),
                     tables: vec![global.clone()],
                 },
                 Profile {
@@ -430,19 +430,19 @@ mod tests {
     }
 
     #[test]
-    fn no_selected_profile_opens_only_shared_tables() {
+    fn no_selected_profile_opens_only_global_tables() {
         let tree = profile_tree();
         let targets = sidebar_table_targets(&tree, None, true);
 
         assert_eq!(
             targets,
             vec![SidebarTableTarget {
-                profile_name: "shared".to_string(),
+                profile_name: "server-owned-global".to_string(),
                 table_name: "customers".to_string(),
                 global: true,
             }]
         );
-        assert_eq!(sidebar_table_targets(&tree, Some("shared"), true), targets);
+        assert_eq!(sidebar_table_targets(&tree, Some("server-owned-global"), true), targets);
     }
 
     fn connected_tree(count: usize) -> ProfileTreeResponse {

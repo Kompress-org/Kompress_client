@@ -376,7 +376,7 @@ pub fn schedule_picker_catalog_refresh(
 ) {
     let sender = app_state.forms_runtime.picker_catalog_result_sender.clone();
     let catalog_profile =
-        scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name);
+        scope.catalog_profile_name(&app_state.profile_tree.global_profile_name);
     let mut grpc_client = grpc_client.clone();
     app_state.forms_runtime.begin_job();
 

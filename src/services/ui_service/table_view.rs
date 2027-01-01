@@ -8,7 +8,7 @@ impl UiService {
         let scope = crate::table_scope::TableScope::from_path_component(profile_name);
         if app_state.table_catalog.as_ref().is_none_or(|catalog| catalog.scope != scope) {
             let catalog = grpc_client
-                .get_table_catalog(scope.catalog_profile_name(&app_state.profile_tree.shared_profile_name))
+                .get_table_catalog(scope.catalog_profile_name(&app_state.profile_tree.global_profile_name))
                 .await
                 .and_then(crate::table_scope::validate_catalog)
                 .context("Failed to load table catalog for form")?;

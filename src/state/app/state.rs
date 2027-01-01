@@ -314,12 +314,12 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// The profile to browse, which is the shared one until a profile is
+    /// The profile to browse, which is the global one until a profile is
     /// selected. Its name comes from the profile tree, loaded at login.
     pub fn browsing_scope(&self) -> TableScope {
         TableScope::from_selected_profile(
             self.selected_profile.as_deref(),
-            &self.profile_tree.shared_profile_name,
+            &self.profile_tree.global_profile_name,
         )
     }
 

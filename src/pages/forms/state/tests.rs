@@ -488,21 +488,21 @@ mod tests {
 
     #[test]
     fn navigation_path_uses_the_profile_the_server_reported() {
-        let shared_profile = "backend-owned-shared-profile";
+        let global_profile = "backend-owned-global-profile";
         let mut via_palette =
             FormState::new("eco_test".to_string(), "a_tab1".to_string(), Vec::new());
-        via_palette.owner_profile = shared_profile.to_string();
+        via_palette.owner_profile = global_profile.to_string();
         assert_eq!(
             via_palette.navigation_path(),
-            format!("{shared_profile}/a_tab1")
+            format!("{global_profile}/a_tab1")
         );
 
         let mut via_continue =
-            FormState::new(shared_profile.to_string(), "a_tab1".to_string(), Vec::new());
-        via_continue.owner_profile = shared_profile.to_string();
+            FormState::new(global_profile.to_string(), "a_tab1".to_string(), Vec::new());
+        via_continue.owner_profile = global_profile.to_string();
         assert_eq!(
             via_continue.navigation_path(),
-            format!("{shared_profile}/a_tab1")
+            format!("{global_profile}/a_tab1")
         );
 
         // A table the server reports no differently keeps the profile it was

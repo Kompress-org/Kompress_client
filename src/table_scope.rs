@@ -53,7 +53,7 @@ pub async fn load_profile_tree(
     tree.profiles.insert(
         0,
         common::proto::kompress::table_definition::profile_tree_response::Profile {
-            name: tree.shared_profile_name.clone(),
+            name: tree.global_profile_name.clone(),
             tables: catalog.tables,
         },
     );
@@ -67,14 +67,14 @@ pub async fn load_profile_tree(
 pub struct TableScope(String);
 
 impl TableScope {
-    /// The profile to browse. With none selected that is the shared profile,
+    /// The profile to browse. With none selected that is the global profile,
     /// whose name the profile tree reports — the client does not know it.
-    pub fn from_selected_profile(profile: Option<&str>, shared_profile: &str) -> Self {
+    pub fn from_selected_profile(profile: Option<&str>, global_profile: &str) -> Self {
         profile
             .map(str::trim)
             .filter(|profile| !profile.is_empty())
             .map_or_else(
-                || Self(shared_profile.to_string()),
+                || Self(global_profile.to_string()),
                 |profile| Self(profile.to_string()),
             )
     }
@@ -87,8 +87,8 @@ impl TableScope {
         &self.0
     }
 
-    pub fn catalog_profile_name(&self, shared_profile: &str) -> Option<String> {
-        (self.0 != shared_profile).then(|| self.0.clone())
+    pub fn catalog_profile_name(&self, global_profile: &str) -> Option<String> {
+        (self.0 != global_profile).then(|| self.0.clone())
     }
 
     pub fn form_path(&self, table: &str) -> String {
@@ -171,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_scope_uses_the_global_only_catalog_request() {
+    fn global_scope_uses_the_global_only_catalog_request() {
         let scope = TableScope::from_selected_profile(None, "server-owned-global");
 
         assert_eq!(scope.profile_name(), "server-owned-global");

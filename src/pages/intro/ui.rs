@@ -93,8 +93,8 @@ pub fn render_intro(
         .as_deref()
         .filter(|profile| !profile.is_empty())
         .or_else(|| {
-            (!app_state.profile_tree.shared_profile_name.is_empty())
-                .then_some(app_state.profile_tree.shared_profile_name.as_str())
+            (!app_state.profile_tree.global_profile_name.is_empty())
+                .then_some(app_state.profile_tree.global_profile_name.as_str())
         })
         .map(str::to_string)
         .unwrap_or_else(|| crate::tr!("common-unknown"));

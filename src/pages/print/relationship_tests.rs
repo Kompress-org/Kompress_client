@@ -83,7 +83,7 @@ mod relationship_tests {
 
     fn tree(tables: Vec<Table>) -> ProfileTreeResponse {
         ProfileTreeResponse {
-            shared_profile_name: "backend-owned-shared-profile".to_string(),
+            global_profile_name: "backend-owned-global-profile".to_string(),
             enabled_modules: Default::default(),
             profiles: vec![Profile {
                 name: "sales".to_string(),
