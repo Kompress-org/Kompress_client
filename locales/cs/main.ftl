@@ -55,6 +55,7 @@ field-new-password = Nové heslo
 field-confirm-new-password = Potvrdit nové heslo
 error-new-password-empty = Nové heslo je povinné
 error-password-mismatch = Nová hesla se neshodují
+error-password-too-long = Heslo je příliš dlouhé. Může mít nejvýše { $limit } bajtů. Běžná písmena a číslice zabírají po 1 bajtu, písmena s diakritikou a emoji více.
 error-reset-username-empty = Uživatelské jméno je povinné
 error-not-authenticated = Nejste přihlášeni. Přihlaste se znovu.
 error-auth-client-creation = Nepodařilo se připojit k ověřovací službě.
