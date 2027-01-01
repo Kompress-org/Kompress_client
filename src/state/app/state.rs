@@ -734,7 +734,7 @@ impl AppState {
         grpc: &mut crate::services::grpc_client::GrpcClient,
         path: &str,
         scope: CarryScope,
-        expected_row_version: i64,
+        expected_table_revision: i64,
         rules: &[CarryTransfer],
     ) -> Result<(CarryRules, i64)> {
         let form = self.form_state_for_path_ref(path).context("Carry needs a loaded form")?;
@@ -742,19 +742,19 @@ impl AppState {
         let table = form.table_name.clone();
         let mut carry_rules = form.carry_rules.clone();
         let transfers = rules.iter().map(Into::into).collect();
-        let row_version = match scope {
+        let table_revision = match scope {
             CarryScope::Mine => {
                 grpc.set_my_carry_rules(SetMyCarryRulesRequest {
                     profile_name: profile.clone(),
                     table_name: table.clone(),
                     transfers,
-                    expected_row_version,
+                    expected_table_revision,
                 }).await?;
                 carry_rules.mine = Some(MyCarryRules {
                     transfers: rules.to_vec(),
                     seen_defaults: carry_rules.defaults.clone(),
                 });
-                expected_row_version
+                expected_table_revision
             }
             CarryScope::Everyone => {
                 anyhow::ensure!(self.can_edit_carry_defaults(), "Only the superadmin can edit carry defaults");
@@ -762,20 +762,20 @@ impl AppState {
                     profile_name: profile.clone(),
                     table_name: table.clone(),
                     transfers,
-                    expected_row_version,
+                    expected_table_revision,
                 }).await?;
                 carry_rules.defaults = rules.to_vec();
-                response.row_version
+                response.table_revision
             }
         };
         self.update_carry_forms(&profile, &table, |form| match scope {
             CarryScope::Mine => form.carry_rules.mine.clone_from(&carry_rules.mine),
             CarryScope::Everyone => {
                 form.carry_rules.defaults.clone_from(&carry_rules.defaults);
-                form.table_row_version = row_version;
+                form.table_revision = table_revision;
             }
         });
-        Ok((carry_rules, row_version))
+        Ok((carry_rules, table_revision))
     }
 
     pub(crate) async fn reset_my_carry_rules(
@@ -810,7 +810,7 @@ impl AppState {
             total_count,
             active_filter,
             carry_rules,
-            table_row_version,
+            table_revision,
             sticky_values,
             last_row_values,
         )) = self.form_state_for_path_ref(path).map(|form_state| {
@@ -820,7 +820,7 @@ impl AppState {
                 form_state.total_count,
                 form_state.active_filter.clone(),
                 form_state.carry_rules.clone(),
-                form_state.table_row_version,
+                form_state.table_revision,
                 form_state.sticky_values.clone(),
                 form_state.last_row_values.clone(),
             )
@@ -851,7 +851,7 @@ impl AppState {
             // The draft is a snapshot of the row, not of how the form behaves:
             // rules edited since it was cached still hold.
             form_state.carry_rules = carry_rules;
-            form_state.table_row_version = table_row_version;
+            form_state.table_revision = table_revision;
             form_state.sticky_values = sticky_values;
             form_state.last_row_values = last_row_values;
             form_state.apply_filter_locked_values();

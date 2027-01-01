@@ -382,14 +382,14 @@ impl CarryPicker {
             "Load a destination before saving"
         );
         self.rebuild()?;
-        let (carry_rules, row_version) = state.save_carry_rules(
+        let (carry_rules, table_revision) = state.save_carry_rules(
             grpc,
             &self.source_path,
             self.scope,
-            self.source.table_row_version,
+            self.source.table_revision,
             &self.working,
         ).await?;
-        self.source.table_row_version = row_version;
+        self.source.table_revision = table_revision;
         self.source.carry_rules = carry_rules;
         if !open {
             state.interaction.command_message = "Carry rules saved.".to_string();

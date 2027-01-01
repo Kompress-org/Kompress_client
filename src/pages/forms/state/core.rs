@@ -432,7 +432,7 @@ impl FormState {
             computed_recompute_version: 0,
             edit_version: 0,
             carry_rules: CarryRules::default(),
-            table_row_version: 0,
+            table_revision: 0,
             sticky_values: HashMap::new(),
             last_row_values: HashMap::new(),
             #[cfg(feature = "validation")]

@@ -173,7 +173,7 @@ fn save_this_rules(
     };
     let profile = form.owner_profile.clone();
     let table = form.table_name.clone();
-    let row_version = form.table_row_version;
+    let table_revision = form.table_revision;
     let scope = context.state.carry_edit_scope();
     let mut transfers = scope.rules(&form.carry_rules).to_vec();
     let mut fields = carry_fields(&transfers, &CarryDestination::This)
@@ -183,7 +183,7 @@ fn save_this_rules(
     set_carry_fields(&mut transfers, CarryDestination::This, fields);
     let result = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current().block_on(
-            context.state.save_carry_rules(context.grpc, path, scope, row_version, &transfers)
+            context.state.save_carry_rules(context.grpc, path, scope, table_revision, &transfers)
         )
     });
     let message = match result {

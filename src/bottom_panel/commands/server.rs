@@ -291,7 +291,7 @@ impl ServerCommand {
                         "{}.{} revision {} (catalog features: {:?})\n{}\nRow display: {}\nEdits: required REVISION COLUMN_ID true|false; display REVISION [COLUMN...]; presentation REVISION COLUMN_ID=ALIAS... (all columns, including [ch], in order); form-visibility REVISION COLUMN_ID true|false (true hides the column). Reopen affected forms after editing.",
                         profile,
                         table,
-                        detail.row_version,
+                        detail.table_revision,
                         detail.catalog_features,
                         columns,
                         detail.row_display_columns.join(", ")
@@ -312,13 +312,13 @@ impl ServerCommand {
                                     table_name: table.clone(),
                                     column_id,
                                     required,
-                                    expected_row_version: revision,
+                                    expected_table_revision: revision,
                                 },
                             )?)
                             .await?
                             .into_inner();
                         anyhow::ensure!(response.success, "Server refused required setting");
-                        response.row_version
+                        response.table_revision
                     }
                     TableSetting::Display { revision, columns } => {
                         let response = client
@@ -328,13 +328,13 @@ impl ServerCommand {
                                     profile_name: profile.clone(),
                                     table_name: table.clone(),
                                     row_display_columns: columns,
-                                    expected_row_version: revision,
+                                    expected_table_revision: revision,
                                 },
                             )?)
                             .await?
                             .into_inner();
                         anyhow::ensure!(response.success, "Server refused row display setting");
-                        response.row_version
+                        response.table_revision
                     }
                     TableSetting::Presentation { revision, columns } => {
                         let details = context.grpc.get_profile_details(profile.clone()).await
@@ -355,13 +355,13 @@ impl ServerCommand {
                                     profile_name: profile.clone(),
                                     table_name: table.clone(),
                                     columns,
-                                    expected_row_version: revision,
+                                    expected_table_revision: revision,
                                 },
                             )?)
                             .await?
                             .into_inner();
                         anyhow::ensure!(response.success, "Server refused column presentation");
-                        response.row_version
+                        response.table_revision
                     }
                     TableSetting::FormVisibility { revision, column_id, hidden_from_forms } => {
                         let response = client
@@ -372,13 +372,13 @@ impl ServerCommand {
                                     table_name: table.clone(),
                                     column_id,
                                     hidden_from_forms,
-                                    expected_row_version: revision,
+                                    expected_table_revision: revision,
                                 },
                             )?)
                             .await?
                             .into_inner();
                         anyhow::ensure!(response.success, "Server refused form visibility setting");
-                        response.row_version
+                        response.table_revision
                     }
                 };
                 Ok(format!(

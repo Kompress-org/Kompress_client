@@ -43,14 +43,14 @@ mod tests {
                 rules: vec![
                     PatternRule {
                         position: Some(PatternPosition {
-                            kind: PatternPositionKind::PatternPositionSingle as i32,
+                            kind: PatternPositionKind::Single as i32,
                             single: 0,
                             start: 0,
                             end: 0,
                             positions: Vec::new(),
                         }),
                         constraint: Some(CharacterConstraint {
-                            kind: CharacterConstraintKind::CharacterConstraintAlphabetic as i32,
+                            kind: CharacterConstraintKind::Alphabetic as i32,
                             exact: None,
                             one_of: Vec::new(),
                             regex: None,
@@ -58,14 +58,14 @@ mod tests {
                     },
                     PatternRule {
                         position: Some(PatternPosition {
-                            kind: PatternPositionKind::PatternPositionSingle as i32,
+                            kind: PatternPositionKind::Single as i32,
                             single: 1,
                             start: 0,
                             end: 0,
                             positions: Vec::new(),
                         }),
                         constraint: Some(CharacterConstraint {
-                            kind: CharacterConstraintKind::CharacterConstraintNumeric as i32,
+                            kind: CharacterConstraintKind::Numeric as i32,
                             exact: None,
                             one_of: Vec::new(),
                             regex: None,
@@ -242,14 +242,14 @@ mod tests {
             pattern: Some(PatternRules {
                 rules: vec![PatternRule {
                     position: Some(PatternPosition {
-                        kind: PatternPositionKind::PatternPositionSingle as i32,
+                        kind: PatternPositionKind::Single as i32,
                         single: 0,
                         start: 0,
                         end: 0,
                         positions: Vec::new(),
                     }),
                     constraint: Some(CharacterConstraint {
-                        kind: CharacterConstraintKind::CharacterConstraintNumeric as i32,
+                        kind: CharacterConstraintKind::Numeric as i32,
                         exact: None,
                         one_of: Vec::new(),
                         regex: None,

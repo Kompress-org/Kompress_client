@@ -556,7 +556,7 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
         }
         for (index, input) in problem.script_inputs.iter().enumerate() {
             let value = if !input.aggregate.is_empty() {
-                crate::tr!("import-failure-aggregate", "operation" => input.aggregate.as_str(), "table" => input.table.as_str(), "column" => input.column.as_str(), "count" => input.aggregated_rows, "value" => input.value.as_str())
+                crate::tr!("import-failure-aggregate", "operation" => input.aggregate.as_str(), "table" => input.table_name.as_str(), "column" => input.column.as_str(), "count" => input.aggregated_rows, "value" => input.value.as_str())
             } else {
                 let row = input.row.as_ref().map(|row| format!("{} → ", row_name(row))).unwrap_or_default();
                 let value = if input.value.is_empty() { crate::tr!("import-failure-empty") } else { input.value.clone() };
@@ -575,9 +575,9 @@ pub fn import_failure_message(error: &anyhow::Error, csv_row: Option<usize>) -> 
 /// A stored row the way `Table:id` opens it, with what the row displays.
 fn row_name(row: &common::proto::kompress::tables_data::ImportRowReference) -> String {
     if row.label.is_empty() {
-        crate::tr!("import-failure-row-plain", "table" => row.table.as_str(), "id" => row.row_id)
+        crate::tr!("import-failure-row-plain", "table" => row.table_name.as_str(), "id" => row.row_id)
     } else {
-        crate::tr!("import-failure-row-shown", "table" => row.table.as_str(), "id" => row.row_id, "label" => row.label.as_str())
+        crate::tr!("import-failure-row-shown", "table" => row.table_name.as_str(), "id" => row.row_id, "label" => row.label.as_str())
     }
 }
 
@@ -702,14 +702,14 @@ mod tests {
     fn import_failure_shows_script_reads_and_exact_database_row() {
         use common::proto::kompress::tables_data::{ImportRowProblem, ImportRowReference, ImportScriptInput};
         let row = ImportRowReference {
-            profile_name: "global".into(), table: "Skladova_karta".into(), row_id: 12,
+            profile_name: "global".into(), table_name: "Skladova_karta".into(), row_id: 12,
             label: "Karta 12".into(), column: "Nakupna_cena".into(),
         };
         let mut inputs = vec![
             ImportScriptInput { column: "JPC".into(), value: "4.13".into(), ..Default::default() },
             ImportScriptInput { column: "PocetMJ".into(), value: "3".into(), ..Default::default() },
             ImportScriptInput { column: "Nakupna_cena".into(), value: "1.20".into(), row: Some(row.clone()), ..Default::default() },
-            ImportScriptInput { table: "Polozky".into(), column: "PC".into(), value: "12.39".into(), aggregate: "sum".into(), aggregated_rows: 3, ..Default::default() },
+            ImportScriptInput { table_name: "Polozky".into(), column: "PC".into(), value: "12.39".into(), aggregate: "sum".into(), aggregated_rows: 3, ..Default::default() },
         ];
         inputs.extend((0..30).map(|index| ImportScriptInput { column: format!("Input{index}"), value: index.to_string(), ..Default::default() }));
         let problem = ImportRowProblem {
@@ -743,7 +743,7 @@ mod tests {
             database: "Odberatel = \"Firma s.r.o.\"".into(),
             database_source: "Zakazka:9007199254740993 shown as \"1003\" → Odberatel, via C.Zakazky".into(),
             database_row: Some(common::proto::kompress::tables_data::ImportRowReference {
-                profile_name: "profile".into(), table: "Zakazka".into(), row_id: 9007199254740993,
+                profile_name: "profile".into(), table_name: "Zakazka".into(), row_id: 9007199254740993,
                 label: "1003".into(), column: "Odberatel".into(),
             }),
             ..Default::default()

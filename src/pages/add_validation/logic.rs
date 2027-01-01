@@ -265,6 +265,14 @@ fn parse_count_mode(value: &str) -> Result<CountMode> {
     }
 }
 
+fn count_mode_label(mode: CountMode) -> &'static str {
+    match mode {
+        CountMode::Unspecified | CountMode::Chars => "CHARS",
+        CountMode::Bytes => "BYTES",
+        CountMode::DisplayWidth => "DISPLAY_WIDTH",
+    }
+}
+
 fn parse_character_rule(value: &str) -> Result<Option<CharacterConstraint>> {
     let normalized = value.trim().to_lowercase();
     if normalized.is_empty() || normalized == "none" {
@@ -280,22 +288,22 @@ fn parse_character_rule(value: &str) -> Result<Option<CharacterConstraint>> {
 
     match normalized.as_str() {
         "alphabetic" => {
-            constraint.kind = CharacterConstraintKind::CharacterConstraintAlphabetic as i32;
+            constraint.kind = CharacterConstraintKind::Alphabetic as i32;
         }
         "numeric" => {
-            constraint.kind = CharacterConstraintKind::CharacterConstraintNumeric as i32;
+            constraint.kind = CharacterConstraintKind::Numeric as i32;
         }
         "alphanumeric" => {
-            constraint.kind = CharacterConstraintKind::CharacterConstraintAlphanumeric as i32;
+            constraint.kind = CharacterConstraintKind::Alphanumeric as i32;
         }
         "exact" => {
-            constraint.kind = CharacterConstraintKind::CharacterConstraintExact as i32;
+            constraint.kind = CharacterConstraintKind::Exact as i32;
         }
         "one_of" => {
-            constraint.kind = CharacterConstraintKind::CharacterConstraintOneOf as i32;
+            constraint.kind = CharacterConstraintKind::OneOf as i32;
         }
         "regex" => {
-            constraint.kind = CharacterConstraintKind::CharacterConstraintRegex as i32;
+            constraint.kind = CharacterConstraintKind::Regex as i32;
         }
         other => {
             return Err(anyhow!(
@@ -316,14 +324,14 @@ fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>>
     match CharacterConstraintKind::try_from(constraint.kind)
         .map_err(|_| anyhow!(crate::tr!("error-unsupported-char-rule")))?
     {
-        CharacterConstraintKind::CharacterConstraintExact => {
+        CharacterConstraintKind::Exact => {
             let value = state.rule_value_input.trim();
             if value.chars().count() != 1 {
                 return Err(anyhow!(crate::tr!("error-rule-value-one-char")));
             }
             constraint.exact = Some(value.to_string());
         }
-        CharacterConstraintKind::CharacterConstraintOneOf => {
+        CharacterConstraintKind::OneOf => {
             let values = parse_csv_values(&state.rule_value_input);
             if values.is_empty() {
                 return Err(anyhow!(crate::tr!("error-rule-value-csv")));
@@ -333,7 +341,7 @@ fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>>
             }
             constraint.one_of = values;
         }
-        CharacterConstraintKind::CharacterConstraintRegex => {
+        CharacterConstraintKind::Regex => {
             let value = state.rule_value_input.trim();
             if value.is_empty() {
                 return Err(anyhow!(crate::tr!("error-rule-value-needs-regex")));
@@ -345,14 +353,14 @@ fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>>
 
     let position = match state.rule_scope_input.trim().to_lowercase().as_str() {
         "" | "all_chars" => PatternPosition {
-            kind: PatternPositionKind::PatternPositionFrom as i32,
+            kind: PatternPositionKind::From as i32,
             single: 0,
             start: 0,
             end: 0,
             positions: Vec::new(),
         },
         "first_char" => PatternPosition {
-            kind: PatternPositionKind::PatternPositionSingle as i32,
+            kind: PatternPositionKind::Single as i32,
             single: 0,
             start: 0,
             end: 0,
@@ -368,7 +376,7 @@ fn build_pattern_rule(state: &AddValidationState) -> Result<Option<PatternRule>>
                 return Err(anyhow!(crate::tr!("error-rule-start-gt-end")));
             }
             PatternPosition {
-                kind: PatternPositionKind::PatternPositionRange as i32,
+                kind: PatternPositionKind::Range as i32,
                 single: 0,
                 start,
                 end,
@@ -499,7 +507,7 @@ pub fn format_preview_text(state: &AddValidationState) -> String {
                     limits.min,
                     limits.max,
                     CountMode::try_from(limits.count_mode)
-                        .map(|mode| mode.as_str_name())
+                        .map(count_mode_label)
                         .unwrap_or("UNKNOWN")
                 ));
             } else {
@@ -566,7 +574,7 @@ pub fn format_stored_validation_text(
             limits.min,
             limits.max,
             CountMode::try_from(limits.count_mode)
-                .map(|mode| mode.as_str_name())
+                .map(count_mode_label)
                 .unwrap_or("UNKNOWN")
         ));
     } else {
@@ -811,13 +819,13 @@ pub fn load_state_from_field_validation(
         if let Some(rule) = pattern.rules.first() {
             if let Some(position) = &rule.position {
                 match PatternPositionKind::try_from(position.kind).ok() {
-                    Some(PatternPositionKind::PatternPositionFrom) if position.start == 0 => {
+                    Some(PatternPositionKind::From) if position.start == 0 => {
                         state.rule_scope_input = "all_chars".to_string();
                     }
-                    Some(PatternPositionKind::PatternPositionSingle) if position.single == 0 => {
+                    Some(PatternPositionKind::Single) if position.single == 0 => {
                         state.rule_scope_input = "first_char".to_string();
                     }
-                    Some(PatternPositionKind::PatternPositionRange) => {
+                    Some(PatternPositionKind::Range) => {
                         state.rule_scope_input = "custom_range".to_string();
                         state.rule_start_input = position.start.to_string();
                         state.rule_end_input = position.end.to_string();
@@ -833,24 +841,24 @@ pub fn load_state_from_field_validation(
 
             if let Some(constraint) = &rule.constraint {
                 match CharacterConstraintKind::try_from(constraint.kind).ok() {
-                    Some(CharacterConstraintKind::CharacterConstraintAlphabetic) => {
+                    Some(CharacterConstraintKind::Alphabetic) => {
                         state.character_rule_input = "alphabetic".to_string();
                     }
-                    Some(CharacterConstraintKind::CharacterConstraintNumeric) => {
+                    Some(CharacterConstraintKind::Numeric) => {
                         state.character_rule_input = "numeric".to_string();
                     }
-                    Some(CharacterConstraintKind::CharacterConstraintAlphanumeric) => {
+                    Some(CharacterConstraintKind::Alphanumeric) => {
                         state.character_rule_input = "alphanumeric".to_string();
                     }
-                    Some(CharacterConstraintKind::CharacterConstraintExact) => {
+                    Some(CharacterConstraintKind::Exact) => {
                         state.character_rule_input = "exact".to_string();
                         state.rule_value_input = constraint.exact.clone().unwrap_or_default();
                     }
-                    Some(CharacterConstraintKind::CharacterConstraintOneOf) => {
+                    Some(CharacterConstraintKind::OneOf) => {
                         state.character_rule_input = "one_of".to_string();
                         state.rule_value_input = constraint.one_of.join(", ");
                     }
-                    Some(CharacterConstraintKind::CharacterConstraintRegex) => {
+                    Some(CharacterConstraintKind::Regex) => {
                         state.character_rule_input = "regex".to_string();
                         state.rule_value_input = constraint.regex.clone().unwrap_or_default();
                     }

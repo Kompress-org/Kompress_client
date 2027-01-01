@@ -74,14 +74,14 @@ mod tests {
             pattern: Some(PatternRules {
                 rules: vec![PatternRule {
                     position: Some(PatternPosition {
-                        kind: PatternPositionKind::PatternPositionRange as i32,
+                        kind: PatternPositionKind::Range as i32,
                         single: 0,
                         start: 1,
                         end: 3,
                         positions: Vec::new(),
                     }),
                     constraint: Some(CharacterConstraint {
-                        kind: CharacterConstraintKind::CharacterConstraintRegex as i32,
+                        kind: CharacterConstraintKind::Regex as i32,
                         exact: None,
                         one_of: Vec::new(),
                         regex: Some("[A-Z]".to_string()),
