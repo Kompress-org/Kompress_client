@@ -9,7 +9,7 @@ use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result, ensure};
 use common::iso_money::{format_decimal, money_from_decimal, money_from_proto, money_text};
 use common::proto::kompress::accounting::{
-    CarryForwardAllocation, CarryForwardIssue, CarryForwardIssueKind, ListCarryForwardResponse,
+    CarryForwardAllocation, CarryForwardProblem, CarryForwardProblemKind, ListCarryForwardResponse,
     ListPeriodBalancesResponse, OpeningBalanceStatus,
 };
 use common::proto::kompress::common::Money;
@@ -499,14 +499,14 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
                 .iter()
                 .for_each(|allocation| entry_rows(&mut rows, allocation));
         }
-        let issues = opening
-            .issues
+        let problems = opening
+            .problems
             .iter()
-            .filter(|issue| issue.transfer_id == source.transfer_id);
+            .filter(|problem| problem.transfer_id == source.transfer_id);
         let (left, other): (Vec<_>, Vec<_>) =
-            issues.partition(|issue| issue.kind == CarryForwardIssueKind::LeftBehind as i32);
+            problems.partition(|problem| problem.kind == CarryForwardProblemKind::LeftBehind as i32);
         if !left.is_empty() {
-            let amounts = left.iter().copied().map(issue_amount).collect::<Result<Vec<_>>>()?;
+            let amounts = left.iter().copied().map(problem_amount).collect::<Result<Vec<_>>>()?;
             rows.push(vec![
                 "Not carried".into(),
                 format!("{} accounts", left.len()),
@@ -515,23 +515,23 @@ pub fn opening_rows(opening: &ListCarryForwardResponse) -> Result<(Vec<Vec<Strin
                     amounts.iter().map(|amount| Ok(*amount)),
                 )?,
             ]);
-            for (issue, amount) in left.into_iter().zip(amounts) {
+            for (problem, amount) in left.into_iter().zip(amounts) {
                 rows.push(vec![
                     String::new(),
-                    issue.account.clone(),
+                    problem.account.clone(),
                     amount.amount.clone(),
                 ]);
-                if let Some(quantity) = &issue.quantity {
+                if let Some(quantity) = &problem.quantity {
                     rows.push(vec![
                         String::new(),
-                        format!("{} quantity", issue.account),
-                        format!("{} {}", quantity.amount, issue.denomination_currency),
+                        format!("{} quantity", problem.account),
+                        format!("{} {}", quantity.amount, problem.denomination_currency),
                     ]);
                 }
             }
         }
-        for issue in other {
-            checks.push(carry_issue(issue, opening)?);
+        for problem in other {
+            checks.push(carry_problem(problem, opening)?);
         }
     }
     Ok((rows, checks))
@@ -575,11 +575,11 @@ fn allocation_amount(allocation: &CarryForwardAllocation) -> Result<&Money> {
     })
 }
 
-fn issue_amount(issue: &CarryForwardIssue) -> Result<&Money> {
-    issue
+fn problem_amount(problem: &CarryForwardProblem) -> Result<&Money> {
+    problem
         .amount
         .as_ref()
-        .with_context(|| format!("Carry-forward issue for {} has no amount", issue.account))
+        .with_context(|| format!("Carry-forward problem for {} has no amount", problem.account))
 }
 
 /// Total of amounts; every one must be in `currency`.
@@ -600,11 +600,11 @@ fn sum<'a>(currency: &str, amounts: impl Iterator<Item = Result<&'a Money>>) -> 
 
 /// One carry-forward check as one readable label; lines are named by their
 /// label when they carry something.
-pub fn carry_issue(
-    issue: &CarryForwardIssue,
+pub fn carry_problem(
+    problem: &CarryForwardProblem,
     opening: &ListCarryForwardResponse,
 ) -> Result<String> {
-    let lines = issue
+    let lines = problem
         .line_ids
         .iter()
         .map(|id| {
@@ -619,34 +619,34 @@ pub fn carry_issue(
         })
         .collect::<Vec<_>>()
         .join(", ");
-    Ok(match CarryForwardIssueKind::try_from(issue.kind)? {
-        CarryForwardIssueKind::LeftBehind => {
-            let amount = issue_amount(issue)?;
-            format!("{} not carried: {} {}", issue.account, amount.amount, amount.currency)
+    Ok(match CarryForwardProblemKind::try_from(problem.kind)? {
+        CarryForwardProblemKind::LeftBehind => {
+            let amount = problem_amount(problem)?;
+            format!("{} not carried: {} {}", problem.account, amount.amount, amount.currency)
         }
-        CarryForwardIssueKind::UsedTwice => {
-            format!("{} carried more than once by lines {lines}", issue.account)
+        CarryForwardProblemKind::UsedTwice => {
+            format!("{} carried more than once by lines {lines}", problem.account)
         }
-        CarryForwardIssueKind::RestConflict => format!(
+        CarryForwardProblemKind::RestConflict => format!(
             "{} named equally precisely by lines {lines}, so none takes it",
-            issue.account
+            problem.account
         ),
-        CarryForwardIssueKind::MissingTarget => {
-            format!("line {lines}: target {} does not exist", issue.account)
+        CarryForwardProblemKind::MissingTarget => {
+            format!("line {lines}: target {} does not exist", problem.account)
         }
-        CarryForwardIssueKind::QuantityNotCarried => format!(
+        CarryForwardProblemKind::QuantityNotCarried => format!(
             "line {lines}: {} {} of {} not carried",
-            shown_ref(&issue.quantity), issue.denomination_currency, issue.account
+            shown_ref(&problem.quantity), problem.denomination_currency, problem.account
         ),
-        CarryForwardIssueKind::FixedFromZero => {
+        CarryForwardProblemKind::FixedFromZero => {
             format!("line {lines}: takes an amount from accounts that hold nothing")
         }
-        CarryForwardIssueKind::MatchesNothing => format!("line {lines}: reads no account"),
-        CarryForwardIssueKind::Unbalanced => {
-            let amount = issue_amount(issue)?;
+        CarryForwardProblemKind::MatchesNothing => format!("line {lines}: reads no account"),
+        CarryForwardProblemKind::Unbalanced => {
+            let amount = problem_amount(problem)?;
             format!("carry-forward does not balance: difference {} {}", amount.amount, amount.currency)
         }
-        CarryForwardIssueKind::Unspecified => anyhow::bail!("Missing carry-forward issue kind"),
+        CarryForwardProblemKind::Unspecified => anyhow::bail!("Missing carry-forward problem kind"),
     })
 }
 
@@ -807,16 +807,16 @@ mod tests {
                 allocation(2, "501", "431", "-1400"),
                 allocation(3, "", "411", "5000.50"),
             ],
-            issues: vec![
-                CarryForwardIssue {
-                    kind: CarryForwardIssueKind::LeftBehind as i32,
+            problems: vec![
+                CarryForwardProblem {
+                    kind: CarryForwardProblemKind::LeftBehind as i32,
                     transfer_id: 1,
                     account: "378".into(),
                     amount: Some(Money { amount: "150".into(), currency: "EUR".into() }),
                     ..Default::default()
                 },
-                CarryForwardIssue {
-                    kind: CarryForwardIssueKind::RestConflict as i32,
+                CarryForwardProblem {
+                    kind: CarryForwardProblemKind::RestConflict as i32,
                     transfer_id: 1,
                     line_ids: vec![2, 4],
                     account: "501".into(),

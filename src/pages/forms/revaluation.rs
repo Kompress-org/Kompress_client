@@ -112,7 +112,7 @@ pub(crate) fn validate(form: &FormState) -> Result<(), String> {
         return Ok(());
     }
     common::fx_rule::validate(|key| value(form, key))
-        .map_err(|issue| crate::tr!(issue.message_key()))
+        .map_err(|problem| crate::tr!(problem.message_key()))
 }
 
 #[cfg(test)]
