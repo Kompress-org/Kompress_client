@@ -44,7 +44,7 @@ async fn refresh_linked_context(
             let row = candidate.script_row_data().map_err(anyhow::Error::msg)?;
             copies.extend(kompress_app::scripts::saved_linked_values(
                 grpc_client, &form.profile_name, &batch.sources, &form.stored_row_data,
-                &row, &overrides,
+                &row, &overrides, &candidate.accepted_links(),
             ).await?);
             candidate.apply_saved_linked_values(copies.clone());
         }
@@ -98,6 +98,7 @@ async fn load_script_cache(
             form_state.table_name.clone(),
             form_state.id,
             row_data,
+            form_state.accepted_links(),
         )
         .await?;
     form_state.script_dependency_cache = ScriptDependencyCache::from_response(response)?;

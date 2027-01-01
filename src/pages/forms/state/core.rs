@@ -16,7 +16,7 @@ impl FormState {
             let column = schema.columns.iter().find(|column| &column.name == field)
                 .ok_or_else(|| format!("Unknown column '{field}'"))?;
             let edited = |index: usize| self.baseline_values.get(index) != self.values.get(index)
-                || self.company_autocomplete.selected.contains_key(&index);
+                || self.accepted_link(index).is_some();
             let changed = if self.id == 0 {
                 !raw.is_empty()
             } else {
@@ -27,11 +27,6 @@ impl FormState {
                 continue;
             }
             let plain = |raw: &str| {
-                if let Some(&(id, revision)) = self.company_autocomplete.selected.get(&index)
-                    && raw.parse::<i64>().ok() == Some(id)
-                {
-                    return kompress_app::value::accepted_link_value(id, revision);
-                }
                 let field_type = common::field_type::FieldType::parse(&column.field_type).map_err(|error| error.to_string())?;
                 let currency = common::money_layout::row_currency(column, |name| {
                     self.fields.iter().position(|field| field.data_key == name)
@@ -41,14 +36,31 @@ impl FormState {
                 let kind = common::proto::kompress::common::CellKind::try_from(column.cell_kind).map_err(|error| error.to_string())?;
                 kompress_app::value::convert_input_value(raw, kind, &field_type, currency, field)
             };
-            let value = match mode {
-                Some(OverrideWrite::Automatic) => CellWrite::automatic(),
-                Some(OverrideWrite::Manual(value)) => CellWrite::manual(plain(&value)?),
-                None => plain(raw)?.into(),
+            let value = match (mode, self.accepted_link(index)) {
+                (Some(OverrideWrite::Automatic), _) => CellWrite::automatic(),
+                // In an overridable column accepting a link is the manual choice.
+                (_, Some(link)) => link.into(),
+                (Some(OverrideWrite::Manual(value)), None) => CellWrite::manual(plain(&value)?),
+                (None, None) => plain(raw)?.into(),
             };
             converted.insert(field.clone(), value);
         }
         Ok(converted)
+    }
+
+    /// The linked record whose reviewed values this field takes over, also when
+    /// the record was linked before. Nothing once the field holds another record.
+    pub fn accepted_link(&self, index: usize) -> Option<ReviewedLink> {
+        let link = *self.company_autocomplete.selected.get(&index)?;
+        (!self.fields.get(index)?.is_computed && self.link_id(index) == Some(link.id.get())).then_some(link)
+    }
+
+    /// The links a save of this form accepts, by column. A script preview reads
+    /// the same ones, so it calculates with the values the save takes over.
+    pub fn accepted_links(&self) -> HashMap<String, ReviewedLink> {
+        self.company_autocomplete.selected.keys()
+            .filter_map(|&index| Some((self.fields.get(index)?.data_key.clone(), self.accepted_link(index)?)))
+            .collect()
     }
 
     pub fn lay_out_money_fields(
@@ -227,11 +239,11 @@ impl FormState {
                 rows.push(("Link mode".to_string(), mode.label().to_string()));
             }
             if let Some(link) = self.resolved_links.get(&field.data_key)
-                && let Some(saved) = link.saved.as_ref()
+                && let Some(effective) = link.effective.as_ref()
             {
-                let accepted = link.baseline.as_ref().or(copied.then_some(saved));
-                if let Some(position) = accepted.filter(|position| position.revision > 0) {
-                    rows.push((crate::tr!("link-accepted-revision"), position.revision.to_string()));
+                let accepted = link.accepted.as_ref().or(copied.then_some(effective));
+                if let Some(values) = accepted.filter(|values| values.source_revision > 0) {
+                    rows.push((crate::tr!("link-accepted-revision"), values.source_revision.to_string()));
                 }
                 let status = ResolvedTableLinkStatus::try_from(link.status)
                     .unwrap_or(ResolvedTableLinkStatus::Unavailable);
@@ -253,14 +265,14 @@ impl FormState {
                     },
                 ));
 
-                let newer = accepted.and(link.newer.as_ref());
-                if let Some(newer) = newer {
-                    rows.push((crate::tr!("link-current-revision"), newer.revision.to_string()));
+                let update = accepted.and(link.available_update.as_ref());
+                if let Some(update) = update {
+                    rows.push((crate::tr!("link-current-revision"), update.source_revision.to_string()));
                 }
-                let changed = newer
-                    .map(|newer| newer.changed_fields.iter().collect::<HashSet<_>>())
+                let changed = update
+                    .map(|update| update.changed_fields.iter().collect::<HashSet<_>>())
                     .unwrap_or_default();
-                let columns = saved
+                let columns = effective
                     .data
                     .keys()
                     .chain(changed.iter().copied())
@@ -269,10 +281,10 @@ impl FormState {
                 for column in columns {
                     if changed.contains(column) {
                         let before = accepted.and_then(|row| row.data.get(column)).cloned().unwrap_or_default();
-                        let current = newer.and_then(|row| row.data.get(column)).cloned().unwrap_or_default();
+                        let current = update.and_then(|row| row.data.get(column)).cloned().unwrap_or_default();
                         rows.push((format!("{column} changed"), format!("{before} → {current}")));
                     } else {
-                        rows.push((column.clone(), saved.data.get(column).cloned().unwrap_or_default()));
+                        rows.push((column.clone(), effective.data.get(column).cloned().unwrap_or_default()));
                     }
                 }
             }
@@ -583,7 +595,9 @@ impl FormState {
             }
             let was_manual = self.baseline_manual.contains_key(&field.data_key);
             let mode = if self.value_overrides.get(&field.data_key).is_some_and(|entry| entry.is_manual()) {
-                if was_manual && self.baseline_values.get(index) == Some(&self.values[index]) {
+                if was_manual && self.baseline_values.get(index) == Some(&self.values[index])
+                    && self.accepted_link(index).is_none()
+                {
                     continue;
                 }
                 OverrideWrite::Manual(self.canonical_server_value(index, &self.values[index])?)

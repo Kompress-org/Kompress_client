@@ -809,19 +809,19 @@ mod tests {
             "customer".to_string(),
             common::proto::kompress::tables_data::ResolvedTableLink {
                 id: 7,
-                baseline: None,
-                saved: Some(
-                    common::proto::kompress::tables_data::ResolvedTableLinkVersion {
-                        revision: 2,
+                accepted: None,
+                effective: Some(
+                    common::proto::kompress::tables_data::ResolvedLinkValues {
+                        source_revision: 2,
                         data: HashMap::from([("vat".to_string(), "123".to_string())]),
                         ..Default::default()
                     },
                 ),
                 status: common::proto::kompress::tables_data::ResolvedTableLinkStatus::Superseded
                     as i32,
-                newer: Some(
+                available_update: Some(
                     common::proto::kompress::tables_data::ResolvedTableLinkUpdate {
-                        revision: 7,
+                        source_revision: 7,
                         data: HashMap::from([("vat".to_string(), "456".to_string())]),
                         changed_fields: vec!["vat".to_string()],
                         ..Default::default()
@@ -844,19 +844,19 @@ mod tests {
             label == "Accepted revision" || label == "Current revision" || label == "vat changed"
                 || value == "Source changed"));
         let link = state.resolved_links.get_mut("customer").unwrap();
-        link.baseline = link.saved.clone();
-        let live = link.saved.as_mut().unwrap();
-        live.revision = 7;
+        link.accepted = link.effective.clone();
+        let live = link.effective.as_mut().unwrap();
+        live.source_revision = 7;
         live.data.insert("vat".into(), "456".into());
         live.data.insert("quantity".into(), "95".into());
-        let (_, lookup_rows) = state.semantic_data_menu(0).expect("lookup accepted baseline");
+        let (_, lookup_rows) = state.semantic_data_menu(0).expect("lookup accepted values");
         assert!(lookup_rows.contains(&row("Accepted revision", "2")));
         assert!(lookup_rows.contains(&row("vat changed", "123 → 456")));
         assert!(lookup_rows.contains(&row("quantity", "95")));
 
         let link = state.resolved_links.get_mut("customer").unwrap();
         link.status = common::proto::kompress::tables_data::ResolvedTableLinkStatus::Deleted as i32;
-        link.newer = None;
+        link.available_update = None;
         let (_, deleted_rows) = state.semantic_data_menu(0).expect("deleted link data menu");
         assert!(deleted_rows.contains(&("Status".to_string(), "Current row deleted".to_string(),)));
         assert!(
@@ -1445,8 +1445,7 @@ mod tests {
     #[test]
     fn loaded_link_projections_use_saved_data_without_another_lookup() {
         use common::proto::kompress::tables_data::{
-            ResolvedTableLink, ResolvedTableLinkStatus, ResolvedTableLinkUpdate,
-            ResolvedTableLinkVersion,
+            ResolvedLinkValues, ResolvedTableLink, ResolvedTableLinkStatus, ResolvedTableLinkUpdate,
         };
 
         let mut state = FormState::new(
@@ -1474,16 +1473,16 @@ mod tests {
         ]), 1);
         record.resolved_links.insert("customer_id".to_string(), ResolvedTableLink {
             id: 42,
-            baseline: None,
-            saved: Some(ResolvedTableLinkVersion {
-                revision: 2,
+            accepted: None,
+            effective: Some(ResolvedLinkValues {
+                source_revision: 2,
                 data: HashMap::from([("vat".to_string(), "123".to_string())]),
                 row_display_values: vec!["Acme".to_string()],
                 ..Default::default()
             }),
             status: ResolvedTableLinkStatus::Superseded as i32,
-            newer: Some(ResolvedTableLinkUpdate {
-                revision: 3,
+            available_update: Some(ResolvedTableLinkUpdate {
+                source_revision: 3,
                 data: HashMap::from([("vat".to_string(), "456".to_string())]),
                 ..Default::default()
             }),
@@ -1516,7 +1515,7 @@ mod tests {
     #[test]
     fn restricted_link_projections_preserve_omitted_values_without_another_lookup() {
         use common::proto::kompress::tables_data::{
-            ResolvedTableLink, ResolvedTableLinkStatus, ResolvedTableLinkVersion,
+            ResolvedLinkValues, ResolvedTableLink, ResolvedTableLinkStatus,
         };
 
         let mut state = FormState::new(
@@ -1547,8 +1546,8 @@ mod tests {
             ]), 1);
             record.resolved_links.insert("customer_id".to_string(), ResolvedTableLink {
                 id: 42,
-                saved: Some(ResolvedTableLinkVersion {
-                    revision: 2,
+                effective: Some(ResolvedLinkValues {
+                    source_revision: 2,
                     data: source_value
                         .map(|value| ("vat".to_string(), value.to_string()))
                         .into_iter()

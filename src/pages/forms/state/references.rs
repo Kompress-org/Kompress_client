@@ -72,7 +72,7 @@ impl FormState {
     /// baseline, so reverting an edit clears the marker.
     pub fn recompute_unsaved_changes(&mut self) {
         if self.is_search { self.has_unsaved_changes = false; return; }
-        self.has_unsaved_changes = !self.company_autocomplete.selected.is_empty() || self
+        self.has_unsaved_changes = !self.accepted_links().is_empty() || self
             .values
             .iter()
             .zip(self.baseline_values.iter())
@@ -152,7 +152,7 @@ impl FormState {
                     && (!self.link_display_map.contains_key(index)
                         || (self.link_projection_fields.contains_key(index)
                             && !self.resolved_links.get(&field.data_key).is_some_and(|link| {
-                                link.saved.is_some()
+                                link.effective.is_some()
                                     && self.values.get(*index)
                                         .and_then(|value| value.trim().parse::<i64>().ok())
                                         == Some(link.id)
@@ -392,10 +392,10 @@ impl FormState {
             .enumerate()
             .filter_map(|(field_index, field)| {
                 let link = self.resolved_links.get(&field.data_key)?;
-                let saved = link.saved.as_ref()?;
+                let effective = link.effective.as_ref()?;
                 let stored_id = self.values.get(field_index)?.parse::<i64>().ok()?;
                 (stored_id == link.id)
-                    .then(|| (field_index, saved.row_display_values.clone(), link.id, saved.data.clone()))
+                    .then(|| (field_index, effective.row_display_values.clone(), link.id, effective.data.clone()))
             })
             .collect::<Vec<_>>();
         for (field_index, display_values, id, data) in link_hydrations {

@@ -264,7 +264,7 @@ impl FormState {
                     .and_then(|info| super::column_info_menu::linked_value_mode(self, info))
                     == Some(kompress_app::field_info::ColumnLinkMode::Copied);
                 let saved = (overridable || copied || self.lookups_suspended)
-                    && !self.company_autocomplete.selected.contains_key(&reference_field)
+                    && self.accepted_link(reference_field).is_none()
                     && self.stored_row_data.get(&self.fields[reference_field].data_key)
                         .and_then(|value| value.parse::<i64>().ok()) == Some(id);
                 let source_value = if saved {

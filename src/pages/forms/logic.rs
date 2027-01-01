@@ -40,9 +40,9 @@ pub async fn hydrate_link_display(grpc_client: &mut GrpcClient, form_state: &mut
         if let Some(resolved) = form_state.resolved_links.get(&form_state.fields[pending.field_index].data_key)
             .filter(|link| link.id == pending.id)
         {
-            if let Some(saved) = &resolved.saved {
-                let display = saved.row_display_values.clone();
-                let data = saved.data.clone();
+            if let Some(effective) = &resolved.effective {
+                let display = effective.row_display_values.clone();
+                let data = effective.data.clone();
                 form_state.apply_link_hydration(pending.field_index, &display, pending.id);
                 form_state.apply_link_projection_hydration(pending.field_index, pending.id, &data);
             }

@@ -6,6 +6,7 @@ use std::sync::{
 use std::time::Duration;
 
 use common::company_registry::{DIRECTORY_TABLE, RegistryClient, merge_suggestions};
+use common::domain::ReviewedLink;
 use common::proto::kompress::companies::*;
 use tui_pages::canvas::SuggestionItem;
 
@@ -21,7 +22,9 @@ pub struct CompanyAutocomplete {
     pub pending: HashMap<usize, CompanySuggestion>,
     pub verifying: HashMap<usize, u64>,
     pub field_versions: HashMap<usize, u64>,
-    pub selected: HashMap<usize, (i64, i64)>,
+    /// Directory records the person accepted, with the revision they saw. Read
+    /// them through `FormState::accepted_link`, the field can have moved on.
+    pub selected: HashMap<usize, ReviewedLink>,
     pub unaccepted: HashSet<usize>,
     pub task: Option<Arc<tokio::task::AbortHandle>>,
 }
@@ -301,7 +304,7 @@ pub struct SelectionResult {
     result: Result<
         (
             SelectCompanyResponse,
-            Option<common::proto::kompress::tables_data::GetTableDataResponse>,
+            Option<(ReviewedLink, common::proto::kompress::tables_data::GetTableDataResponse)>,
         ),
         String,
     >,
@@ -353,11 +356,12 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                 let row = if selection.preview_changed {
                     None
                 } else {
-                    let row = client.get_table_data(profile, DIRECTORY_TABLE.into(), selection.id).await?;
-                    anyhow::ensure!(selection.revision > 0
-                        && row.data.get("row_revision").and_then(|v| v.parse().ok()) == Some(selection.revision),
+                    let link = ReviewedLink::try_from(&selection)?;
+                    let row = client.get_table_data(profile, DIRECTORY_TABLE.into(), link.id.get()).await?;
+                    anyhow::ensure!(
+                        row.data.get("row_revision").and_then(|v| v.parse().ok()) == Some(link.revision),
                         "Company changed during selection. Repeat the lookup.");
-                    Some(row)
+                    Some((link, row))
                 };
                 Ok::<_, anyhow::Error>((selection, row))
             })
@@ -416,25 +420,26 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                     "Company details changed. Review or repeat that lookup, then accept again."
                         .into();
             }
-            Ok((selection, Some(row))) => {
-                form.set_field_value_with_mode(update.field, selection.id.to_string(), true);
+            Ok((_, Some((link, row)))) => {
+                let id = link.id.get();
+                form.set_field_value_with_mode(update.field, id.to_string(), true);
                 *form
                     .company_autocomplete
                     .field_versions
                     .entry(update.field)
                     .or_default() += 1;
                 form.company_autocomplete.unaccepted.remove(&update.field);
-                form.company_autocomplete.selected.insert(update.field, (selection.id, selection.revision));
-                form.apply_link_hydration(update.field, &row.row_display_values, selection.id);
-                form.apply_link_projection_hydration(update.field, selection.id, &row.data);
+                form.company_autocomplete.selected.insert(update.field, link);
+                form.apply_link_hydration(update.field, &row.row_display_values, id);
+                form.apply_link_projection_hydration(update.field, id, &row.data);
                 let column = form.fields[update.field].data_key.clone();
-                use common::proto::kompress::tables_data::{ResolvedTableLink, ResolvedTableLinkVersion};
+                use common::proto::kompress::tables_data::{ResolvedLinkValues, ResolvedTableLink};
                 form.resolved_links.insert(column, ResolvedTableLink {
-                    id: selection.id,
-                    saved: Some(ResolvedTableLinkVersion {
+                    id,
+                    effective: Some(ResolvedLinkValues {
                         live: false,
                         links: HashMap::new(),
-                        revision: selection.revision,
+                        source_revision: link.revision.get(),
                         data: row.data,
                         row_display_values: row.row_display_values, row_display_columns: row.row_display_columns,
                     }),
@@ -527,12 +532,109 @@ mod tests {
         assert!(ensure_ready(&form).is_ok());
     }
 
+    fn order_form(
+        overrides: Vec<common::proto::kompress::tables_data::ValueOverride>,
+    ) -> super::super::FormState {
+        let field = |name: &str, field_type: common::field_type::FieldType| super::super::FieldDefinition {
+            original_display_name: name.into(),
+            display_name: name.into(),
+            data_key: name.into(),
+            link_target_table: field_type.link_target().map(str::to_owned),
+            is_link: field_type.link_target().is_some(),
+            field_type,
+            is_computed: false,
+        };
+        let mut form = super::super::FormState::new("profile".into(), "orders".into(), vec![
+            field("company", common::field_type::FieldType::Link(DIRECTORY_TABLE.to_string())),
+            field("note", common::field_type::FieldType::Text),
+        ]);
+        if !overrides.is_empty() {
+            form.linked_value_sources = vec![kompress_app::scripts::LinkedValueSource {
+                link_column: "contract".into(), target_table: "contracts".into(),
+                columns: vec![kompress_app::scripts::CopiedColumn {
+                    output: "company".into(), source: "company".into(), overridable: true,
+                }],
+            }];
+        }
+        form.update_from_response(super::super::LoadedFormRecord::from_position_response(HashMap::from([
+            ("id".into(), "7".into()), ("company".into(), "42".into()), ("note".into(), "draft".into()),
+        ]), 1).with_value_overrides(overrides)).unwrap();
+        form
+    }
+
+    fn company_write(form: &super::super::FormState) -> Option<common::proto::kompress::common::cell_write::Operation> {
+        use common::proto::kompress::common::CellKind;
+        use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
+        let schema = TableStructureResponse { columns: form.fields.iter().map(|field| TableColumn {
+            name: field.data_key.clone(), field_type: field.field_type.to_string(),
+            cell_kind: if field.is_link { CellKind::Link } else { CellKind::Text } as i32,
+            ..Default::default()
+        }).collect() };
+        form.convert_save_data(&form.canonical_row_data().unwrap(), &schema).unwrap()
+            .remove("company").map(|write| write.operation.unwrap())
+    }
+
+    #[test]
+    fn saves_and_previews_accept_the_reviewed_values_of_an_unchanged_record() {
+        use common::proto::kompress::common::{AcceptLink, LinkValue, cell_value::Kind, cell_write::Operation};
+        let mut form = order_form(Vec::new());
+        assert!(form.accepted_links().is_empty());
+        assert_eq!(company_write(&form), None);
+
+        let link = ReviewedLink::new(42, 9_007_199_254_740_993).unwrap();
+        form.company_autocomplete.selected.insert(0, link);
+        form.recompute_unsaved_changes();
+        assert!(form.has_unsaved_changes, "new values are a change of the same record");
+        let accepted = HashMap::from([("company".to_string(), link)]);
+        assert_eq!(form.accepted_links(), accepted);
+        assert_eq!(form.script_row_data().unwrap()["company"], "42");
+        assert_eq!(company_write(&form), Some(Operation::AcceptLink(AcceptLink {
+            id: 42, reviewed_revision: 9_007_199_254_740_993,
+        })));
+
+        // A recalculation works on a copy of the form and keeps the acceptance.
+        let mut candidate = form.clone();
+        candidate.apply_saved_linked_values(HashMap::from([("hidden".into(), "new".into())]));
+        assert_eq!(candidate.accepted_links(), accepted);
+        // Another record was never reviewed, wherever it came from.
+        candidate.set_field_value_with_mode(0, "43".into(), false);
+        assert!(candidate.accepted_links().is_empty());
+        assert!(matches!(company_write(&candidate), Some(Operation::Value(value))
+            if value.kind == Some(Kind::Link(LinkValue { id: 43 }))));
+
+        form.sync_baseline();
+        assert!(form.accepted_links().is_empty());
+        assert_eq!(company_write(&form), None);
+    }
+
+    #[test]
+    fn an_accepted_link_is_the_manual_choice_of_an_overridable_field_until_its_reset() {
+        use common::proto::kompress::common::{AcceptLink, cell_write::Operation};
+        use common::proto::kompress::tables_data::{OverrideSource, ValueOverride};
+        let mut form = order_form(vec![ValueOverride {
+            column: "company".into(), expected_value: "42".into(), actual_value: "42".into(),
+            source: OverrideSource::CopiedLinkedValue as i32, ..Default::default()
+        }]);
+        assert_eq!(company_write(&form), None, "a saved manual link is omitted until it changes");
+
+        let link = ReviewedLink::new(42, 8).unwrap();
+        form.company_autocomplete.selected.insert(0, link);
+        assert_eq!(form.accepted_links(), HashMap::from([("company".to_string(), link)]));
+        assert_eq!(company_write(&form), Some(Operation::AcceptLink(AcceptLink { id: 42, reviewed_revision: 8 })));
+
+        assert!(crate::pages::forms::scripts::reset_value_override(&mut form, 0));
+        assert_eq!(form.values[0], "42");
+        assert!(form.accepted_links().is_empty());
+        assert!(matches!(company_write(&form), Some(Operation::Automatic(_))));
+    }
+
     #[test]
     fn row_reset_discards_pending_company_state() {
         let mut state = CompanyAutocomplete::default();
         state.unaccepted.insert(0);
-        state.selected.insert(1, (42, 3));
-        assert_eq!(state.clone().selected.get(&1), Some(&(42, 3)));
+        let link = ReviewedLink::new(42, 3).unwrap();
+        state.selected.insert(1, link);
+        assert_eq!(state.clone().selected.get(&1), Some(&link));
         let generation = state.generation.clone();
         state.reset();
         assert!(state.unaccepted.is_empty());

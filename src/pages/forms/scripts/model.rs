@@ -101,6 +101,11 @@ pub fn reset_value_override(form: &mut FormState, index: usize) -> bool {
     }
     let expected = entry.live_expected.clone().or_else(|| entry.expected.clone()).unwrap_or_default();
     let Ok(value) = form.editor_value_from_server(index, &expected) else { return false; };
+    if super::companies::is_company_field(form, index) {
+        // The automatic link is not the one the person accepted, even with the same record.
+        form.company_autocomplete.edit(index);
+        form.company_autocomplete.unaccepted.remove(&index);
+    }
     if form.is_overridable_copy(&field.data_key) || form.is_exchange_rate_field(&field.data_key) {
         form.value_overrides.insert(field.data_key.clone(), FormOverride {
             expected: Some(expected),
