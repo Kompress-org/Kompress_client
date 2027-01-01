@@ -197,7 +197,7 @@ impl FormNavigationConfig {
         let updated_config = toml::from_str::<Self>(&updated)
             .context("Generated form navigation configuration is invalid")?;
         updated_config.validate()?;
-        common::atomic_file::write(config_path, updated.as_bytes()).with_context(|| {
+        common::atomic_file::write_through_link(config_path, updated.as_bytes()).with_context(|| {
             format!(
                 "Failed to write form navigation configuration at '{}'",
                 config_path.display()
