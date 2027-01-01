@@ -60,6 +60,7 @@ field-new-password = New password
 field-confirm-new-password = Confirm new password
 error-new-password-empty = New password is required
 error-password-mismatch = New passwords do not match
+error-password-too-long = Password is too long. It can take at most { $limit } bytes. Plain letters and digits take 1 byte each, accented letters and emoji take more.
 error-reset-username-empty = Username is required
 error-not-authenticated = Not authenticated. Please log in again.
 error-auth-client-creation = Failed to connect to the auth service.

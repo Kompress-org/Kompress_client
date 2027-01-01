@@ -11,6 +11,8 @@ use crate::pages::register::suggestions::{
     phone_country_suggestions_sync, timezone_suggestions_sync,
 };
 use crate::state::app::state::AppState;
+use crate::ui::DialogPurpose;
+use common::password::MAX_PASSWORD_BYTES;
 use tui_pages::canvas::{AppMode, DataProvider, FormEditor};
 use tui_pages::define_buttons;
 
@@ -279,6 +281,15 @@ impl RegisterFormState {
         let timezone = self.timezone().trim().to_string();
         let phone_country = self.phone_country().trim().to_ascii_uppercase();
 
+        if password.len() > MAX_PASSWORD_BYTES {
+            return Ok(Some(AppAction::ShowDialog {
+                title: crate::tr!("dialog-register-failed-title"),
+                message: crate::tr!("error-password-too-long", "limit" => MAX_PASSWORD_BYTES.to_string()),
+                buttons: vec![crate::tr!("common-ok")],
+                purpose: DialogPurpose::RegisterFailed,
+            }));
+        }
+
         Ok(Some(AppAction::TriggerRegister {
             username,
             email,
@@ -397,5 +408,22 @@ impl RegisterFormState {
                 RegisterButton::Return.into(),
                 ResolvedAction::Activate(RegisterButton::Return.into()),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_password_over_the_byte_limit_is_not_sent() {
+        let mut page = RegisterFormState::new();
+        // 36 characters each, 71 and 72 bytes.
+        for (password, sent) in [("č".repeat(35) + "a", true), ("č".repeat(36), false)] {
+            *page.password_mut() = password.clone();
+            *page.password_confirmation_mut() = password;
+            let action = page.try_register().unwrap();
+            assert_eq!(matches!(action, Some(AppAction::TriggerRegister { .. })), sent);
+        }
     }
 }

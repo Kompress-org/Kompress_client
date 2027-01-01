@@ -9,6 +9,7 @@ use crate::focus_manager::FocusTarget;
 use crate::interaction::action::{KeybindAction, ResolvedAction};
 use crate::state::app::state::AppState;
 use crate::ui::DialogPurpose;
+use common::password::MAX_PASSWORD_BYTES;
 use tui_pages::canvas::FormEditor;
 use tui_pages::canvas::{AppMode, DataProvider};
 use tui_pages::define_buttons;
@@ -275,6 +276,14 @@ impl ChangePasswordFormState {
                 purpose: DialogPurpose::ChangePasswordFailed,
             }));
         }
+        if new_password.len() > MAX_PASSWORD_BYTES {
+            return Ok(Some(AppAction::ShowDialog {
+                title: crate::tr!("dialog-password-error-title"),
+                message: crate::tr!("error-password-too-long", "limit" => MAX_PASSWORD_BYTES.to_string()),
+                buttons: vec![crate::tr!("common-ok")],
+                purpose: DialogPurpose::ChangePasswordFailed,
+            }));
+        }
 
         Ok(Some(match self.operation() {
             PasswordOperation::ChangeOwn => AppAction::TriggerChangePassword {
@@ -407,5 +416,24 @@ mod tests {
                 && new_password == "replacement"
                 && new_password_confirmation == "replacement"
         ));
+    }
+
+    #[test]
+    fn a_new_password_over_the_byte_limit_is_not_sent() {
+        for mut page in [
+            ChangePasswordFormState::new(),
+            ChangePasswordFormState::new_reset(),
+        ] {
+            page.state_mut()
+                .set_field_value(0, "jana".to_string());
+            // 36 characters each, 71 and 72 bytes.
+            for (password, sent) in [("č".repeat(35) + "a", true), ("č".repeat(36), false)] {
+                page.state_mut()
+                    .set_field_value(1, password.clone());
+                page.state_mut().set_field_value(2, password);
+                let action = page.try_change_password().unwrap();
+                assert_eq!(!matches!(action, Some(AppAction::ShowDialog { .. })), sent);
+            }
+        }
     }
 }
