@@ -96,11 +96,11 @@ pub enum AppAction {
         path: String,
         record_id: i64,
     },
-    ConfirmSaveFormRowVersion {
+    ConfirmCreateRecordVersion {
         path: String,
         request: common::proto::kompress::tables_data::CreateRecordVersionRequest,
     },
-    SaveFormRowVersion {
+    CreateRecordVersion {
         path: String,
         request: common::proto::kompress::tables_data::CreateRecordVersionRequest,
     },

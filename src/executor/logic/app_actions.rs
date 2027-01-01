@@ -253,7 +253,7 @@ impl ActionExecutor {
                 ));
                 None
             }
-            AppAction::ConfirmSaveFormRowVersion { path, request } => {
+            AppAction::ConfirmCreateRecordVersion { path, request } => {
                 let message = crate::tr!("record-version-confirm",
                     "name" => request.name.as_str(), "profile" => request.profile_name.as_str(),
                     "table" => request.table_name.as_str(), "id" => request.id.to_string());
@@ -264,7 +264,7 @@ impl ActionExecutor {
                         crate::tr!("record-version-create"),
                         message,
                         vec![crate::tr!("record-version-create"), crate::tr!("common-cancel")],
-                        crate::ui::handlers::context::DialogPurpose::ConfirmSaveFormRowVersion,
+                        crate::ui::handlers::context::DialogPurpose::ConfirmCreateRecordVersion,
                     ),
                 ));
                 None

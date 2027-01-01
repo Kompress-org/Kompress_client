@@ -178,10 +178,10 @@ impl ActionExecutor {
                 state.interaction.command_message = crate::tr!("status-deletion-cancelled");
             }
 
-            Some(DialogPurpose::ConfirmSaveFormRowVersion) => {
+            Some(DialogPurpose::ConfirmCreateRecordVersion) => {
                 if index == 0 {
                     if let Some(pending) = state.pending_form_version_save.take() {
-                        return Some(AppAction::SaveFormRowVersion {
+                        return Some(AppAction::CreateRecordVersion {
                             path: pending.path,
                             request: pending.request,
                         });

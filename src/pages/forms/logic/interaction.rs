@@ -48,7 +48,7 @@ pub fn handle_form_action(
                 purpose: crate::ui::handlers::context::DialogPurpose::SaveFormFailed,
             });
         };
-        return crate::executor::handler::app(AppAction::ConfirmSaveFormRowVersion {
+        return crate::executor::handler::app(AppAction::ConfirmCreateRecordVersion {
             path: path.to_string(), request,
         });
     }
@@ -337,7 +337,7 @@ pub fn handle_side_effect(
         | AppAction::FormChangePosition { path, .. }
         | AppAction::FormFetchData { path, .. }
         | AppAction::TriggerDeleteFormRow { path, .. }
-        | AppAction::SaveFormRowVersion { path, .. } => Some(path),
+        | AppAction::CreateRecordVersion { path, .. } => Some(path),
         _ => None,
     };
     if path.is_some_and(|path| state.form_state_for_path_ref(path).is_some_and(|form| form.is_search)) {
@@ -445,7 +445,7 @@ pub fn handle_side_effect(
                 crate::pages::forms::cursor::apply_navigation_cursor(state, &path);
             }
         }
-        AppAction::SaveFormRowVersion { path, request } => {
+        AppAction::CreateRecordVersion { path, request } => {
             let Some(form) = state.form_state_for_path(&path).filter(|form| still_reviewed(form, &request)) else {
                 state.interaction.command_message = crate::tr!("record-version-stale");
                 return tui_pages::ActionExecution::Failed;
