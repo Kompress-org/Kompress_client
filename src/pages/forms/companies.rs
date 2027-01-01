@@ -549,12 +549,17 @@ mod tests {
             field("note", common::field_type::FieldType::Text),
         ]);
         if !overrides.is_empty() {
-            form.linked_value_sources = vec![kompress_app::scripts::LinkedValueSource {
-                link_column: "contract".into(), target_table: "contracts".into(),
-                columns: vec![kompress_app::scripts::CopiedColumn {
-                    output: "company".into(), source: "company".into(), overridable: true,
-                }],
-            }];
+            form.set_table_scripts(vec![crate::pages::forms::scripts::FormTableScript {
+                enforcement: common::blueprint::ScriptEnforcement::Overridable,
+                id: 1,
+                target_column: "company".into(),
+                target_column_type: common::field_type::FieldType::Link(DIRECTORY_TABLE.to_string()),
+                script: String::new(),
+                description: String::new(),
+                display_equation: String::new(),
+                dependencies: Vec::new(),
+                client_evaluable: false,
+            }]);
         }
         form.update_from_response(super::super::LoadedFormRecord::from_position_response(HashMap::from([
             ("id".into(), "7".into()), ("company".into(), "42".into()), ("note".into(), "draft".into()),
@@ -608,12 +613,12 @@ mod tests {
     }
 
     #[test]
-    fn an_accepted_link_is_the_manual_choice_of_an_overridable_field_until_its_reset() {
+    fn an_accepted_link_is_the_manual_choice_of_a_calculated_field_until_its_reset() {
         use common::proto::kompress::common::{AcceptLink, cell_write::Operation};
         use common::proto::kompress::tables_data::{OverrideSource, ValueOverride};
         let mut form = order_form(vec![ValueOverride {
             column: "company".into(), expected_value: "42".into(), actual_value: "42".into(),
-            source: OverrideSource::CopiedLinkedValue as i32, ..Default::default()
+            source: OverrideSource::Script as i32, ..Default::default()
         }]);
         assert_eq!(company_write(&form), None, "a saved manual link is omitted until it changes");
 

@@ -981,6 +981,44 @@ mod tests {
     }
 
     #[test]
+    fn a_recalculation_keeps_an_accepted_link_until_the_calculated_one_returns() {
+        use common::company_registry::DIRECTORY_TABLE;
+        use common::domain::ReviewedLink;
+        use common::proto::kompress::tables_data::{OverrideSource, ValueOverride};
+
+        let company = || FieldType::Link(DIRECTORY_TABLE.to_string());
+        let mut form = FormState::new(
+            "finance".into(), "invoice".into(),
+            vec![make_field("supplier", company(), true), make_field("company", company(), true)],
+        );
+        form.fields[1].link_target_table = Some(DIRECTORY_TABLE.into());
+        let mut script = loop_test_script("company", &company().to_string(), "@supplier", &["supplier"]);
+        script.enforcement = common::blueprint::ScriptEnforcement::Overridable;
+        form.set_table_scripts(vec![script]);
+        form.id = 1;
+        form.values = vec!["43".into(), "42".into()];
+        initialize_value_overrides(&mut form, vec![ValueOverride {
+            column: "company".into(), expected_value: "43".into(), actual_value: "42".into(),
+            source: OverrideSource::Script as i32, ..Default::default()
+        }]).unwrap();
+        form.sync_baseline();
+        let link = ReviewedLink::new(42, 8).unwrap();
+        form.company_autocomplete.selected.insert(1, link);
+        let accepted = HashMap::from([("company".to_string(), link)]);
+
+        let mut candidate = form.clone();
+        recompute_script_fields(&mut candidate, false).unwrap();
+        assert_eq!(candidate.values, ["43", "42"]);
+        assert_eq!(candidate.accepted_links(), accepted);
+
+        assert!(reset_value_override(&mut candidate, 1));
+        recompute_script_fields(&mut candidate, false).unwrap();
+        assert_eq!(candidate.values, ["43", "43"]);
+        assert!(candidate.accepted_links().is_empty(), "the calculated record was never reviewed");
+        assert_eq!(form.accepted_links(), accepted);
+    }
+
+    #[test]
     fn save_sends_changed_inputs_and_manual_values_without_strict_previews() {
         use common::proto::kompress::common::{CellKind, cell_value::Kind, cell_write::Operation};
         use common::proto::kompress::table_structure::{TableColumn, TableStructureResponse};
