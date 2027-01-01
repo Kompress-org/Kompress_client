@@ -99,17 +99,8 @@ async fn handle_save_table_action(
         generated_aliases: Vec::new(),
     };
 
-    let response = grpc_client.post_table_definition(request).await?;
-    if response.success {
-        Ok(crate::tr!("status-table-saved", "name" => add_table_state.table_name.clone()))
-    } else if !response.sql.is_empty() {
-        Err(anyhow!(crate::tr!(
-            "error-server-save-table",
-            "detail" => format!("{}", response.sql)
-        )))
-    } else {
-        Err(anyhow!(crate::tr!("error-server-save-table-unknown")))
-    }
+    grpc_client.post_table_definition(request).await?;
+    Ok(crate::tr!("status-table-saved", "name" => add_table_state.table_name.clone()))
 }
 
 pub fn handle_save_side_effect(

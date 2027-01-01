@@ -317,7 +317,6 @@ impl ServerCommand {
                             )?)
                             .await?
                             .into_inner();
-                        anyhow::ensure!(response.success, "Server refused required setting");
                         response.table_revision
                     }
                     TableSetting::Display { revision, columns } => {
@@ -333,7 +332,6 @@ impl ServerCommand {
                             )?)
                             .await?
                             .into_inner();
-                        anyhow::ensure!(response.success, "Server refused row display setting");
                         response.table_revision
                     }
                     TableSetting::Presentation { revision, columns } => {
@@ -360,7 +358,6 @@ impl ServerCommand {
                             )?)
                             .await?
                             .into_inner();
-                        anyhow::ensure!(response.success, "Server refused column presentation");
                         response.table_revision
                     }
                     TableSetting::FormVisibility { revision, column_id, hidden_from_forms } => {
@@ -377,7 +374,6 @@ impl ServerCommand {
                             )?)
                             .await?
                             .into_inner();
-                        anyhow::ensure!(response.success, "Server refused form visibility setting");
                         response.table_revision
                     }
                 };

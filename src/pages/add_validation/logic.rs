@@ -897,7 +897,7 @@ pub async fn handle_save_validation_action(
                         rule_name: _,
                         validation,
                     } => {
-                        let response = grpc_client
+                        grpc_client
                             .update_field_validation(
                                 profile_name.clone(),
                                 table_name.clone(),
@@ -905,20 +905,12 @@ pub async fn handle_save_validation_action(
                                 validation,
                             )
                             .await?;
-
-                        if !response.success {
-                            return Err(anyhow!(
-                                "Failed to save column '{}': {}",
-                                target_column,
-                                response.message
-                            ));
-                        }
                     }
                     ColumnValidationSaveDraft::Set {
                         target_column,
                         set_name,
                     } => {
-                        let response = grpc_client
+                        grpc_client
                             .apply_validation_set(ApplyValidationSetRequest {
                                 profile_name: profile_name.clone(),
                                 table_name: table_name.clone(),
@@ -926,14 +918,6 @@ pub async fn handle_save_validation_action(
                                 set_name,
                             })
                             .await?;
-
-                        if !response.success {
-                            return Err(anyhow!(
-                                "Failed to save column '{}': {}",
-                                target_column,
-                                response.message
-                            ));
-                        }
                     }
                 }
             }
@@ -953,21 +937,13 @@ pub async fn handle_save_validation_action(
             target_column,
             remaining_validations,
         } => {
-            let response = grpc_client
+            grpc_client
                 .replace_table_validation(ReplaceTableValidationRequest {
                     profile_name,
                     table_name,
                     fields: remaining_validations,
                 })
                 .await?;
-
-            if !response.success {
-                return Err(anyhow!(crate::tr!(
-                    "validation-remove-failed",
-                    "column" => target_column.clone(),
-                    "error" => response.message.clone()
-                )));
-            }
 
             Ok(crate::tr!("validation-removed-stored", "column" => target_column.clone()))
         }

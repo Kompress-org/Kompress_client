@@ -372,32 +372,25 @@ async fn persist_form_state(
         let operation = form_state.post_operation();
         let response = grpc_client.post_table_data(profile_name.clone(), table_name.clone(), converted_data, operation).await.context("Failed to post new table data")?;
 
-        if response.success {
-            form_state.pending_post_operation = None;
-            form_state.id = response.inserted_id;
-            form_state.row_revision = response.row_revision;
-            if !form_state.uses_ordinal_navigation() {
-                let inserted_id = u64::try_from(response.inserted_id)
-                    .context("Server returned a negative inserted row id")?;
-                form_state.total_count = form_state.total_count.max(inserted_id);
-                form_state.current_position = inserted_id;
-            } else {
-                form_state.total_count += 1;
-                form_state.current_position = form_state.total_count;
-            }
-            form_state.loaded_position = form_state.current_position;
-            form_state.has_unsaved_changes = false;
-            scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
-            (
-                SaveOutcome::CreatedNew(response.inserted_id),
-                super::state::journal_id_from_module_records(&response.module_records),
-            )
+        form_state.pending_post_operation = None;
+        form_state.id = response.inserted_id;
+        form_state.row_revision = response.row_revision;
+        if !form_state.uses_ordinal_navigation() {
+            let inserted_id = u64::try_from(response.inserted_id)
+                .context("Server returned a negative inserted row id")?;
+            form_state.total_count = form_state.total_count.max(inserted_id);
+            form_state.current_position = inserted_id;
         } else {
-            return Err(anyhow!(
-                "Server failed to insert data: {}",
-                response.message
-            ));
+            form_state.total_count += 1;
+            form_state.current_position = form_state.total_count;
         }
+        form_state.loaded_position = form_state.current_position;
+        form_state.has_unsaved_changes = false;
+        scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
+        (
+            SaveOutcome::CreatedNew(response.inserted_id),
+            super::state::journal_id_from_module_records(&response.module_records),
+        )
     } else {
         if form_state.id == 0 {
             return Err(anyhow!(
@@ -415,20 +408,13 @@ async fn persist_form_state(
             Err(error) => return Err(enrich_stale_error(grpc_client, form_state, error).await),
         };
 
-        if response.success {
-            form_state.row_revision = response.row_revision;
-            form_state.has_unsaved_changes = false;
-            scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
-            (
-                SaveOutcome::UpdatedExisting,
-                super::state::journal_id_from_module_records(&response.module_records),
-            )
-        } else {
-            return Err(anyhow!(
-                "Server failed to update data: {}",
-                response.message
-            ));
-        }
+        form_state.row_revision = response.row_revision;
+        form_state.has_unsaved_changes = false;
+        scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
+        (
+            SaveOutcome::UpdatedExisting,
+            super::state::journal_id_from_module_records(&response.module_records),
+        )
     };
     refresh_after_write(grpc_client, form_state).await;
     Ok((outcome, journal_id))

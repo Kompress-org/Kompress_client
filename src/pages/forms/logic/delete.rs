@@ -29,7 +29,7 @@ fn delete_form_row(
     });
 
     match delete_result {
-        Ok(response) if response.success => {
+        Ok(response) if response.deleted => {
             state.clear_form_draft(path, position, record_id);
         }
         Ok(_) => {

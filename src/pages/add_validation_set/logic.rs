@@ -481,16 +481,8 @@ pub async fn handle_save_validation_set_action(
         }),
     };
 
-    let response = grpc_client.upsert_validation_set(request).await?;
-    if response.success {
-        if response.message.trim().is_empty() {
-            Ok(format!("Validation set '{}' saved.", draft.name))
-        } else {
-            Ok(response.message)
-        }
-    } else {
-        Err(anyhow!(response.message))
-    }
+    grpc_client.upsert_validation_set(request).await?;
+    Ok(crate::tr!("validation-set-saved", "name" => draft.name.clone()))
 }
 
 pub async fn handle_delete_validation_set_library_items_action(
@@ -504,27 +496,25 @@ pub async fn handle_delete_validation_set_library_items_action(
                 let response = grpc_client
                     .delete_validation_set(DeleteValidationSetRequest {
                         profile_name: String::new(),
-                        name,
+                        name: name.clone(),
                     })
                     .await?;
-                if response.success {
-                    messages.push(response.message);
-                } else {
-                    return Err(anyhow!(response.message));
+                if !response.deleted {
+                    return Err(anyhow!(crate::tr!("validation-set-not-found", "name" => name)));
                 }
+                messages.push(crate::tr!("validation-set-deleted", "name" => name));
             }
             AddValidationSetDeleteTarget::GlobalRule { name } => {
                 let response = grpc_client
                     .delete_validation_rule(DeleteValidationRuleRequest {
                         profile_name: String::new(),
-                        name,
+                        name: name.clone(),
                     })
                     .await?;
-                if response.success {
-                    messages.push(response.message);
-                } else {
-                    return Err(anyhow!(response.message));
+                if !response.deleted {
+                    return Err(anyhow!(crate::tr!("validation-rule-not-found", "name" => name)));
                 }
+                messages.push(crate::tr!("validation-rule-deleted", "name" => name));
             }
         }
     }

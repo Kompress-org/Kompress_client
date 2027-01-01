@@ -26,7 +26,6 @@ async fn test_steel_script_validation_success(#[future] form_test_context: FormT
 
     match result {
         Ok(response) => {
-            assert!(response.success, "Valid data should pass script validation");
             println!("Script Validation Test: Valid data passed - ID {}", response.inserted_id);
         }
         Err(e) => {
@@ -360,7 +359,6 @@ async fn test_foreign_key_valid_relationship(#[future] form_test_context: FormTe
 
         match child_result {
             Ok(child_response) => {
-                assert!(child_response.success, "Valid foreign key relationship should succeed");
                 println!("Foreign Key Test: Valid relationship created - Parent ID: {}, Child ID: {}", 
                         parent_id, child_response.inserted_id);
             }
@@ -518,7 +516,7 @@ async fn test_delete_already_deleted_record(#[future] form_test_context: FormTes
 
         assert!(delete_result2.is_ok(), "Second delete should succeed (idempotent)");
         if let Ok(response) = delete_result2 {
-            assert!(response.success, "Delete should report success even for already-deleted record");
+            assert!(response.deleted, "Delete should report success even for already-deleted record");
         }
         println!("Double Delete Test: Both deletions succeeded (idempotent behavior)");
     }

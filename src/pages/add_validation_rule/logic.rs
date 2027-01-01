@@ -135,24 +135,8 @@ pub async fn handle_save_validation_rule_action(
         }),
     };
 
-    let response = grpc_client.upsert_validation_rule(request).await?;
-    if response.success {
-        if response.message.trim().is_empty() {
-            Ok(crate::tr!("validation-rule-saved", "name" => draft.name.clone()))
-        } else {
-            Ok(response.message)
-        }
-    } else {
-        let message = response.message.trim();
-        if message.is_empty() {
-            Err(anyhow!(crate::tr!(
-                "validation-rule-save-failed",
-                "name" => draft.name.clone()
-            )))
-        } else {
-            Err(anyhow!(response.message))
-        }
-    }
+    grpc_client.upsert_validation_rule(request).await?;
+    Ok(crate::tr!("validation-rule-saved", "name" => draft.name.clone()))
 }
 
 pub fn handle_save_side_effect(

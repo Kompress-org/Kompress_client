@@ -173,10 +173,8 @@ async fn test_post_table_data_success(#[future] form_test_context: FormTestConte
 
     match result {
         Ok(response) => {
-            assert!(response.success, "POST operation should succeed");
             assert!(response.inserted_id > 0, "Should return valid inserted ID");
-            assert!(!response.message.is_empty(), "Should return non-empty message");
-            println!("POST successful: ID {}, Message: {}", response.inserted_id, response.message);
+            println!("POST successful: ID {}", response.inserted_id);
         }
         Err(e) => {
             if let Some(status) = e.downcast_ref::<Status>() {
@@ -207,7 +205,6 @@ async fn test_post_table_data_minimal_data(#[future] form_test_context: FormTest
 
     assert!(result.is_ok(), "POST with minimal data should succeed");
     let response = result.unwrap();
-    assert!(response.success);
     assert!(response.inserted_id > 0);
 }
 
@@ -333,9 +330,8 @@ async fn test_put_table_data_success(#[future] populated_test_context: FormTestC
 
         match put_result {
             Ok(response) => {
-                assert!(response.success, "PUT operation should succeed");
                 assert_eq!(response.updated_id, created_id, "Should return correct updated ID");
-                println!("PUT successful: ID {}, Message: {}", response.updated_id, response.message);
+                println!("PUT successful: ID {}", response.updated_id);
             }
             Err(e) => panic!("PUT request failed unexpectedly: {}", e),
         }
@@ -395,7 +391,7 @@ async fn test_delete_table_data_success(#[future] populated_test_context: FormTe
 
         match delete_result {
             Ok(response) => {
-                assert!(response.success, "DELETE operation should succeed");
+                assert!(response.deleted, "DELETE operation should succeed");
                 println!("DELETE successful for ID {}", created_id);
             }
             Err(e) => panic!("DELETE request failed unexpectedly: {}", e),
@@ -422,7 +418,7 @@ async fn test_delete_table_data_nonexistent_id(#[future] form_test_context: Form
     // DELETE should succeed even for nonexistent IDs (idempotent operation)
     assert!(result.is_ok(), "DELETE should not fail for nonexistent ID");
     let response = result.unwrap();
-    assert!(response.success, "DELETE should report success even for nonexistent ID");
+    assert!(response.deleted, "DELETE should report success even for nonexistent ID");
 }
 
 // ========================================================================
@@ -687,7 +683,6 @@ async fn test_complete_crud_workflow(#[future] form_test_context: FormTestContex
 
     let created_id = match post_result {
         Ok(response) => {
-            assert!(response.success, "POST should succeed");
             println!("Workflow: Created record with ID {}", response.inserted_id);
             response.inserted_id
         }
@@ -729,7 +724,6 @@ async fn test_complete_crud_workflow(#[future] form_test_context: FormTestContex
     ).await;
 
     let put_response = put_result.expect("Workflow PUT should succeed");
-    assert!(put_response.success, "PUT should succeed");
     assert_eq!(put_response.updated_id, created_id, "PUT should return correct ID");
     println!("Workflow: Updated record");
 
@@ -755,7 +749,7 @@ async fn test_complete_crud_workflow(#[future] form_test_context: FormTestContex
     ).await;
 
     let delete_response = delete_result.expect("Workflow DELETE should succeed");
-    assert!(delete_response.success, "DELETE should succeed");
+    assert!(delete_response.deleted, "DELETE should succeed");
     println!("Workflow: Deleted record");
 
     // 6. VERIFY DELETE - Ensure data is gone
@@ -864,8 +858,7 @@ async fn test_concurrent_post_operations(#[future] form_test_context: FormTestCo
     let mut success_count = 0;
     for (i, handle) in handles.into_iter().enumerate() {
         match handle.await {
-            Ok(Ok(response)) => {
-                assert!(response.success, "Concurrent POST {} should succeed", i);
+            Ok(Ok(_)) => {
                 success_count += 1;
             }
             Ok(Err(_)) => {
@@ -900,13 +893,12 @@ async fn test_rapid_sequential_operations(#[future] form_test_context: FormTestC
         data.insert("firma".to_string(), create_string_value(&format!("Rapid Company {}", i)));
         data.insert("kz".to_string(), create_string_value(&format!("RAP{}", i)));
 
-        if let Ok(response) = context.client.post_table_data(
+        if context.client.post_table_data(
             context.profile_name.clone(),
             context.table_name.clone(),
             data,
             PostOperation::new(),
-        ).await {
-            assert!(response.success, "Rapid operation {} should succeed", i);
+        ).await.is_ok() {
             successful_operations += 1;
         }
     }
@@ -1002,8 +994,7 @@ async fn test_special_characters_and_unicode(#[future] form_test_context: FormTe
             PostOperation::new(),
         ).await;
 
-        if let Ok(response) = result {
-            assert!(response.success, "Should handle special characters: '{}'", test_string);
+        if result.is_ok() {
             println!("Successfully handled special string: '{}'", test_string);
         } else {
             println!("Failed to handle special string: '{}' (may be expected)", test_string);
@@ -1030,8 +1021,7 @@ async fn test_null_and_empty_values(#[future] form_test_context: FormTestContext
         PostOperation::new(),
     ).await;
 
-    if let Ok(response) = result {
-        assert!(response.success, "Should handle null and empty values");
+    if result.is_ok() {
         println!("Successfully handled null and empty values");
     } else {
         println!("Failed to handle null and empty values (may be expected based on validation)");
