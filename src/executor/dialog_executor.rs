@@ -62,7 +62,7 @@ impl ActionExecutor {
             }
             Some(DialogPurpose::PostingTemplateApply) => {
                 let pending = state.posting_templates.confirm.take();
-                if index == 1 { return pending.map(|(key, request)| AppAction::PostingTemplateApply(key, request)); }
+                if index == 1 { return pending.map(|(key, reviewed)| AppAction::PostingTemplateApply(key, reviewed)); }
             }
             Some(DialogPurpose::DiscardPostingTemplate) => {
                 if let Some(key) = state.posting_templates.discard.take() {

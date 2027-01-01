@@ -61,7 +61,7 @@ impl TryFrom<api::PostingTemplateDescription> for Description {
 }
 
 pub fn validate(
-    request: &api::ApplyPostingTemplateRequest,
+    request: &api::PreviewPostingTemplateRequest,
     description: &Description,
 ) -> Result<()> {
     ensure!(

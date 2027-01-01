@@ -11,7 +11,7 @@ impl ActionExecutor {
     ) -> Option<AppAction> {
         match action {
             AppAction::PostingTemplate(key, action) => crate::pages::posting_templates::logic::handle(key, action, state, grpc, orchestrator),
-            AppAction::PostingTemplateApply(key, request) => crate::pages::posting_templates::logic::apply(key, request, state, grpc),
+            AppAction::PostingTemplateApply(key, reviewed) => crate::pages::posting_templates::logic::apply(key, reviewed, state, grpc),
             AppAction::Accounting(action) => crate::pages::accounting::logic::handle(action, state, grpc, router, orchestrator, config),
             AppAction::AccountingMutation(mutation) => crate::pages::accounting::logic::mutate(mutation, state, grpc, orchestrator, config),
             AppAction::Security(operation) => {

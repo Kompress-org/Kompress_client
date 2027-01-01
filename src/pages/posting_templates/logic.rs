@@ -1,6 +1,6 @@
 use super::{
     model, picker,
-    state::{Action, Key},
+    state::{Action, Key, ReviewedPosting},
 };
 use crate::{
     executor::action::AppAction,
@@ -36,12 +36,12 @@ pub fn handle(
                     let request = page.request(&key);
                     model::validate(&request, &page.description)?;
                     if !page.fresh(&request) {
-                        let preview =
-                            model::preview(grpc.preview_posting_template(request.clone()).await?)?;
-                        page.preview = Some((request, preview));
+                        let preview = grpc.preview_posting_template(request.clone()).await?;
+                        let reviewed = request.reviewed(&preview)?;
+                        page.show(reviewed, model::preview(preview)?);
                         state.interaction.command_message =
                             crate::tr!("posting-template-save-again");
-                    } else if let Some((_, preview)) = &page.preview {
+                    } else if let Some((reviewed, preview)) = &page.preview {
                         let message = format!(
                             "{}\n{}: {}\n{}: {} {}\n{}: {} {}",
                             page.description.raw.name,
@@ -54,7 +54,7 @@ pub fn handle(
                             preview.credit,
                             preview.currency
                         );
-                        state.posting_templates.confirm = Some((key, request));
+                        state.posting_templates.confirm = Some((key, reviewed.clone()));
                         return Ok(Some(AppAction::ShowDialog {
                             title: crate::tr!("posting-template-post"),
                             message,
@@ -82,9 +82,22 @@ pub fn handle(
     }
 }
 
+/// Whether the server answered that it posted nothing. Any other error can hide
+/// a posting whose answer was lost, and repeats it unchanged.
+pub(super) fn nothing_posted(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<tonic::Status>())
+        .is_some_and(|status| {
+            matches!(status.code(), tonic::Code::FailedPrecondition | tonic::Code::Aborted)
+        })
+}
+
+/// Posts the preview the person confirmed. It is never replaced by another one
+/// here: a refused preview has to be loaded, seen and confirmed again.
 pub fn apply(
     key: Key,
-    request: common::proto::kompress::posting_templates::ApplyPostingTemplateRequest,
+    reviewed: ReviewedPosting,
     state: &mut AppState,
     grpc: &mut GrpcClient,
 ) -> Option<AppAction> {
@@ -95,14 +108,21 @@ pub fn apply(
                 .pages
                 .get_mut(&key)
                 .context(crate::tr!("posting-template-closed"))?;
+            let request = page.request(&key);
             ensure!(
-                page.request(&key) == request && page.fresh(&request),
+                page.reviewed(&request) == Some(&reviewed),
                 "{}",
                 crate::tr!("posting-template-stale")
             );
             model::validate(&request, &page.description)?;
             let operation = page.operation(&request);
-            let response = grpc.apply_posting_template(request, &operation).await?;
+            let response = match grpc.apply_posting_template(reviewed, &operation).await {
+                Ok(response) => response,
+                Err(error) => {
+                    page.refused = nothing_posted(&error);
+                    return Err(error);
+                }
+            };
             let table = page.description.raw.table_name.clone();
             page.reset(true);
             state.interaction.command_message = crate::tr!(

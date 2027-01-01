@@ -45,6 +45,8 @@ fn raw_preview() -> api::PostingTemplatePreview {
         })
     };
     api::PostingTemplatePreview {
+        template_id: key().1,
+        review_token: "first".into(),
         currency: "EUR".into(),
         total_debit: money(),
         total_credit: money(),
@@ -55,6 +57,13 @@ fn raw_preview() -> api::PostingTemplatePreview {
         }],
         ..Default::default()
     }
+}
+/// Shows the filled in values the way a save does with the server's answer.
+fn show(page: &mut PageState, token: &str) -> ReviewedPosting {
+    let raw = api::PostingTemplatePreview { review_token: token.into(), ..raw_preview() };
+    let reviewed = page.request(&key()).reviewed(&raw).unwrap();
+    page.show(reviewed.clone(), model::preview(raw).unwrap());
+    reviewed
 }
 
 #[test]
@@ -106,10 +115,64 @@ fn preview_becomes_stale_after_request_changes() {
     fill(&mut page, "DOC", "x");
     let request = page.request(&key());
     assert!(!page.fresh(&request));
-    page.preview = Some((request.clone(), model::preview(raw_preview()).unwrap()));
+    show(&mut page, "first");
     assert!(page.fresh(&request));
     fill(&mut page, "DOC2", "x");
     assert!(!page.fresh(&page.request(&key())));
+}
+#[test]
+fn a_confirmation_posts_the_rows_it_was_given_for_and_never_newer_ones() {
+    let mut page = page(Kind::Text, false);
+    fill(&mut page, "DOC", "x");
+    let confirmed = show(&mut page, "first");
+    assert_eq!(page.reviewed(&page.request(&key())), Some(&confirmed));
+    let posting = api::ApplyPostingTemplateRequest::from(confirmed.clone());
+    assert_eq!((posting.template_id, posting.review_token.as_str()), (42, "first"));
+    assert_eq!((posting.document.as_str(), posting.date.as_str()), ("DOC", "2026-11-01"));
+    assert_eq!(posting.inputs["value"], "x");
+
+    let newer = show(&mut page, "second");
+    assert_eq!(newer.subject, confirmed.subject);
+    assert_ne!(page.reviewed(&page.request(&key())), Some(&confirmed));
+}
+#[test]
+fn a_refused_preview_has_to_be_seen_again_and_keeps_its_operation() {
+    let mut page = page(Kind::Text, false);
+    fill(&mut page, "DOC", "x");
+    let request = page.request(&key());
+    for (token, next, status) in [
+        ("first", "second", tonic::Status::failed_precondition("stale")),
+        ("second", "third", tonic::Status::aborted("concurrent change")),
+    ] {
+        show(&mut page, token);
+        let operation = page.operation(&request);
+        let error = anyhow::Error::new(status).context("posting failed");
+        page.refused = super::logic::nothing_posted(&error);
+        assert!(!page.fresh(&request));
+        assert!(page.preview.is_some(), "the refused rows stay on screen as stale");
+
+        let reviewed = show(&mut page, next);
+        assert_eq!(page.reviewed(&request), Some(&reviewed));
+        assert_eq!(page.operation(&request), operation);
+    }
+}
+#[test]
+fn a_lost_answer_repeats_the_same_preview_and_operation() {
+    let mut page = page(Kind::Text, false);
+    fill(&mut page, "DOC", "x");
+    let request = page.request(&key());
+    let confirmed = show(&mut page, "first");
+    let operation = page.operation(&request);
+    for code in [
+        tonic::Code::Unavailable, tonic::Code::DeadlineExceeded, tonic::Code::Cancelled,
+        tonic::Code::Unknown, tonic::Code::Internal,
+    ] {
+        let error = anyhow::Error::new(tonic::Status::new(code, "no answer"));
+        page.refused = super::logic::nothing_posted(&error);
+        assert_eq!(page.reviewed(&request), Some(&confirmed), "{code:?}");
+        assert_eq!(page.operation(&request), operation);
+    }
+    assert!(!super::logic::nothing_posted(&anyhow::anyhow!("connection closed")));
 }
 #[test]
 fn idempotency_reuses_key_and_timestamp_until_request_changes() {
@@ -179,7 +242,7 @@ fn revert_clears_draft_preview_and_operation_and_restores_defaults() {
     assert!(page.dirty());
     let request = page.request(&key());
     page.operation(&request);
-    page.preview = Some((request, model::preview(raw_preview()).unwrap()));
+    show(&mut page, "first");
     page.reset(false);
     assert!(!page.dirty());
     assert!(page.pending.is_none());

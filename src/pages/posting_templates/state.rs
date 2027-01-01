@@ -1,12 +1,16 @@
 use super::model::{Description, Preview};
+use common::domain::Reviewed;
 use common::proto::kompress::posting_templates::{
-    ApplyPostingTemplateRequest, PostingTemplateInputKind,
+    PostingTemplateInputKind, PreviewPostingTemplateRequest,
 };
 use kompress_app::transport::PostOperation;
 use std::collections::HashMap;
 use tui_pages::canvas::{DataProvider, FormEditor};
 
 pub type Key = (String, i64);
+
+/// The values the server previewed, with the token of the rows it showed.
+pub type ReviewedPosting = Reviewed<PreviewPostingTemplateRequest>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldKey {
@@ -51,8 +55,12 @@ pub struct PageState {
     pub description: Description,
     pub editor: FormEditor<Form>,
     pub baseline: Vec<String>,
-    pub preview: Option<(ApplyPostingTemplateRequest, Preview)>,
-    pub pending: Option<(ApplyPostingTemplateRequest, PostOperation)>,
+    pub preview: Option<(ReviewedPosting, Preview)>,
+    /// The server posted nothing for this preview and wants another one.
+    pub refused: bool,
+    /// One operation for the same values, whatever happened to its answer and
+    /// however often they were previewed, so they are never posted twice.
+    pub pending: Option<(PreviewPostingTemplateRequest, PostOperation)>,
     pub default_date: String,
 }
 
@@ -70,6 +78,7 @@ impl PageState {
             editor: FormEditor::new(Form::default()),
             baseline: vec![],
             preview: None,
+            refused: false,
             pending: None,
             default_date: today,
         };
@@ -118,14 +127,15 @@ impl PageState {
         self.baseline = form.capture_content();
         self.editor = FormEditor::new(form);
         self.preview = None;
+        self.refused = false;
         self.pending = None;
     }
     pub fn dirty(&self) -> bool {
         self.editor.data_provider().capture_content() != self.baseline
     }
-    pub fn request(&self, key: &Key) -> ApplyPostingTemplateRequest {
+    pub fn request(&self, key: &Key) -> PreviewPostingTemplateRequest {
         let fields = &self.editor.data_provider().fields;
-        ApplyPostingTemplateRequest {
+        PreviewPostingTemplateRequest {
             profile_name: key.0.clone(),
             template_id: key.1,
             document: fields[0].value.trim().into(),
@@ -142,12 +152,22 @@ impl PageState {
                 .collect(),
         }
     }
-    pub fn fresh(&self, request: &ApplyPostingTemplateRequest) -> bool {
+    pub fn show(&mut self, reviewed: ReviewedPosting, preview: Preview) {
+        self.preview = Some((reviewed, preview));
+        self.refused = false;
+    }
+    /// What the person can confirm for these values: the preview on screen, and
+    /// nothing once the values changed or the server refused it.
+    pub fn reviewed(&self, request: &PreviewPostingTemplateRequest) -> Option<&ReviewedPosting> {
         self.preview
             .as_ref()
-            .is_some_and(|(previous, _)| previous == request)
+            .map(|(reviewed, _)| reviewed)
+            .filter(|reviewed| !self.refused && reviewed.subject == *request)
     }
-    pub fn operation(&mut self, request: &ApplyPostingTemplateRequest) -> PostOperation {
+    pub fn fresh(&self, request: &PreviewPostingTemplateRequest) -> bool {
+        self.reviewed(request).is_some()
+    }
+    pub fn operation(&mut self, request: &PreviewPostingTemplateRequest) -> PostOperation {
         match &self.pending {
             Some((previous, operation)) if previous == request => *operation,
             _ => {
@@ -170,7 +190,7 @@ pub enum Action {
 pub struct Runtime {
     pub lists: HashMap<String, ListState>,
     pub pages: HashMap<Key, PageState>,
-    pub confirm: Option<(Key, ApplyPostingTemplateRequest)>,
+    pub confirm: Option<(Key, ReviewedPosting)>,
     pub discard: Option<Key>,
 }
 
