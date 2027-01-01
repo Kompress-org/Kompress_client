@@ -283,7 +283,7 @@ intro-btn-admin = Administrace
 intro-btn-auth = Autentizace
 intro-btn-login = Přihlášení
 intro-btn-register = Registrace
-intro-btn-document-archive = Dokumenty
+intro-btn-documents = Dokumenty
 intro-btn-keybindings = Klávesové zkratky
 auth-title = Autentizace
 

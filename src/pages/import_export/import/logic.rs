@@ -494,7 +494,7 @@ async fn send_table_chunk(
         import_id: import_id.to_string(),
         table_name: table.name.clone(),
         rows,
-        expected_table_revision: table.revision,
+        expected_import_revision: table.revision,
     };
 
     grpc.stage_table_data_import(request).await?;

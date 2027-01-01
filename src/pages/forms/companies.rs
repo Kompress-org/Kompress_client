@@ -354,8 +354,8 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                     None
                 } else {
                     let row = client.get_table_data(profile, DIRECTORY_TABLE.into(), selection.id).await?;
-                    anyhow::ensure!(selection.version > 0
-                        && row.data.get("row_revision").and_then(|v| v.parse().ok()) == Some(selection.version),
+                    anyhow::ensure!(selection.revision > 0
+                        && row.data.get("row_revision").and_then(|v| v.parse().ok()) == Some(selection.revision),
                         "Company changed during selection. Repeat the lookup.");
                     Some(row)
                 };
@@ -424,7 +424,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                     .entry(update.field)
                     .or_default() += 1;
                 form.company_autocomplete.unaccepted.remove(&update.field);
-                form.company_autocomplete.selected.insert(update.field, (selection.id, selection.version));
+                form.company_autocomplete.selected.insert(update.field, (selection.id, selection.revision));
                 form.apply_link_hydration(update.field, &row.row_display_values, selection.id);
                 form.apply_link_projection_hydration(update.field, selection.id, &row.data);
                 let column = form.fields[update.field].data_key.clone();
@@ -434,7 +434,7 @@ pub fn process(app: &mut AppState, grpc: &GrpcClient) -> bool {
                     saved: Some(ResolvedTableLinkVersion {
                         live: false,
                         links: HashMap::new(),
-                        revision: selection.version,
+                        revision: selection.revision,
                         data: row.data,
                         row_display_values: row.row_display_values, row_display_columns: row.row_display_columns,
                     }),

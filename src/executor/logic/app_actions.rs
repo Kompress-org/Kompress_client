@@ -253,7 +253,7 @@ impl ActionExecutor {
                 ));
                 None
             }
-            AppAction::ConfirmSaveFormRowVersion { path, request } => {
+            AppAction::ConfirmCreateRecordVersion { path, request } => {
                 let message = crate::tr!("record-version-confirm",
                     "name" => request.name.as_str(), "profile" => request.profile_name.as_str(),
                     "table" => request.table_name.as_str(), "id" => request.id.to_string());
@@ -264,7 +264,7 @@ impl ActionExecutor {
                         crate::tr!("record-version-create"),
                         message,
                         vec![crate::tr!("record-version-create"), crate::tr!("common-cancel")],
-                        crate::ui::handlers::context::DialogPurpose::ConfirmSaveFormRowVersion,
+                        crate::ui::handlers::context::DialogPurpose::ConfirmCreateRecordVersion,
                     ),
                 ));
                 None
@@ -338,7 +338,7 @@ impl ActionExecutor {
                     None
                 }
             }
-            AppAction::OpenDocumentArchive => {
+            AppAction::OpenDocuments => {
                 let response = tokio::task::block_in_place(|| {
                     tokio::runtime::Handle::current().block_on(grpc.get_documents(
                         common::proto::kompress::document_data::GetDocumentsRequest {
@@ -353,16 +353,16 @@ impl ActionExecutor {
                     ))
                 });
                 let entries = response.and_then(|response| response.documents.into_iter()
-                    .map(crate::pages::print::logic::document_to_archive_entry)
+                    .map(crate::pages::print::logic::document_to_list_entry)
                     .collect::<anyhow::Result<Vec<_>>>());
                 match entries {
                     Ok(entries) => {
-                        let mut data = PrintPreviewData::document_archive(entries);
-                        crate::pages::print::state::load_latest_archive_entry(&mut data);
+                        let mut data = PrintPreviewData::document_list(entries);
+                        crate::pages::print::state::load_latest_document(&mut data);
                         Some(AppAction::Navigate(AppView::PrintPreview { data }))
                     }
                     Err(error) => {
-                        let message = format!("Failed to load document archive: {error:#}");
+                        let message = format!("Failed to load documents: {error:#}");
                         state.interaction.command_message = message.clone();
                         orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(
                             DialogData::new(

@@ -44,7 +44,7 @@ fn intro_default_focus_targets_are_exact() {
                 (IntroButton::Auth).into()
             )),
             FocusTarget::Button(client::focus_manager::Control::Button(
-                (IntroButton::DocumentArchive).into()
+                (IntroButton::Documents).into()
             )),
             FocusTarget::Button(client::focus_manager::Control::Button(
                 (IntroButton::PostingTemplates).into()
@@ -147,7 +147,7 @@ fn documents_focus_targets_are_exact() {
             (PrintPreviewButton::Close).into()
         ))]
     );
-    data.draft_version = Some(1);
+    data.draft_revision = Some(1);
 
     assert_eq!(
         PrintPreviewState::new(data).page_spec().focus_targets,

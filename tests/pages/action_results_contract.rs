@@ -45,10 +45,10 @@ fn intro_buttons_create_expected_actions() {
     ));
     assert!(matches!(
         app_action(
-            page.handle_button(IntroButton::DocumentArchive.into())
+            page.handle_button(IntroButton::Documents.into())
                 .unwrap()
         ),
-        Some(AppAction::OpenDocumentArchive)
+        Some(AppAction::OpenDocuments)
     ));
     assert!(matches!(
         app_action(page.handle_button(IntroButton::PostingTemplates.into()).unwrap()),

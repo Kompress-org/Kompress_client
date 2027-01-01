@@ -145,13 +145,13 @@ fn update_history_reuses_print_preview_for_same_document_run_id() {
     let (mut state, mut pane_editors) = buffer_state(client::buffer::AppView::Intro);
     let mut old_data = PrintPreviewData::empty();
     old_data.document_run_id = 42;
-    old_data.version_number = 1;
+    old_data.revision = 1;
     old_data.data_json = r#"{"value":"old"}"#.to_string();
     pane_editors.navigate_to(&mut state, AppView::PrintPreview { data: old_data });
 
     let mut new_data = PrintPreviewData::empty();
     new_data.document_run_id = 42;
-    new_data.version_number = 2;
+    new_data.revision = 2;
     new_data.data_json = r#"{"value":"new"}"#.to_string();
     pane_editors.navigate_to(
         &mut state,

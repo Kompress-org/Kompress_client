@@ -155,8 +155,8 @@ pub fn render_intro(
         (crate::tr!("intro-btn-admin"), IntroButton::Admin),
         (crate::tr!("intro-btn-auth"), IntroButton::Auth),
         (
-            crate::tr!("intro-btn-document-archive"),
-            IntroButton::DocumentArchive,
+            crate::tr!("intro-btn-documents"),
+            IntroButton::Documents,
         ),
         (crate::tr!("intro-btn-posting-templates"), IntroButton::PostingTemplates),
         (crate::tr!("intro-btn-keybindings"), IntroButton::Keybindings),

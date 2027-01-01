@@ -66,7 +66,7 @@ mod child_carry_tests {
         app.cache_form_draft_for_path(PATH);
         let form = app.form_state_for_path(PATH).unwrap();
         form.total_count = 3;
-        form.table_row_version = 2;
+        form.table_revision = 2;
         let defaults = vec![CarryTransfer {
             destination: CarryDestination::This,
             fields: BTreeMap::from([("description".to_string(), CarryRule::Clear)]),
@@ -79,7 +79,7 @@ mod child_carry_tests {
         assert_eq!(form.id, 0);
         assert_eq!(form.current_position, 4);
         assert_eq!(form.values, vec!["42", "User edited"]);
-        assert_eq!(form.table_row_version, 2);
+        assert_eq!(form.table_revision, 2);
         assert_eq!(form.carry_rules.defaults[0].fields["description"], CarryRule::Clear);
         assert!(form.carry_rules.mine.is_some());
         assert!(form.carry_rules.effective().is_empty());

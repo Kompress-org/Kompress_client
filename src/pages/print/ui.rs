@@ -355,7 +355,7 @@ pub fn render_print_preview_page(
 }
 
 fn document_metadata_title(state: &PrintPreviewState) -> Option<Line<'static>> {
-    if state.is_archive_index() {
+    if state.is_documents_index() {
         return None;
     }
 
@@ -365,7 +365,7 @@ fn document_metadata_title(state: &PrintPreviewState) -> Option<Line<'static>> {
         .as_deref()
         .filter(|name| !name.trim().is_empty())
         .unwrap_or("(no category)");
-    let status = match state.data.draft_version {
+    let status = match state.data.draft_revision {
         Some(_) => "Draft".to_string(),
         None => format!("v{}", state.data.document_version),
     };

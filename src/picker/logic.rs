@@ -193,7 +193,7 @@ pub fn select_picker_entry(
                         format!("Document {} was not found.", document_id);
                     return None;
                 };
-                let entry = match crate::pages::print::logic::document_to_archive_entry(document) {
+                let entry = match crate::pages::print::logic::document_to_list_entry(document) {
                     Ok(entry) => entry,
                     Err(error) => {
                         state.interaction.command_message =
@@ -201,8 +201,8 @@ pub fn select_picker_entry(
                         return None;
                     }
                 };
-                let mut data = crate::buffer::PrintPreviewData::document_archive(vec![entry]);
-                crate::pages::print::state::load_latest_archive_entry(&mut data);
+                let mut data = crate::buffer::PrintPreviewData::document_list(vec![entry]);
+                crate::pages::print::state::load_latest_document(&mut data);
                 return Some(AppAction::Navigate(AppView::PrintPreview { data }));
             }
             Err(error) => {
