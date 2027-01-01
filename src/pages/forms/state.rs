@@ -143,7 +143,7 @@ pub struct FormState {
     /// The table's server-stored rules for filling new rows.
     pub carry_rules: CarryRules,
     /// Revision of the table settings used to save changes to the carry rules.
-    pub table_row_version: i64,
+    pub table_revision: i64,
     /// The last value the user entered into each field, keyed by data key. It
     /// outlives the row it was typed on, which is what separates `sticky` from
     /// `copy`.

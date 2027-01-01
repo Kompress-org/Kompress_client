@@ -4,7 +4,7 @@ mod relationship_tests {
         direct_source_for_target, enabled_templates, shortest_print_path, target_table_and_column,
         targets_from_field_paths,
     };
-    use common::proto::kompress::document_data::DocumentTemplateVersion;
+    use common::proto::kompress::document_data::DocumentTemplateRevision;
     use common::proto::kompress::table_definition::{
         ProfileTreeResponse,
         profile_tree_response::{Dependency, Profile, Table},
@@ -12,15 +12,15 @@ mod relationship_tests {
     use std::collections::HashMap;
 
     #[test]
-    fn enabled_server_templates_populate_the_picker_with_fields_and_version_ids() {
+    fn enabled_server_templates_populate_the_picker_with_fields_and_revision_ids() {
         let enabled = vec![
-            DocumentTemplateVersion {
+            DocumentTemplateRevision {
                 id: 17,
                 template_name: "invoice".to_string(),
                 field_paths: vec!["invoice.number".to_string()],
                 ..Default::default()
             },
-            DocumentTemplateVersion {
+            DocumentTemplateRevision {
                 id: 23,
                 template_name: "receipt".to_string(),
                 ..Default::default()
@@ -31,10 +31,10 @@ mod relationship_tests {
 
         assert_eq!(templates.len(), 2);
         assert_eq!(templates[0].name, "invoice");
-        assert_eq!(templates[0].template_version_id, Some(17));
+        assert_eq!(templates[0].template_revision_id, Some(17));
         assert_eq!(templates[0].field_paths, vec!["invoice.number"]);
         assert_eq!(templates[1].name, "receipt");
-        assert_eq!(templates[1].template_version_id, Some(23));
+        assert_eq!(templates[1].template_revision_id, Some(23));
     }
 
     #[test]

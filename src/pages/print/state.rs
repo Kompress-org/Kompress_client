@@ -5,7 +5,7 @@ use crate::focus_manager::{ClientPageSpec, FocusTarget};
 use crate::interaction::action::ResolvedAction;
 use crate::pages::forms::FormState;
 use crate::state::app::state::AppState;
-use common::proto::kompress::document_data::DocumentTemplateVersion;
+use common::proto::kompress::document_data::DocumentTemplateRevision;
 use common::proto::kompress::table_definition::ProfileTreeResponse;
 use common::relationship::{RelationshipLink, resolve_relationship_path};
 use ratatui::widgets::ListState;
@@ -36,7 +36,7 @@ pub struct PrintTemplate {
     pub template_path: PathBuf,
     pub kind: PrintTemplateKind,
     pub field_paths: Vec<String>,
-    pub template_version_id: Option<i64>,
+    pub template_revision_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -339,7 +339,7 @@ pub(crate) fn load_latest_archive_entry(data: &mut PrintPreviewData) {
         .max_by(|left, right| {
             left.updated_at
                 .cmp(&right.updated_at)
-                .then_with(|| left.version_number.cmp(&right.version_number))
+                .then_with(|| left.revision.cmp(&right.revision))
                 .then_with(|| left.snapshot_id.cmp(&right.snapshot_id))
         })
         .cloned()
@@ -354,9 +354,9 @@ pub(crate) fn load_archive_entry(data: &mut PrintPreviewData, entry: DocumentArc
     data.context = None;
     data.document_run_id = entry.document_run_id;
     data.schema_id = entry.schema_id;
-    data.version_number = entry.version_number;
+    data.revision = entry.revision;
     data.document_version = entry.document_version;
-    data.draft_version = entry.draft_version;
+    data.draft_revision = entry.draft_revision;
     data.source_records = entry.source_records;
     data.template_name = entry.template_name;
     data.template_kind = entry.template_kind;

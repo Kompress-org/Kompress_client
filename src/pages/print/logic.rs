@@ -10,7 +10,7 @@ use crate::picker::{
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use common::proto::kompress::document_data::{
-    Document, DocumentTemplateVersion, DocumentState, PrepareDocumentRequest,
+    Document, DocumentTemplateRevision, DocumentState, PrepareDocumentRequest,
 };
 use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
@@ -18,7 +18,7 @@ use std::collections::{HashMap, VecDeque};
 pub fn list_enabled_document_templates(
     grpc: &mut GrpcClient,
     profile_name: &str,
-) -> Result<Vec<DocumentTemplateVersion>, String> {
+) -> Result<Vec<DocumentTemplateRevision>, String> {
     let response = tokio::task::block_in_place(|| {
         tokio::runtime::Handle::current()
             .block_on(grpc.list_enabled_document_templates(profile_name.to_string()))
@@ -126,7 +126,7 @@ pub fn handle_export_json_action(
         show_export_failed(app_state, orchestrator, "Select a saved record first.".into());
         return;
     };
-    let (name, expected_template_version_id) = match selected_document_template(page) {
+    let (name, expected_template_revision_id) = match selected_document_template(page) {
         Ok(template) => template,
         Err(message) => {
             show_export_failed(app_state, orchestrator, message);
@@ -136,7 +136,7 @@ pub fn handle_export_json_action(
     let request = PrepareDocumentRequest {
         profile_name: context.profile_name.clone(),
         template_name: name.to_string(),
-        expected_template_version_id,
+        expected_template_revision_id,
         record_id: context.row_id,
     };
     let result = tokio::task::block_in_place(|| {
@@ -144,7 +144,7 @@ pub fn handle_export_json_action(
     });
     let response = match result {
         Ok(result) => match result.document {
-            Some(document) if document.state == i32::from(DocumentState::Finalized) => document,
+            Some(document) if document.state == i32::from(DocumentState::Issued) => document,
             _ => {
                 show_export_failed(app_state, orchestrator, "Issue the document in Documents before exporting.".into());
                 return;
@@ -209,9 +209,9 @@ pub fn handle_export_json_action(
         context: page.context.clone(),
         document_run_id: response.document_id,
         schema_id: Some(response.schema_id),
-        version_number: response.version_number,
+        revision: response.revision,
         document_version: response.document_version,
-        draft_version: None,
+        draft_revision: None,
         source_records: response.source_records,
         template_name,
         template_kind,
@@ -243,14 +243,14 @@ fn parse_document_change_kind(
 
 fn template_label(document: &Document) -> String {
     document.history.iter()
-        .find(|issue| issue.finalized && issue.last_revision == document.version_number)
-        .and_then(|issue| issue.template_version)
+        .find(|version| version.issued && version.last_revision == document.revision)
+        .and_then(|version| version.template_version)
         .map_or_else(|| "Template".to_string(), |version| format!("Template v{version}"))
 }
 
 pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<DocumentArchiveEntry> {
     let change_kind = parse_document_change_kind(item.change_kind)?;
-    let draft_version = draft_version(&item)?;
+    let draft_revision = draft_revision(&item)?;
     let template_name = template_label(&item);
     Ok(DocumentArchiveEntry {
         snapshot_id: item.snapshot_id,
@@ -262,17 +262,17 @@ pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<Docume
         template_path: None,
         data_json: item.data_json,
         change_kind,
-        version_number: item.version_number,
+        revision: item.revision,
         document_version: item.document_version,
-        draft_version,
+        draft_revision,
         updated_at: item.updated_at,
     })
 }
 
-fn draft_version(document: &Document) -> anyhow::Result<Option<i32>> {
+fn draft_revision(document: &Document) -> anyhow::Result<Option<i32>> {
     match DocumentState::try_from(document.state)? {
-        DocumentState::Draft => Ok(Some(document.draft_version)),
-        DocumentState::Finalized => Ok(None),
+        DocumentState::Draft => Ok(Some(document.draft_revision)),
+        DocumentState::Issued => Ok(None),
         DocumentState::Unspecified => anyhow::bail!("Document state is unspecified"),
     }
 }
@@ -286,7 +286,7 @@ pub(crate) fn build_document_picker(
         .into_iter()
         .map(|document| {
             parse_document_change_kind(document.change_kind)?;
-            let draft = draft_version(&document)?;
+            let draft = draft_revision(&document)?;
             Ok(document_picker_entry(document, draft))
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
@@ -400,13 +400,13 @@ fn selected_document_template(page: &PrintState) -> Result<(&str, i64), String> 
         .selected_template()
         .filter(|template| template.kind == PrintTemplateKind::Typst)
         .ok_or_else(|| "Select a Typst template before opening a document".to_string())?;
-    let expected_template_version_id = template
-        .template_version_id
+    let expected_template_revision_id = template
+        .template_revision_id
         .filter(|id| *id > 0)
         .ok_or_else(|| {
-            "The selected Typst template does not have an enabled server version".to_string()
+            "The selected Typst template does not have an enabled server revision".to_string()
         })?;
-    Ok((&template.name, expected_template_version_id))
+    Ok((&template.name, expected_template_revision_id))
 }
 
 fn render_preview_output(
@@ -585,14 +585,14 @@ mod request_tests {
     use std::path::PathBuf;
 
     #[test]
-    fn preview_shows_the_template_number_of_the_selected_issue() {
-        use common::proto::kompress::document_data::{Document, DocumentEdition};
+    fn preview_shows_the_template_number_of_the_selected_version() {
+        use common::proto::kompress::document_data::{Document, DocumentVersion};
         let document = Document {
-            template_version_id: 501,
-            version_number: 4,
+            template_revision_id: 501,
+            revision: 4,
             history: vec![
-                DocumentEdition { last_revision: 4, finalized: true, template_version: Some(2), ..Default::default() },
-                DocumentEdition { last_revision: 7, finalized: true, template_version: Some(3), ..Default::default() },
+                DocumentVersion { last_revision: 4, issued: true, template_version: Some(2), ..Default::default() },
+                DocumentVersion { last_revision: 7, issued: true, template_version: Some(3), ..Default::default() },
             ],
             ..Default::default()
         };
@@ -638,25 +638,25 @@ mod request_tests {
             .unwrap();
             assert_eq!(picker.rows.entries().len(), 1);
             let entry = super::document_to_archive_entry(Document {
-                state: super::DocumentState::Finalized.into(),
+                state: super::DocumentState::Issued.into(),
                 change_kind: kind.into(),
                 ..Default::default()
             })
             .unwrap();
             assert_eq!(entry.change_kind, kind);
-            assert_eq!(entry.draft_version, None);
+            assert_eq!(entry.draft_revision, None);
         }
     }
 
     #[test]
-    fn selected_server_template_retains_its_version_id() {
+    fn selected_server_template_retains_its_revision_id() {
         let mut page = PrintState::new(None);
         page.templates = vec![PrintTemplate {
             name: "invoice".to_string(),
             template_path: PathBuf::from("invoice.typ"),
             kind: PrintTemplateKind::Typst,
             field_paths: Vec::new(),
-            template_version_id: Some(42),
+            template_revision_id: Some(42),
         }];
         page.selected_template_index = Some(0);
 
@@ -664,20 +664,20 @@ mod request_tests {
     }
 
     #[test]
-    fn local_placeholder_version_is_rejected() {
+    fn local_placeholder_revision_is_rejected() {
         let mut page = PrintState::new(None);
         page.templates = vec![PrintTemplate {
             name: "invoice".to_string(),
             template_path: PathBuf::from("invoice.typ"),
             kind: PrintTemplateKind::Typst,
             field_paths: Vec::new(),
-            template_version_id: None,
+            template_revision_id: None,
         }];
         page.selected_template_index = Some(0);
 
         assert_eq!(
             selected_document_template(&page),
-            Err("The selected Typst template does not have an enabled server version".to_string())
+            Err("The selected Typst template does not have an enabled server revision".to_string())
         );
     }
 }

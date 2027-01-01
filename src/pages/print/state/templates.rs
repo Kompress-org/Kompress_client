@@ -33,7 +33,7 @@ fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
                     template_path: text_path,
                     kind: PrintTemplateKind::Text,
                     field_paths: Vec::new(),
-                    template_version_id: None,
+                    template_revision_id: None,
                 }
             }),
     );
@@ -42,16 +42,16 @@ fn discover_text_templates(dir: &Path, templates: &mut Vec<PrintTemplate>) {
 #[cfg(not(feature = "text-template"))]
 fn discover_text_templates(_dir: &Path, _templates: &mut Vec<PrintTemplate>) {}
 
-fn enabled_templates(enabled: &[DocumentTemplateVersion]) -> Vec<PrintTemplate> {
+fn enabled_templates(enabled: &[DocumentTemplateRevision]) -> Vec<PrintTemplate> {
     let mut templates = enabled
         .iter()
-        .map(|version| {
+        .map(|revision| {
             PrintTemplate {
-                name: version.template_name.clone(),
-                template_path: PathBuf::from(&version.template_name),
+                name: revision.template_name.clone(),
+                template_path: PathBuf::from(&revision.template_name),
                 kind: PrintTemplateKind::Typst,
-                field_paths: version.field_paths.clone(),
-                template_version_id: Some(version.id),
+                field_paths: revision.field_paths.clone(),
+                template_revision_id: Some(revision.id),
             }
         })
         .collect::<Vec<_>>();
