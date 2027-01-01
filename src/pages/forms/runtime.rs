@@ -101,6 +101,8 @@ pub struct FormRuntime {
     pub pending_jobs: usize,
     pending_local_recompute: Option<PendingLocalRecompute>,
     pending_schema_profiles: HashSet<String>,
+    /// The version of the last full refresh of each form.
+    latest_hydrations: HashMap<EditorInstanceId, u64>,
 }
 
 impl FormRuntime {
@@ -139,6 +141,7 @@ impl FormRuntime {
             pending_jobs: 0,
             pending_local_recompute: None,
             pending_schema_profiles: HashSet::new(),
+            latest_hydrations: HashMap::new(),
         }
     }
 
@@ -209,6 +212,12 @@ impl FormRuntime {
         } else {
             None
         }
+    }
+
+    /// Whether a refresh that an edit overtook has to run again. Only the last
+    /// one does, otherwise two overlapping refreshes overtake each other forever.
+    fn is_latest_hydration(&self, editor_instance: &EditorInstanceId, version: u64) -> bool {
+        self.latest_hydrations.get(editor_instance) == Some(&version)
     }
 
     fn begin_schema_hydration(&mut self, profile_name: &str) -> bool {
@@ -302,6 +311,7 @@ pub fn schedule_full_computed_refresh_for_instance_with_revision(
         (version, form_state.clone())
     };
 
+    app_state.forms_runtime.latest_hydrations.insert(editor_instance.clone(), version);
     let sender = app_state.forms_runtime.computed_result_sender.clone();
     let path = editor_instance.path().to_string();
     let editor_instance = editor_instance.clone();
@@ -743,7 +753,9 @@ pub fn process_pending_updates(
 
         let form_state = editor.data_provider_mut();
         if update.version != form_state.computed_recompute_version {
-            if update.kind == ComputedFieldUpdateKind::Hydrated {
+            if update.kind == ComputedFieldUpdateKind::Hydrated
+                && app_state.forms_runtime.is_latest_hydration(&update.editor_instance, update.version)
+            {
                 hydration_retries.push(update.editor_instance);
             }
             continue;
@@ -833,6 +845,22 @@ mod tests {
 
         assert!(pending.is_some());
         assert!(!runtime.has_pending_work());
+    }
+
+    #[test]
+    fn only_the_last_full_refresh_of_a_form_runs_again_after_an_edit() {
+        let mut runtime = FormRuntime::new();
+        let (invoice, order) = (
+            EditorInstanceId::canonical("profile/invoice"), EditorInstanceId::canonical("profile/order"),
+        );
+        runtime.latest_hydrations.insert(invoice.clone(), 5);
+        runtime.latest_hydrations.insert(order.clone(), 5);
+        assert!(runtime.is_latest_hydration(&invoice, 5), "an edit made it stale, nothing newer loads");
+
+        runtime.latest_hydrations.insert(invoice.clone(), 6);
+        assert!(!runtime.is_latest_hydration(&invoice, 5), "the newer refresh answers for both");
+        assert!(runtime.is_latest_hydration(&invoice, 6));
+        assert!(runtime.is_latest_hydration(&order, 5));
     }
 
     #[test]
