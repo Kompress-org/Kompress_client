@@ -79,7 +79,7 @@ pub async fn field(grpc: &mut GrpcClient, key: &Key, page: &PageState) -> Result
     let rows = match input.kind {
         Kind::Account => {
             let response = grpc
-                .search_table(common::proto::kompress::search2::Search2Request {
+                .search_table(common::proto::kompress::structured_search::SearchTableRequest {
                     profile_name: key.0.clone(),
                     table_name: "ledger_accounts".into(),
                     text_query: Some(field.value.trim().into()),

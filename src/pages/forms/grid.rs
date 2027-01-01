@@ -4,7 +4,7 @@ use super::state::FormState;
 use crate::config::colors::themes::Theme;
 use crate::services::grpc_client::GrpcClient;
 use anyhow::{Context, Result};
-use common::proto::kompress::search2::{Search2Request, Search2Response};
+use common::proto::kompress::structured_search::{SearchTableRequest, SearchTableResponse};
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -54,7 +54,7 @@ pub struct FormGridState {
 }
 
 impl FormGridState {
-    pub fn from_response(form: &FormState, response: Search2Response) -> Self {
+    pub fn from_response(form: &FormState, response: SearchTableResponse) -> Self {
         let columns = form
             .fields
             .iter()
@@ -284,7 +284,7 @@ pub fn load_form_grid(
     form: &FormState,
     selected_field: usize,
 ) -> Result<FormGridState> {
-    let request = Search2Request {
+    let request = SearchTableRequest {
         profile_name: form.profile_name.clone(),
         table_name: form.table_name.clone(),
         column_filters: Vec::new(),

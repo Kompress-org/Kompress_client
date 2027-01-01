@@ -1,6 +1,6 @@
 mod tests {
     use super::*;
-    use common::proto::kompress::search2::search2_response::Hit;
+    use common::proto::kompress::structured_search::search_table_response::Hit;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use tui_pages::{
         ActionContext, ActionOutcome, FocusTarget, PageSpec, RuntimeContext,
@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn response_rows_follow_form_column_order() {
-        let response = Search2Response {
+        let response = SearchTableResponse {
             hits: vec![Hit {
                 id: 42,
                 content_json: r#"{"customer":"Acme","number":"INV-42","Invoice lines":17}"#.to_string(),
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn editing_tracks_only_changed_cells_on_the_selected_row() {
-        let response = Search2Response {
+        let response = SearchTableResponse {
             hits: vec![
                 Hit {
                     id: 42,
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn cell_editing_uses_character_positions_for_unicode() {
-        let response = Search2Response {
+        let response = SearchTableResponse {
             hits: vec![Hit {
                 id: 7,
                 content_json: r#"{"customer":"Žaba"}"#.to_string(),
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn tui_pages_textinput_hook_owns_grid_typing_paste_and_exit() {
-        let response = Search2Response {
+        let response = SearchTableResponse {
             hits: vec![Hit {
                 id: 7,
                 content_json: r#"{"customer":"Seed"}"#.to_string(),
