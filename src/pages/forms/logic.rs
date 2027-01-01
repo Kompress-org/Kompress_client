@@ -182,7 +182,7 @@ mod tests {
                 blocked_columns: vec!["balance".into()],
             }],
             refreshed_sources: vec![common::proto::kompress::tables_data::RefreshedSource {
-                column: "price".into(), source_id: 13, before_version: 6, after_version: 9,
+                column: "price".into(), source_id: 13, before_revision: 6, after_revision: 9,
                 ..Default::default()
             }],
             hidden_records: 2,
