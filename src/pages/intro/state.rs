@@ -11,7 +11,7 @@ define_buttons!(IntroButton {
     Continue,
     Admin,
     Auth,
-    DocumentArchive,
+    Documents,
     PostingTemplates,
     Keybindings
 });
@@ -73,7 +73,7 @@ impl ActionHandler for IntroState {
             IntroButton::Continue => AppAction::ContinueSelectedProfile,
             IntroButton::Admin => AppAction::Navigate(AppView::Admin),
             IntroButton::Auth => AppAction::Navigate(AppView::Auth),
-            IntroButton::DocumentArchive => AppAction::OpenDocumentArchive,
+            IntroButton::Documents => AppAction::OpenDocuments,
             IntroButton::PostingTemplates => AppAction::OpenPostingTemplates,
             IntroButton::Keybindings => AppAction::Navigate(AppView::Keybindings),
         };
@@ -97,8 +97,8 @@ impl IntroState {
                 ResolvedAction::Activate(IntroButton::Auth.into()),
             )
             .button(
-                IntroButton::DocumentArchive.into(),
-                ResolvedAction::Activate(IntroButton::DocumentArchive.into()),
+                IntroButton::Documents.into(),
+                ResolvedAction::Activate(IntroButton::Documents.into()),
             )
             .button(
                 IntroButton::PostingTemplates.into(),

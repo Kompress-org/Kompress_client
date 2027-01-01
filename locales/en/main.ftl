@@ -288,7 +288,7 @@ intro-btn-admin = Admin
 intro-btn-auth = Authentication
 intro-btn-login = Login
 intro-btn-register = Register
-intro-btn-document-archive = Documents
+intro-btn-documents = Documents
 intro-btn-keybindings = Keybindings
 auth-title = Authentication
 

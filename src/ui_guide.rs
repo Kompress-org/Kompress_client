@@ -255,7 +255,7 @@ fn screen_context(page: &Page, logged_in: bool) -> (Option<String>, Vec<ScreenSe
                 crate::tr!("intro-btn-continue"),
                 crate::tr!("intro-btn-admin"),
                 crate::tr!("intro-btn-auth"),
-                crate::tr!("intro-btn-document-archive"),
+                crate::tr!("intro-btn-documents"),
                 crate::tr!("intro-btn-posting-templates"),
                 crate::tr!("intro-btn-keybindings"),
             ],

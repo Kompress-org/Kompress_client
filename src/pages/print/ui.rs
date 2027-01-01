@@ -355,7 +355,7 @@ pub fn render_print_preview_page(
 }
 
 fn document_metadata_title(state: &PrintPreviewState) -> Option<Line<'static>> {
-    if state.is_archive_index() {
+    if state.is_documents_index() {
         return None;
     }
 

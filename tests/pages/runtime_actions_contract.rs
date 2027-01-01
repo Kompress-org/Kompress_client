@@ -1,7 +1,7 @@
 //! Page runtime action matrix contracts.
 
 use client::buffer::AppView;
-use client::buffer::{DocumentArchiveEntry, PrintPreviewData};
+use client::buffer::{DocumentListEntry, PrintPreviewData};
 use client::executor::action::AppAction;
 use client::executor::handler::ActionHandler;
 use client::focus_manager::{FocusIntent, FocusTarget};
@@ -101,13 +101,13 @@ async fn non_admin_refresh_runs_once_per_open_even_after_failure() {
     }
 }
 
-fn archive_entry(
+fn document_entry(
     template_name: &str,
     document_run_id: i64,
     snapshot_id: i64,
     updated_at: &str,
-) -> DocumentArchiveEntry {
-    DocumentArchiveEntry {
+) -> DocumentListEntry {
+    DocumentListEntry {
         snapshot_id,
         document_run_id,
         schema_id: None,
@@ -157,16 +157,16 @@ fn form_action_mapping_produces_expected_app_actions() {
 }
 
 #[test]
-fn documents_archive_opens_latest_document_preview() {
-    let page = PrintPreviewState::new(PrintPreviewData::document_archive(vec![
-        archive_entry("invoice", 10, 100, "2026-01-01T00:00:00Z"),
-        archive_entry("invoice", 11, 101, "2026-02-01T00:00:00Z"),
-        archive_entry("receipt", 20, 200, "2026-01-15T00:00:00Z"),
+fn documents_list_opens_latest_document_preview() {
+    let page = PrintPreviewState::new(PrintPreviewData::document_list(vec![
+        document_entry("invoice", 10, 100, "2026-01-01T00:00:00Z"),
+        document_entry("invoice", 11, 101, "2026-02-01T00:00:00Z"),
+        document_entry("receipt", 20, 200, "2026-01-15T00:00:00Z"),
     ]));
 
     assert_eq!(page.data.document_run_id, 11);
     assert_eq!(page.data.data_json, r#"{"run":11}"#);
-    assert!(!page.is_archive_index());
+    assert!(!page.is_documents_index());
     assert_eq!(
         AppView::PrintPreview {
             data: page.data.clone()

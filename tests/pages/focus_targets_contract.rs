@@ -44,7 +44,7 @@ fn intro_default_focus_targets_are_exact() {
                 (IntroButton::Auth).into()
             )),
             FocusTarget::Button(client::focus_manager::Control::Button(
-                (IntroButton::DocumentArchive).into()
+                (IntroButton::Documents).into()
             )),
             FocusTarget::Button(client::focus_manager::Control::Button(
                 (IntroButton::PostingTemplates).into()

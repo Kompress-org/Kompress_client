@@ -148,7 +148,7 @@ pub enum AppAction {
     RunCsvImport,
     RunCsvExport,
     RunPrintJsonExport,
-    OpenDocumentArchive,
+    OpenDocuments,
     OpenPostingTemplates,
     OpenPreview {
         kind: String,

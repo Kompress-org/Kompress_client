@@ -23,11 +23,11 @@ pub struct PrintPreviewData {
     pub data_json: String,
     pub rendered_output: String,
     pub output_path: Option<String>,
-    pub archive_entries: Vec<DocumentArchiveEntry>,
+    pub documents: Vec<DocumentListEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct DocumentArchiveEntry {
+pub struct DocumentListEntry {
     pub snapshot_id: i64,
     pub document_run_id: i64,
     pub schema_id: Option<i64>,
@@ -59,13 +59,13 @@ impl PrintPreviewData {
             data_json: "{}".to_string(),
             rendered_output: String::new(),
             output_path: None,
-            archive_entries: Vec::new(),
+            documents: Vec::new(),
         }
     }
 
-    pub fn document_archive(entries: Vec<DocumentArchiveEntry>) -> Self {
+    pub fn document_list(entries: Vec<DocumentListEntry>) -> Self {
         Self {
-            archive_entries: entries,
+            documents: entries,
             ..Self::empty()
         }
     }

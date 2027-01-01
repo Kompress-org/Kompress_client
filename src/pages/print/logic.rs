@@ -1,4 +1,4 @@
-use crate::buffer::{DocumentArchiveEntry, PrintPreviewData};
+use crate::buffer::{DocumentListEntry, PrintPreviewData};
 use crate::dialog::state::DialogData;
 use crate::focus_manager::ClientFocusManager;
 use crate::focus_manager::FocusManagerExt;
@@ -219,7 +219,7 @@ pub fn handle_export_json_action(
         data_json: response.data_json,
         rendered_output,
         output_path,
-        archive_entries: Vec::new(),
+        documents: Vec::new(),
     });
     app_state.interaction.command_message = message.clone();
     orchestrator.apply_client_focus_intent(crate::focus_manager::show_dialog(DialogData::new(
@@ -248,11 +248,11 @@ fn template_label(document: &Document) -> String {
         .map_or_else(|| "Template".to_string(), |version| format!("Template v{version}"))
 }
 
-pub(crate) fn document_to_archive_entry(item: Document) -> anyhow::Result<DocumentArchiveEntry> {
+pub(crate) fn document_to_list_entry(item: Document) -> anyhow::Result<DocumentListEntry> {
     let change_kind = parse_document_change_kind(item.change_kind)?;
     let draft_revision = draft_revision(&item)?;
     let template_name = template_label(&item);
-    Ok(DocumentArchiveEntry {
+    Ok(DocumentListEntry {
         snapshot_id: item.snapshot_id,
         document_run_id: item.document_id,
         schema_id: Some(item.schema_id),
@@ -600,7 +600,7 @@ mod request_tests {
     }
 
     #[test]
-    fn archive_rejects_invalid_snapshot_change_kinds() {
+    fn documents_reject_invalid_snapshot_change_kinds() {
         use common::proto::kompress::document_data::{Document, DocumentDataChangeKind};
         for invalid in [0, -1, 3, 999] {
             assert!(
@@ -615,7 +615,7 @@ mod request_tests {
                 .is_err()
             );
             assert!(
-                super::document_to_archive_entry(Document {
+                super::document_to_list_entry(Document {
                     change_kind: invalid,
                     ..Default::default()
                 })
@@ -637,7 +637,7 @@ mod request_tests {
             )
             .unwrap();
             assert_eq!(picker.rows.entries().len(), 1);
-            let entry = super::document_to_archive_entry(Document {
+            let entry = super::document_to_list_entry(Document {
                 state: super::DocumentState::Issued.into(),
                 change_kind: kind.into(),
                 ..Default::default()

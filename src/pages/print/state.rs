@@ -1,4 +1,4 @@
-use crate::buffer::{DocumentArchiveEntry, PrintContext, PrintPreviewData};
+use crate::buffer::{DocumentListEntry, PrintContext, PrintPreviewData};
 use crate::executor::action::AppAction;
 use crate::executor::handler::{ActionHandler, PageOutcome};
 use crate::focus_manager::{ClientPageSpec, FocusTarget};
@@ -162,12 +162,12 @@ impl crate::pages::widgets::PageCanvasWidgets for PrintPreviewState {}
 impl PrintPreviewState {
     pub fn new(mut data: PrintPreviewData) -> Self {
         if data.is_documents_index() {
-            load_latest_archive_entry(&mut data);
+            load_latest_document(&mut data);
         }
         Self { data }
     }
 
-    pub fn is_archive_index(&self) -> bool {
+    pub fn is_documents_index(&self) -> bool {
         self.data.is_documents_index()
     }
 }
@@ -332,9 +332,9 @@ impl ActionHandler for PrintPreviewState {
     }
 }
 
-pub(crate) fn load_latest_archive_entry(data: &mut PrintPreviewData) {
+pub(crate) fn load_latest_document(data: &mut PrintPreviewData) {
     let Some(entry) = data
-        .archive_entries
+        .documents
         .iter()
         .max_by(|left, right| {
             left.updated_at
@@ -347,10 +347,10 @@ pub(crate) fn load_latest_archive_entry(data: &mut PrintPreviewData) {
         return;
     };
 
-    load_archive_entry(data, entry);
+    load_document(data, entry);
 }
 
-pub(crate) fn load_archive_entry(data: &mut PrintPreviewData, entry: DocumentArchiveEntry) {
+pub(crate) fn load_document(data: &mut PrintPreviewData, entry: DocumentListEntry) {
     data.context = None;
     data.document_run_id = entry.document_run_id;
     data.schema_id = entry.schema_id;
