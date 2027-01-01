@@ -60,8 +60,8 @@ impl PageState {
     pub fn new(description: Description, timezone: Option<&str>) -> Self {
         let today = timezone
             .and_then(|zone| jiff::tz::TimeZone::get(zone).ok())
-            .map_or_else(jiff::Zoned::now, |zone| {
-                jiff::Zoned::now().with_time_zone(zone)
+            .map_or_else(jiff::ZonedDateTime::now, |zone| {
+                jiff::ZonedDateTime::now().with_time_zone(zone)
             })
             .date()
             .to_string();

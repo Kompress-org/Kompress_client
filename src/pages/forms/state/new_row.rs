@@ -188,8 +188,8 @@ impl FormState {
         self.user_timezone
             .as_deref()
             .and_then(|timezone| jiff::tz::TimeZone::get(timezone).ok())
-            .map_or_else(jiff::Zoned::now, |timezone| {
-                jiff::Zoned::now().with_time_zone(timezone)
+            .map_or_else(jiff::ZonedDateTime::now, |timezone| {
+                jiff::ZonedDateTime::now().with_time_zone(timezone)
             })
             .date()
     }
