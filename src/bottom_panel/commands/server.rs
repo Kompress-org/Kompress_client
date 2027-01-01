@@ -3,6 +3,7 @@ use super::{
     ContextualCommand,
 };
 use anyhow::{Context, Result, bail};
+use common::domain::TableRevision;
 use common::proto::kompress::table_definition::{
     self as proto, table_definition_client::TableDefinitionClient,
 };
@@ -312,7 +313,7 @@ impl ServerCommand {
                                     table_name: table.clone(),
                                     column_id,
                                     required,
-                                    expected_table_revision: revision,
+                                    expected_table_revision: revision.get(),
                                 },
                             )?)
                             .await?
@@ -328,7 +329,7 @@ impl ServerCommand {
                                     profile_name: profile.clone(),
                                     table_name: table.clone(),
                                     row_display_columns: columns,
-                                    expected_table_revision: revision,
+                                    expected_table_revision: revision.get(),
                                 },
                             )?)
                             .await?
@@ -355,7 +356,7 @@ impl ServerCommand {
                                     profile_name: profile.clone(),
                                     table_name: table.clone(),
                                     columns,
-                                    expected_table_revision: revision,
+                                    expected_table_revision: revision.get(),
                                 },
                             )?)
                             .await?
@@ -372,7 +373,7 @@ impl ServerCommand {
                                     table_name: table.clone(),
                                     column_id,
                                     hidden_from_forms,
-                                    expected_table_revision: revision,
+                                    expected_table_revision: revision.get(),
                                 },
                             )?)
                             .await?
@@ -461,20 +462,20 @@ impl ServerCommand {
 
 enum TableSetting {
     Required {
-        revision: i64,
+        revision: TableRevision,
         column_id: i64,
         required: bool,
     },
     Display {
-        revision: i64,
+        revision: TableRevision,
         columns: Vec<String>,
     },
     Presentation {
-        revision: i64,
+        revision: TableRevision,
         columns: Vec<proto::ColumnPresentation>,
     },
     FormVisibility {
-        revision: i64,
+        revision: TableRevision,
         column_id: i64,
         hidden_from_forms: bool,
     },
@@ -485,7 +486,7 @@ impl TableSetting {
         let [operation, revision, values @ ..] = args else {
             bail!("Expected operation and table revision")
         };
-        let revision = positive_id(revision)?;
+        let revision = TableRevision::try_from(positive_id(revision)?)?;
         Ok(match (operation.as_str(), values) {
             ("required", [column, required]) => Self::Required {
                 revision,
@@ -548,11 +549,11 @@ mod tests {
             );
         }
         assert!(
-            matches!(TableSetting::parse(&["display".into(), "2".into()]).unwrap(), TableSetting::Display { revision: 2, columns } if columns.is_empty())
+            matches!(TableSetting::parse(&["display".into(), "2".into()]).unwrap(), TableSetting::Display { revision, columns } if revision.get() == 2 && columns.is_empty())
         );
         assert!(matches!(
             TableSetting::parse(&["form-visibility".into(), "2".into(), "3".into(), "true".into()]).unwrap(),
-            TableSetting::FormVisibility { revision: 2, column_id: 3, hidden_from_forms: true }
+            TableSetting::FormVisibility { revision, column_id: 3, hidden_from_forms: true } if revision.get() == 2
         ));
     }
     #[test]

@@ -31,7 +31,7 @@ pub enum ComputedFieldUpdateKind {
 
 #[derive(Debug, Clone)]
 pub struct ComputedFieldApplication {
-    pub row_revision: Option<i64>,
+    pub record_revision: Option<common::domain::RecordRevision>,
     pub value_overrides: std::collections::HashMap<String, super::scripts::FormOverride>,
     pub hidden_script_values: std::collections::HashMap<String, String>,
     pub linked_values: Option<std::collections::HashMap<String, String>>,
@@ -277,7 +277,7 @@ pub fn schedule_full_computed_refresh_for_instance_with_revision(
     grpc_client: &GrpcClient,
     app_state: &mut AppState,
     editor_instance: &EditorInstanceId,
-    row_revision: Option<i64>,
+    record_revision: Option<common::domain::RecordRevision>,
 ) -> bool {
     let has_scripts = app_state
         .editor_for_instance_ref(editor_instance)
@@ -312,7 +312,7 @@ pub fn schedule_full_computed_refresh_for_instance_with_revision(
         let mut update = compute_full_script_update(path, version, grpc_client, snapshot).await;
         update.editor_instance = editor_instance;
         if let Ok(application) = &mut update.outcome {
-            application.row_revision = row_revision;
+            application.record_revision = record_revision;
         }
         let _ = sender.send(update);
     });
@@ -459,7 +459,7 @@ pub fn schedule_local_recompute(
         let outcome = match error {
             Some(error) => Err(error),
             None => Ok(ComputedFieldApplication {
-                row_revision: None,
+                record_revision: None,
                 value_overrides: form_state.value_overrides,
                 hidden_script_values: form_state.hidden_script_values,
                 linked_values: None,
@@ -753,8 +753,8 @@ pub fn process_pending_updates(
             Ok(application) => {
                 form_state.value_overrides = application.value_overrides;
                 form_state.hidden_script_values = application.hidden_script_values;
-                if let Some(row_revision) = application.row_revision {
-                    form_state.row_revision = row_revision;
+                if application.record_revision.is_some() {
+                    form_state.record_revision = application.record_revision;
                 }
                 if let Some(script_dependency_cache) = application.script_dependency_cache {
                     form_state.script_dependency_cache = script_dependency_cache;

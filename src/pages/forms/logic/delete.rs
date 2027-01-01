@@ -11,7 +11,7 @@ fn delete_form_row(
                 fs.profile_name.clone(),
                 fs.table_name.clone(),
                 fs.current_position,
-                fs.row_revision,
+                fs.record_revision,
             )
         })
     else {
@@ -20,12 +20,15 @@ fn delete_form_row(
     };
 
     let delete_result = tokio::task::block_in_place(|| {
-        tokio::runtime::Handle::current().block_on(grpc.delete_table_data(
-            profile_name.clone(),
-            table_name.clone(),
-            record_id,
-            expected_revision,
-        ))
+        tokio::runtime::Handle::current().block_on(async {
+            grpc.delete_table_data(
+                profile_name.clone(),
+                table_name.clone(),
+                RecordId::try_from(record_id)?,
+                expected_revision.ok_or(InvalidValue::RecordRevision)?,
+            )
+            .await
+        })
     });
 
     match delete_result {

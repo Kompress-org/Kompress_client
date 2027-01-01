@@ -23,6 +23,7 @@ use crate::state::pages::auth::{AuthState, UserRole};
 use crate::table_scope::{TableCatalog, TableScope};
 use anyhow::{Context, Result, bail};
 use common::carry::{CarryRule, CarryRules, CarryTransfer, MyCarryRules};
+use common::domain::{InvalidValue, TableRevision};
 use common::proto::kompress::carry_rules::{
     ResetMyCarryRulesRequest, SetCarryRulesRequest, SetMyCarryRulesRequest,
 };
@@ -734,9 +735,10 @@ impl AppState {
         grpc: &mut crate::services::grpc_client::GrpcClient,
         path: &str,
         scope: CarryScope,
-        expected_table_revision: i64,
+        expected_table_revision: Option<TableRevision>,
         rules: &[CarryTransfer],
-    ) -> Result<(CarryRules, i64)> {
+    ) -> Result<(CarryRules, TableRevision)> {
+        let expected_table_revision = expected_table_revision.ok_or(InvalidValue::TableRevision)?;
         let form = self.form_state_for_path_ref(path).context("Carry needs a loaded form")?;
         let profile = form.owner_profile.clone();
         let table = form.table_name.clone();
@@ -748,7 +750,7 @@ impl AppState {
                     profile_name: profile.clone(),
                     table_name: table.clone(),
                     transfers,
-                    expected_table_revision,
+                    expected_table_revision: expected_table_revision.get(),
                 }).await?;
                 carry_rules.mine = Some(MyCarryRules {
                     transfers: rules.to_vec(),
@@ -762,17 +764,17 @@ impl AppState {
                     profile_name: profile.clone(),
                     table_name: table.clone(),
                     transfers,
-                    expected_table_revision,
+                    expected_table_revision: expected_table_revision.get(),
                 }).await?;
                 carry_rules.defaults = rules.to_vec();
-                response.table_revision
+                TableRevision::try_from(response.table_revision)?
             }
         };
         self.update_carry_forms(&profile, &table, |form| match scope {
             CarryScope::Mine => form.carry_rules.mine.clone_from(&carry_rules.mine),
             CarryScope::Everyone => {
                 form.carry_rules.defaults.clone_from(&carry_rules.defaults);
-                form.table_revision = table_revision;
+                form.table_revision = Some(table_revision);
             }
         });
         Ok((carry_rules, table_revision))

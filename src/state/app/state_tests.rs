@@ -2,6 +2,7 @@ mod child_carry_tests {
     use super::AppState;
     use crate::pages::forms::{FieldDefinition, FormFilter, FormState};
     use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer, MyCarryRules};
+    use common::domain::{RecordRevision, TableRevision};
     use std::collections::{BTreeMap, HashMap};
     use tokio::sync::mpsc;
 
@@ -66,7 +67,7 @@ mod child_carry_tests {
         app.cache_form_draft_for_path(PATH);
         let form = app.form_state_for_path(PATH).unwrap();
         form.total_count = 3;
-        form.table_revision = 2;
+        form.table_revision = TableRevision::try_from(2).ok();
         let defaults = vec![CarryTransfer {
             destination: CarryDestination::This,
             fields: BTreeMap::from([("description".to_string(), CarryRule::Clear)]),
@@ -79,7 +80,7 @@ mod child_carry_tests {
         assert_eq!(form.id, 0);
         assert_eq!(form.current_position, 4);
         assert_eq!(form.values, vec!["42", "User edited"]);
-        assert_eq!(form.table_revision, 2);
+        assert_eq!(form.table_revision, TableRevision::try_from(2).ok());
         assert_eq!(form.carry_rules.defaults[0].fields["description"], CarryRule::Clear);
         assert!(form.carry_rules.mine.is_some());
         assert!(form.carry_rules.effective().is_empty());
@@ -136,7 +137,7 @@ mod child_carry_tests {
                 outcome: crate::pages::forms::logic::SaveOutcome::CreatedNew(19),
                 edit_version: form.edit_version,
                 id: 19,
-                row_revision: 1,
+                record_revision: RecordRevision::try_from(1).ok(),
                 version_review_token: "created".into(),
                 lookups_suspended: false,
                 total_count: 3,
@@ -177,7 +178,7 @@ mod child_carry_tests {
                 outcome: crate::pages::forms::logic::SaveOutcome::UpdatedExisting,
                 edit_version: form.edit_version,
                 id: 19,
-                row_revision: 2,
+                record_revision: RecordRevision::try_from(2).ok(),
                 version_review_token: "updated".into(),
                 lookups_suspended: true,
                 total_count: 1,
@@ -234,7 +235,7 @@ mod child_carry_tests {
                 outcome: if form.id == 0 { SaveOutcome::CreatedNew(19) } else { SaveOutcome::UpdatedExisting },
                 edit_version: form.edit_version,
                 id: 19,
-                row_revision: 2,
+                record_revision: RecordRevision::try_from(2).ok(),
                 version_review_token: "updated".into(),
                 lookups_suspended: false,
                 total_count: 2,

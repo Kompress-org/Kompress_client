@@ -80,7 +80,8 @@ pub fn handle_form_action(
 fn version_request(
     form: &FormState, name: Option<&str>,
 ) -> Option<common::proto::kompress::tables_data::CreateRecordVersionRequest> {
-    if form.id <= 0 || form.row_revision <= 0 || form.version_review_token.is_empty()
+    let expected_revision = form.record_revision?.get();
+    if form.id <= 0 || form.version_review_token.is_empty()
         || form.has_unsaved_changes() || form.is_search
     {
         return None;
@@ -95,7 +96,7 @@ fn version_request(
         profile_name: form.profile_name.clone(),
         table_name: form.table_name.clone(),
         id: form.id,
-        expected_revision: form.row_revision,
+        expected_revision,
         name,
         version_review_token: form.version_review_token.clone(),
         operation_id: uuid::Uuid::new_v4().to_string(),
@@ -106,7 +107,8 @@ fn still_reviewed(
     form: &FormState, request: &common::proto::kompress::tables_data::CreateRecordVersionRequest,
 ) -> bool {
     !form.has_unsaved_changes() && !form.is_search && form.id == request.id
-        && form.row_revision == request.expected_revision && form.table_name == request.table_name
+        && form.record_revision.is_some_and(|revision| revision.get() == request.expected_revision)
+        && form.table_name == request.table_name
         && !request.version_review_token.is_empty() && form.version_review_token == request.version_review_token
         && form.profile_name == request.profile_name
 }

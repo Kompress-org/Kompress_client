@@ -361,7 +361,7 @@ impl UiService {
                     .context("Invalid table carry rules")?;
             }
             form_state.carry_rules = rules;
-            form_state.table_revision = table.table_revision;
+            form_state.table_revision = Some(common::domain::TableRevision::try_from(table.table_revision)?);
         }
         form_state.is_global = is_global;
         form_state.owner_profile = owner_profile;

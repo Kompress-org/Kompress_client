@@ -132,7 +132,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             form_state.pending_version = None;
             form_state.journal_id = result.journal_id;
             form_state.id = result.id;
-            form_state.row_revision = result.row_revision;
+            form_state.record_revision = result.record_revision;
             form_state.total_count = result.total_count;
             form_state.current_position = result.current_position;
             form_state.values = result.values;
@@ -165,7 +165,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
                 form_state.stored_row_data = result.stored_row_data;
                 form_state.hidden_linked_values.clear();
                 form_state.id = id;
-                form_state.row_revision = result.row_revision;
+                form_state.record_revision = result.record_revision;
                 form_state.total_count = form_state.total_count.max(result.total_count);
                 form_state.current_position = result.current_position;
                 form_state.update_saved_baseline(result.values, &result.value_overrides);
@@ -175,7 +175,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
         {
             form_state.version_review_token.clear();
             form_state.journal_id = result.journal_id;
-            form_state.row_revision = result.row_revision;
+            form_state.record_revision = result.record_revision;
             form_state.stored_row_data = result.stored_row_data;
             form_state.hidden_linked_values.clear();
             form_state.update_saved_baseline(result.values, &result.value_overrides);
@@ -220,7 +220,7 @@ pub fn apply_async_save_result(app_state: &mut AppState, result: AsyncFormSaveRe
             }
 
             form_state.id = id;
-            form_state.row_revision = result.row_revision;
+            form_state.record_revision = result.record_revision;
             form_state.version_review_token.clone_from(&result.version_review_token);
             form_state.lookups_suspended = result.lookups_suspended;
             form_state.pending_version = None;

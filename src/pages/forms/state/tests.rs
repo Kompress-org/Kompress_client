@@ -5,6 +5,7 @@ mod tests {
     };
     use crate::services::grpc_client::PostOperation;
     use common::carry::{CarryDestination, CarryRule, CarryRuleKind, CarryTransfer};
+    use common::domain::RecordRevision;
     use common::proto::kompress::search::{ColumnConstraint, MatchMode, search_response::Hit};
     use std::collections::{BTreeMap, HashMap, HashSet};
     use tui_pages::canvas::{
@@ -440,7 +441,7 @@ mod tests {
         state.is_global = true;
         state.owner_profile = "shared".to_string();
         state.id = 42;
-        state.row_revision = 7;
+        state.record_revision = RecordRevision::try_from(7).ok();
         state.current_position = 3;
         state.loaded_position = 3;
         state.values[0] = "unsaved edit".to_string();
@@ -459,7 +460,7 @@ mod tests {
 
         assert_eq!(state.profile_name, "books");
         assert_eq!(state.owner_profile, "shared");
-        assert_eq!((state.id, state.row_revision), (42, 7));
+        assert_eq!((state.id, state.record_revision), (42, RecordRevision::try_from(7).ok()));
         assert_eq!((state.current_position, state.loaded_position), (3, 3));
         assert_eq!(state.values[0], "unsaved edit");
         assert_eq!(state.baseline_values[0], "original");

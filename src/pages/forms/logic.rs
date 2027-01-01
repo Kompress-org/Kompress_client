@@ -12,6 +12,7 @@ use crate::pages::forms::validation::validate_form_before_save;
 use crate::services::grpc_client::GrpcClient;
 use crate::state::app::state::AppState;
 use anyhow::{Context, Result, anyhow};
+use common::domain::{InvalidValue, RecordId, RecordRevision};
 use common::proto::kompress::table_structure::TableStructureResponse;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -83,6 +84,7 @@ mod tests {
     };
     use crate::pages::forms::{FieldDefinition, FormFilter, FormState};
     use crate::state::app::state::AppState;
+    use common::domain::RecordRevision;
     use std::collections::HashMap;
 
     #[test]
@@ -205,11 +207,12 @@ mod tests {
         use common::proto::kompress::tables_data::{PutTableDataConfirmedRequest, PutTableDataRequest};
         let mut form = form_state(1, 1);
         form.id = 1;
+        form.record_revision = RecordRevision::try_from(7).ok();
         form.set_field_value_with_mode(0, "reviewed".into(), true);
         let mut review = super::SaveReview {
             edit_version: form.edit_version,
             request: PutTableDataConfirmedRequest {
-                update: Some(PutTableDataRequest { id: form.id, ..Default::default() }),
+                update: Some(PutTableDataRequest { id: form.id, expected_revision: 7, ..Default::default() }),
                 ..Default::default()
             },
             preview: Default::default(),
@@ -253,7 +256,7 @@ mod tests {
         let mut form = form_state(1, 1);
         assert!(version_request(&form, None).is_none());
         form.id = 42;
-        form.row_revision = 7;
+        form.record_revision = RecordRevision::try_from(7).ok();
         assert!(version_request(&form, None).is_none());
         form.version_review_token = "live-10".into();
         let request = version_request(&form, Some("Order confirmed")).unwrap();
@@ -264,9 +267,9 @@ mod tests {
         assert_ne!(request.operation_id, next.operation_id);
         assert!(!next.name.is_empty());
         assert!(still_reviewed(&form, &request));
-        form.row_revision += 1;
+        form.record_revision = RecordRevision::try_from(8).ok();
         assert!(!still_reviewed(&form, &request));
-        form.row_revision = request.expected_revision;
+        form.record_revision = RecordRevision::try_from(request.expected_revision).ok();
         form.id += 1;
         assert!(!still_reviewed(&form, &request));
         form.id = request.id;
@@ -276,10 +279,23 @@ mod tests {
     }
 
     #[test]
+    fn a_loaded_record_keeps_its_exact_revision_and_a_missing_one_is_never_sent() {
+        let mut form = form_state(1, 1);
+        for (loaded, revision) in [("9007199254740993", Some(9_007_199_254_740_993)), ("0", None), ("", None)] {
+            form.update_from_response(crate::pages::forms::LoadedFormRecord::from_position_response(HashMap::from([
+                ("id".to_string(), "42".to_string()), ("row_revision".to_string(), loaded.to_string()),
+            ]), 1)).unwrap();
+            form.version_review_token = "live".into();
+            assert_eq!(form.record_revision.map(RecordRevision::get), revision);
+            assert_eq!(version_request(&form, None).map(|request| request.expected_revision), revision);
+        }
+    }
+
+    #[test]
     fn a_changed_lookup_invalidates_confirmation_but_a_lost_reply_keeps_the_operation_id() {
         let mut form = form_state(1, 1);
         form.id = 42;
-        form.row_revision = 7;
+        form.record_revision = RecordRevision::try_from(7).ok();
         form.version_review_token = "live-15".into();
         let request = version_request(&form, Some("Approved")).unwrap();
         assert_eq!(request.version_review_token, "live-15");
@@ -296,7 +312,7 @@ mod tests {
     fn global_version_uses_the_reviewed_workspace_profile() {
         let mut form = form_state(1, 1);
         form.id = 42;
-        form.row_revision = 7;
+        form.record_revision = RecordRevision::try_from(7).ok();
         form.version_review_token = "sales".into();
         form.table_name = "einvoices".into();
         form.is_global = true;

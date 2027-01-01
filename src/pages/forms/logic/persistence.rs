@@ -43,7 +43,7 @@ pub struct AsyncFormSaveResult {
     pub outcome: SaveOutcome,
     pub edit_version: u64,
     pub id: i64,
-    pub row_revision: i64,
+    pub record_revision: Option<RecordRevision>,
     pub version_review_token: String,
     pub lookups_suspended: bool,
     pub total_count: u64,
@@ -228,7 +228,8 @@ impl SaveReview {
         !self.preview.preview_token.is_empty()
             && self.edit_version == form.edit_version
             && self.request.update.as_ref().is_some_and(|update| {
-                update.id == form.id && update.expected_revision == form.row_revision
+                update.id == form.id
+                    && form.record_revision.is_some_and(|revision| revision.get() == update.expected_revision)
             })
     }
 
@@ -314,16 +315,18 @@ async fn update_form_row(
     form: &FormState,
     data: HashMap<String, common::proto::kompress::common::CellWrite>,
 ) -> Result<PutTableDataResponse> {
+    let id = RecordId::try_from(form.id)?;
+    let expected_revision = form.record_revision.ok_or(InvalidValue::RecordRevision)?;
     let update = PutTableDataRequest {
         profile_name: form.profile_name.clone(),
         table_name: form.table_name.clone(),
-        id: form.id,
+        id: id.get(),
         data,
-        expected_revision: form.row_revision,
+        expected_revision: expected_revision.get(),
     };
     let result = grpc_client.put_table_data(
-        update.profile_name.clone(), update.table_name.clone(), update.id,
-        update.data.clone(), update.expected_revision,
+        update.profile_name.clone(), update.table_name.clone(), id,
+        update.data.clone(), expected_revision,
     ).await;
     let error = match result {
         Err(error) if has_grpc_error_reason(&error, common::grpc_error::REVIEW_REQUIRED_REASON) => error,
@@ -372,7 +375,7 @@ async fn persist_form_state(
         if response.success {
             form_state.pending_post_operation = None;
             form_state.id = response.inserted_id;
-            form_state.row_revision = response.row_revision;
+            form_state.record_revision = RecordRevision::try_from(response.record_revision).ok();
             if !form_state.uses_ordinal_navigation() {
                 let inserted_id = u64::try_from(response.inserted_id)
                     .context("Server returned a negative inserted row id")?;
@@ -413,7 +416,7 @@ async fn persist_form_state(
         };
 
         if response.success {
-            form_state.row_revision = response.row_revision;
+            form_state.record_revision = RecordRevision::try_from(response.record_revision).ok();
             form_state.has_unsaved_changes = false;
             scripts::initialize_value_overrides(form_state, response.value_overrides).map_err(anyhow::Error::msg)?;
             (
@@ -523,7 +526,7 @@ pub async fn execute_save_request(
         outcome,
         edit_version: request.edit_version,
         id: form_state.id,
-        row_revision: form_state.row_revision,
+        record_revision: form_state.record_revision,
         version_review_token: form_state.version_review_token,
         lookups_suspended: form_state.lookups_suspended,
         total_count: form_state.total_count,

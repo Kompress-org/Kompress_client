@@ -8,7 +8,7 @@ use crate::pages::forms::phone;
 use crate::pages::forms::scripts::{FormTableScript, ScriptDependencyCache};
 use crate::services::grpc_client::{GrpcClient, PostOperation};
 use common::carry::{CarryDestination, CarryRule, CarryRules};
-use common::domain::ReviewedLink;
+use common::domain::{RecordRevision, ReviewedLink, TableRevision};
 use common::proto::kompress::accounting::{AccountingPeriod, AccountingPeriodStatus};
 use common::proto::kompress::search::search_response::Hit;
 use common::proto::kompress::search::{ChildConstraint, ColumnConstraint, LinkedConstraint, SearchOrder};
@@ -48,7 +48,8 @@ include!("semantics.rs");
 pub struct FormState {
     pub is_search: bool,
     pub id: i64,
-    pub row_revision: i64,
+    /// Revision of the record on screen. Absent on a new row.
+    pub record_revision: Option<RecordRevision>,
     pub version_review_token: String,
     pub lookups_suspended: bool,
     pub pending_version: Option<common::proto::kompress::tables_data::CreateRecordVersionRequest>,
@@ -144,7 +145,7 @@ pub struct FormState {
     /// The table's server-stored rules for filling new rows.
     pub carry_rules: CarryRules,
     /// Revision of the table settings used to save changes to the carry rules.
-    pub table_revision: i64,
+    pub table_revision: Option<TableRevision>,
     /// The last value the user entered into each field, keyed by data key. It
     /// outlives the row it was typed on, which is what separates `sticky` from
     /// `copy`.

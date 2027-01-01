@@ -374,7 +374,7 @@ impl FormState {
         FormState {
             is_search: false,
             id: 0,
-            row_revision: 0,
+            record_revision: None,
             version_review_token: String::new(),
             lookups_suspended: false,
             pending_version: None,
@@ -444,7 +444,7 @@ impl FormState {
             computed_recompute_version: 0,
             edit_version: 0,
             carry_rules: CarryRules::default(),
-            table_revision: 0,
+            table_revision: None,
             sticky_values: HashMap::new(),
             last_row_values: HashMap::new(),
             #[cfg(feature = "validation")]

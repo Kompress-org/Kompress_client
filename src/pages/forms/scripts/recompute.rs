@@ -333,7 +333,7 @@ pub async fn compute_full_script_update(
             match error {
                 Some(error) => Err(error),
                 None => Ok(ComputedFieldApplication {
-                    row_revision: None,
+                    record_revision: None,
                     value_overrides: form_state.value_overrides,
                     hidden_script_values: form_state.hidden_script_values,
                     linked_values,

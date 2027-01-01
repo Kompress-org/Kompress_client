@@ -389,7 +389,7 @@ impl CarryPicker {
             self.source.table_revision,
             &self.working,
         ).await?;
-        self.source.table_revision = table_revision;
+        self.source.table_revision = Some(table_revision);
         self.source.carry_rules = carry_rules;
         if !open {
             state.interaction.command_message = "Carry rules saved.".to_string();

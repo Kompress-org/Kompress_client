@@ -265,7 +265,7 @@ impl FormState {
         self.journal_id = None;
         self.pending_post_operation = None;
         self.id = 0;
-        self.row_revision = 0;
+        self.record_revision = None;
         self.version_review_token.clear();
         self.lookups_suspended = false;
         self.pending_version = None;
@@ -359,10 +359,9 @@ impl FormState {
             self.id = 0;
         }
 
-        self.row_revision = response_data
+        self.record_revision = response_data
             .get("row_revision")
-            .and_then(|revision| revision.parse::<i64>().ok())
-            .unwrap_or(0);
+            .and_then(|revision| revision.parse().ok());
         self.stored_row_data = record.data;
         self.version_review_token = record.version_review_token;
         self.lookups_suspended = record.lookups_suspended;
