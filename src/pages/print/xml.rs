@@ -42,7 +42,7 @@ pub(super) fn write_xml_output(
 
 fn value_to_xml(root_name: &str, value: &serde_json::Value) -> Result<Vec<u8>, String> {
     let root_name = xml_element_name(root_name);
-    let mut writer = Writer::new_with_indent(Vec::new(), b' ', 2);
+    let mut writer = Writer::new_with_indent(Vec::new(), ' ', 2);
     writer
         .write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), None)))
         .map_err(|error| format!("Failed to encode XML declaration: {error}"))?;
@@ -149,6 +149,26 @@ mod tests {
         assert!(xml.contains("<quantity>2</quantity>"));
         assert!(xml.contains("<note/>"));
         assert!(xml.ends_with("</invoice>"));
+    }
+
+    #[test]
+    fn xml_is_indented_and_keeps_the_line_breaks_of_a_text() {
+        let value = json!({ "lines": [{ "quantity": 2 }], "note": "one\r\ntwo ]]>" });
+        let xml = String::from_utf8(value_to_xml("invoice", &value).unwrap()).unwrap();
+        // A plain \r would be read back as \n.
+        assert_eq!(
+            xml,
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<invoice>
+  <lines>
+    <item>
+      <quantity>2</quantity>
+    </item>
+  </lines>
+  <note>one&#13;
+two ]]&gt;</note>
+</invoice>"#
+        );
     }
 
     #[test]
