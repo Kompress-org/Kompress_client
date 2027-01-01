@@ -1,6 +1,6 @@
 use crate::config::storage::ClientPaths;
 use crate::focus_manager::{ClientFocusManager, FocusManagerExt};
-use crate::pages::import_export::common::csv::{CsvRecordReader, write_csv_record};
+use crate::pages::import_export::common::csv::{CsvRecordReader, csv_writer};
 use crate::pages::import_export::import::data::{CsvPreview, ImportData, ImportProgress};
 use crate::pages::import_export::import::state::ImportPageState;
 use crate::services::grpc_client::GrpcClient;
@@ -17,7 +17,6 @@ use kompress_app::import_export::{
 use std::collections::hash_map::DefaultHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
-use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use tokio::spawn;
 
@@ -119,13 +118,13 @@ pub async fn export_import_head(
     let file = File::create(&export_path).with_context(
         || crate::tr!("error-export-head-file", "path" => export_path.display().to_string()),
     )?;
-    let mut writer = BufWriter::new(file);
+    let mut writer = csv_writer(file);
     let tables = load_import_tables(state, grpc, &target_tables).await?;
     let table_headers = table_header_row(&tables);
     let headers = column_header_row(&tables);
-    write_csv_record(&mut writer, &profile_header_row(&state.target_profile))?;
-    write_csv_record(&mut writer, &table_headers)?;
-    write_csv_record(&mut writer, &headers)?;
+    writer.write_record(profile_header_row(&state.target_profile))?;
+    writer.write_record(&table_headers)?;
+    writer.write_record(&headers)?;
     writer.flush()?;
 
     state.preview = CsvPreview {
@@ -153,7 +152,7 @@ pub async fn preview_csv(
     validate_csv_path(state)?;
     let file = File::open(state.csv_path.trim())
         .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
-    let mut reader = CsvRecordReader::new(BufReader::new(file));
+    let mut reader = CsvRecordReader::new(file);
     let resolved =
         resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
     let mut rows = Vec::new();
@@ -190,7 +189,7 @@ pub async fn import_csv(
 
     let file = File::open(state.csv_path.trim())
         .with_context(|| format!("Failed to open CSV '{}'", state.csv_path.trim()))?;
-    let mut reader = CsvRecordReader::new(BufReader::new(file));
+    let mut reader = CsvRecordReader::new(file);
     let resolved =
         resolve_import_target_from_reader(state, profile_tree, grpc, &mut reader).await?;
     state.preview = CsvPreview {
@@ -364,7 +363,7 @@ async fn resolve_selected_target(
     }
 }
 
-async fn resolve_import_target_from_reader<R: std::io::BufRead>(
+async fn resolve_import_target_from_reader<R: std::io::Read>(
     state: &mut ImportData,
     profile_tree: &mut ProfileTreeResponse,
     grpc: &mut GrpcClient,
